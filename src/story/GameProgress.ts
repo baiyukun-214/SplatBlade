@@ -1,0 +1,203 @@
+// Single-player save state & derived combat stats calculator (localStorage persisted).
+
+import { CHARACTERS, ITEMS, type CharacterId, type EquipSlot, type GearItem } from './StoryData';
+
+const SAVE_KEY = 'splatblade_save_v1';
+
+export type Loadout = Record<EquipSlot, string | null>;
+
+export interface SaveData {
+  version: 1;
+  chapter: number;
+  introSeen: boolean;
+  prologueCleared: boolean;
+  act1IntroSeen: boolean;
+  act1Cleared: boolean;
+  storyChoice: 'purify' | 'absorb' | null;
+  unlockedParty: CharacterId[];
+  inventory: string[];
+  loadouts: Record<CharacterId, Loadout>;
+  victories: number;
+}
+
+export interface ComputedStats {
+  maxHp: number;
+  atk: number;
+  atkMult: number;
+  critChance: number;
+  speedMult: number;
+  cdMult: number;
+  dmgReduce: number;
+  slashPalette?: string[];
+  hasDodgeHeal: boolean;
+  hasStarfallSlam: boolean;
+}
+
+function defaultSave(): SaveData {
+  return {
+    version: 1,
+    chapter: 0,
+    introSeen: false,
+    prologueCleared: false,
+    act1IntroSeen: false,
+    act1Cleared: false,
+    storyChoice: null,
+    unlockedParty: ['ash'],
+    inventory: ['rust_greatsword', 'ash_mantle', 'ember_brooch', 'spell_ground_slam'],
+    loadouts: {
+      ash: {
+        weapon: 'rust_greatsword',
+        armor: 'ash_mantle',
+        relic: 'ember_brooch',
+        spell: 'spell_ground_slam',
+      },
+      lyra: {
+        weapon: 'starlight_astrolabe',
+        armor: null,
+        relic: null,
+        spell: 'spell_starfall_nova',
+      },
+      bram: {
+        weapon: 'bram_warhammer',
+        armor: null,
+        relic: null,
+        spell: null,
+      },
+      silas: { weapon: null, armor: null, relic: null, spell: null },
+    },
+    victories: 0,
+  };
+}
+
+export class GameProgress {
+  data: SaveData;
+
+  constructor() {
+    this.data = this.load();
+  }
+
+  private load(): SaveData {
+    try {
+      const raw = window.localStorage.getItem(SAVE_KEY);
+      if (!raw) return defaultSave();
+      const parsed = JSON.parse(raw) as Partial<SaveData>;
+      if (parsed.version !== 1) return defaultSave();
+      const base = defaultSave();
+      return {
+        ...base,
+        ...parsed,
+        loadouts: { ...base.loadouts, ...(parsed.loadouts ?? {}) },
+      };
+    } catch {
+      return defaultSave();
+    }
+  }
+
+  save(): void {
+    try {
+      window.localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+    } catch {
+      // ignore quota/private-mode errors
+    }
+  }
+
+  resetSave(): void {
+    this.data = defaultSave();
+    this.save();
+  }
+
+  hasPartyMember(id: CharacterId): boolean {
+    return this.data.unlockedParty.includes(id);
+  }
+
+  unlockPartyMember(id: CharacterId): boolean {
+    if (this.hasPartyMember(id)) return false;
+    this.data.unlockedParty.push(id);
+    this.save();
+    return true;
+  }
+
+  grantItem(itemId: string): boolean {
+    if (!ITEMS[itemId] || this.data.inventory.includes(itemId)) return false;
+    this.data.inventory.push(itemId);
+    this.save();
+    return true;
+  }
+
+  equip(charId: CharacterId, itemId: string): boolean {
+    const item = ITEMS[itemId];
+    if (!item || !this.data.inventory.includes(itemId)) return false;
+    if (item.owner && item.owner !== charId) return false;
+    this.data.loadouts[charId][item.slot] = itemId;
+    this.save();
+    return true;
+  }
+
+  getEquippedItem(charId: CharacterId, slot: EquipSlot): GearItem | null {
+    const id = this.data.loadouts[charId]?.[slot];
+    return id ? (ITEMS[id] ?? null) : null;
+  }
+
+  grantPrologueClearRewards(): void {
+    this.data.prologueCleared = true;
+    this.data.victories++;
+    this.unlockPartyMember('lyra');
+    this.grantItem('warden_emberblade');
+    this.grantItem('obsidian_plate');
+    this.grantItem('starlight_astrolabe');
+    this.grantItem('spell_starfall_nova');
+    this.save();
+  }
+
+  grantAct1ClearRewards(): void {
+    this.data.act1Cleared = true;
+    this.data.victories++;
+    this.unlockPartyMember('bram');
+    this.grantItem('bram_warhammer');
+    this.grantItem('forge_king_plate');
+    this.grantItem('forge_soul_sigil');
+    this.save();
+  }
+
+  computeStats(charId: CharacterId): ComputedStats {
+    const prof = CHARACTERS[charId];
+    const loadout = this.data.loadouts[charId];
+    let maxHp = prof.baseHp;
+    let atk = prof.baseAtk;
+    let crit = prof.baseCrit;
+    let speedPct = 0;
+    let cdReduce = 0;
+    let dmgReduce = 0;
+    let slashPalette: string[] | undefined;
+    let hasDodgeHeal = false;
+    let hasStarfallSlam = false;
+
+    for (const slot of ['weapon', 'armor', 'relic', 'spell'] as const) {
+      const id = loadout?.[slot];
+      const item = id ? ITEMS[id] : undefined;
+      if (!item) continue;
+      maxHp += item.stats.hp ?? 0;
+      atk += item.stats.atk ?? 0;
+      crit += item.stats.crit ?? 0;
+      speedPct += item.stats.speed ?? 0;
+      cdReduce += item.stats.cdReduce ?? 0;
+      dmgReduce += item.stats.dmgReduce ?? 0;
+      if (item.slashPalette) slashPalette = item.slashPalette;
+      if (item.passive === 'dodge_heal') hasDodgeHeal = true;
+      if (item.passive === 'starfall_slam') hasStarfallSlam = true;
+    }
+
+    return {
+      maxHp,
+      atk,
+      atkMult: atk / prof.baseAtk,
+      critChance: Math.min(85, crit),
+      speedMult: 1 + speedPct / 100,
+      cdMult: Math.max(0.45, 1 - cdReduce / 100),
+      dmgReduce: Math.min(0.55, dmgReduce / 100),
+      slashPalette,
+      hasDodgeHeal,
+      hasStarfallSlam,
+    };
+  }
+}

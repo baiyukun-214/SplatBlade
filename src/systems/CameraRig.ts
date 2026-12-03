@@ -1,0 +1,178 @@
+// The camera: a 2.5D diorama view that defaults to 45° from the +z side,
+// with smooth orbit (Q/E or right-drag), wheel zoom, dash FOV punch,
+// decaying combat camera shake, and reset back to the default angle.
+
+import * as THREE from 'three';
+
+export interface CameraRigOptions {
+  fov?: number;
+  pitchDeg?: number;
+  distance?: number;
+  height?: number;
+  lag?: number;
+  lookAhead?: number;
+  near?: number;
+  far?: number;
+}
+
+const ZERO = new THREE.Vector3();
+const MIN_DISTANCE = 16;
+const MAX_DISTANCE = 44;
+const DEFAULT_DISTANCE = 30;
+const DEFAULT_PITCH = 42;
+const ORBIT_KEY_SPEED = 1.6;
+const DRAG_SENSITIVITY = 0.0065;
+
+export class CameraRig {
+  readonly camera: THREE.PerspectiveCamera;
+  pitchDeg: number;
+  distance: number;
+  yaw = 0;
+
+  private targetYaw = 0;
+  private targetDistance: number;
+  private readonly baseFov: number;
+  private fovOffset = 0;
+  private readonly offset = new THREE.Vector3();
+  private readonly focus = new THREE.Vector3();
+  private readonly wanted = new THREE.Vector3();
+  private readonly shakeOffset = new THREE.Vector3();
+  private readonly lookHeight: number;
+  private readonly lag: number;
+  private readonly lookAhead: number;
+
+  private shakeTrauma = 0;
+  private shakeDecay = 3.5;
+  private shakeTime = 0;
+
+  constructor({
+    fov = 30,
+    pitchDeg = DEFAULT_PITCH,
+    distance = DEFAULT_DISTANCE,
+    height = 0.9,
+    lag = 0.14,
+    lookAhead = 1.5,
+    near = 0.5,
+    far = 260,
+  }: CameraRigOptions = {}) {
+    this.baseFov = fov;
+    this.pitchDeg = pitchDeg;
+    this.distance = distance;
+    this.targetDistance = distance;
+    this.lookHeight = height;
+    this.lag = lag;
+    this.lookAhead = lookAhead;
+    this.camera = new THREE.PerspectiveCamera(fov, 1, near, far);
+    this.recomputeOffset();
+  }
+
+  setAspect(aspect: number): void {
+    if (this.camera.aspect === aspect) return;
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setPitchDeg(deg: number): void {
+    this.pitchDeg = THREE.MathUtils.clamp(deg, 25, 68);
+    this.recomputeOffset();
+  }
+
+  setDistance(dist: number): void {
+    this.targetDistance = THREE.MathUtils.clamp(dist, MIN_DISTANCE, MAX_DISTANCE);
+  }
+
+  addShake(trauma: number, duration = 0.25): void {
+    this.shakeTrauma = Math.min(1.2, Math.max(this.shakeTrauma, trauma));
+    this.shakeDecay = Math.max(1.5, 1 / Math.max(duration, 0.08));
+  }
+
+  orbitKey(dir: number, dt: number): void {
+    if (dir !== 0) this.targetYaw += dir * ORBIT_KEY_SPEED * dt;
+  }
+
+  orbitDrag(deltaPx: number): void {
+    if (deltaPx !== 0) this.targetYaw -= deltaPx * DRAG_SENSITIVITY;
+  }
+
+  zoomWheel(delta: number): void {
+    if (delta !== 0) {
+      this.targetDistance = THREE.MathUtils.clamp(this.targetDistance + delta * 0.018, MIN_DISTANCE, MAX_DISTANCE);
+    }
+  }
+
+  resetView(): void {
+    this.targetYaw = 0;
+    this.targetDistance = DEFAULT_DISTANCE;
+    this.pitchDeg = DEFAULT_PITCH;
+  }
+
+  snapTo(target: THREE.Vector3, velocity: THREE.Vector3 = ZERO): void {
+    this.yaw = this.targetYaw;
+    this.distance = this.targetDistance;
+    this.recomputeOffset();
+    this.lookPoint(target, velocity, this.focus);
+    this.shakeTrauma = 0;
+    this.shakeOffset.set(0, 0, 0);
+    this.place();
+  }
+
+  update(dt: number, target: THREE.Vector3, velocity: THREE.Vector3 = ZERO, dashing = false): void {
+    const smooth = 1 - Math.exp(-dt * 12);
+    this.yaw += (this.targetYaw - this.yaw) * smooth;
+    this.distance += (this.targetDistance - this.distance) * smooth;
+    this.recomputeOffset();
+
+    // Subtle FOV punch during dash
+    const wantFovOffset = dashing ? 1.9 : 0;
+    const fovSpeed = dashing ? 18 : 9;
+    this.fovOffset += (wantFovOffset - this.fovOffset) * (1 - Math.exp(-dt * fovSpeed));
+    const nextFov = this.baseFov + this.fovOffset;
+    if (Math.abs(this.camera.fov - nextFov) > 0.005) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Decaying multi-frequency screen shake (runs smoothly even during hitstop)
+    if (this.shakeTrauma > 0.001) {
+      this.shakeTime += dt * 42;
+      const amp = this.shakeTrauma * this.shakeTrauma * 0.42;
+      this.shakeOffset.set(
+        (Math.sin(this.shakeTime * 1.13) + Math.cos(this.shakeTime * 2.47) * 0.5) * amp,
+        (Math.cos(this.shakeTime * 1.37) + Math.sin(this.shakeTime * 2.11) * 0.5) * amp * 0.75,
+        Math.sin(this.shakeTime * 1.71) * amp * 0.5,
+      );
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - this.shakeDecay * dt);
+    } else {
+      this.shakeOffset.set(0, 0, 0);
+    }
+
+    this.lookPoint(target, velocity, this.wanted);
+    const followLag = dashing ? this.lag * 0.85 : this.lag;
+    this.focus.lerp(this.wanted, 1 - Math.exp(-dt / followLag));
+    this.place();
+  }
+
+  private recomputeOffset(): void {
+    const pitch = THREE.MathUtils.degToRad(this.pitchDeg);
+    const horiz = Math.cos(pitch) * this.distance;
+    const vert = Math.sin(pitch) * this.distance;
+    this.offset.set(Math.sin(this.yaw) * horiz, vert, Math.cos(this.yaw) * horiz);
+  }
+
+  private lookPoint(target: THREE.Vector3, velocity: THREE.Vector3, out: THREE.Vector3): void {
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const lead = speed > 0.01 ? Math.min(this.lookAhead, speed * 0.17) : 0;
+    out.set(target.x, target.y + this.lookHeight, target.z);
+    if (lead > 0) out.addScaledVector(velocity, lead / speed);
+  }
+
+  private place(): void {
+    this.camera.position.copy(this.focus).add(this.offset).add(this.shakeOffset);
+    this.camera.lookAt(
+      this.focus.x + this.shakeOffset.x * 0.45,
+      this.focus.y + this.shakeOffset.y * 0.45,
+      this.focus.z + this.shakeOffset.z * 0.45,
+    );
+    this.camera.updateMatrixWorld();
+  }
+}

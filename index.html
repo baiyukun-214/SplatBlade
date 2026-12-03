@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a12" />
+    <link rel="icon" href="data:," />
+    <title>SplatBlade</title>
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="SplatBlade game canvas"></canvas>
+    <div id="overlay" class="overlay" aria-live="polite">loading…</div>
+    <div id="hud-hint" class="hint">WASD 移动 · SPACE 翻滚 · 左键/1 连斩 · 2 破防 · 3 法术 · C 装备/队伍 · V 连携 · ` 调参</div>
+    <div id="fps" class="fps" aria-hidden="true"></div>
+    <script>
+      // Self-test aid: keeps every console error or warning, and every uncaught
+      // error, from the very first moment of the page, in window.__SPLATBLADE_CONSOLE__.
+      (() => {
+        const log = [];
+        window.__SPLATBLADE_CONSOLE__ = log;
+        const keep = (level, text) => log.length < 200 && log.push({ level, text });
+        for (const level of ['error', 'warn', 'warning']) {
+          const original = console[level].bind(console);
+          console[level] = (...args) => {
+            keep(level, args.map((a) => (a instanceof Error ? a.stack || a.message : String(a))).join(' '));
+            original(...args);
+          };
+        }
+        addEventListener('error', (event) => keep('error', String(event.error?.stack || event.message || event)));
+        addEventListener('unhandledrejection', (event) => keep('error', `unhandled rejection: ${String(event.reason?.stack || event.reason)}`));
+      })();
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
