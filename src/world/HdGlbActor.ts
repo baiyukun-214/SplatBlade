@@ -150,6 +150,18 @@ function bindEquipment(model: THREE.Group, name: string, asset: ActorAsset | und
     );
     glint.name = 'WeaponStarGlint';
     weaponTip.add(glint);
+  } else if (weaponTip && (name === 'boss' || name === 'patrol')) {
+    const emberCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(name === 'boss' ? 0.14 : 0.085, 0),
+      new THREE.MeshBasicMaterial({ color: 0xff6b24, transparent: true, opacity: 0.88 }),
+    );
+    emberCore.name = 'BossWeaponFlame';
+    const emberHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(name === 'boss' ? 0.22 : 0.13, 0.025, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffcf4d, transparent: true, opacity: 0.75 }),
+    );
+    emberHalo.name = 'BossWeaponHalo';
+    weaponTip.add(emberCore, emberHalo);
   }
   return {
     sockets: {
@@ -282,6 +294,55 @@ function normalizeAndBindActor(
   const capeHasAnimation = cape && animations.some((clip) => clip.tracks.some((track) => track.name.startsWith(`${cape.name}.`)));
   const capeRest = cape && !capeHasAnimation ? cape.rotation.clone() : undefined;
 
+  // Persistent Boss & Elite Monster VFX Aura (rotating ground rune ring, rising embers & pulsing point light)
+  const isMonster = name === 'boss' || name === 'patrol';
+  let auraOuterRing: THREE.Mesh | null = null;
+  let auraInnerRing: THREE.Mesh | null = null;
+  let auraLight: THREE.PointLight | null = null;
+  const auraWisps: Array<{ mesh: THREE.Mesh; radius: number; speed: number; phase: number; maxY: number }> = [];
+  if (isMonster) {
+    const isBigBoss = name === 'boss';
+    const primaryHex = isBigBoss ? 0xff4a1f : 0xd8484e;
+    const accentHex = isBigBoss ? 0xffc44d : 0xff7a4d;
+    const baseR = isBigBoss ? 1.15 : 0.68;
+
+    auraOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(baseR * 0.86, baseR, 28),
+      new THREE.MeshBasicMaterial({ color: primaryHex, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    auraOuterRing.rotation.x = -Math.PI / 2;
+    auraOuterRing.position.y = 0.05;
+    root.add(auraOuterRing);
+
+    auraInnerRing = new THREE.Mesh(
+      new THREE.RingGeometry(baseR * 0.52, baseR * 0.6, 6),
+      new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    auraInnerRing.rotation.x = -Math.PI / 2;
+    auraInnerRing.position.y = 0.07;
+    root.add(auraInnerRing);
+
+    const wispCount = isBigBoss ? 12 : 6;
+    const wispGeo = new THREE.OctahedronGeometry(isBigBoss ? 0.095 : 0.06, 0);
+    const wispMatPrimary = new THREE.MeshBasicMaterial({ color: primaryHex, transparent: true, opacity: 0.88 });
+    const wispMatAccent = new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.92 });
+    for (let i = 0; i < wispCount; i++) {
+      const m = new THREE.Mesh(wispGeo, i % 2 === 0 ? wispMatPrimary : wispMatAccent);
+      root.add(m);
+      auraWisps.push({
+        mesh: m,
+        radius: baseR * (0.55 + (i % 3) * 0.22),
+        speed: 1.15 + (i % 4) * 0.24,
+        phase: (i / wispCount) * Math.PI * 2,
+        maxY: targetHeight * 1.08,
+      });
+    }
+
+    auraLight = new THREE.PointLight(primaryHex, isBigBoss ? 8.5 : 4.2, isBigBoss ? 8.5 : 5.0, 1.8);
+    auraLight.position.set(0, targetHeight * 0.62, 0.25);
+    root.add(auraLight);
+  }
+
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map<string, THREE.AnimationAction>();
   const clips: string[] = [];
@@ -376,6 +437,35 @@ function normalizeAndBindActor(
         const running = currentPose === 'run' || currentPose === 'dash';
         cape.rotation.x = capeRest.x - (running ? 0.14 : 0.0) + Math.sin(actorTime * (running ? 6.1 : 2.6)) * 0.045;
         cape.rotation.z = capeRest.z + Math.sin(actorTime * 2.8) * 0.025;
+      }
+      if (auraOuterRing && auraInnerRing) {
+        auraOuterRing.rotation.z = actorTime * 0.75;
+        auraInnerRing.rotation.z = -actorTime * 1.25;
+        const pulse = 0.94 + 0.09 * Math.sin(actorTime * 4.5);
+        auraOuterRing.scale.setScalar(pulse);
+      }
+      if (auraLight) {
+        auraLight.intensity = (name === 'boss' ? 8.5 : 4.2) * (0.82 + 0.28 * Math.sin(actorTime * 6.4));
+      }
+      for (let i = 0; i < auraWisps.length; i++) {
+        const w = auraWisps[i];
+        const u = (actorTime * 0.42 * w.speed + i / auraWisps.length) % 1;
+        const ang = actorTime * w.speed + w.phase;
+        const r = w.radius * (1.0 - u * 0.28);
+        w.mesh.position.set(Math.cos(ang) * r, 0.12 + u * w.maxY, Math.sin(ang) * r);
+        w.mesh.rotation.set(actorTime * 2.4 + w.phase, actorTime * 3.1, 0);
+        w.mesh.scale.setScalar(Math.sin(u * Math.PI) * 1.25);
+      }
+      const flame = sockets.weaponTip?.getObjectByName('BossWeaponFlame');
+      const halo = sockets.weaponTip?.getObjectByName('BossWeaponHalo');
+      if (flame) {
+        const s = 0.85 + 0.3 * Math.sin(actorTime * 12);
+        flame.scale.set(s, s * 1.35, s);
+        flame.rotation.y = actorTime * 3.5;
+      }
+      if (halo) {
+        halo.rotation.z = actorTime * 2.2;
+        halo.rotation.x = Math.sin(actorTime * 1.8) * 0.6;
       }
       if (oneShotReturnTimer > 0) {
         oneShotReturnTimer -= dt;
