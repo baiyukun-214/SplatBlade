@@ -1,7 +1,6 @@
 // Astral Chapter Star-Map Modal [Tab]:
-// Lets players warp seamlessly between the Hub Sanctum, Prologue (Ruin Tundra),
-// Act I (Molten Forge — new 28-color obsidian-magma palette + Bram joins!),
-// and previews Act II (Frost Sanctum).
+// Warps seamlessly between Dawnstar Citadel (Hub), Prologue, Act I (Molten Forge),
+// Act II (Frost Sanctum — Silas Rival Duel), and Finale (Void Clocktower — 4-Hero Dual Ending!).
 
 import type { GameProgress } from '../story/GameProgress';
 import { CHAPTERS, type ChapterId } from '../world/ChapterData';
@@ -39,18 +38,41 @@ export class ChapterMapModal {
 
   render(): void {
     const clearedPrologue = this.progress.data.prologueCleared;
-    const order: ChapterId[] = ['hub', 'prologue', 'act1'];
+    const clearedAct1 = this.progress.data.act1Cleared;
+    const clearedAct2 = this.progress.data.act2Cleared;
+    const ending = this.progress.data.endingTag;
+    const bestSpire = this.progress.data.bestSpireFloor ?? 0;
+    const order: ChapterId[] = ['hub', 'spire', 'prologue', 'act1', 'act2', 'finale'];
+    if (this.progress.data.secretShrineUnlocked) order.push('secret_shrine');
 
     const cards = order
       .map((id) => {
         const ch = CHAPTERS[id];
-        const locked = !!ch.requiresPrologue && !clearedPrologue;
+        const locked =
+          (!!ch.requiresPrologue && !clearedPrologue) ||
+          (!!ch.requiresAct1 && !clearedAct1) ||
+          (!!ch.requiresAct2 && !clearedAct2);
+        const lockHint = ch.requiresAct2
+          ? '通关第二幕后解锁'
+          : ch.requiresAct1
+            ? '通关第一幕后解锁'
+            : '通关序章后解锁';
         const active = id === this.currentChapter;
+        const badge =
+          id === 'spire' && bestSpire > 0
+            ? `· 最高第 ${bestSpire} 层`
+            : id === 'finale' && ending
+              ? ending === 'crown'
+                ? '· 已达成结局A 晨星重光'
+                : '· 已达成结局B 碎星黎明'
+              : active
+                ? '· 当前所在'
+                : '';
         return `
           <button type="button" class="map-node ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-ch="${id}">
-            <div class="mn-code">${ch.code} ${active ? '· 当前所在' : ''}</div>
+            <div class="mn-code">${ch.code} ${badge}</div>
             <div class="mn-name">${ch.name}</div>
-            <div class="mn-sub">${locked ? '通关序章后解锁' : ch.subtitle}</div>
+            <div class="mn-sub">${locked ? lockHint : ch.subtitle}</div>
             <div class="mn-desc">${ch.desc}</div>
           </button>
         `;
@@ -60,17 +82,11 @@ export class ChapterMapModal {
     this.root.innerHTML = `
       <div class="equip-shell map-shell">
         <div class="equip-header">
-          <div class="equip-title">ASTRAL CHART · 碎星浮岛航线图</div>
+          <div class="equip-title">ASTRAL CHART · 晨星王国远征星图</div>
           <button type="button" class="equip-close map-close">关闭 [TAB / ESC]</button>
         </div>
         <div class="map-grid">
           ${cards}
-          <div class="map-node locked preview">
-            <div class="mn-code">ACT II · 敬请期待</div>
-            <div class="mn-name">第二幕 · 霜寂星坛</div>
-            <div class="mn-sub">先敌后友 · 霜刃影武者「塞拉斯」</div>
-            <div class="mn-desc">时间冻结的冰晶圣所。塞拉斯立绘已就位，敬请期待下一章节更新。</div>
-          </div>
         </div>
       </div>
     `;

@@ -33,6 +33,7 @@ const ASSETS = [
     sources: [
       'tools/bake-kingdom.ts',
       'src/authoring/kingdom.ts',
+      'src/authoring/kingdomLayout.ts',
       'src/authoring/sdf.ts',
       'src/authoring/noise.ts',
       'src/authoring/lighting.ts',

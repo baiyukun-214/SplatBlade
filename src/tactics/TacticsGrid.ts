@@ -1,0 +1,419 @@
+// 3D HD-2D Pixel Tactical Grid Overlay, Path Preview Trail & Active Unit Ring.
+// Projects crisp pixel-framed squares with corner brackets & hazard stripes directly
+// onto arena.dio (y = 0.06), auto-detecting stone pillars as collision obstacles!
+
+import * as THREE from 'three';
+import type { Obstacle } from '../authoring/arena';
+import type { GridCoord } from './TacticsTypes';
+
+export const TILE_SIZE = 1.9;
+export const GRID_HALF = 5; // [-5..5] -> 11x11 clipped to circular arena
+
+export type TileState = 'none' | 'move' | 'range' | 'aoe' | 'hazard' | 'active' | 'hover';
+
+interface TileCell {
+  gx: number;
+  gz: number;
+  walkable: boolean;
+  isPillar: boolean;
+  worldX: number;
+  worldZ: number;
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+}
+
+const STATE_COLORS: Record<TileState, { color: number; opacity: number }> = {
+  none: { color: 0x8eb4db, opacity: 0.16 },
+  move: { color: 0x4cb8ff, opacity: 0.56 },
+  range: { color: 0xe8484e, opacity: 0.44 },
+  aoe: { color: 0xffcf4d, opacity: 0.78 },
+  hazard: { color: 0xff4518, opacity: 0.74 },
+  active: { color: 0x6ae89c, opacity: 0.72 },
+  hover: { color: 0xffffff, opacity: 0.85 },
+};
+
+export function tileKey(gx: number, gz: number): string {
+  return `${gx},${gz}`;
+}
+
+export function manhattan(a: GridCoord, b: GridCoord): number {
+  return Math.abs(a.gx - b.gx) + Math.abs(a.gz - b.gz);
+}
+
+/** Creates a crisp 32×32 pixel-art tactical tile texture with bevel & corner brackets. */
+function makePixelTileTexture(striped: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 32, 32);
+
+  // Inner soft fill
+  ctx.fillStyle = striped ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.36)';
+  ctx.fillRect(2, 2, 28, 28);
+
+  if (striped) {
+    // Diagonal warning stripes for Boss telegraphed hazard tiles
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (let i = -32; i < 64; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(i, 2);
+      ctx.lineTo(i + 4, 2);
+      ctx.lineTo(i - 24, 30);
+      ctx.lineTo(i - 28, 30);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Crisp outer 1px border
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 30, 30);
+
+  // Bright 4px corner brackets
+  ctx.fillStyle = '#ffffff';
+  const corners = [
+    [1, 1],
+    [25, 1],
+    [1, 25],
+    [25, 25],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.fillRect(cx, cy, 6, 2);
+    ctx.fillRect(cx, cy, 2, 6);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+export class TacticsGrid {
+  readonly group = new THREE.Group();
+  private readonly cells = new Map<string, TileCell>();
+  private readonly tileGeo: THREE.PlaneGeometry;
+  private readonly normalTex: THREE.CanvasTexture;
+  private readonly hazardTex: THREE.CanvasTexture;
+  private readonly activeRing: THREE.Mesh;
+  private readonly pathGroup = new THREE.Group();
+  private readonly dotGeo: THREE.OctahedronGeometry;
+  private readonly dotMat: THREE.MeshBasicMaterial;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly invMatrix = new THREE.Matrix4();
+  private readonly hitPoint = new THREE.Vector3();
+
+  private hazardKeys = new Set<string>();
+  private moveKeys = new Set<string>();
+  private rangeKeys = new Set<string>();
+  private aoeKeys = new Set<string>();
+  private activeKey: string | null = null;
+  private hoverKey: string | null = null;
+
+  constructor() {
+    this.group.visible = false;
+    this.tileGeo = new THREE.PlaneGeometry(TILE_SIZE * 0.92, TILE_SIZE * 0.92);
+    this.tileGeo.rotateX(-Math.PI / 2);
+    this.normalTex = makePixelTileTexture(false);
+    this.hazardTex = makePixelTileTexture(true);
+
+    // Glowing octagonal selection ring under active unit
+    const ringGeo = new THREE.RingGeometry(0.62, 0.82, 8);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xecc453,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.activeRing = new THREE.Mesh(ringGeo, ringMat);
+    this.activeRing.position.y = 0.1;
+    this.activeRing.visible = false;
+    this.group.add(this.activeRing);
+
+    this.dotGeo = new THREE.OctahedronGeometry(0.18, 0);
+    this.dotMat = new THREE.MeshBasicMaterial({ color: 0x8ad8ff });
+    this.group.add(this.pathGroup);
+  }
+
+  /** Builds the circular tactical board from arena radius & pillar obstacles. */
+  build(playRadius: number, obstacles: readonly Obstacle[]): void {
+    this.clearMeshes();
+    const maxR = Math.min(playRadius - 0.3, (GRID_HALF + 0.35) * TILE_SIZE);
+
+    for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
+      for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+        const wx = gx * TILE_SIZE;
+        const wz = gz * TILE_SIZE;
+        if (Math.hypot(wx, wz) > maxR) continue;
+
+        let isPillar = false;
+        for (const ob of obstacles) {
+          if (Math.hypot(wx - ob.x, wz - ob.z) < ob.r + TILE_SIZE * 0.35) {
+            isPillar = true;
+            break;
+          }
+        }
+
+        const mat = new THREE.MeshBasicMaterial({
+          map: this.normalTex,
+          color: isPillar ? 0x6b4a3a : STATE_COLORS.none.color,
+          transparent: true,
+          opacity: isPillar ? 0.14 : STATE_COLORS.none.opacity,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(this.tileGeo, mat);
+        mesh.position.set(wx, 0.06, wz);
+        this.group.add(mesh);
+
+        this.cells.set(tileKey(gx, gz), {
+          gx,
+          gz,
+          walkable: !isPillar,
+          isPillar,
+          worldX: wx,
+          worldZ: wz,
+          mesh,
+          mat,
+        });
+      }
+    }
+  }
+
+  setVisible(on: boolean): void {
+    this.group.visible = on;
+    if (!on) {
+      this.activeRing.visible = false;
+      this.setPreviewPath([]);
+    }
+  }
+
+  hasTile(gx: number, gz: number): boolean {
+    return this.cells.has(tileKey(gx, gz));
+  }
+
+  isWalkable(gx: number, gz: number): boolean {
+    return !!this.cells.get(tileKey(gx, gz))?.walkable;
+  }
+
+  isPillar(gx: number, gz: number): boolean {
+    return !!this.cells.get(tileKey(gx, gz))?.isPillar;
+  }
+
+  gridToWorld(gx: number, gz: number, out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(gx * TILE_SIZE, 0, gz * TILE_SIZE);
+  }
+
+  /** Renders glowing 3D stepping diamonds along the hovered BFS move path. */
+  setPreviewPath(path: GridCoord[]): void {
+    while (this.pathGroup.children.length > 0) {
+      this.pathGroup.remove(this.pathGroup.children[0]);
+    }
+    if (path.length <= 1) return;
+    for (let i = 1; i < path.length; i++) {
+      const m = new THREE.Mesh(this.dotGeo, this.dotMat);
+      const isLast = i === path.length - 1;
+      m.position.set(path[i].gx * TILE_SIZE, isLast ? 0.34 : 0.22, path[i].gz * TILE_SIZE);
+      m.scale.setScalar(isLast ? 1.45 : 0.9);
+      this.pathGroup.add(m);
+    }
+  }
+
+  /** Raycasts screen NDC coordinates onto the tactical grid in local island space. */
+  pickTile(ndcX: number, ndcY: number, camera: THREE.Camera): GridCoord | null {
+    if (!this.group.visible) return null;
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+    this.group.updateWorldMatrix(true, false);
+    this.invMatrix.copy(this.group.matrixWorld).invert();
+    const localRay = this.raycaster.ray.clone().applyMatrix4(this.invMatrix);
+    if (!localRay.intersectPlane(this.groundPlane, this.hitPoint)) return null;
+
+    const gx = Math.round(this.hitPoint.x / TILE_SIZE);
+    const gz = Math.round(this.hitPoint.z / TILE_SIZE);
+    if (!this.cells.has(tileKey(gx, gz))) return null;
+    return { gx, gz };
+  }
+
+  /** BFS reachable tiles within `moveRange`, avoiding pillars and `blockedKeys`. */
+  getReachable(start: GridCoord, moveRange: number, blockedKeys: Set<string>): Map<string, GridCoord[]> {
+    const paths = new Map<string, GridCoord[]>();
+    const startK = tileKey(start.gx, start.gz);
+    paths.set(startK, [start]);
+    const queue: Array<{ gx: number; gz: number; dist: number }> = [{ gx: start.gx, gz: start.gz, dist: 0 }];
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur.dist >= moveRange) continue;
+      const curPath = paths.get(tileKey(cur.gx, cur.gz))!;
+      for (const [dx, dz] of dirs) {
+        const nx = cur.gx + dx;
+        const nz = cur.gz + dz;
+        const nk = tileKey(nx, nz);
+        if (paths.has(nk)) continue;
+        if (!this.isWalkable(nx, nz)) continue;
+        if (blockedKeys.has(nk)) continue;
+        paths.set(nk, [...curPath, { gx: nx, gz: nz }]);
+        queue.push({ gx: nx, gz: nz, dist: cur.dist + 1 });
+      }
+    }
+    paths.delete(startK);
+    return paths;
+  }
+
+  /** Returns all walkable tiles within Manhattan [minR, maxR] of origin. */
+  getTilesInRange(origin: GridCoord, minR: number, maxR: number): GridCoord[] {
+    const out: GridCoord[] = [];
+    for (const cell of this.cells.values()) {
+      if (!cell.walkable) continue;
+      const d = Math.abs(cell.gx - origin.gx) + Math.abs(cell.gz - origin.gz);
+      if (d >= minR && d <= maxR) out.push({ gx: cell.gx, gz: cell.gz });
+    }
+    return out;
+  }
+
+  /** Computes AOE tiles affected by a skill cast from `origin` toward `target`. */
+  getSkillAoe(
+    origin: GridCoord,
+    target: GridCoord,
+    shape: 'single' | 'line' | 'cross' | 'diamond' | 'around_self',
+    size: number,
+  ): GridCoord[] {
+    const out: GridCoord[] = [];
+    const addIfValid = (gx: number, gz: number) => {
+      if (this.isWalkable(gx, gz)) out.push({ gx, gz });
+    };
+
+    if (shape === 'single') {
+      addIfValid(target.gx, target.gz);
+    } else if (shape === 'line') {
+      const dx = target.gx - origin.gx;
+      const dz = target.gz - origin.gz;
+      let sx = 0;
+      let sz = 0;
+      if (Math.abs(dx) >= Math.abs(dz)) sx = dx >= 0 ? 1 : -1;
+      else sz = dz >= 0 ? 1 : -1;
+      for (let i = 1; i <= size; i++) {
+        const gx = origin.gx + sx * i;
+        const gz = origin.gz + sz * i;
+        if (this.isPillar(gx, gz)) break;
+        addIfValid(gx, gz);
+      }
+    } else if (shape === 'cross') {
+      addIfValid(target.gx, target.gz);
+      for (let i = 1; i <= size; i++) {
+        addIfValid(target.gx + i, target.gz);
+        addIfValid(target.gx - i, target.gz);
+        addIfValid(target.gx, target.gz + i);
+        addIfValid(target.gx, target.gz - i);
+      }
+    } else if (shape === 'diamond' || shape === 'around_self') {
+      const center = shape === 'around_self' ? origin : target;
+      for (let dz = -size; dz <= size; dz++) {
+        for (let dx = -size; dx <= size; dx++) {
+          if (Math.abs(dx) + Math.abs(dz) <= size) {
+            addIfValid(center.gx + dx, center.gz + dz);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  setHighlights(opts: {
+    move?: Iterable<string>;
+    range?: Iterable<string>;
+    aoe?: Iterable<string>;
+    hazard?: Iterable<string>;
+    active?: string | null;
+    hover?: string | null;
+  }): void {
+    if (opts.move !== undefined) this.moveKeys = new Set(opts.move);
+    if (opts.range !== undefined) this.rangeKeys = new Set(opts.range);
+    if (opts.aoe !== undefined) this.aoeKeys = new Set(opts.aoe);
+    if (opts.hazard !== undefined) this.hazardKeys = new Set(opts.hazard);
+    if (opts.active !== undefined) this.activeKey = opts.active;
+    if (opts.hover !== undefined) this.hoverKey = opts.hover;
+
+    if (this.activeKey && this.cells.has(this.activeKey)) {
+      const c = this.cells.get(this.activeKey)!;
+      this.activeRing.position.set(c.worldX, 0.1, c.worldZ);
+      this.activeRing.visible = true;
+    } else {
+      this.activeRing.visible = false;
+    }
+  }
+
+  updateVisuals(t: number): void {
+    if (!this.group.visible) return;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 5.0);
+    const hazardPulse = 0.74 + 0.26 * Math.sin(t * 7.8);
+
+    if (this.activeRing.visible) {
+      this.activeRing.rotation.y = t * 1.4;
+      const s = 0.96 + 0.06 * Math.sin(t * 5.5);
+      this.activeRing.scale.set(s, 1, s);
+    }
+
+    for (let i = 0; i < this.pathGroup.children.length; i++) {
+      const m = this.pathGroup.children[i];
+      m.rotation.y = t * 3.5 + i * 0.6;
+    }
+
+    for (const [key, cell] of this.cells) {
+      if (cell.isPillar) {
+        cell.mat.color.setHex(0x6b4a3a);
+        cell.mat.opacity = 0.14;
+        continue;
+      }
+      const isHazard = this.hazardKeys.has(key);
+      let st: TileState = 'none';
+      if (key === this.hoverKey) st = 'hover';
+      else if (this.aoeKeys.has(key)) st = 'aoe';
+      else if (isHazard) st = 'hazard';
+      else if (this.rangeKeys.has(key)) st = 'range';
+      else if (this.moveKeys.has(key)) st = 'move';
+      else if (key === this.activeKey) st = 'active';
+
+      const wantTex = isHazard ? this.hazardTex : this.normalTex;
+      if (cell.mat.map !== wantTex) {
+        cell.mat.map = wantTex;
+        cell.mat.needsUpdate = true;
+      }
+
+      const cfg = STATE_COLORS[st];
+      cell.mat.color.setHex(cfg.color);
+      cell.mat.opacity = st === 'hazard' ? cfg.opacity * hazardPulse : st === 'none' ? cfg.opacity : cfg.opacity * pulse;
+    }
+  }
+
+  private clearMeshes(): void {
+    for (const cell of this.cells.values()) {
+      this.group.remove(cell.mesh);
+      cell.mat.dispose();
+    }
+    this.cells.clear();
+  }
+
+  dispose(): void {
+    this.clearMeshes();
+    this.setPreviewPath([]);
+    this.tileGeo.dispose();
+    this.normalTex.dispose();
+    this.hazardTex.dispose();
+    this.dotGeo.dispose();
+    this.dotMat.dispose();
+    (this.activeRing.geometry as THREE.BufferGeometry).dispose();
+    (this.activeRing.material as THREE.Material).dispose();
+  }
+}

@@ -114,9 +114,10 @@ export class PixelFxBillboard {
     this.mesh.renderOrder = opts.renderOrder ?? 20;
     this.mesh.frustumCulled = false;
 
-    // Ground-aligned effects lift vertically in world-Y so the crater stays
-    // pinned directly onto the arena floor telegraph center.
-    this.worldOffsetY = (this.align === 'ground' ? (oy - h * 0.5) * scale * 0.72 : 0) + (opts.yOffset ?? 0);
+    // Ground-aligned effects shift along the camera's local UP vector by
+    // (oy - h * 0.5) * scale so pixel (ox, oy) projects dead-center onto the
+    // exact 3D grid tile regardless of camera pitch or orbit angle!
+    this.worldOffsetY = (this.align === 'ground' ? (oy - h * 0.5) * scale : 0) + (opts.yOffset ?? 0);
     this.anchor.copy(position);
     this.mesh.position.set(position.x, position.y + this.worldOffsetY, position.z);
 
@@ -138,7 +139,12 @@ export class PixelFxBillboard {
     this.fx.update(dt);
     this.rasterize();
     this.mesh.quaternion.copy(camera.quaternion);
-    this.mesh.position.set(this.anchor.x, this.anchor.y + this.worldOffsetY, this.anchor.z);
+    if (this.align === 'ground') {
+      const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      this.mesh.position.copy(this.anchor).addScaledVector(camUp, this.worldOffsetY);
+    } else {
+      this.mesh.position.set(this.anchor.x, this.anchor.y + this.worldOffsetY, this.anchor.z);
+    }
   }
 
   dispose(): void {

@@ -17,7 +17,7 @@ export interface CameraRigOptions {
 
 const ZERO = new THREE.Vector3();
 const MIN_DISTANCE = 16;
-const MAX_DISTANCE = 44;
+const MAX_DISTANCE = 64;
 const DEFAULT_DISTANCE = 30;
 const DEFAULT_PITCH = 42;
 const ORBIT_KEY_SPEED = 1.6;
@@ -44,6 +44,8 @@ export class CameraRig {
   private shakeTrauma = 0;
   private shakeDecay = 3.5;
   private shakeTime = 0;
+  private zoomPunch = 0;
+  private zoomPunchDecay = 3.2;
 
   constructor({
     fov = 30,
@@ -86,6 +88,12 @@ export class CameraRig {
     this.shakeDecay = Math.max(1.5, 1 / Math.max(duration, 0.08));
   }
 
+  /** Subtle cinematic zoom-in punch (negative = zoom closer) for Ultimates & BREAK. */
+  triggerZoomPunch(deltaDist = -4.2, duration = 0.55): void {
+    this.zoomPunch = deltaDist;
+    this.zoomPunchDecay = 1 / Math.max(duration, 0.12);
+  }
+
   orbitKey(dir: number, dt: number): void {
     if (dir !== 0) this.targetYaw += dir * ORBIT_KEY_SPEED * dt;
   }
@@ -100,10 +108,15 @@ export class CameraRig {
     }
   }
 
-  resetView(): void {
-    this.targetYaw = 0;
-    this.targetDistance = DEFAULT_DISTANCE;
-    this.pitchDeg = DEFAULT_PITCH;
+  setPreset(distance: number, pitchDeg: number, resetYaw = true): void {
+    if (resetYaw) this.targetYaw = 0;
+    this.targetDistance = THREE.MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE);
+    this.pitchDeg = THREE.MathUtils.clamp(pitchDeg, 25, 68);
+    this.recomputeOffset();
+  }
+
+  resetView(distance = DEFAULT_DISTANCE, pitchDeg = DEFAULT_PITCH): void {
+    this.setPreset(distance, pitchDeg, true);
   }
 
   snapTo(target: THREE.Vector3, velocity: THREE.Vector3 = ZERO): void {
@@ -119,7 +132,13 @@ export class CameraRig {
   update(dt: number, target: THREE.Vector3, velocity: THREE.Vector3 = ZERO, dashing = false): void {
     const smooth = 1 - Math.exp(-dt * 12);
     this.yaw += (this.targetYaw - this.yaw) * smooth;
-    this.distance += (this.targetDistance - this.distance) * smooth;
+    if (Math.abs(this.zoomPunch) > 0.01) {
+      this.zoomPunch *= Math.exp(-dt * this.zoomPunchDecay * 3.2);
+    } else {
+      this.zoomPunch = 0;
+    }
+    const effTarget = THREE.MathUtils.clamp(this.targetDistance + this.zoomPunch, MIN_DISTANCE - 3, MAX_DISTANCE);
+    this.distance += (effTarget - this.distance) * smooth;
     this.recomputeOffset();
 
     // Subtle FOV punch during dash

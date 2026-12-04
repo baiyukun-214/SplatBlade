@@ -1,6 +1,7 @@
 // Crisp pixel-art Battle HUD + Boss Stagger/BREAK Bar + Intro Nameplate + Pause/End Modals.
 
 import * as THREE from 'three';
+import { TitleFxController } from './TitleFxController';
 
 export interface HudSnapshot {
   isHub: boolean;
@@ -24,6 +25,8 @@ export interface HudSnapshot {
   linkAvailable: boolean;
   linkCd: number;
   linkMaxCd: number;
+  skill2Label?: string;
+  skill3Label?: string;
   interactPrompt: string | null;
 }
 
@@ -37,6 +40,7 @@ export interface RunSummary {
 
 export interface BattleHudCallbacks {
   onStart: () => void;
+  onEnterKingdom: () => void;
   onResume: () => void;
   onRestart: () => void;
   onToggleMute: () => void;
@@ -65,6 +69,8 @@ export class BattleHud {
   private readonly cdSlam: HTMLDivElement;
   private readonly cdDash: HTMLDivElement;
   private readonly cdLink: HTMLDivElement;
+  private readonly skill2Lbl: HTMLSpanElement;
+  private readonly skill3Lbl: HTMLSpanElement;
   private readonly linkSlot: HTMLDivElement;
   private readonly interactBtn: HTMLButtonElement;
   private readonly floatLayer: HTMLDivElement;
@@ -74,6 +80,7 @@ export class BattleHud {
   private readonly endTitle: HTMLDivElement;
   private readonly endStats: HTMLDivElement;
   private readonly muteBadge: HTMLButtonElement;
+  private readonly titleFx: TitleFxController;
 
   private bossTrailPct = 100;
 
@@ -100,7 +107,7 @@ export class BattleHud {
         </div>
 
         <div class="boss-intro-banner hidden"></div>
-        <div class="hub-top-banner hidden">SANCTUM · 星火圣所（安全区）</div>
+        <div class="hub-top-banner hidden">DAWNSTAR CITADEL · 晨星王都（安全区）</div>
 
         <button type="button" class="interact-prompt hud-btn hidden"></button>
 
@@ -115,8 +122,8 @@ export class BattleHud {
           </div>
           <div class="skill-bar">
             <div class="skill-slot"><span class="skill-key">LMB/1</span><span class="skill-lbl">连斩</span></div>
-            <div class="skill-slot"><span class="skill-key">2</span><span class="skill-lbl" style="color:#8ad2ff">天雷突刺</span><div class="skill-cd" data-cd="crit"></div></div>
-            <div class="skill-slot"><span class="skill-key">3</span><span class="skill-lbl" style="color:#ff9b4a">烈焰龙卷</span><div class="skill-cd" data-cd="slam"></div></div>
+            <div class="skill-slot"><span class="skill-key">2</span><span class="skill-lbl skill2-lbl" style="color:#8ad2ff">天雷突刺</span><div class="skill-cd" data-cd="crit"></div></div>
+            <div class="skill-slot"><span class="skill-key">3</span><span class="skill-lbl skill3-lbl" style="color:#ff9b4a">烈焰龙卷</span><div class="skill-cd" data-cd="slam"></div></div>
             <div class="skill-slot"><span class="skill-key">SPC</span><span class="skill-lbl">翻滚</span><div class="skill-cd" data-cd="dash"></div></div>
             <div class="skill-slot link-slot hidden" style="border-color:#5fa8e8"><span class="skill-key">V</span><span class="skill-lbl" style="color:#ecc453">星陨奥义</span><div class="skill-cd" data-cd="link"></div></div>
           </div>
@@ -126,15 +133,28 @@ export class BattleHud {
       <div class="float-layer"></div>
 
       <div class="modal-overlay title-modal">
-        <div class="end-card title-card">
-          <div class="title-logo">SPLATBLADE</div>
-          <div class="title-sub">碎星远征 · HD-2D 像素浮岛动作 RPG</div>
-          <div class="title-tips">
-            <span>WASD 移动 · SPACE 无敌翻滚 · C 队伍与装备 · TAB 章节星图</span>
-            <span>左键/1 三段连斩 · 2 天雷突刺 · 3 烈焰龙卷 · V 星陨奥义</span>
-            <span class="tip-gold">提示：削空金色韧性条或诱使 Boss 撞柱触发 4 秒 BREAK (1.8× 伤害)</span>
+        <div class="title-bg-layer"></div>
+        <canvas class="title-fx-canvas"></canvas>
+        <div class="title-vignette"></div>
+        <div class="title-stage">
+          <div class="title-brand">
+            <div class="title-crest">✦ DAWNSTAR CHRONICLES · 晨星历 ✦</div>
+            <div class="title-logo">SPLATBLADE</div>
+            <div class="title-sub">碎星远征 · 星辉骑士团的归来</div>
+            <div class="title-tagline">
+              三年前碎星之夜坠落失忆的骑士，在边境小镇重拾剑锋——重返晨星王都，集结莱拉、布拉姆与塞拉斯，揭开星辉骑士团覆灭的真相。
+            </div>
+            <div class="title-menu">
+              <button type="button" class="title-menu-btn primary start-btn">▶ 开始冒险 / 继续征程 [ENTER]</button>
+              <button type="button" class="title-menu-btn kingdom-btn">🏰 直达晨星王都（主城与演武场）</button>
+              <button type="button" class="title-menu-btn title-mute-btn">🔊 音效与配乐：开启 [M]</button>
+            </div>
           </div>
-          <button type="button" class="end-btn start-btn">开始冒险 [SPACE / ENTER]</button>
+          <div class="title-footer-tips">
+            <span>WASD 移动 · SPACE 无敌翻滚 · C 队伍装备 · TAB 章节星图</span>
+            <span>左键/1 三连斩 · 2 天雷突刺 · 3 烈焰龙卷 · V 星陨奥义</span>
+            <span class="tip-gold">✦ 战斗中按 [F] 可弹反火球削韧 · 削空金色韧性条触发 4 秒 BREAK</span>
+          </div>
         </div>
       </div>
 
@@ -179,6 +199,8 @@ export class BattleHud {
     this.cdSlam = this.root.querySelector('[data-cd="slam"]')!;
     this.cdDash = this.root.querySelector('[data-cd="dash"]')!;
     this.cdLink = this.root.querySelector('[data-cd="link"]')!;
+    this.skill2Lbl = this.root.querySelector('.skill2-lbl')!;
+    this.skill3Lbl = this.root.querySelector('.skill3-lbl')!;
     this.linkSlot = this.root.querySelector('.link-slot')!;
     this.interactBtn = this.root.querySelector('.interact-prompt')!;
     this.floatLayer = this.root.querySelector('.float-layer')!;
@@ -190,6 +212,8 @@ export class BattleHud {
     this.muteBadge = this.root.querySelector('.mute-toggle-btn')!;
 
     this.root.querySelector('.start-btn')?.addEventListener('click', () => this.cb.onStart());
+    this.root.querySelector('.kingdom-btn')?.addEventListener('click', () => this.cb.onEnterKingdom());
+    this.root.querySelector('.title-mute-btn')?.addEventListener('click', () => this.cb.onToggleMute());
     this.root.querySelector('.resume-btn')?.addEventListener('click', () => this.cb.onResume());
     this.root.querySelector('.restart-pause-btn')?.addEventListener('click', () => this.cb.onRestart());
     this.root.querySelector('.restart-end-btn')?.addEventListener('click', () => this.cb.onRestart());
@@ -202,18 +226,32 @@ export class BattleHud {
     this.interactBtn.addEventListener('click', () => this.cb.onInteractClick());
     this.muteBadge.addEventListener('click', () => this.cb.onToggleMute());
     document.body.appendChild(this.root);
+
+    const fxCanvas = this.root.querySelector<HTMLCanvasElement>('.title-fx-canvas')!;
+    const bgLayer = this.root.querySelector<HTMLElement>('.title-bg-layer')!;
+    this.titleFx = new TitleFxController(fxCanvas, bgLayer);
+  }
+
+  private tacticsMode = false;
+
+  setTacticsMode(on: boolean): void {
+    this.tacticsMode = on;
+    if (on) this.combatBars.classList.add('hidden');
   }
 
   setMode(mode: 'title' | 'playing' | 'paused' | 'ended'): void {
     this.titleModal.classList.toggle('hidden', mode !== 'title');
     this.pauseModal.classList.toggle('hidden', mode !== 'paused');
     this.endModal.classList.toggle('hidden', mode !== 'ended');
-    this.combatBars.classList.toggle('hidden', mode === 'title');
+    this.combatBars.classList.toggle('hidden', mode === 'title' || this.tacticsMode);
+    this.titleFx.setActive(mode === 'title');
   }
 
   setMuted(muted: boolean): void {
     this.muteBadge.textContent = muted ? 'SFX OFF' : 'SFX ON';
     this.muteBadge.classList.toggle('muted', muted);
+    const titleMute = this.root.querySelector('.title-mute-btn');
+    if (titleMute) titleMute.textContent = muted ? '🔇 音效与配乐：静音 [M]' : '🔊 音效与配乐：开启 [M]';
   }
 
   update(dt: number, s: HudSnapshot): void {
@@ -265,6 +303,8 @@ export class BattleHud {
     this.heroFill.style.width = `${heroPct.toFixed(2)}%`;
     this.heroHpText.textContent = `${Math.ceil(s.playerHp)}`;
 
+    if (s.skill2Label) this.skill2Lbl.textContent = s.skill2Label;
+    if (s.skill3Label) this.skill3Lbl.textContent = s.skill3Label;
     this.setCd(this.cdCrit, s.critCd, s.critMaxCd);
     this.setCd(this.cdSlam, s.slamCd, s.slamMaxCd);
     this.setCd(this.cdDash, s.dashCd, s.dashMaxCd);
@@ -307,6 +347,7 @@ export class BattleHud {
   }
 
   dispose(): void {
+    this.titleFx.dispose();
     this.root.remove();
   }
 

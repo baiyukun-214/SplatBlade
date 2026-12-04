@@ -54,7 +54,7 @@ export class DevPanel {
 
     this.addSection('浮岛与镜头');
     this.addSlider('islandBob', '浮岛晃动', initial.islandBob, 0, 0.35, 0.01, (v) => `${v.toFixed(2)}m`);
-    this.addSlider('cameraDistance', '镜头距离', initial.cameraDistance, 16, 44, 0.5, (v) => `${v.toFixed(1)}m`);
+    this.addSlider('cameraDistance', '镜头距离', initial.cameraDistance, 16, 64, 0.5, (v) => `${v.toFixed(1)}m`);
     this.addSlider('cameraPitch', '镜头俯角', initial.cameraPitch, 25, 68, 1, (v) => `${Math.round(v)}°`);
 
     this.addSection('主角手感');

@@ -102,6 +102,7 @@ export class AmbientAndHeroFx {
 
   private dashEmitTimer = 0;
   private stepEmitTimer = 0;
+  private islandAmbientOn = true;
 
   constructor(seed = 4207) {
     const rand = mulberry32(seed);
@@ -239,6 +240,12 @@ export class AmbientAndHeroFx {
     }
   }
 
+  setIslandAmbient(on: boolean): void {
+    this.islandAmbientOn = on;
+    this.rocksMesh.visible = on;
+    this.motesMesh.visible = on;
+  }
+
   update(
     dt: number,
     t: number,
@@ -247,36 +254,38 @@ export class AmbientAndHeroFx {
     dashing: boolean,
     running: boolean,
   ): void {
-    // 1. Update orbiting floating rocks
-    for (let i = 0; i < ROCK_COUNT; i++) {
-      const r = this.rocks[i];
-      r.angle += r.orbitSpeed * dt;
-      const y = r.baseY + Math.sin(t * r.bobSpeed + r.bobPhase) * r.bobAmp;
-      this.dummy.position.set(Math.cos(r.angle) * r.radius, y, Math.sin(r.angle) * r.radius);
-      this.dummy.rotation.set(r.rx + t * r.spinX, r.ry + t * r.spinY, r.rz);
-      this.dummy.scale.set(r.sx, r.sy, r.sz);
-      this.dummy.updateMatrix();
-      this.rocksMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.rocksMesh.instanceMatrix.needsUpdate = true;
+    if (this.islandAmbientOn) {
+      // 1. Update orbiting floating rocks
+      for (let i = 0; i < ROCK_COUNT; i++) {
+        const r = this.rocks[i];
+        r.angle += r.orbitSpeed * dt;
+        const y = r.baseY + Math.sin(t * r.bobSpeed + r.bobPhase) * r.bobAmp;
+        this.dummy.position.set(Math.cos(r.angle) * r.radius, y, Math.sin(r.angle) * r.radius);
+        this.dummy.rotation.set(r.rx + t * r.spinX, r.ry + t * r.spinY, r.rz);
+        this.dummy.scale.set(r.sx, r.sy, r.sz);
+        this.dummy.updateMatrix();
+        this.rocksMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.rocksMesh.instanceMatrix.needsUpdate = true;
 
-    // 2. Update rising embers & dust motes
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      const m = this.motes[i];
-      m.y += m.riseSpeed * dt;
-      m.angle += m.driftSpeed * dt;
-      if (m.y > m.maxY) m.y = m.minY;
-      const sway = Math.sin(t * 1.4 + m.phase) * 0.25;
-      const lifeNorm = (m.y - m.minY) / (m.maxY - m.minY);
-      const fade = Math.sin(lifeNorm * Math.PI); // grow in, shrink out
-      const s = m.size * (0.4 + 0.8 * fade);
-      this.dummy.position.set(Math.cos(m.angle) * m.radius + sway, m.y, Math.sin(m.angle) * m.radius - sway);
-      this.dummy.rotation.set(0, t * 0.6 + m.phase, 0);
-      this.dummy.scale.set(s, s, s);
-      this.dummy.updateMatrix();
-      this.motesMesh.setMatrixAt(i, this.dummy.matrix);
+      // 2. Update rising embers & dust motes
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        const m = this.motes[i];
+        m.y += m.riseSpeed * dt;
+        m.angle += m.driftSpeed * dt;
+        if (m.y > m.maxY) m.y = m.minY;
+        const sway = Math.sin(t * 1.4 + m.phase) * 0.25;
+        const lifeNorm = (m.y - m.minY) / (m.maxY - m.minY);
+        const fade = Math.sin(lifeNorm * Math.PI); // grow in, shrink out
+        const s = m.size * (0.4 + 0.8 * fade);
+        this.dummy.position.set(Math.cos(m.angle) * m.radius + sway, m.y, Math.sin(m.angle) * m.radius - sway);
+        this.dummy.rotation.set(0, t * 0.6 + m.phase, 0);
+        this.dummy.scale.set(s, s, s);
+        this.dummy.updateMatrix();
+        this.motesMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.motesMesh.instanceMatrix.needsUpdate = true;
     }
-    this.motesMesh.instanceMatrix.needsUpdate = true;
 
     // 3. Emit continuous dash trail / run footsteps
     if (dashing) {

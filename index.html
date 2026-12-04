@@ -19,7 +19,8 @@
         const log = [];
         window.__SPLATBLADE_CONSOLE__ = log;
         const keep = (level, text) => log.length < 200 && log.push({ level, text });
-        for (const level of ['error', 'warn', 'warning']) {
+        for (const level of ['error', 'warn']) {
+          if (typeof console[level] !== 'function') continue;
           const original = console[level].bind(console);
           console[level] = (...args) => {
             keep(level, args.map((a) => (a instanceof Error ? a.stack || a.message : String(a))).join(' '));

@@ -7,8 +7,11 @@ import * as THREE from 'three';
 import * as swordSlashMod from '../vendor/pixelfx/fx/melee/sword-slash.js';
 import * as critHitMod from '../vendor/pixelfx/fx/impacts/crit-hit.js';
 import * as groundSlamMod from '../vendor/pixelfx/fx/impacts/ground-slam.js';
+import * as parryMod from '../vendor/pixelfx/fx/impacts/parry.js';
 import * as fireTornadoMod from '../vendor/pixelfx/fx/fire/fire-tornado.js';
+import * as flamePillarMod from '../vendor/pixelfx/fx/fire/flame-pillar.js';
 import * as meteorMod from '../vendor/pixelfx/fx/fire/meteor.js';
+import * as chainLightningMod from '../vendor/pixelfx/fx/lightning/chain-lightning.js';
 import * as lightningStrikeMod from '../vendor/pixelfx/fx/lightning/lightning-strike.js';
 import type { AudioSynth } from '../core/AudioSynth';
 import type { ImpactPostPass } from '../render/ImpactPostPass';
@@ -252,6 +255,85 @@ export class CombatVfxManager {
     });
   }
 
+  /** Skill 2 Mod: Chain Lightning — 3 rapid arcing shock pulses across a wide zone! */
+  triggerChainLightning(impactLocalPos: THREE.Vector3, onPulse: (pulseIdx: number) => void): void {
+    const anchor = impactLocalPos.clone().setY(1.35);
+    const bb = new PixelFxBillboard(chainLightningMod, anchor, {
+      worldPerPixel: 0.044,
+      align: 'center',
+      lightK: 1.5,
+      fxOptions: { seed: this.nextSeed() },
+    });
+    this.billboards.push(bb);
+    this.group.add(bb.mesh);
+
+    this.audio.playCrit();
+    this.cb.onShake(0.45, 0.25);
+    [0.08, 0.26, 0.44].forEach((delay, idx) => {
+      this.scheduled.push({
+        timer: delay,
+        fn: () => {
+          this.audio.playCrit();
+          this.cb.onHitstop(idx === 2 ? 0.065 : 0.025);
+          this.cb.onShake(idx === 2 ? 0.72 : 0.35, 0.22);
+          this.startOptical({
+            duration: 0.32,
+            anchorLocal: anchor,
+            impactMode: 1,
+            impactFramesDur: idx === 2 ? 0.045 : 0.015,
+            shockwaveStrength: idx === 2 ? 0.95 : 0.48,
+            flashStrength: idx === 2 ? 0.68 : 0.35,
+            chromaStrength: 0.014,
+            washStrength: 0.22,
+            washA: '#5fa8e8',
+            washB: '#d6f4ff',
+            angle: idx === 1 ? -0.3 : 0.3,
+          });
+          onPulse(idx);
+        },
+      });
+    });
+  }
+
+  /** Skill 3 Mod: Cascading Flame Pillars — 3 magma pillars erupting forward in sequence! */
+  triggerFlamePillar(startPos: THREE.Vector3, facing: THREE.Vector3, onErupt: (pos: THREE.Vector3, idx: number) => void): void {
+    const dir = facing.clone().setY(0).normalize();
+    this.audio.playCharge();
+    [0, 1, 2].forEach((idx) => {
+      const pillarPos = startPos.clone().addScaledVector(dir, idx * 2.15).setY(0);
+      this.scheduled.push({
+        timer: idx * 0.16,
+        fn: () => {
+          const bb = new PixelFxBillboard(flamePillarMod, pillarPos, {
+            worldPerPixel: 0.046,
+            align: 'ground',
+            lightK: 1.5,
+            fxOptions: { seed: this.nextSeed() },
+          });
+          this.billboards.push(bb);
+          this.group.add(bb.mesh);
+          this.audio.playSlam();
+          this.cb.onHitstop(idx === 2 ? 0.075 : 0.03);
+          this.cb.onShake(idx === 2 ? 0.9 : 0.52, 0.28);
+          this.startOptical({
+            duration: 0.42,
+            anchorLocal: pillarPos.clone().setY(1.4),
+            impactMode: 2,
+            impactFramesDur: idx === 2 ? 0.05 : 0.02,
+            shockwaveStrength: idx === 2 ? 1.05 : 0.62,
+            flashStrength: idx === 2 ? 0.72 : 0.42,
+            chromaStrength: 0.016,
+            washStrength: 0.26,
+            washA: '#f2561d',
+            washB: '#ffc23d',
+            angle: 0,
+          });
+          onErupt(pillarPos, idx);
+        },
+      });
+    });
+  }
+
   /** Dual Link Burst [V]: Starfall Meteor streaking from the sky with massive impact! */
   triggerStarfallMeteor(targetPos: THREE.Vector3, onImpact: () => void): void {
     const floorPos = targetPos.clone().setY(0);
@@ -337,6 +419,36 @@ export class CombatVfxManager {
     });
   }
 
+  /** Crisp golden-cyan parry spark when deflecting Boss / Caster fireballs with [F]. */
+  triggerParry(pos: THREE.Vector3): void {
+    const anchor = pos.clone().setY(1.2);
+    const bb = new PixelFxBillboard(parryMod, anchor, {
+      worldPerPixel: 0.036,
+      align: 'center',
+      lightK: 1.5,
+      fxOptions: { seed: this.nextSeed() },
+    });
+    this.billboards.push(bb);
+    this.group.add(bb.mesh);
+
+    this.audio.playCrit();
+    this.cb.onHitstop(0.065);
+    this.cb.onShake(0.45, 0.2);
+    this.startOptical({
+      duration: 0.32,
+      anchorLocal: anchor,
+      impactMode: 0,
+      impactFramesDur: 0.04,
+      shockwaveStrength: 0.72,
+      flashStrength: 0.58,
+      chromaStrength: 0.012,
+      washStrength: 0.22,
+      washA: '#7be0ff',
+      washB: '#ecc453',
+      angle: 0,
+    });
+  }
+
   /** Boss Phase 2 roar / BREAK / death dramatic optical shockwave. */
   triggerDramaticBurst(pos: THREE.Vector3, mode: 0 | 1 | 2 = 2, strong = true): void {
     const anchor = pos.clone().setY(2.2);
@@ -366,6 +478,235 @@ export class CombatVfxManager {
       washB: '#ecc453',
       angle: -0.35,
     });
+  }
+
+  // ---- Pinpoint Per-Tile Tactical SRPG VFX Choreography -------------------
+
+  /** Exact-tile melee slash centered right on the target tile (zero drift). */
+  triggerTacticsSlash(
+    targetTilePos: THREE.Vector3,
+    facing: THREE.Vector3,
+    camera: THREE.Camera,
+    palette?: string[],
+    strong = false,
+  ): void {
+    const pos = targetTilePos.clone().setY(1.05);
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const flip = facing.dot(camRight) < 0;
+
+    const bb = new PixelFxBillboard(swordSlashMod, pos, {
+      worldPerPixel: strong ? 0.044 : 0.036,
+      align: 'center',
+      flip,
+      lightK: strong ? 1.5 : 1.3,
+      fxOptions: { palette: palette ?? SLASH_PALETTE, sparks: SLASH_SPARKS, seed: this.nextSeed() },
+    });
+    this.billboards.push(bb);
+    this.group.add(bb.mesh);
+
+    const spark = new PixelFxBillboard(critHitMod, targetTilePos.clone().setY(1.35), {
+      worldPerPixel: strong ? 0.034 : 0.026,
+      align: 'center',
+      flip,
+      lightK: 1.4,
+      fxOptions: { palette: palette ?? CRIT_PALETTE, seed: this.nextSeed() },
+    });
+    this.billboards.push(spark);
+    this.group.add(spark.mesh);
+
+    this.audio.playSlash();
+    this.cb.onHitstop(strong ? 0.06 : 0.03);
+    this.cb.onShake(strong ? 0.52 : 0.28, 0.2);
+  }
+
+  /** Frostblade shadowstep / execution burst (icy blue crit + parry + slash + optional sky bolt). */
+  triggerFrostBurst(targetTilePos: THREE.Vector3, facing: THREE.Vector3, camera: THREE.Camera, strong = false): void {
+    const frostPal = ['#0d1a2e', '#1a3a66', '#2e6eb8', '#68b8f0', '#b8ebff', '#ffffff'];
+    this.triggerTacticsSlash(targetTilePos, facing, camera, frostPal, strong);
+    const parryBb = new PixelFxBillboard(parryMod, targetTilePos.clone().setY(1.2), {
+      worldPerPixel: strong ? 0.042 : 0.032,
+      align: 'center',
+      lightK: 1.5,
+      fxOptions: { seed: this.nextSeed() },
+    });
+    this.billboards.push(parryBb);
+    this.group.add(parryBb.mesh);
+    this.audio.playCrit();
+    if (strong) {
+      const bolt = new PixelFxBillboard(lightningStrikeMod, targetTilePos.clone().setY(0.06), {
+        worldPerPixel: 0.044,
+        align: 'ground',
+        lightK: 1.5,
+        fxOptions: { seed: this.nextSeed() },
+      });
+      this.billboards.push(bolt);
+      this.group.add(bolt.mesh);
+    }
+  }
+
+  /** Staggered sky lightning bolts hitting EVERY tile in a line or target list! */
+  triggerTileLightningLine(tilePositions: THREE.Vector3[], onImpact: () => void): void {
+    if (tilePositions.length === 0) {
+      onImpact();
+      return;
+    }
+    this.audio.playCharge();
+    tilePositions.forEach((p, idx) => {
+      const floorPos = p.clone().setY(0.06);
+      this.scheduled.push({
+        timer: idx * 0.1,
+        fn: () => {
+          const bolt = new PixelFxBillboard(lightningStrikeMod, floorPos, {
+            worldPerPixel: 0.038,
+            align: 'ground',
+            lightK: 1.48,
+            fxOptions: { seed: this.nextSeed() },
+          });
+          this.billboards.push(bolt);
+          this.group.add(bolt.mesh);
+        },
+      });
+    });
+    this.scheduled.push({
+      timer: 0.72,
+      fn: () => {
+        this.audio.playSlam();
+        this.cb.onHitstop(0.08);
+        this.cb.onShake(0.82, 0.34);
+        this.startOptical({
+          duration: 0.45,
+          anchorLocal: tilePositions[Math.floor(tilePositions.length / 2)].clone().setY(1.2),
+          impactMode: 1,
+          impactFramesDur: 0.05,
+          shockwaveStrength: 1.0,
+          flashStrength: 0.72,
+          chromaStrength: 0.016,
+          washStrength: 0.28,
+          washA: '#5fa8e8',
+          washB: '#fff0a8',
+          angle: 0.1,
+        });
+        onImpact();
+      },
+    });
+  }
+
+  /** Arcing chain-lightning directly onto every affected tile! */
+  triggerTileChainLightning(tilePositions: THREE.Vector3[], onImpact: () => void): void {
+    if (tilePositions.length === 0) {
+      onImpact();
+      return;
+    }
+    tilePositions.forEach((p, idx) => {
+      this.scheduled.push({
+        timer: idx * 0.08,
+        fn: () => {
+          const bb = new PixelFxBillboard(chainLightningMod, p.clone().setY(1.2), {
+            worldPerPixel: 0.038,
+            align: 'center',
+            lightK: 1.5,
+            fxOptions: { seed: this.nextSeed() },
+          });
+          this.billboards.push(bb);
+          this.group.add(bb.mesh);
+          this.audio.playCrit();
+        },
+      });
+    });
+    this.scheduled.push({
+      timer: 0.28,
+      fn: () => {
+        this.cb.onHitstop(0.055);
+        this.cb.onShake(0.6, 0.24);
+        onImpact();
+      },
+    });
+  }
+
+  /** Erupts magma flame-pillars pinned dead-center on EVERY tile in sequence! */
+  triggerTileFlamePillars(tilePositions: THREE.Vector3[], onImpact: () => void): void {
+    if (tilePositions.length === 0) {
+      onImpact();
+      return;
+    }
+    this.audio.playCharge();
+    tilePositions.forEach((p, idx) => {
+      this.scheduled.push({
+        timer: idx * 0.11,
+        fn: () => {
+          const bb = new PixelFxBillboard(flamePillarMod, p.clone().setY(0.06), {
+            worldPerPixel: 0.042,
+            align: 'ground',
+            lightK: 1.5,
+            fxOptions: { seed: this.nextSeed() },
+          });
+          this.billboards.push(bb);
+          this.group.add(bb.mesh);
+          this.audio.playSlam();
+          this.cb.onShake(0.55, 0.24);
+        },
+      });
+    });
+    this.scheduled.push({
+      timer: Math.min(0.36, tilePositions.length * 0.1),
+      fn: () => {
+        this.cb.onHitstop(0.075);
+        onImpact();
+      },
+    });
+  }
+
+  /** Stationary swirling fire tornado pinned cleanly on the exact tile center. */
+  triggerTacticsTornado(centerTilePos: THREE.Vector3, onImpact: () => void): void {
+    const floorPos = centerTilePos.clone().setY(0.06);
+    const bb = new PixelFxBillboard(fireTornadoMod, floorPos, {
+      worldPerPixel: 0.046,
+      align: 'ground',
+      lightK: 1.45,
+      maxDuration: 1.35,
+      fxOptions: { height: 84, seed: this.nextSeed() },
+    });
+    this.billboards.push(bb);
+    this.group.add(bb.mesh);
+    this.audio.playCharge();
+    this.cb.onShake(0.45, 0.28);
+    this.scheduled.push({
+      timer: 0.28,
+      fn: () => {
+        this.audio.playSlam();
+        this.cb.onHitstop(0.055);
+        onImpact();
+      },
+    });
+  }
+
+  /** Emerald / Golden healing & shield bursts pinned onto every affected ally tile. */
+  triggerHealAura(tilePositions: THREE.Vector3[], shieldGold = false): void {
+    const pal = shieldGold
+      ? ['#261c08', '#8a6216', '#ecc453', '#fff4b8', '#ffffff']
+      : ['#0c291a', '#1e6e46', '#48c77e', '#9effc4', '#ffffff'];
+    tilePositions.forEach((p, idx) => {
+      this.scheduled.push({
+        timer: idx * 0.06,
+        fn: () => {
+          const ring = new PixelFxBillboard(parryMod, p.clone().setY(1.05), {
+            worldPerPixel: 0.034,
+            align: 'center',
+            lightK: 1.4,
+            fxOptions: { seed: this.nextSeed() },
+          });
+          const glow = new PixelFxBillboard(critHitMod, p.clone().setY(1.2), {
+            worldPerPixel: 0.028,
+            align: 'center',
+            lightK: 1.35,
+            fxOptions: { palette: pal, seed: this.nextSeed() },
+          });
+          this.billboards.push(ring, glow);
+          this.group.add(ring.mesh, glow.mesh);
+        },
+      });
+    });
+    this.audio.playCrit();
   }
 
   update(simDt: number, rawDt: number, t: number, camera: THREE.Camera): void {

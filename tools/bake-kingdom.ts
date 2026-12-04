@@ -1,14 +1,18 @@
 #!/usr/bin/env tsx
-// Bake Dawnstar Citadel Plaza (晨星王都广场) into public/models/kingdom.dio.
+// Bake the 50m x 50m Dawnstar Citadel (晨星王都) into public/models/kingdom.dio.
+// Uses dual-density sampling: fine spacing inside the 50m walled citadel and
+// coarser spacing on the surrounding 58m continental meadows & hills so total
+// surfels stay in the 220k–300k budget for smooth 60+ FPS at 1px art resolution.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BACKGROUND, PALETTE, SURFACE_SIZE } from '../src/palette';
 import { KINGDOM, KINGDOM_OBSTACLES, buildKingdom } from '../src/authoring/kingdom';
+import { KINGDOM_LAMPS } from '../src/authoring/kingdomLayout';
 import { mulberry32 } from '../src/authoring/noise';
-import { makeLighting, type Rgb3 } from '../src/authoring/lighting';
-import { sampleSurface, type Sampled } from '../src/authoring/sdf';
+import { makeLighting, type Lamp, type Rgb3 } from '../src/authoring/lighting';
+import { sampleSurface, type Sampled, type Shape, type Vec3 } from '../src/authoring/sdf';
 import { encodeWorld, type SurfelData } from '../src/world/format';
 
 const args = process.argv.slice(2);
@@ -16,29 +20,120 @@ const opt = (name: string, def: number): number => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? Number(args[i + 1]) : def;
 };
-const h = opt('h', 0.115);
-const hUnder = h * 1.75;
-const SPLIT = -2.0;
+
+// Inner citadel spacing & outer countryside ring spacing (both <= 255 / 512 = 0.498m)
+const hInner = opt('h', 0.16);
+const hOuter = opt('hOuter', 0.41);
+const INNER_EXT = 26.2;
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'public/models/kingdom.dio');
+
+/** Samples the outer terrain ring (> INNER_EXT) without creating a vertical cut seam. */
+function sampleOuterRing(sh: Shape, min: Vec3, max: Vec3, h: number, skipHalf: number): Sampled {
+  const p: number[] = [];
+  const n: number[] = [];
+  const occ: number[] = [];
+  const mat: number[] = [];
+  const B = 4;
+  const bh = B * h;
+  const e = h * 0.5;
+  const gx = [0, 0, 0];
+  const aoProbes = [4, 10];
+  const grad = (x: number, y: number, z: number): number => {
+    gx[0] = sh.dist(x + e, y, z) - sh.dist(x - e, y, z);
+    gx[1] = sh.dist(x, y + e, z) - sh.dist(x, y - e, z);
+    gx[2] = sh.dist(x, y, z + e) - sh.dist(x, y, z - e);
+    return Math.sqrt(gx[0] * gx[0] + gx[1] * gx[1] + gx[2] * gx[2]) / (2 * e) || 1;
+  };
+
+  for (let bz = min[2]; bz < max[2]; bz += bh) {
+    for (let by = min[1]; by < max[1]; by += bh) {
+      for (let bx = min[0]; bx < max[0]; bx += bh) {
+        if (Math.abs(bx + bh * 0.5) < skipHalf - bh && Math.abs(bz + bh * 0.5) < skipHalf - bh) continue;
+        if (Math.abs(sh.dist(bx + bh / 2, by + bh / 2, bz + bh / 2)) > bh * 1.6) continue;
+        for (let k = 0; k < B; k++) {
+          for (let j = 0; j < B; j++) {
+            for (let i = 0; i < B; i++) {
+              let x = bx + (i + 0.5) * h;
+              let y = by + (j + 0.5) * h;
+              let z = bz + (k + 0.5) * h;
+              if (Math.abs(x) < skipHalf && Math.abs(z) < skipHalf) continue;
+              let d = sh.dist(x, y, z);
+              if (Math.abs(d) > h * 1.2) continue;
+              let gl = grad(x, y, z);
+              if (Math.abs(d) / gl > h * 0.6) continue;
+              for (let it = 0; it < 2; it++) {
+                const s = d / (gl * gl) / (2 * e);
+                x -= gx[0] * s;
+                y -= gx[1] * s;
+                z -= gx[2] * s;
+                d = sh.dist(x, y, z);
+                gl = grad(x, y, z);
+              }
+              if (Math.abs(x) < skipHalf - h * 0.5 && Math.abs(z) < skipHalf - h * 0.5) continue;
+              const inv = 1 / (gl * 2 * e);
+              const nx = gx[0] * inv;
+              const ny = gx[1] * inv;
+              const nz = gx[2] * inv;
+              let o = 0;
+              for (const s of aoProbes) {
+                const dd = sh.dist(x + nx * s * h, y + ny * s * h, z + nz * s * h);
+                o += Math.max(0, 1 - dd / (s * h));
+              }
+              p.push(x, y, z);
+              n.push(nx, ny, nz);
+              occ.push(Math.max(0, 1 - o / (0.733 * aoProbes.length)));
+              mat.push(sh.mat(x, y, z));
+            }
+          }
+        }
+      }
+    }
+  }
+  return {
+    count: mat.length,
+    position: new Float32Array(p),
+    normal: new Float32Array(n),
+    ao: new Float32Array(occ),
+    mat: new Uint8Array(mat),
+  };
+}
 
 const since = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
 const started = Date.now();
 const scene = buildKingdom(mulberry32(20261204));
-const ext = KINGDOM.radius + 1.8;
-const probes = { aoProbes: [5, 12] };
-const court = sampleSurface(scene.shape, [-ext, SPLIT, -ext], [ext, scene.top + 0.6, ext], h, probes);
-const under = sampleSurface(scene.shape, [-ext, scene.bottom, -ext], [ext, SPLIT, ext], hUnder, probes);
-console.log(
-  `sampled ${court.count.toLocaleString('en-US')} kingdom surfels at h=${h.toFixed(3)} + ${under.count.toLocaleString('en-US')} underside at h=${hUnder.toFixed(3)} in ${since(started)}`,
+const probes = { aoProbes: [5, 11] };
+
+// 1. Sample 50m walled citadel (y >= -0.35 so unseen bottom slab isn't sampled)
+const inner = sampleSurface(
+  scene.shape,
+  [-INNER_EXT, -0.35, -INNER_EXT],
+  [INNER_EXT, scene.top + 0.5, INNER_EXT],
+  hInner,
+  probes,
+);
+// 2. Sample outer continental meadows & hills out to 58m
+const outerExt = KINGDOM.radius + 0.6;
+const outer = sampleOuterRing(
+  scene.shape,
+  [-outerExt, -0.45, -outerExt],
+  [outerExt, 8.6, outerExt],
+  hOuter,
+  INNER_EXT - 0.35,
 );
 
-const count = court.count + under.count;
+console.log(
+  `sampled ${inner.count.toLocaleString('en-US')} inner citadel surfels (h=${hInner.toFixed(3)}) + ${outer.count.toLocaleString('en-US')} outer terrain surfels (h=${hOuter.toFixed(3)}) in ${since(started)}`,
+);
+
+const count = inner.count + outer.count;
 const position = new Float32Array(count * 3);
 const normal = new Float32Array(count * 3);
 const ao = new Float32Array(count);
 const mat = new Uint8Array(count);
 const spacing = new Float32Array(count);
+
 const merge = (from: Sampled, offset: number, sp: number): void => {
   position.set(from.position, offset * 3);
   normal.set(from.normal, offset * 3);
@@ -46,16 +141,35 @@ const merge = (from: Sampled, offset: number, sp: number): void => {
   mat.set(from.mat, offset);
   spacing.fill(sp, offset, offset + from.count);
 };
-merge(court, 0, h);
-merge(under, court.count, hUnder);
+merge(inner, 0, hInner);
+merge(outer, inner.count, hOuter);
 
-const lighting = makeLighting(scene.shape, [], PALETTE.slice(0, SURFACE_SIZE), { topY: scene.top + 0.5 });
+// Warm baked point lights: street lamps, fountain brazier, smithy forge, arch torches
+const lamps: Lamp[] = [
+  { pos: [0, 1.85, 0], color: [1.0, 0.78, 0.36], power: 2.2 },
+  { pos: [-16.0, 1.35, -2.0], color: [1.0, 0.56, 0.2], power: 2.5 },
+  { pos: [-3.2, 2.7, -17.6], color: [1.0, 0.78, 0.36], power: 1.7 },
+  { pos: [3.2, 2.7, -17.6], color: [1.0, 0.78, 0.36], power: 1.7 },
+  ...KINGDOM_LAMPS.map(
+    (l): Lamp => ({
+      pos: [l.x, l.y + 2.35, l.z],
+      color: [1.0, 0.8, 0.38],
+      power: 1.35,
+    }),
+  ),
+];
+
+const lighting = makeLighting(scene.shape, lamps, PALETTE.slice(0, SURFACE_SIZE), { topY: scene.top + 0.5 });
 const t1 = Date.now();
 const normalOut = new Int8Array(count * 4);
 const color = new Uint8Array(count * 4);
 for (let i = 0; i < count; i++) {
-  const x = position[i * 3], y = position[i * 3 + 1], z = position[i * 3 + 2];
-  const nx = normal[i * 3], ny = normal[i * 3 + 1], nz = normal[i * 3 + 2];
+  const x = position[i * 3];
+  const y = position[i * 3 + 1];
+  const z = position[i * 3 + 2];
+  const nx = normal[i * 3];
+  const ny = normal[i * 3 + 1];
+  const nz = normal[i * 3 + 2];
   const painted = scene.paint(mat[i], x, y, z, [nx, ny, nz]);
   const c: Rgb3 = painted.emissive ? painted.c : lighting.shade(painted.c, x, y, z, nx, ny, nz, { ao: ao[i], leaf: painted.leaf });
   normalOut[i * 4] = Math.round(nx * 127);
@@ -65,14 +179,15 @@ for (let i = 0; i < count; i++) {
   color[i * 4] = Math.min(255, Math.max(0, Math.round(c[0] * 255)));
   color[i * 4 + 1] = Math.min(255, Math.max(0, Math.round(c[1] * 255)));
   color[i * 4 + 2] = Math.min(255, Math.max(0, Math.round(c[2] * 255)));
-  color[i * 4 + 3] = Math.round(spacing[i] * 512);
+  color[i * 4 + 3] = Math.min(255, Math.round(spacing[i] * 512));
 }
 console.log(`lit kingdom in ${since(t1)}`);
 
 const free = new Float32Array(scene.free.length * 10);
 const freeRgba = new Uint8Array(scene.free.length * 4);
 scene.free.forEach((f, i) => {
-  const sway = f.kind === 2, k = sway ? 0.78 : 1;
+  const sway = f.kind === 2;
+  const k = sway ? 0.78 : 1;
   const c = lighting.shade([f.rgb[0] * k, f.rgb[1] * k, f.rgb[2] * k], f.p[0], f.p[1], f.p[2], 0, 1, 0, { leaf: sway });
   free.set([...f.p, ...f.s, ...f.q], i * 10);
   freeRgba[i * 4] = Math.min(255, Math.round(c[0] * 255));
@@ -81,7 +196,7 @@ scene.free.forEach((f, i) => {
   freeRgba[i * 4 + 3] = f.kind | (Math.round(f.opacity * 63) << 2);
 });
 
-const surfels: SurfelData = { count, spacing: h, position, normal: normalOut, color };
+const surfels: SurfelData = { count, spacing: hInner, position, normal: normalOut, color };
 const bytes = encodeWorld(surfels, free, freeRgba, {
   baked: true,
   palette: [...PALETTE],
@@ -91,7 +206,11 @@ const bytes = encodeWorld(surfels, free, freeRgba, {
   bottom: scene.bottom,
   playRadius: KINGDOM.playRadius,
   obstacles: KINGDOM_OBSTACLES.map((p) => ({ ...p })),
-  lamps: [],
+  lamps: lamps.map((l) => ({
+    pos: [...l.pos] as [number, number, number],
+    color: [...l.color] as [number, number, number],
+    power: l.power,
+  })),
 });
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, bytes);

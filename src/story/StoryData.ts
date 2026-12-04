@@ -26,7 +26,7 @@ export interface GearItem {
   desc: string;
   stats: ItemStats;
   slashPalette?: string[];
-  passive?: 'dodge_heal' | 'void_crit' | 'starfall_slam';
+  passive?: 'dodge_heal' | 'void_crit' | 'starfall_slam' | 'chain_lightning' | 'flame_pillar';
 }
 
 export interface CharacterProfile {
@@ -187,9 +187,29 @@ export const ITEMS: Record<string, GearItem> = {
     slot: 'spell',
     rarity: 'legendary',
     icon: '☄',
-    desc: '【星辉骑士团失传奥义】将星辉之力注入烈焰龙卷！持续时间延长至 3.2 秒、每段伤害 +30%。',
+    desc: '【3键模组 · 星辉奥义】强化烈焰龙卷！持续时间延长至 3.2 秒、每段伤害 +30%。',
     stats: { atk: 12, cdReduce: 10 },
     passive: 'starfall_slam',
+  },
+  spell_chain_lightning: {
+    id: 'spell_chain_lightning',
+    name: '连锁闪电·雷网',
+    slot: 'spell',
+    rarity: 'epic',
+    icon: '⚡',
+    desc: '【2键模组 · 雷电链】将 [2] 天雷突刺替换为三段高频「连锁闪电」，大范围电弧连劈 + 高额削韧！',
+    stats: { atk: 10, crit: 12, cdReduce: 12 },
+    passive: 'chain_lightning',
+  },
+  spell_flame_pillar: {
+    id: 'spell_flame_pillar',
+    name: '冲天火柱·熔岩裂',
+    slot: 'spell',
+    rarity: 'legendary',
+    icon: '🌋',
+    desc: '【3键模组 · 爆炎爆发】将 [3] 烈焰龙卷替换为三连「冲天火柱」，沿直线引爆三道巨型熔岩火柱，超高瞬间爆发！',
+    stats: { atk: 15, crit: 8 },
+    passive: 'flame_pillar',
   },
   bram_warhammer: {
     id: 'bram_warhammer',
@@ -219,13 +239,73 @@ export const ITEMS: Record<string, GearItem> = {
     desc: '【第一幕通关奖励】象征星辉骑士团不灭誓约的炽热印记，大幅强化攻击、暴击与移速。',
     stats: { atk: 14, crit: 16, speed: 12 },
   },
+  silas_frostblade: {
+    id: 'silas_frostblade',
+    name: '霜星裂隙刃',
+    slot: 'weapon',
+    rarity: 'legendary',
+    icon: '❄',
+    desc: '【第二幕霜庭掉落】塞拉斯珍藏的极北霜星名剑，斩击燃起冰蓝苍炎，大幅提升暴击与技能冷却。',
+    stats: { atk: 22, crit: 24, cdReduce: 15 },
+    slashPalette: ['#0d1a2e', '#1a3a66', '#2e6eb8', '#68b8f0', '#b8ebff', '#ffffff'],
+  },
+  frost_crest: {
+    id: 'frost_crest',
+    name: '星辉副团长纹章',
+    slot: 'relic',
+    rarity: 'legendary',
+    icon: '✦',
+    desc: '【第二幕通关奖励】塞拉斯交还的星辉骑士团正统纹章，大幅提升生命、攻击与暴击。',
+    stats: { hp: 60, atk: 16, crit: 18 },
+  },
+  dawnstar_crown: {
+    id: 'dawnstar_crown',
+    name: '晨星王冠圣印',
+    slot: 'relic',
+    rarity: 'legendary',
+    icon: '👑',
+    desc: '【终章结局 A · 晨星重光】接掌原初星环铸就的至高王权圣印。+120 HP、+20 攻击、25% 减伤，并附带闪避回血。',
+    stats: { hp: 120, atk: 20, dmgReduce: 25 },
+    passive: 'dodge_heal',
+  },
+  void_end_blade: {
+    id: 'void_end_blade',
+    name: '虚空终焉之刃',
+    slot: 'weapon',
+    rarity: 'legendary',
+    owner: 'ash',
+    icon: '🌌',
+    desc: '【终章结局 B · 碎星黎明】斩碎原初星环后重铸的终极神剑。紫金星芒斩击，+30 攻击、+30% 暴击、冷却 -20%。',
+    stats: { atk: 30, crit: 30, cdReduce: 20 },
+    slashPalette: ['#120624', '#3b1066', '#7b2cbf', '#c77dff', '#ffda66', '#ffffff'],
+  },
+  starlight_oath_ring: {
+    id: 'starlight_oath_ring',
+    name: '星辉旧誓戒',
+    slot: 'relic',
+    rarity: 'legendary',
+    icon: '💍',
+    desc: '【王都纪念碑隐藏回忆】三年前骑士团长遗落在碑前的誓约之戒。+55 HP、+14 攻击、+14% 暴击。',
+    stats: { hp: 55, atk: 14, crit: 14 },
+  },
+  astral_twinblade: {
+    id: 'astral_twinblade',
+    name: '双星陨落圣剑',
+    slot: 'weapon',
+    rarity: 'legendary',
+    owner: 'ash',
+    icon: '🌠',
+    desc: '【隐藏秘境 · 双影试炼通关奖励】同时战胜遗迹守卫与霜刃塞拉斯的至高证明！+36 攻击、+32% 暴击、极光星焰斩击！',
+    stats: { atk: 36, crit: 32, cdReduce: 18 },
+    slashPalette: ['#0b162c', '#20488a', '#6a38b8', '#e85888', '#ffda66', '#ffffff'],
+  },
 };
 
 export interface DialogueChoice {
   label: string;
   sub: string;
   rewardItemId: string;
-  choiceTag: 'purify' | 'absorb';
+  choiceTag: 'purify' | 'absorb' | 'crown' | 'shatter';
   followUp: DialogueLine[];
 }
 

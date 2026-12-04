@@ -1,0 +1,1413 @@
+// Core HD-2D Pixel Tactics SRPG Engine.
+// Features:
+// - Data-driven hero & enemy spawning (reuses preloaded 3D splat models or dynamically loads new ones!)
+// - CTB Turn Order Queue & Shared Party SP (0 = +1 SP basic, 1-2 = tactical skills, 3 = Ultimate)
+// - BFS Tile Movement with smooth 3D walking animation & Undo Move
+// - Flanking Follow-up Attacks (夹击追击), Knockback Pillar/Unit Smash (击退撞柱/撞怪),
+//   Fire Tornado Pull (聚怪拉格), Shadowstep Backstab (影步绕背), and Boss Telegraphed Hazard Zones!
+
+import * as THREE from 'three';
+import type { AudioSynth } from '../core/AudioSynth';
+import { settings } from '../settings';
+import type { GameProgress } from '../story/GameProgress';
+import type { CharacterId } from '../story/StoryData';
+import type { CombatVfxManager } from '../vfx/CombatVfxManager';
+import { AnimSet, type ClipChoice } from '../world/AnimSet';
+import type { Obstacle } from '../authoring/arena';
+import type { ChapterId } from '../world/ChapterData';
+import { fetchModel } from '../world/Model';
+import { loadRig } from '../world/Rig';
+import type { BlessingId } from './RogueliteSpire';
+import { manhattan, TacticsGrid, tileKey } from './TacticsGrid';
+import { TacticsHud, type TacticsForecast } from './TacticsHud';
+import {
+  ASH_SKILL_CHAIN_LIGHTNING,
+  ASH_SKILL_FLAME_PILLAR,
+  CHAPTER_ENCOUNTERS,
+  ENEMY_ROSTER,
+  HERO_ROSTER,
+} from './TacticsRoster';
+import type {
+  GridCoord,
+  HazardZone,
+  TacticsActorVisual,
+  TacticsSkillDef,
+  TacticsUnit,
+  UnitBlueprint,
+} from './TacticsTypes';
+
+const GENERIC_POSES: Readonly<Record<string, ClipChoice>> = {
+  idle: { clip: [/^Idle$/, /^Idle_Combat$/, /Idle/] },
+  walk: { clip: [/^Running_A$/, /^Walking_A$/, /Running/, /Walking/], fade: 0.14 },
+  attack: { clip: [/Melee_Attack/, /Attack/, /Spellcast/], loop: false, speed: 1.5, fade: 0.08 },
+};
+
+export interface TacticsEngineDeps {
+  canvas: HTMLCanvasElement;
+  islandGroup: THREE.Group;
+  camera: THREE.PerspectiveCamera;
+  progress: GameProgress;
+  combatVfx: CombatVfxManager;
+  audio: AudioSynth;
+  /** Preloaded 3D actor visuals keyed by modelId ('hero', 'lyra', 'bram', 'silas', 'boss', 'silas_boss'). */
+  getPreloadedVisual: (modelId: string) => TacticsActorVisual | null;
+  onFloatText: (text: string, localPos: THREE.Vector3, kind: 'normal' | 'crit' | 'hurt' | 'info') => void;
+  onToast: (speaker: CharacterId, text: string) => void;
+  onZoomPunch?: (deltaDist: number, duration?: number) => void;
+  onBattleEnd: (victory: boolean, stats: { rounds: number; hitsTaken: number; maxCombo: number; heroHpMap: Record<string, number> }) => void;
+  onToggleMap: () => void;
+  onToggleEquip: () => void;
+  onToggleMute: () => void;
+}
+
+interface ActiveWalk {
+  unit: TacticsUnit;
+  path: GridCoord[];
+  segIdx: number;
+  segT: number;
+  onDone: () => void;
+}
+
+export class TacticsEngine {
+  readonly grid = new TacticsGrid();
+  readonly unitGroup = new THREE.Group();
+  readonly hud: TacticsHud;
+
+  active = false;
+  private chapterTitle = '';
+  private units: TacticsUnit[] = [];
+  private hazards: HazardZone[] = [];
+  private currentUnit: TacticsUnit | null = null;
+  private round = 1;
+  private sp = 3;
+  private readonly maxSp = 5;
+
+  private phase: 'idle' | 'player_turn' | 'animating' | 'enemy_turn' | 'ended' = 'idle';
+  private hasMoved = false;
+  private moveOrigin: GridCoord | null = null;
+  private selectedSkillIdx = -1; // -1 = move mode, 0..3 = skill index
+  private reachablePaths = new Map<string, GridCoord[]>();
+  private validTargetKeys = new Set<string>();
+  private hoveredTile: GridCoord | null = null;
+  private walkAnim: ActiveWalk | null = null;
+  private waitTimer = 0;
+  private waitCallback: (() => void) | null = null;
+  private bannerText: string | null = null;
+  private bannerTimer = 0;
+
+  private blessings = new Set<BlessingId>();
+  private actionFocusPos = new THREE.Vector3();
+  private actionFocusTimer = 0;
+  private hitsTaken = 0;
+  private comboCounter = 0;
+  private maxCombo = 0;
+  private pointerDownPos = { x: 0, y: 0 };
+
+  constructor(private readonly deps: TacticsEngineDeps) {
+    this.deps.islandGroup.add(this.grid.group);
+    this.deps.islandGroup.add(this.unitGroup);
+
+    this.hud = new TacticsHud({
+      onSelectMove: () => this.selectMoveMode(),
+      onUndoMove: () => this.undoMove(),
+      onSelectSkill: (idx) => this.selectSkill(idx),
+      onWait: () => this.endCurrentUnitTurn(),
+      onToggleMap: () => this.deps.onToggleMap(),
+      onToggleEquip: () => this.deps.onToggleEquip(),
+      onToggleMute: () => this.deps.onToggleMute(),
+    });
+
+    this.deps.canvas.addEventListener('pointermove', this.onPointerMove);
+    this.deps.canvas.addEventListener('pointerdown', this.onPointerDown);
+    this.deps.canvas.addEventListener('pointerup', this.onPointerUp);
+    this.deps.canvas.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('keydown', this.onKeyDown);
+  }
+
+  /** Starts a full HD-2D Pixel Tactics battle (Story chapter or Roguelite Spire floor). */
+  async startChapter(
+    chapterId: ChapterId,
+    chapterTitle: string,
+    playRadius: number,
+    obstacles: readonly Obstacle[],
+    deployedHeroIds?: string[],
+    opts?: {
+      customEncounter?: import('./TacticsTypes').ChapterEncounter;
+      blessings?: BlessingId[];
+      carryHp?: Record<string, number>;
+    },
+  ): Promise<void> {
+    this.clearBattle();
+    this.active = true;
+    this.chapterTitle = chapterTitle;
+    this.blessings = new Set(opts?.blessings ?? []);
+    this.round = 1;
+    this.sp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
+    this.hitsTaken = 0;
+    this.comboCounter = 0;
+    this.maxCombo = 0;
+    this.grid.build(playRadius, obstacles);
+    this.grid.setVisible(true);
+    this.unitGroup.visible = true;
+
+    const enc = opts?.customEncounter ?? CHAPTER_ENCOUNTERS[chapterId] ?? CHAPTER_ENCOUNTERS.prologue!;
+
+    const heroIds: string[] = [];
+    const sourceList = deployedHeroIds && deployedHeroIds.length > 0
+      ? deployedHeroIds
+      : [...(enc.forcedHeroes ?? ['ash']), ...this.deps.progress.data.unlockedParty];
+    for (const id of sourceList) {
+      if (HERO_ROSTER[id] && !heroIds.includes(id)) {
+        if (chapterId === 'act2' && id === 'silas') continue;
+        heroIds.push(id);
+      }
+    }
+
+    for (let i = 0; i < Math.min(heroIds.length, enc.playerSpawns.length); i++) {
+      const bp = HERO_ROSTER[heroIds[i]];
+      const spawn = this.findNearestFreeWalkable(enc.playerSpawns[i]);
+      const unit = await this.spawnUnit(bp, spawn, `hero_${bp.id}`);
+      if (unit) {
+        this.applyBlessingsToHero(unit);
+        if (opts?.carryHp && opts.carryHp[bp.id] !== undefined) {
+          const healPct = this.blessings.has('guard_fortress') ? 0.45 : 0.3;
+          unit.hp = Math.min(unit.maxHp, Math.max(1, Math.round(opts.carryHp[bp.id] + unit.maxHp * healPct)));
+        }
+        this.units.push(unit);
+      }
+    }
+
+    for (let i = 0; i < enc.enemies.length; i++) {
+      const sp = enc.enemies[i];
+      const bp = ENEMY_ROSTER[sp.blueprintId];
+      if (!bp) continue;
+      const coord = this.findNearestFreeWalkable({ gx: sp.gx, gz: sp.gz });
+      const unit = await this.spawnUnit(bp, coord, `enemy_${bp.id}_${i}`, {
+        hpOverride: sp.hpOverride,
+        atkOverride: sp.atkOverride,
+        nameOverride: sp.nameOverride,
+      });
+      if (unit) this.units.push(unit);
+    }
+
+    this.hud.setVisible(true);
+    this.showBanner(`TACTICS BATTLE · ${chapterTitle}`, 1.6);
+    this.deps.onToast('lyra', '战棋战斗开始！点蓝格走位，按 [1~4] 选技释放——站敌人背面可触发「夹击追击」，布拉姆击退撞石柱伤害翻倍！');
+    this.advanceToNextTurn();
+  }
+
+  /** Exits tactics mode cleanly (when returning to Dawnstar Citadel hub or Title). */
+  stop(): void {
+    this.clearBattle();
+    this.active = false;
+    this.grid.setVisible(false);
+    this.unitGroup.visible = false;
+    this.hud.setVisible(false);
+  }
+
+  private clearBattle(): void {
+    this.walkAnim = null;
+    this.waitCallback = null;
+    this.waitTimer = 0;
+    this.hazards = [];
+    this.currentUnit = null;
+    this.hoveredTile = null;
+    this.phase = 'idle';
+
+    for (const u of this.units) {
+      if (u.visual.ownedByTactics) {
+        this.unitGroup.remove(u.visual.root);
+      }
+    }
+    this.units = [];
+    this.hud.clearOverhead();
+  }
+
+  private async spawnUnit(
+    bp: UnitBlueprint,
+    coord: GridCoord,
+    uid: string,
+    overrides?: { hpOverride?: number; atkOverride?: number; nameOverride?: string },
+  ): Promise<TacticsUnit | null> {
+    let visual: TacticsActorVisual | null = this.deps.getPreloadedVisual(bp.modelId);
+    if (!visual) {
+      if (bp.modelId.startsWith('procedural:')) {
+        visual = this.createProceduralEnemyVisual(bp.modelId.split(':')[1] as 'grunt' | 'caster' | 'brute', bp.accentColor);
+        this.unitGroup.add(visual.root);
+      } else {
+        // Dynamic loader for any future custom playable character added to HERO_ROSTER!
+        const model = await fetchModel(bp.modelId, { height: bp.modelHeight, detail: settings.modelDetail });
+        if (!model) return null;
+        model.mesh.rotation.y = Math.PI;
+        const rig = await loadRig(bp.modelId, model).catch(() => null);
+        const anim = rig ? new AnimSet(rig, GENERIC_POSES) : null;
+        const root = new THREE.Group();
+        root.add(model.mesh);
+        this.unitGroup.add(root);
+        visual = {
+          root,
+          model,
+          rig,
+          anim,
+          refresh: () => model.mesh.updateVersion(),
+          ownedByTactics: true,
+        };
+      }
+    }
+
+    visual.root.visible = true;
+    this.grid.gridToWorld(coord.gx, coord.gz, visual.root.position);
+    const facingGz = bp.team === 'player' ? -1 : 1;
+    visual.root.rotation.y = Math.atan2(0, -facingGz);
+    visual.anim?.pose('idle');
+
+    // Derive stats from GameProgress for player heroes so EquipmentModal affects Tactics directly!
+    let maxHp = overrides?.hpOverride ?? bp.stats.maxHp;
+    let atk = overrides?.atkOverride ?? bp.stats.atk;
+    let critChance = 15;
+    let dmgReduce = 0;
+    let slashPalette: string[] | undefined;
+    const skills = bp.skills.map((s) => ({ ...s }));
+
+    if (bp.team === 'player' && (bp.id === 'ash' || bp.id === 'lyra' || bp.id === 'bram' || bp.id === 'silas')) {
+      const st = this.deps.progress.computeStats(bp.id as CharacterId);
+      maxHp = Math.round(bp.stats.maxHp * (st.maxHp / Math.max(1, 100)) * 0.85 + bp.stats.maxHp * 0.35);
+      atk = Math.round(bp.stats.atk * st.atkMult);
+      critChance = st.critChance;
+      dmgReduce = st.dmgReduce;
+      slashPalette = st.slashPalette;
+      if (bp.id === 'ash') {
+        if (st.skill2Mod === 'chain_lightning') skills[1] = { ...ASH_SKILL_CHAIN_LIGHTNING };
+        if (st.skill3Mod === 'flame_pillar') skills[2] = { ...ASH_SKILL_FLAME_PILLAR };
+      }
+    }
+
+    return {
+      uid,
+      blueprintId: bp.id,
+      name: overrides?.nameOverride ?? bp.name,
+      title: bp.title,
+      team: bp.team,
+      portrait: bp.portrait,
+      accentColor: bp.accentColor,
+      isBoss: !!bp.isBoss,
+      gx: coord.gx,
+      gz: coord.gz,
+      facingGx: 0,
+      facingGz,
+      hp: maxHp,
+      maxHp,
+      shield: 0,
+      atk,
+      critChance,
+      dmgReduce,
+      spd: bp.stats.spd,
+      move: bp.stats.move,
+      stagger: bp.stats.maxStagger,
+      maxStagger: bp.stats.maxStagger,
+      broken: false,
+      vulnTurns: 0,
+      ct: bp.team === 'player' ? 35 : 15, // slight player initiative
+      dead: false,
+      skills,
+      slashPalette,
+      visual,
+      hitFlash: 0,
+    };
+  }
+
+  private createProceduralEnemyVisual(kind: 'grunt' | 'caster' | 'brute', accentHex: string): TacticsActorVisual {
+    const root = new THREE.Group();
+    const scale = kind === 'brute' ? 1.38 : kind === 'caster' ? 0.96 : 1.05;
+    const bodyColor = kind === 'brute' ? 0x5c241c : kind === 'caster' ? 0x2e1e52 : 0x3b2a34;
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.7, metalness: 0.25 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accentHex) });
+
+    const body = new THREE.Mesh(
+      kind === 'caster' ? new THREE.ConeGeometry(0.42 * scale, 1.35 * scale, 6) : new THREE.BoxGeometry(0.68 * scale, 1.05 * scale, 0.56 * scale),
+      bodyMat,
+    );
+    body.position.y = 0.65 * scale;
+    root.add(body);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42 * scale, 0.42 * scale, 0.42 * scale), bodyMat);
+    head.position.y = 1.35 * scale;
+    root.add(head);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32 * scale, 0.1 * scale, 0.12 * scale), glowMat);
+    visor.position.set(0, 1.38 * scale, -0.2 * scale);
+    root.add(visor);
+
+    const weapon = new THREE.Mesh(
+      kind === 'caster' ? new THREE.OctahedronGeometry(0.22 * scale) : new THREE.BoxGeometry(0.14 * scale, 0.95 * scale, 0.14 * scale),
+      glowMat,
+    );
+    weapon.position.set(0.48 * scale, 0.95 * scale, -0.18 * scale);
+    root.add(weapon);
+
+    return {
+      root,
+      ownedByTactics: true,
+      updateProcedural: (t, moving, hitFlash) => {
+        body.position.y = 0.65 * scale + (moving ? Math.abs(Math.sin(t * 12)) * 0.2 : Math.sin(t * 3.2) * 0.05);
+        weapon.rotation.y = t * 2.4;
+        bodyMat.emissive.setHex(hitFlash > 0 ? 0xffaa66 : 0x000000);
+        bodyMat.emissiveIntensity = hitFlash > 0 ? 0.8 : 0;
+      },
+    };
+  }
+
+  private findNearestFreeWalkable(pref: GridCoord): GridCoord {
+    if (this.grid.isWalkable(pref.gx, pref.gz) && !this.getUnitAt(pref.gx, pref.gz)) return pref;
+    for (let r = 1; r <= 6; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const gx = pref.gx + dx;
+          const gz = pref.gz + dz;
+          if (this.grid.isWalkable(gx, gz) && !this.getUnitAt(gx, gz)) return { gx, gz };
+        }
+      }
+    }
+    return pref;
+  }
+
+  private getUnitAt(gx: number, gz: number): TacticsUnit | null {
+    for (const u of this.units) {
+      if (!u.dead && u.gx === gx && u.gz === gz) return u;
+    }
+    return null;
+  }
+
+  private getBlockedKeys(ignoreUid?: string): Set<string> {
+    const s = new Set<string>();
+    for (const u of this.units) {
+      if (!u.dead && u.uid !== ignoreUid) s.add(tileKey(u.gx, u.gz));
+    }
+    return s;
+  }
+
+  private getHazardKeys(): Set<string> {
+    const s = new Set<string>();
+    for (const h of this.hazards) {
+      for (const t of h.tiles) s.add(tileKey(t.gx, t.gz));
+    }
+    return s;
+  }
+
+  /** Simulates the next `count` turns in CTB order without mutating live units. */
+  private computeTurnQueue(count = 8): TacticsUnit[] {
+    const alive = this.units.filter((u) => !u.dead);
+    if (alive.length === 0) return [];
+    const sim = alive.map((u) => ({ u, ct: u.ct }));
+    const out: TacticsUnit[] = [];
+    if (this.currentUnit && !this.currentUnit.dead) {
+      out.push(this.currentUnit);
+    }
+    while (out.length < count) {
+      let best = sim[0];
+      let minTicks = Infinity;
+      for (const entry of sim) {
+        const remain = Math.max(0, 100 - entry.ct);
+        const ticks = remain / Math.max(10, entry.u.spd);
+        if (ticks < minTicks) {
+          minTicks = ticks;
+          best = entry;
+        }
+      }
+      for (const entry of sim) {
+        entry.ct += entry.u.spd * minTicks;
+      }
+      best.ct -= 100;
+      if (out.length === 0 || out[out.length - 1] !== best.u || alive.length === 1) {
+        out.push(best.u);
+      }
+    }
+    return out;
+  }
+
+  private advanceToNextTurn(): void {
+    if (this.checkVictoryOrDefeat()) return;
+
+    const alive = this.units.filter((u) => !u.dead);
+    let minTicks = Infinity;
+    let nextUnit = alive[0];
+    for (const u of alive) {
+      const remain = Math.max(0, 100 - u.ct);
+      const ticks = remain / Math.max(10, u.spd);
+      if (ticks < minTicks) {
+        minTicks = ticks;
+        nextUnit = u;
+      }
+    }
+    for (const u of alive) {
+      u.ct += u.spd * minTicks;
+    }
+    nextUnit.ct = Math.max(0, nextUnit.ct - 100);
+    this.currentUnit = nextUnit;
+
+    if (nextUnit.team === 'player') {
+      // Increment round counter whenever the fastest hero cycles
+      if (nextUnit.blueprintId === 'ash' || this.units.filter((u) => !u.dead && u.team === 'player')[0] === nextUnit) {
+        this.round++;
+      }
+    }
+
+    // Recover from BREAK at the start of their turn (losing half a turn's momentum)
+    if (nextUnit.broken) {
+      nextUnit.broken = false;
+      nextUnit.stagger = nextUnit.maxStagger;
+      this.deps.onFloatText('韧性恢复', nextUnit.visual.root.position.clone().setY(2.2), 'info');
+    }
+
+    if (nextUnit.vulnTurns > 0) nextUnit.vulnTurns--;
+
+    // If this unit owns any telegraphed Hazard Zones (Boss!), detonate them NOW!
+    const ownedHazards = this.hazards.filter((h) => h.ownerUid === nextUnit.uid);
+    if (ownedHazards.length > 0) {
+      this.hazards = this.hazards.filter((h) => h.ownerUid !== nextUnit.uid);
+      this.phase = 'animating';
+      this.detonateHazards(ownedHazards, () => {
+        if (this.checkVictoryOrDefeat()) return;
+        this.beginUnitAction(nextUnit);
+      });
+      return;
+    }
+
+    this.beginUnitAction(nextUnit);
+  }
+
+  private beginUnitAction(unit: TacticsUnit): void {
+    if (unit.dead) {
+      this.advanceToNextTurn();
+      return;
+    }
+
+    if (unit.team === 'player') {
+      if ((unit.blueprintId === 'lyra' && this.sp <= 1) || (this.blessings.has('frost_sp_start') && this.sp === 0)) {
+        this.sp = Math.min(this.maxSp, this.sp + 1);
+        this.deps.onFloatText('星辉充能 +1 SP', unit.visual.root.position.clone().setY(2.3), 'info');
+      }
+      this.phase = 'player_turn';
+      this.hasMoved = false;
+      this.moveOrigin = { gx: unit.gx, gz: unit.gz };
+      this.selectedSkillIdx = -1;
+      this.recomputeHighlights();
+      this.syncHud();
+    } else {
+      this.phase = 'enemy_turn';
+      this.selectedSkillIdx = -1;
+      this.recomputeHighlights();
+      this.syncHud();
+      this.scheduleAfter(0.45, () => this.runEnemyTurn(unit));
+    }
+  }
+
+  private detonateHazards(zones: HazardZone[], onDone: () => void): void {
+    for (const z of zones) {
+      for (const tile of z.tiles) {
+        const wpos = this.grid.gridToWorld(tile.gx, tile.gz);
+        this.deps.combatVfx.spawnGroundSlamBurst(wpos, 0.72);
+        const victim = this.getUnitAt(tile.gx, tile.gz);
+        if (victim && !victim.dead) {
+          const friendlyFire = victim.team === 'enemy';
+          this.applyDamage(victim, z.damage, z.staggerDmg, friendlyFire, friendlyFire ? '借刀杀人! ' : '红格轰炸 ');
+        }
+      }
+    }
+    this.recomputeHighlights();
+    this.scheduleAfter(0.55, onDone);
+  }
+
+  private selectMoveMode(): void {
+    if (this.phase !== 'player_turn' || !this.currentUnit || this.hasMoved) return;
+    this.selectedSkillIdx = -1;
+    this.recomputeHighlights();
+    this.syncHud();
+  }
+
+  private undoMove(): void {
+    if (this.phase !== 'player_turn' || !this.currentUnit || !this.hasMoved || !this.moveOrigin) return;
+    this.currentUnit.gx = this.moveOrigin.gx;
+    this.currentUnit.gz = this.moveOrigin.gz;
+    this.grid.gridToWorld(this.currentUnit.gx, this.currentUnit.gz, this.currentUnit.visual.root.position);
+    this.hasMoved = false;
+    this.selectedSkillIdx = -1;
+    this.recomputeHighlights();
+    this.syncHud();
+  }
+
+  private selectSkill(idx: number): void {
+    if (this.phase !== 'player_turn' || !this.currentUnit) return;
+    const sk = this.currentUnit.skills[idx];
+    if (!sk || sk.spCost > this.sp) return;
+    this.selectedSkillIdx = idx;
+    this.recomputeHighlights();
+    this.syncHud();
+  }
+
+  private endCurrentUnitTurn(): void {
+    if (this.phase !== 'player_turn') return;
+    this.phase = 'animating';
+    this.selectedSkillIdx = -1;
+    this.hoveredTile = null;
+    this.recomputeHighlights();
+    this.scheduleAfter(0.22, () => this.advanceToNextTurn());
+  }
+
+  private recomputeHighlights(): void {
+    const hazardKeys = this.getHazardKeys();
+    const u = this.currentUnit;
+    if (!u || this.phase !== 'player_turn') {
+      this.reachablePaths.clear();
+      this.validTargetKeys.clear();
+      this.grid.setHighlights({
+        move: [],
+        range: [],
+        aoe: [],
+        hazard: hazardKeys,
+        active: u && !u.dead ? tileKey(u.gx, u.gz) : null,
+        hover: null,
+      });
+      return;
+    }
+
+    const activeKey = tileKey(u.gx, u.gz);
+    if (this.selectedSkillIdx === -1) {
+      this.validTargetKeys.clear();
+      if (!this.hasMoved) {
+        this.reachablePaths = this.grid.getReachable({ gx: u.gx, gz: u.gz }, u.move, this.getBlockedKeys(u.uid));
+      } else {
+        this.reachablePaths.clear();
+      }
+      const hoverK = this.hoveredTile ? tileKey(this.hoveredTile.gx, this.hoveredTile.gz) : null;
+      this.grid.setPreviewPath(hoverK && this.reachablePaths.has(hoverK) ? this.reachablePaths.get(hoverK)! : []);
+      this.grid.setHighlights({
+        move: this.reachablePaths.keys(),
+        range: [],
+        aoe: [],
+        hazard: hazardKeys,
+        active: activeKey,
+        hover: hoverK,
+      });
+      return;
+    }
+    this.grid.setPreviewPath([]);
+
+    // Skill targeting mode
+    this.reachablePaths.clear();
+    const sk = u.skills[this.selectedSkillIdx];
+    const inRange = this.grid.getTilesInRange({ gx: u.gx, gz: u.gz }, sk.minRange, sk.maxRange);
+    this.validTargetKeys.clear();
+    for (const t of inRange) {
+      if (sk.targetType === 'enemy') {
+        const occ = this.getUnitAt(t.gx, t.gz);
+        if (occ && occ.team !== u.team) this.validTargetKeys.add(tileKey(t.gx, t.gz));
+      } else if (sk.targetType === 'ally') {
+        const occ = this.getUnitAt(t.gx, t.gz);
+        if (occ && occ.team === u.team) this.validTargetKeys.add(tileKey(t.gx, t.gz));
+      } else {
+        this.validTargetKeys.add(tileKey(t.gx, t.gz));
+      }
+    }
+
+    const aoeKeys: string[] = [];
+    if (this.hoveredTile && this.validTargetKeys.has(tileKey(this.hoveredTile.gx, this.hoveredTile.gz))) {
+      for (const a of this.grid.getSkillAoe({ gx: u.gx, gz: u.gz }, this.hoveredTile, sk.shape, sk.aoeSize)) {
+        aoeKeys.push(tileKey(a.gx, a.gz));
+      }
+    }
+
+    this.grid.setHighlights({
+      move: [],
+      range: inRange.map((t) => tileKey(t.gx, t.gz)),
+      aoe: aoeKeys,
+      hazard: hazardKeys,
+      active: activeKey,
+      hover: this.hoveredTile ? tileKey(this.hoveredTile.gx, this.hoveredTile.gz) : null,
+    });
+  }
+
+  private buildForecast(): TacticsForecast | null {
+    const u = this.currentUnit;
+    const tile = this.hoveredTile;
+    if (!u || !tile || this.phase !== 'player_turn') return null;
+
+    if (this.selectedSkillIdx === -1) {
+      const occ = this.getUnitAt(tile.gx, tile.gz);
+      if (occ) {
+        return {
+          title: `${occ.name} (${occ.team === 'player' ? '我方' : '敌方'})`,
+          lines: [
+            `HP ${Math.ceil(occ.hp)}/${occ.maxHp}${occ.shield > 0 ? ` (+${Math.ceil(occ.shield)}盾)` : ''}`,
+            occ.team === 'enemy' ? `韧性 ${Math.ceil(occ.stagger)}/${occ.maxStagger}${occ.broken ? ' [BREAK]' : ''}` : `ATK ${Math.round(occ.atk)} · MOV ${occ.move}`,
+          ],
+          accent: occ.team === 'enemy' ? 'warn' : 'normal',
+        };
+      }
+      if (this.reachablePaths.has(tileKey(tile.gx, tile.gz))) {
+        const danger = this.getHazardKeys().has(tileKey(tile.gx, tile.gz));
+        return {
+          title: danger ? '⚠ 警告：Boss 轰炸预告格！' : '点击蓝格移动至此',
+          lines: [danger ? '下回合 Boss 行动时该格将引爆！' : '移动后仍可释放技能，施法前可随时 [Z] 撤销移动'],
+          accent: danger ? 'warn' : 'normal',
+        };
+      }
+      return null;
+    }
+
+    const sk = u.skills[this.selectedSkillIdx];
+    const key = tileKey(tile.gx, tile.gz);
+    if (!this.validTargetKeys.has(key)) {
+      return {
+        title: `${sk.icon} ${sk.name}`,
+        lines: [sk.desc],
+        accent: 'normal',
+      };
+    }
+
+    const aoeTiles = this.grid.getSkillAoe({ gx: u.gx, gz: u.gz }, tile, sk.shape, sk.aoeSize);
+    const victims = aoeTiles
+      .map((t) => this.getUnitAt(t.gx, t.gz))
+      .filter((v): v is TacticsUnit => !!v && !v.dead && (sk.isHeal ? v.team === u.team : v.team !== u.team));
+
+    if (sk.isHeal) {
+      return {
+        title: `${sk.icon} ${sk.name} · 覆盖 ${victims.length} 名队友`,
+        lines: [
+          sk.power > 0 ? `回复 +${sk.power} HP` : '',
+          sk.applyShield ? `赋予 +${sk.applyShield} 护盾` : '',
+        ].filter(Boolean),
+        accent: 'heal',
+      };
+    }
+
+    if (victims.length === 0) {
+      return { title: `${sk.icon} ${sk.name}`, lines: ['范围内暂无敌方目标'], accent: 'normal' };
+    }
+
+    const lines: string[] = [];
+    let hasSpecial = false;
+    for (const v of victims.slice(0, 2)) {
+      const isBack = sk.teleportBehind || this.isBackstab(u, v);
+      const dmg = this.estimateDamage(u, v, sk, isBack);
+      const tags: string[] = [];
+      if (isBack && sk.backstabCrit) {
+        tags.push('背刺必暴!');
+        hasSpecial = true;
+      }
+      if (sk.canFlank && this.findFlankAlly(u, v)) {
+        tags.push('触发夹击追击!');
+        hasSpecial = true;
+      }
+      if (sk.knockback && this.willKnockbackCollide(u, v, sk.knockback)) {
+        tags.push('撞柱/撞怪 +45伤!');
+        hasSpecial = true;
+      }
+      if (v.stagger - sk.staggerDmg <= 0 && !v.broken) {
+        tags.push('可触发 BREAK!');
+        hasSpecial = true;
+      }
+      lines.push(`${v.name}: 预计 ${dmg} 伤${tags.length ? ` · ${tags.join(' ')}` : ''}`);
+    }
+    if (victims.length > 2) lines.push(`……共命中 ${victims.length} 名敌人`);
+
+    return {
+      title: `${sk.icon} ${sk.name} (${sk.spCost === 0 ? '+1 SP' : `-${sk.spCost} SP`})`,
+      lines,
+      accent: hasSpecial ? 'crit' : 'normal',
+    };
+  }
+
+  private executeSkill(caster: TacticsUnit, sk: TacticsSkillDef, targetTile: GridCoord, onComplete: () => void): void {
+    this.phase = 'animating';
+    if (caster.team === 'player') {
+      if (sk.spCost === 0) this.sp = Math.min(this.maxSp, this.sp + 1);
+      else this.sp = Math.max(0, this.sp - sk.spCost);
+    }
+
+    // Face target
+    this.faceTowards(caster, targetTile.gx, targetTile.gz);
+
+    // Shadowstep: teleport directly behind enemy before striking!
+    if (sk.teleportBehind) {
+      const enemy = this.getUnitAt(targetTile.gx, targetTile.gz);
+      if (enemy) {
+        const behindX = enemy.gx - enemy.facingGx;
+        const behindZ = enemy.gz - enemy.facingGz;
+        if (this.grid.isWalkable(behindX, behindZ) && !this.getUnitAt(behindX, behindZ)) {
+          caster.gx = behindX;
+          caster.gz = behindZ;
+          this.grid.gridToWorld(caster.gx, caster.gz, caster.visual.root.position);
+          this.faceTowards(caster, enemy.gx, enemy.gz);
+          this.deps.onFloatText('影步绕背!', caster.visual.root.position.clone().setY(2.2), 'crit');
+        }
+      }
+    }
+
+    caster.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
+    const aoeTiles = this.grid.getSkillAoe({ gx: caster.gx, gz: caster.gz }, targetTile, sk.shape, sk.aoeSize);
+    const castWorldPos = this.grid.gridToWorld(targetTile.gx, targetTile.gz);
+    this.actionFocusPos.copy(castWorldPos);
+    this.actionFocusTimer = sk.spCost >= 2 ? 0.95 : 0.55;
+    if (sk.spCost >= 2) this.deps.onZoomPunch?.(-4.2, 0.65);
+    const casterWorldPos = this.grid.gridToWorld(caster.gx, caster.gz);
+    const dir = castWorldPos.clone().sub(casterWorldPos).setY(0);
+    if (dir.lengthSq() < 0.001) dir.set(0, 0, caster.facingGz || -1);
+    else dir.normalize();
+
+    const applyEffects = () => {
+      const targets = aoeTiles
+        .map((t) => this.getUnitAt(t.gx, t.gz))
+        .filter((v): v is TacticsUnit => !!v && !v.dead && (sk.isHeal ? v.team === caster.team : v.team !== caster.team));
+
+      let flankAlly: TacticsUnit | null = null;
+      let flankTarget: TacticsUnit | null = null;
+
+      for (const target of targets) {
+        if (sk.isHeal) {
+          if (sk.power > 0) {
+            target.hp = Math.min(target.maxHp, target.hp + sk.power);
+            this.deps.onFloatText(`+${sk.power} HP`, target.visual.root.position.clone().setY(2.1), 'info');
+          }
+          if (sk.applyShield) {
+            target.shield += sk.applyShield;
+            this.deps.onFloatText(`+${sk.applyShield} 护盾`, target.visual.root.position.clone().setY(2.5), 'info');
+          }
+          continue;
+        }
+
+        const isBack = sk.teleportBehind || this.isBackstab(caster, target);
+        const crit = (isBack && !!sk.backstabCrit) || Math.random() * 100 < caster.critChance;
+        const dmg = this.estimateDamage(caster, target, sk, crit);
+        const label = isBack && sk.backstabCrit ? '背刺必暴 ' : '';
+        this.applyDamage(target, dmg, sk.staggerDmg, crit, label);
+
+        if (sk.applyVuln && !target.dead) {
+          target.vulnTurns = Math.max(target.vulnTurns, sk.applyVuln);
+          this.deps.onFloatText('易伤!', target.visual.root.position.clone().setY(2.55), 'info');
+        }
+        if (sk.delayCt && !target.dead) {
+          target.ct = Math.max(0, target.ct - sk.delayCt);
+          this.deps.onFloatText('行动推迟!', target.visual.root.position.clone().setY(2.75), 'info');
+        }
+        if (sk.knockback && !target.dead) {
+          this.applyKnockback(caster, target, sk.knockback);
+        }
+        if (sk.pullToCenter && !target.dead && (target.gx !== targetTile.gx || target.gz !== targetTile.gz)) {
+          this.pullUnitToward(target, targetTile);
+        }
+        if (sk.canFlank && !target.dead && !flankAlly) {
+          const ally = this.findFlankAlly(caster, target);
+          if (ally) {
+            flankAlly = ally;
+            flankTarget = target;
+          }
+        }
+      }
+
+      // Flanking Follow-up Attack (夹击追击!)
+      if (flankAlly && flankTarget && !flankTarget.dead) {
+        const ally = flankAlly;
+        const victim = flankTarget;
+        this.scheduleAfter(0.32, () => {
+          if (victim.dead || ally.dead) {
+            onComplete();
+            return;
+          }
+          this.faceTowards(ally, victim.gx, victim.gz);
+          ally.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
+          const fDir = victim.visual.root.position.clone().sub(ally.visual.root.position).setY(0).normalize();
+          this.deps.combatVfx.triggerSlash(ally.visual.root.position, fDir, this.deps.camera, 3, victim.visual.root.position, ally.slashPalette);
+          const fDmg = Math.round(ally.atk * 0.72 * (victim.broken ? 1.8 : 1.0));
+          this.applyDamage(victim, fDmg, 18, true, `夹击(${ally.name}) `);
+          this.scheduleAfter(0.42, onComplete);
+        });
+      } else {
+        this.scheduleAfter(0.45, onComplete);
+      }
+    };
+
+    const aoeWorldPositions = aoeTiles.map((t) => this.grid.gridToWorld(t.gx, t.gz));
+    const hitTilePositions = aoeTiles
+      .filter((t) => {
+        const occ = this.getUnitAt(t.gx, t.gz);
+        return occ && !occ.dead && (sk.isHeal ? occ.team === caster.team : occ.team !== caster.team);
+      })
+      .map((t) => this.grid.gridToWorld(t.gx, t.gz));
+
+    switch (sk.vfx) {
+      case 'slash':
+        this.deps.combatVfx.triggerTacticsSlash(castWorldPos, dir, this.deps.camera, caster.slashPalette, sk.spCost > 0);
+        applyEffects();
+        break;
+      case 'frost_burst':
+        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, false);
+        applyEffects();
+        break;
+      case 'frost_exec':
+        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, true);
+        this.scheduleAfter(0.45, applyEffects);
+        break;
+      case 'lightning':
+        this.deps.combatVfx.triggerTileLightningLine(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
+        break;
+      case 'chain_lightning':
+        this.deps.combatVfx.triggerTileChainLightning(hitTilePositions.length ? hitTilePositions : aoeWorldPositions.slice(0, 4), applyEffects);
+        break;
+      case 'fire_tornado':
+        this.deps.combatVfx.triggerTacticsTornado(castWorldPos, applyEffects);
+        break;
+      case 'flame_pillar':
+        this.deps.combatVfx.triggerTileFlamePillars(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
+        break;
+      case 'quake_pillars': {
+        const ringPositions = aoeWorldPositions.filter((p) => p.distanceToSquared(casterWorldPos) > 0.25);
+        this.deps.combatVfx.spawnGroundSlamBurst(casterWorldPos, 1.15);
+        this.deps.combatVfx.triggerTileFlamePillars(ringPositions.length ? ringPositions : [casterWorldPos], applyEffects);
+        break;
+      }
+      case 'meteor':
+        this.deps.combatVfx.triggerStarfallMeteor(castWorldPos, applyEffects);
+        break;
+      case 'slam':
+        this.deps.combatVfx.spawnGroundSlamBurst(castWorldPos, 1.05);
+        applyEffects();
+        break;
+      case 'heal':
+        this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [castWorldPos], false);
+        applyEffects();
+        break;
+      case 'shield':
+        this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [casterWorldPos], true);
+        applyEffects();
+        break;
+      default:
+        this.deps.combatVfx.triggerParry(castWorldPos);
+        applyEffects();
+        break;
+    }
+  }
+
+  private hasAdjacentBram(unit: TacticsUnit): boolean {
+    if (unit.team !== 'player') return false;
+    return this.units.some((u) => !u.dead && u.blueprintId === 'bram' && u.uid !== unit.uid && manhattan(u, unit) === 1);
+  }
+
+  private applyBlessingsToHero(unit: TacticsUnit): void {
+    if (this.blessings.has('thunder_haste')) {
+      unit.move += 1;
+      unit.spd += 12;
+    }
+    if (this.blessings.has('flame_atk_up')) {
+      unit.atk = Math.round(unit.atk * 1.22);
+      unit.critChance = Math.min(95, unit.critChance + 15);
+    }
+    if (this.blessings.has('guard_fortress')) {
+      unit.shield += 65;
+    }
+    if (this.blessings.has('star_meteor_cd')) {
+      for (const sk of unit.skills) {
+        if (sk.spCost >= 3) sk.spCost = 2;
+      }
+    }
+  }
+
+  private estimateDamage(attacker: TacticsUnit, defender: TacticsUnit, sk: TacticsSkillDef, crit: boolean): number {
+    let mult = sk.power;
+    if (crit) mult *= this.blessings.has('flame_crit_burn') && attacker.team === 'player' ? 1.85 : 1.45;
+    if (defender.broken) mult *= 1.8;
+    if (defender.vulnTurns > 0) mult *= 1.35;
+    if (attacker.team === 'player' && this.blessings.has('frost_vuln_amp') && (defender.broken || defender.vulnTurns > 0)) {
+      mult *= 1.3;
+    }
+    if (attacker.team === 'player' && this.blessings.has('frost_backstab') && this.isBackstab(attacker, defender)) {
+      mult *= 1.5;
+    }
+    if (sk.id === 'silas_exec' && (defender.broken || defender.vulnTurns > 0)) mult *= 1.3;
+    const bramGuard = this.hasAdjacentBram(defender) ? 0.15 : 0;
+    const effectiveReduce = Math.min(0.65, defender.dmgReduce + bramGuard);
+    const raw = attacker.atk * mult * (1 - effectiveReduce);
+    return Math.max(1, Math.round(raw));
+  }
+
+  private applyDamage(target: TacticsUnit, amount: number, staggerDmg: number, isCrit: boolean, prefix = ''): void {
+    if (target.dead) return;
+    let rem = amount;
+    if (target.shield > 0) {
+      const absorbed = Math.min(target.shield, rem);
+      target.shield -= absorbed;
+      rem -= absorbed;
+    }
+    target.hp = Math.max(0, target.hp - rem);
+    target.hitFlash = 0.25;
+
+    if (target.team === 'player') {
+      this.hitsTaken++;
+      this.comboCounter = 0;
+    } else {
+      this.comboCounter++;
+      if (this.comboCounter > this.maxCombo) this.maxCombo = this.comboCounter;
+      if (isCrit && this.blessings.has('flame_crit_burn') && target.hp > 0) {
+        target.vulnTurns = Math.max(target.vulnTurns, 2);
+      }
+      if (this.blessings.has('frost_backstab') && this.currentUnit && this.isBackstab(this.currentUnit, target) && target.hp > 0) {
+        target.ct = Math.max(0, target.ct - 35);
+      }
+    }
+
+    if (target.team === 'enemy' && !target.broken && staggerDmg > 0 && target.hp > 0) {
+      target.stagger = Math.max(0, target.stagger - staggerDmg);
+      if (target.stagger <= 0) {
+        target.broken = true;
+        target.ct = Math.max(0, target.ct - 45);
+        this.deps.onZoomPunch?.(-3.6, 0.5);
+        this.deps.combatVfx.triggerDramaticBurst(target.visual.root.position, 0, true);
+        this.deps.onFloatText('BREAK! 破防 1.8x', target.visual.root.position.clone().setY(2.85), 'crit');
+        if (this.currentUnit?.blueprintId === 'ash') {
+          this.sp = Math.min(this.maxSp, this.sp + 1);
+          this.deps.onFloatText('星辉剑意 +1 SP', this.currentUnit.visual.root.position.clone().setY(2.35), 'info');
+        }
+        if (this.blessings.has('thunder_break_sp')) {
+          this.sp = Math.min(this.maxSp, this.sp + 2);
+          for (const h of this.units) {
+            if (!h.dead && h.team === 'player') h.ct += 25;
+          }
+          this.deps.onFloatText('碎星过载 +2SP 全队加速!', target.visual.root.position.clone().setY(3.3), 'crit');
+        }
+      }
+    }
+
+    this.deps.onFloatText(
+      `${prefix}-${amount}${isCrit ? '!' : ''}`,
+      target.visual.root.position.clone().setY(target.isBoss ? 3.2 : 2.0),
+      target.team === 'player' ? 'hurt' : isCrit ? 'crit' : 'normal',
+    );
+
+    if (target.hp <= 0) {
+      target.dead = true;
+      target.visual.root.visible = false;
+      this.deps.combatVfx.triggerDramaticBurst(target.visual.root.position, 1, target.isBoss);
+      if (target.team === 'enemy' && this.blessings.has('guard_kill_heal') && this.currentUnit?.team === 'player') {
+        this.currentUnit.hp = Math.min(this.currentUnit.maxHp, this.currentUnit.hp + 35);
+        this.currentUnit.shield += 30;
+        this.deps.onFloatText('凯旋饮血 +35HP +30盾', this.currentUnit.visual.root.position.clone().setY(2.4), 'info');
+      }
+    }
+  }
+
+  private isBackstab(attacker: TacticsUnit, defender: TacticsUnit): boolean {
+    const dx = Math.sign(defender.gx - attacker.gx);
+    const dz = Math.sign(defender.gz - attacker.gz);
+    // Striking in the same direction defender is facing = attacking their back!
+    return dx === defender.facingGx && dz === defender.facingGz && (dx !== 0 || dz !== 0);
+  }
+
+  private findFlankAlly(attacker: TacticsUnit, defender: TacticsUnit): TacticsUnit | null {
+    const dx = Math.sign(defender.gx - attacker.gx);
+    const dz = Math.sign(defender.gz - attacker.gz);
+    const oppX = defender.gx + dx;
+    const oppZ = defender.gz + dz;
+    const ally = this.getUnitAt(oppX, oppZ);
+    if (ally && ally.team === attacker.team && ally.uid !== attacker.uid && !ally.dead) {
+      return ally;
+    }
+    return null;
+  }
+
+  private willKnockbackCollide(attacker: TacticsUnit, target: TacticsUnit, dist: number): boolean {
+    const dx = Math.sign(target.gx - attacker.gx);
+    const dz = Math.sign(target.gz - attacker.gz);
+    for (let i = 1; i <= dist; i++) {
+      const nx = target.gx + dx * i;
+      const nz = target.gz + dz * i;
+      if (!this.grid.isWalkable(nx, nz) || this.getUnitAt(nx, nz)) return true;
+    }
+    return false;
+  }
+
+  private applyKnockback(attacker: TacticsUnit, target: TacticsUnit, dist: number): void {
+    const dx = Math.sign(target.gx - attacker.gx);
+    const dz = Math.sign(target.gz - attacker.gz);
+    if (dx === 0 && dz === 0) return;
+    const boosted = attacker.team === 'player' && this.blessings.has('flame_knockback');
+    const totalDist = dist + (boosted ? 1 : 0);
+
+    for (let i = 0; i < totalDist; i++) {
+      const nx = target.gx + dx;
+      const nz = target.gz + dz;
+      const blocker = this.getUnitAt(nx, nz);
+      if (!this.grid.isWalkable(nx, nz) || blocker) {
+        this.deps.combatVfx.spawnGroundSlamBurst(target.visual.root.position, boosted ? 1.15 : 0.85);
+        this.applyDamage(target, boosted ? 90 : 45, boosted ? 60 : 40, true, this.grid.isPillar(nx, nz) ? '撞柱重创! ' : '撞击重创! ');
+        if (blocker && !blocker.dead) {
+          this.applyDamage(blocker, boosted ? 55 : 32, boosted ? 35 : 25, true, '连锁碰撞! ');
+        }
+        break;
+      }
+      target.gx = nx;
+      target.gz = nz;
+      this.grid.gridToWorld(nx, nz, target.visual.root.position);
+    }
+  }
+
+  private pullUnitToward(target: TacticsUnit, center: GridCoord): void {
+    const dx = Math.sign(center.gx - target.gx);
+    const dz = Math.sign(center.gz - target.gz);
+    const nx = target.gx + dx;
+    const nz = target.gz + dz;
+    if (this.grid.isWalkable(nx, nz) && !this.getUnitAt(nx, nz)) {
+      target.gx = nx;
+      target.gz = nz;
+      this.grid.gridToWorld(nx, nz, target.visual.root.position);
+    }
+  }
+
+  private faceTowards(unit: TacticsUnit, tx: number, tz: number): void {
+    const dx = tx - unit.gx;
+    const dz = tz - unit.gz;
+    if (dx === 0 && dz === 0) return;
+    if (Math.abs(dx) >= Math.abs(dz)) {
+      unit.facingGx = Math.sign(dx);
+      unit.facingGz = 0;
+    } else {
+      unit.facingGx = 0;
+      unit.facingGz = Math.sign(dz);
+    }
+    unit.visual.root.rotation.y = Math.atan2(-unit.facingGx, -unit.facingGz);
+  }
+
+  /** Enemy & Boss AI turn execution. */
+  private runEnemyTurn(enemy: TacticsUnit): void {
+    const heroes = this.units.filter((u) => !u.dead && u.team === 'player');
+    if (heroes.length === 0) {
+      this.checkVictoryOrDefeat();
+      return;
+    }
+
+    const sk = enemy.skills[0];
+    // Pick nearest hero
+    let bestHero = heroes[0];
+    let bestDist = Infinity;
+    for (const h of heroes) {
+      const d = manhattan(enemy, h);
+      if (d < bestDist) {
+        bestDist = d;
+        bestHero = h;
+      }
+    }
+
+    const reachable = this.grid.getReachable({ gx: enemy.gx, gz: enemy.gz }, enemy.move, this.getBlockedKeys(enemy.uid));
+    let dest: GridCoord = { gx: enemy.gx, gz: enemy.gz };
+    let bestScore = -Infinity;
+    const candidates: Array<{ coord: GridCoord; path: GridCoord[] }> = [{ coord: dest, path: [dest] }];
+    for (const path of reachable.values()) {
+      candidates.push({ coord: path[path.length - 1], path });
+    }
+
+    let bestPath: GridCoord[] = [dest];
+    for (const c of candidates) {
+      const d = manhattan(c.coord, bestHero);
+      const inAttackRange = d >= sk.minRange && d <= sk.maxRange;
+      const inHazard = this.getHazardKeys().has(tileKey(c.coord.gx, c.coord.gz));
+      let score = inAttackRange ? 100 - Math.abs(d - sk.maxRange) * 5 : 40 - d * 8;
+      if (inHazard) score -= 50;
+      if (score > bestScore) {
+        bestScore = score;
+        dest = c.coord;
+        bestPath = c.path;
+      }
+    }
+
+    const afterMove = () => {
+      const d = manhattan(enemy, bestHero);
+      const finishEnemy = () => {
+        // Bosses lock a telegraphed Hazard Zone on heroes' tiles for next turn!
+        if (enemy.isBoss && !enemy.dead) {
+          const aliveHeroes = this.units.filter((u) => !u.dead && u.team === 'player');
+          if (aliveHeroes.length > 0) {
+            const anchor = aliveHeroes[Math.floor(Math.random() * aliveHeroes.length)];
+            const tiles = this.grid.getSkillAoe(anchor, anchor, 'cross', 1);
+            this.hazards.push({
+              id: `hz_${Date.now()}`,
+              ownerUid: enemy.uid,
+              tiles,
+              damage: Math.round(enemy.atk * 1.35),
+              staggerDmg: 0,
+              label: `${enemy.name} 星核轰炸预告`,
+            });
+            this.deps.onFloatText('锁定红格轰炸!', enemy.visual.root.position.clone().setY(3.4), 'warn' as 'hurt');
+            this.deps.audio.playCharge();
+          }
+        }
+        this.recomputeHighlights();
+        this.scheduleAfter(0.35, () => this.advanceToNextTurn());
+      };
+
+      if (d >= sk.minRange && d <= sk.maxRange) {
+        this.executeSkill(enemy, sk, { gx: bestHero.gx, gz: bestHero.gz }, finishEnemy);
+      } else {
+        this.faceTowards(enemy, bestHero.gx, bestHero.gz);
+        finishEnemy();
+      }
+    };
+
+    if (bestPath.length > 1) {
+      this.startWalk(enemy, bestPath, afterMove);
+    } else {
+      afterMove();
+    }
+  }
+
+  private startWalk(unit: TacticsUnit, path: GridCoord[], onDone: () => void): void {
+    this.phase = 'animating';
+    this.walkAnim = { unit, path, segIdx: 0, segT: 0, onDone };
+  }
+
+  private buildHeroHpMap(): Record<string, number> {
+    const map: Record<string, number> = {};
+    for (const u of this.units) {
+      if (u.team === 'player') map[u.blueprintId] = Math.max(0, Math.round(u.hp));
+    }
+    return map;
+  }
+
+  private checkVictoryOrDefeat(): boolean {
+    const aliveHeroes = this.units.filter((u) => !u.dead && u.team === 'player');
+    const aliveEnemies = this.units.filter((u) => !u.dead && u.team === 'enemy');
+    if (aliveEnemies.length === 0) {
+      this.phase = 'ended';
+      this.hud.setVisible(false);
+      this.deps.onBattleEnd(true, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
+      return true;
+    }
+    if (aliveHeroes.length === 0) {
+      this.phase = 'ended';
+      this.hud.setVisible(false);
+      this.deps.onBattleEnd(false, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
+      return true;
+    }
+    return false;
+  }
+
+  private showBanner(text: string, duration = 1.4): void {
+    this.bannerText = text;
+    this.bannerTimer = duration;
+    this.syncHud();
+  }
+
+  private scheduleAfter(sec: number, fn: () => void): void {
+    this.waitTimer = sec;
+    this.waitCallback = fn;
+  }
+
+  private syncHud(): void {
+    this.hud.renderState({
+      active: this.active && this.phase !== 'ended',
+      chapterTitle: this.chapterTitle,
+      round: this.round,
+      sp: this.sp,
+      maxSp: this.maxSp,
+      turnQueue: this.computeTurnQueue(8),
+      currentUnit: this.currentUnit,
+      isPlayerTurn: this.phase === 'player_turn',
+      hasMoved: this.hasMoved,
+      canUndoMove: this.hasMoved && !!this.moveOrigin,
+      selectedSkillIdx: this.selectedSkillIdx,
+      forecast: this.buildForecast(),
+      bannerText: this.bannerText,
+    });
+  }
+
+  update(dt: number, t: number, paused: boolean): void {
+    if (!this.active) return;
+
+    this.grid.updateVisuals(t);
+
+    if (!paused) {
+      if (this.actionFocusTimer > 0) {
+        this.actionFocusTimer = Math.max(0, this.actionFocusTimer - dt);
+      }
+      if (this.bannerTimer > 0) {
+        this.bannerTimer -= dt;
+        if (this.bannerTimer <= 0) {
+          this.bannerText = null;
+          this.syncHud();
+        }
+      }
+
+      if (this.walkAnim) {
+        const w = this.walkAnim;
+        w.segT += dt * 4.8;
+        const from = w.path[w.segIdx];
+        const to = w.path[w.segIdx + 1];
+        const a = this.grid.gridToWorld(from.gx, from.gz);
+        const b = this.grid.gridToWorld(to.gx, to.gz);
+        this.faceTowards(w.unit, to.gx, to.gz);
+        w.unit.visual.anim?.pose('walk', 0, 1.25);
+
+        if (w.segT >= 1) {
+          w.unit.gx = to.gx;
+          w.unit.gz = to.gz;
+          w.unit.visual.root.position.copy(b);
+          w.segIdx++;
+          w.segT = 0;
+          if (w.segIdx >= w.path.length - 1) {
+            w.unit.visual.anim?.pose('idle');
+            const cb = w.onDone;
+            this.walkAnim = null;
+            cb();
+          }
+        } else {
+          w.unit.visual.root.position.lerpVectors(a, b, w.segT);
+        }
+      } else if (this.waitCallback) {
+        this.waitTimer -= dt;
+        if (this.waitTimer <= 0) {
+          const cb = this.waitCallback;
+          this.waitCallback = null;
+          cb();
+        }
+      }
+
+      for (const u of this.units) {
+        if (u.dead) continue;
+        if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
+        const moving = this.walkAnim?.unit === u;
+        if (!moving && u.visual.anim?.finished) {
+          u.visual.anim.pose('idle');
+        }
+        u.visual.rig?.update(t);
+        u.visual.updateProcedural?.(t, moving, u.hitFlash);
+      }
+    }
+
+    this.hud.updateOverhead(this.units, this.currentUnit?.uid ?? null, this.deps.camera, this.deps.islandGroup.matrixWorld);
+  }
+
+  refreshVisuals(): void {
+    if (!this.active) return;
+    for (const u of this.units) {
+      if (!u.dead) u.visual.refresh?.();
+    }
+  }
+
+  getCameraFocus(out = new THREE.Vector3()): THREE.Vector3 {
+    if (this.actionFocusTimer > 0) {
+      out.copy(this.actionFocusPos).multiplyScalar(0.62);
+      return out;
+    }
+    if (this.currentUnit && !this.currentUnit.dead) {
+      this.currentUnit.visual.root.getWorldPosition(out);
+      out.multiplyScalar(0.38);
+      return out;
+    }
+    return out.set(0, 0, 0);
+  }
+
+  private getNdc(e: PointerEvent): { x: number; y: number } {
+    const rect = this.deps.canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      y: -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    };
+  }
+
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (!this.active || this.phase !== 'player_turn') return;
+    const ndc = this.getNdc(e);
+    const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
+    const prev = this.hoveredTile;
+    if (tile?.gx === prev?.gx && tile?.gz === prev?.gz) return;
+    this.hoveredTile = tile;
+    this.recomputeHighlights();
+    this.syncHud();
+  };
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (!this.active || this.phase !== 'player_turn') return;
+    e.preventDefault();
+    if (this.selectedSkillIdx !== -1 && !this.hasMoved) {
+      this.selectMoveMode();
+    } else if (this.hasMoved) {
+      this.undoMove();
+    }
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (!this.active || this.phase !== 'player_turn' || !this.currentUnit) return;
+    if (e.button !== 0) return;
+    if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8) return;
+
+    const ndc = this.getNdc(e);
+    const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
+    if (!tile) return;
+
+    const key = tileKey(tile.gx, tile.gz);
+    const u = this.currentUnit;
+
+    if (this.selectedSkillIdx === -1) {
+      const path = this.reachablePaths.get(key);
+      if (path && path.length > 1) {
+        this.deps.audio.playDash();
+        this.grid.setPreviewPath([]);
+        this.startWalk(u, path, () => {
+          this.hasMoved = true;
+          this.phase = 'player_turn';
+          this.selectedSkillIdx = 0;
+          this.recomputeHighlights();
+          this.syncHud();
+        });
+        return;
+      }
+      const clickedEnemy = this.getUnitAt(tile.gx, tile.gz);
+      const basic = u.skills[0];
+      if (clickedEnemy && clickedEnemy.team !== u.team && basic) {
+        const d = manhattan(u, tile);
+        if (d >= basic.minRange && d <= basic.maxRange) {
+          this.executeSkill(u, basic, tile, () => {
+            if (!this.checkVictoryOrDefeat()) this.advanceToNextTurn();
+          });
+        }
+      }
+      return;
+    }
+
+    if (this.validTargetKeys.has(key)) {
+      const sk = u.skills[this.selectedSkillIdx];
+      this.executeSkill(u, sk, tile, () => {
+        if (!this.checkVictoryOrDefeat()) {
+          this.advanceToNextTurn();
+        }
+      });
+    }
+  };
+
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (!this.active || this.phase !== 'player_turn') return;
+    if (e.key === '1') this.selectSkill(0);
+    else if (e.key === '2') this.selectSkill(1);
+    else if (e.key === '3') this.selectSkill(2);
+    else if (e.key === '4') this.selectSkill(3);
+    else if (e.key === 'm' || e.key === 'M') this.selectMoveMode();
+    else if (e.key === 'z' || e.key === 'Z') this.undoMove();
+    else if (e.code === 'Space') {
+      e.preventDefault();
+      this.endCurrentUnitTurn();
+    }
+  };
+
+  dispose(): void {
+    this.deps.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.deps.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.deps.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.deps.canvas.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('keydown', this.onKeyDown);
+    this.clearBattle();
+    this.grid.dispose();
+    this.hud.dispose();
+  }
+}

@@ -3,19 +3,34 @@
 
 import * as THREE from 'three';
 import { AudioSynth } from '../core/AudioSynth';
+import { BgmSynth } from '../core/BgmSynth';
 import { Input } from '../core/Input';
 import { Loop } from '../core/Loop';
 import { Boss, BOSS_RADIUS, type BossCallbacks } from '../entities/Boss';
+import { BramCompanion } from '../entities/BramCompanion';
 import { Companion } from '../entities/Companion';
+import { MinionWaveManager } from '../entities/Minions';
 import { Player, PLAYER_TUNING, type Bounds } from '../entities/Player';
 import { ProjectilePool } from '../entities/Projectiles';
+import { SilasCompanion } from '../entities/SilasCompanion';
 import { PixelRenderer } from '../render/PixelRenderer';
 import { shadeUniforms } from '../render/SplatShade';
 import { settings } from '../settings';
 import { GameProgress, type ComputedStats } from '../story/GameProgress';
+import { OpeningCgOverlay } from '../story/OpeningCgOverlay';
 import { PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT } from '../story/StoryData';
 import { CameraRig } from '../systems/CameraRig';
+import { DeployModal } from '../tactics/DeployModal';
+import {
+  BlessingModal,
+  generateSpireEncounter,
+  getSpireFloorPalette,
+  rollBlessingChoices,
+  type BlessingId,
+} from '../tactics/RogueliteSpire';
+import { TacticsEngine } from '../tactics/TacticsEngine';
 import { BattleHud } from '../ui/BattleHud';
+import { QuestTracker } from '../ui/QuestTracker';
 import { ChapterMapModal } from '../ui/ChapterMapModal';
 import { DevPanel } from '../ui/DevPanel';
 import { DialogueOverlay } from '../ui/DialogueOverlay';
@@ -23,16 +38,28 @@ import { EquipmentModal } from '../ui/EquipmentModal';
 import { TouchControls } from '../ui/TouchControls';
 import { AmbientAndHeroFx } from '../vfx/AmbientAndHeroFx';
 import { CombatVfxManager } from '../vfx/CombatVfxManager';
+import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
 import { loadArena, type Arena } from '../world/Arena';
 import {
   ACT1_INTRO_SCRIPT,
   ACT1_VICTORY_SCRIPT,
+  ACT2_INTRO_SCRIPT,
+  ACT2_VICTORY_SCRIPT,
   CHAPTERS,
+  FINALE_INTRO_SCRIPT,
+  FINALE_VICTORY_SCRIPT,
+  HUB_BRAM_DIALOGUE,
   HUB_LYRA_AFTER_ACT1_DIALOGUE,
   HUB_LYRA_DIALOGUE,
+  HUB_MEMORIAL_FLASHBACK,
+  HUB_SECRET_MONOLITH_DISCOVER,
+  HUB_SILAS_DIALOGUE,
+  SECRET_SHRINE_VICTORY_SCRIPT,
   type ChapterId,
 } from '../world/ChapterData';
 import { HubProps } from '../world/HubProps';
+import { KingdomMinimap } from '../ui/KingdomMinimap';
+import { ToastDialogue } from '../ui/ToastDialogue';
 
 const SHADOW_RX = 0.44, SHADOW_RZ = 0.32;
 const HERO_RADIUS = 0.34;
@@ -43,10 +70,13 @@ export class Game {
   private readonly islandGroup = new THREE.Group();
   private readonly fx = new AmbientAndHeroFx();
   private readonly hubProps = new HubProps();
+  private readonly minions = new MinionWaveManager();
   private readonly projectiles = new ProjectilePool();
   private readonly audio = new AudioSynth();
+  private readonly bgm = new BgmSynth();
   private readonly progress = new GameProgress();
   private readonly dialogue = new DialogueOverlay();
+  private readonly toast = new ToastDialogue();
   private readonly combatVfx: CombatVfxManager;
   private readonly cameraRig = new CameraRig();
   private readonly input: Input;
@@ -61,22 +91,38 @@ export class Game {
   private readonly battleWorldGroup = new THREE.Group();
   private readonly kingdomWorldGroup = new THREE.Group();
   private player: Player | null = null;
+  private golemBoss: Boss | null = null;
+  private silasBoss: Boss | null = null;
   private boss: Boss | null = null;
   private companion: Companion | null = null;
+  private bram: BramCompanion | null = null;
+  private silasAlly: SilasCompanion | null = null;
   private devPanel: DevPanel | null = null;
   private battleHud: BattleHud | null = null;
   private equipModal: EquipmentModal | null = null;
   private mapModal: ChapterMapModal | null = null;
   private touchControls: TouchControls | null = null;
+  private minimap: KingdomMinimap | null = null;
+  private tactics: TacticsEngine | null = null;
+  private deployModal: DeployModal | null = null;
+  private blessingModal: BlessingModal | null = null;
+  private readonly openingCg = new OpeningCgOverlay();
+  private readonly questTracker = new QuestTracker();
+  private spireFloor = 1;
+  private spireBlessings: BlessingId[] = [];
+  private spireHeroIds: string[] = [];
+  private spireCarryHp: Record<string, number> | undefined;
   private heroStats: ComputedStats;
 
   private chapterId: ChapterId = 'prologue';
-  private activeInteract: 'portal' | 'smithy' | 'lyra' | null = null;
+  private activeInteract: 'portal' | 'smithy' | 'lyra' | 'bram' | 'silas' | 'secret_shrine' | null = null;
   private bossIntroTimer = 0;
 
   private shadowEnabled = settings.shadow;
   private islandBobAmp = 0.14;
   private hitstopTimer = 0;
+  private bulletTimeTimer = 0;
+  private nextCritEmpowered = false;
   private simTime = 0;
   private frame = 0;
 
@@ -111,6 +157,7 @@ export class Game {
     this.scene.add(this.islandGroup);
     this.scene.add(this.fx.worldGroup);
     this.islandGroup.add(this.hubProps.group);
+    this.islandGroup.add(this.minions.group);
     this.islandGroup.add(this.fx.islandFxGroup);
     this.islandGroup.add(this.projectiles.mesh);
     this.islandGroup.add(this.combatVfx.group);
@@ -166,14 +213,43 @@ export class Game {
     this.applyHeroStats(true);
     this.islandGroup.add(this.player.root);
 
-    this.boss = await Boss.create();
-    this.islandGroup.add(this.boss.root);
+    const [golemBoss, silasBoss, companion, bram, silasAlly] = await Promise.all([
+      Boss.create('boss'),
+      Boss.create('silas', 2.65).catch(() => null),
+      Companion.create(),
+      BramCompanion.create().catch(() => null),
+      SilasCompanion.create().catch(() => null),
+    ]);
+    this.golemBoss = golemBoss;
+    this.silasBoss = silasBoss;
+    this.boss = golemBoss;
+    this.islandGroup.add(golemBoss.root);
+    if (silasBoss) {
+      silasBoss.root.visible = false;
+      this.islandGroup.add(silasBoss.root);
+    }
 
-    this.companion = await Companion.create();
+    this.companion = companion;
     this.islandGroup.add(this.companion.root);
     this.islandGroup.add(this.companion.boltMesh);
     if (this.progress.hasPartyMember('lyra')) {
       this.companion.setActive(true, this.player.root.position);
+    }
+
+    this.bram = bram;
+    if (this.bram) {
+      this.islandGroup.add(this.bram.root);
+      if (this.progress.hasPartyMember('bram')) {
+        this.bram.setActive(true, this.player.root.position);
+      }
+    }
+
+    this.silasAlly = silasAlly;
+    if (this.silasAlly) {
+      this.islandGroup.add(this.silasAlly.root);
+      if (this.progress.hasPartyMember('silas')) {
+        this.silasAlly.setActive(true, this.player.root.position);
+      }
     }
 
     this.islandGroup.updateMatrixWorld(true);
@@ -184,6 +260,10 @@ export class Game {
 
     this.battleHud = new BattleHud({
       onStart: () => this.startFromTitle(),
+      onEnterKingdom: () => {
+        this.bgm.unlock();
+        this.loadChapter('hub');
+      },
       onResume: () => this.setPaused(false),
       onRestart: () => this.restartRun(),
       onToggleMute: () => this.toggleMute(),
@@ -221,6 +301,141 @@ export class Game {
         if (this.mode === 'paused') this.setPaused(false);
       },
     );
+
+    this.minimap = new KingdomMinimap();
+
+    this.tactics = new TacticsEngine({
+      canvas: this.canvas,
+      islandGroup: this.islandGroup,
+      camera: this.cameraRig.camera,
+      progress: this.progress,
+      combatVfx: this.combatVfx,
+      audio: this.audio,
+      getPreloadedVisual: (modelId) => {
+        if (modelId === 'hero' && this.player) {
+          return {
+            root: this.player.root,
+            model: this.player.model,
+            rig: this.player.rig,
+            anim: this.player.anim,
+            refresh: () => this.player?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        if (modelId === 'lyra' && this.companion) {
+          return {
+            root: this.companion.root,
+            model: this.companion.model,
+            rig: this.companion.rig,
+            anim: this.companion.anim,
+            refresh: () => this.companion?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        if (modelId === 'bram' && this.bram) {
+          return {
+            root: this.bram.root,
+            model: this.bram.model,
+            rig: this.bram.rig,
+            anim: this.bram.anim,
+            refresh: () => this.bram?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        if (modelId === 'silas' && this.silasAlly) {
+          return {
+            root: this.silasAlly.root,
+            model: this.silasAlly.model,
+            rig: this.silasAlly.rig,
+            anim: this.silasAlly.anim,
+            refresh: () => this.silasAlly?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        if (modelId === 'boss' && this.golemBoss) {
+          return {
+            root: this.golemBoss.root,
+            model: this.golemBoss.model,
+            rig: this.golemBoss.rig,
+            anim: this.golemBoss.anim,
+            refresh: () => this.golemBoss?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        if (modelId === 'silas_boss' && this.silasBoss) {
+          return {
+            root: this.silasBoss.root,
+            model: this.silasBoss.model,
+            rig: this.silasBoss.rig,
+            anim: this.silasBoss.anim,
+            refresh: () => this.silasBoss?.refresh(),
+            ownedByTactics: false,
+          };
+        }
+        return null;
+      },
+      onFloatText: (text, localPos, kind) => {
+        const worldPos = localPos.clone().applyMatrix4(this.islandGroup.matrixWorld);
+        this.battleHud?.spawnFloatingText(text, worldPos, this.cameraRig.camera, kind);
+      },
+      onToast: (speaker, text) => {
+        this.toast.say({ speaker, text, duration: 4.6 }, true);
+      },
+      onZoomPunch: (delta, dur) => this.cameraRig.triggerZoomPunch(delta, dur),
+      onBattleEnd: (victory, stats) => {
+        this.hitsTaken = stats.hitsTaken;
+        this.maxCombo = stats.maxCombo;
+        if (this.chapterId === 'spire') {
+          if (victory) {
+            this.progress.recordSpireFloor(this.spireFloor);
+            this.spireCarryHp = stats.heroHpMap;
+            this.mode = 'paused';
+            const choices = rollBlessingChoices(new Set(this.spireBlessings));
+            this.blessingModal?.show(this.spireFloor, choices, this.spireBlessings);
+          } else {
+            this.finishRun(false);
+          }
+          return;
+        }
+        if (victory) this.onBossDefeated();
+        else this.finishRun(false);
+      },
+      onToggleMap: () => this.toggleMap(),
+      onToggleEquip: () => this.toggleEquipment(),
+      onToggleMute: () => this.toggleMute(),
+    });
+
+    this.blessingModal = new BlessingModal((picked) => {
+      this.spireBlessings.push(picked);
+      this.spireFloor++;
+      this.launchSpireFloor();
+    });
+
+    this.deployModal = new DeployModal(this.progress, {
+      onDeploy: (selectedHeroIds) => {
+        if (!this.arena || !this.tactics) return;
+        if (this.chapterId === 'spire') {
+          this.spireFloor = 1;
+          this.spireBlessings = [];
+          this.spireCarryHp = undefined;
+          this.spireHeroIds = selectedHeroIds;
+          this.launchSpireFloor();
+          return;
+        }
+        const cfg = CHAPTERS[this.chapterId];
+        this.mode = 'playing';
+        this.battleHud?.setMode('playing');
+        void this.tactics.startChapter(
+          this.chapterId,
+          `${cfg.code} · ${cfg.name}`,
+          this.arena.meta.playRadius,
+          this.arena.meta.obstacles,
+          selectedHeroIds,
+        );
+      },
+      onOpenEquip: () => this.toggleEquipment(),
+      onCancelToHub: () => this.loadChapter('hub'),
+    });
 
     this.devPanel = new DevPanel(
       {
@@ -276,9 +491,12 @@ export class Game {
           }
         },
         onResetCamera: () => {
-          this.cameraRig.resetView();
-          this.devPanel?.syncNumber('cameraDistance', 30);
-          this.devPanel?.syncNumber('cameraPitch', 42);
+          const isHub = !!CHAPTERS[this.chapterId].isHub;
+          const dist = isHub ? 46 : 30;
+          const pitch = isHub ? 46 : 42;
+          this.cameraRig.resetView(dist, pitch);
+          this.devPanel?.syncNumber('cameraDistance', dist);
+          this.devPanel?.syncNumber('cameraPitch', pitch);
         },
         onResetHero: () => this.restartRun(),
       },
@@ -315,41 +533,86 @@ export class Game {
     this.comboDecay = 0;
     this.maxCombo = 0;
     this.hitstopTimer = 0;
+    this.bulletTimeTimer = 0;
+    this.nextCritEmpowered = false;
     this.bossIntroTimer = 0;
     this.linkBurstCd = 0;
     this.input.clearDashBuffer();
+    this.minions.clear();
     this.projectiles.clear();
     this.combatVfx.clear();
+    this.toast.clear();
+    this.bgm.setPhase2(false);
 
     this.player?.reset();
     this.applyHeroStats(true);
 
+    this.deployModal?.close();
     if (cfg.isHub) {
+      this.tactics?.stop();
+      this.battleHud?.setTacticsMode(false);
       const hasKingdom = !!this.kingdom;
       this.battleWorldGroup.visible = !hasKingdom;
       this.kingdomWorldGroup.visible = hasKingdom;
       this.hubProps.setVisible(true);
-      if (this.boss) this.boss.root.visible = false;
-      if (this.player) this.player.root.position.set(0, 0, 7.6);
-      if (this.companion && this.progress.hasPartyMember('lyra')) {
-        this.companion.setActive(true);
-        this.companion.root.position.set(2.8, 0, 1.4);
+      this.fx.setIslandAmbient(false);
+      if (this.golemBoss) this.golemBoss.root.visible = false;
+      if (this.silasBoss) this.silasBoss.root.visible = false;
+      if (this.player) {
+        this.player.root.visible = true;
+        this.player.root.position.set(KINGDOM_LANDMARKS.playerSpawn.x, 0, KINGDOM_LANDMARKS.playerSpawn.z);
       }
+      if (this.companion) {
+        this.companion.setActive(true);
+        this.companion.root.position.set(KINGDOM_LANDMARKS.lyraPos.x, 0, KINGDOM_LANDMARKS.lyraPos.z);
+        this.companion.root.rotation.y = Math.PI * 0.15;
+        this.companion.anim?.pose('idle');
+      }
+      if (this.bram) {
+        const hasBram = this.progress.hasPartyMember('bram');
+        this.bram.setActive(hasBram);
+        if (hasBram) {
+          this.bram.root.position.set(this.hubProps.smithyPos.x + 2.2, 0, this.hubProps.smithyPos.z + 1.6);
+          this.bram.root.rotation.y = -Math.PI * 0.35;
+          this.bram.anim?.pose('idle');
+        }
+      }
+      if (this.silasAlly) {
+        const hasSilas = this.progress.hasPartyMember('silas');
+        this.silasAlly.setActive(hasSilas);
+        if (hasSilas) {
+          this.silasAlly.root.position.set(this.hubProps.dummyPos.x - 1.4, 0, this.hubProps.dummyPos.z - 3.6);
+          this.silasAlly.root.rotation.y = Math.PI * 0.85;
+          this.silasAlly.anim?.pose('idle');
+        }
+      }
+      this.bgm.setTheme('kingdom');
+      this.toast.say({ speaker: 'lyra', text: '欢迎回到晨星王都！西侧铁匠铺可整备装备，东侧演武场试招，北侧星门出征战棋讨伐！', duration: 4.4 });
       this.mode = 'playing';
       this.battleHud?.setMode('playing');
     } else {
       this.battleWorldGroup.visible = true;
       this.kingdomWorldGroup.visible = false;
       this.hubProps.setVisible(false);
-      if (this.boss) {
-        this.boss.root.visible = true;
-        this.boss.configure(cfg.bossHp ?? 1100, cfg.bossTempo ?? 1.0);
-      }
-      if (this.player && this.companion && this.progress.hasPartyMember('lyra')) {
-        this.companion.setActive(true, this.player.root.position);
-      }
-      this.battleHud?.resetTrail();
+      this.fx.setIslandAmbient(true);
+      this.minimap?.setVisible(false);
+      this.bgm.setTheme('battle');
+
+      // Hide real-time actor roots initially; TacticsEngine will position & show active board units
+      if (this.golemBoss) this.golemBoss.root.visible = false;
+      if (this.silasBoss) this.silasBoss.root.visible = false;
+      if (this.companion) this.companion.setActive(false);
+      if (this.bram) this.bram.setActive(false);
+      if (this.silasAlly) this.silasAlly.setActive(false);
+
+      this.battleHud?.setTacticsMode(true);
       this.battleHud?.setMode('playing');
+
+      const openDeploy = () => {
+        if (!this.deployModal) return;
+        this.mode = 'paused';
+        this.deployModal.showForChapter(cfg);
+      };
 
       if (id === 'act1' && !this.progress.data.act1IntroSeen) {
         this.mode = 'cutscene';
@@ -359,43 +622,90 @@ export class Game {
           onComplete: () => {
             this.progress.data.act1IntroSeen = true;
             this.progress.save();
-            this.bossIntroTimer = 1.9;
-            this.mode = 'playing';
+            openDeploy();
+          },
+        });
+      } else if (id === 'act2' && !this.progress.data.act2IntroSeen) {
+        this.mode = 'cutscene';
+        this.dialogue.play(ACT2_INTRO_SCRIPT, {
+          onComplete: () => {
+            this.progress.data.act2IntroSeen = true;
+            this.progress.save();
+            openDeploy();
+          },
+        });
+      } else if (id === 'finale' && !this.progress.data.finaleIntroSeen) {
+        this.mode = 'cutscene';
+        this.dialogue.play(FINALE_INTRO_SCRIPT, {
+          onComplete: () => {
+            this.progress.data.finaleIntroSeen = true;
+            this.progress.save();
+            openDeploy();
           },
         });
       } else {
-        this.bossIntroTimer = 1.9;
-        this.mode = 'playing';
+        openDeploy();
       }
     }
 
-    if (this.player) {
+    const camDist = cfg.isHub ? 46 : 31;
+    const camPitch = cfg.isHub ? 46 : 46;
+    this.cameraRig.setPreset(camDist, camPitch, true);
+    this.devPanel?.syncNumber('cameraDistance', camDist);
+    this.devPanel?.syncNumber('cameraPitch', camPitch);
+
+    if (cfg.isHub && this.player) {
       this.islandGroup.updateMatrixWorld(true);
       this.player.root.getWorldPosition(this.worldFeet);
       this.cameraRig.snapTo(this.worldFeet);
+    } else {
+      this.cameraRig.snapTo(new THREE.Vector3(0, 0, 0));
     }
   }
 
+  private launchSpireFloor(): void {
+    if (!this.arena || !this.tactics) return;
+    const gen = generateSpireEncounter(this.spireFloor);
+    const pal = getSpireFloorPalette(this.spireFloor);
+    this.pixel.pass.setPalette([pal.background, ...pal.surface], [...pal.lightOnly]);
+    this.pixel.pass.setBackground(pal.background);
+    this.bgm.setPhase2(gen.isBossFloor);
+    this.mode = 'playing';
+    this.battleHud?.setMode('playing');
+    void this.tactics.startChapter(
+      'spire',
+      gen.title,
+      this.arena.meta.playRadius,
+      this.arena.meta.obstacles,
+      this.spireHeroIds,
+      {
+        customEncounter: gen.encounter,
+        blessings: this.spireBlessings,
+        carryHp: this.spireCarryHp,
+      },
+    );
+  }
+
   startFromTitle(): void {
+    this.bgm.unlock();
     this.input.clearDashBuffer();
     this.cameraRig.resetView();
     if (!this.progress.data.introSeen) {
       this.mode = 'cutscene';
       this.battleHud?.setMode('playing');
-      this.dialogue.play(PROLOGUE_INTRO_SCRIPT, {
-        onComplete: () => {
-          this.progress.data.introSeen = true;
-          this.progress.save();
-          this.bossIntroTimer = 1.9;
-          this.mode = 'playing';
-        },
+      this.openingCg.play(() => {
+        this.dialogue.play(PROLOGUE_INTRO_SCRIPT, {
+          onComplete: () => {
+            this.progress.data.introSeen = true;
+            this.progress.save();
+            this.loadChapter('prologue');
+          },
+        });
       });
     } else if (this.progress.data.prologueCleared) {
       this.loadChapter('hub');
     } else {
-      this.bossIntroTimer = 1.9;
-      this.mode = 'playing';
-      this.battleHud?.setMode('playing');
+      this.loadChapter('prologue');
     }
   }
 
@@ -432,6 +742,7 @@ export class Game {
 
   toggleMute(): void {
     this.audio.enabled = !this.audio.enabled;
+    this.bgm.setMuted(!this.audio.enabled);
     this.battleHud?.setMuted(!this.audio.enabled);
   }
 
@@ -453,6 +764,33 @@ export class Game {
           this.mode = 'playing';
         },
       });
+    } else if (this.activeInteract === 'bram') {
+      this.mode = 'cutscene';
+      this.dialogue.play(HUB_BRAM_DIALOGUE, {
+        onComplete: () => {
+          this.mode = 'playing';
+        },
+      });
+    } else if (this.activeInteract === 'silas') {
+      this.mode = 'cutscene';
+      this.dialogue.play(HUB_SILAS_DIALOGUE, {
+        onComplete: () => {
+          this.mode = 'playing';
+        },
+      });
+    } else if (this.activeInteract === 'secret_shrine') {
+      if (!this.progress.data.secretShrineUnlocked) {
+        this.progress.data.secretShrineUnlocked = true;
+        this.progress.save();
+        this.mode = 'cutscene';
+        this.dialogue.play(HUB_SECRET_MONOLITH_DISCOVER, {
+          onComplete: () => {
+            this.loadChapter('secret_shrine');
+          },
+        });
+      } else {
+        this.loadChapter('secret_shrine');
+      }
     }
   }
 
@@ -467,14 +805,23 @@ export class Game {
     this.battleHud?.dispose();
     this.equipModal?.dispose();
     this.mapModal?.dispose();
+    this.minimap?.dispose();
+    this.tactics?.dispose();
+    this.deployModal?.dispose();
+    this.blessingModal?.dispose();
+    this.openingCg.dispose();
+    this.questTracker.dispose();
     this.touchControls?.dispose();
     this.dialogue.dispose();
+    this.toast.dispose();
     this.combatVfx.dispose();
+    this.minions.dispose();
     this.projectiles.dispose();
     this.companion?.dispose();
     this.hubProps.dispose();
     this.fx.dispose();
     this.audio.dispose();
+    this.bgm.dispose();
     window.removeEventListener('resize', this.onResize);
     this.scene.traverse((object) => {
       if (object === this.pixel.spark) return;
@@ -514,7 +861,7 @@ export class Game {
     },
     onNovaBurst: (origin, count, phase2) => {
       this.combatVfx.triggerDramaticBurst(origin, 0, false);
-      const extra = this.chapterId === 'act1' ? 4 : 0;
+      const extra = this.chapterId === 'finale' ? 6 : this.chapterId === 'act1' ? 4 : 0;
       this.projectiles.spawnRing(origin, count + extra, phase2 ? 8.2 : 6.8);
     },
     onChargeStart: (pos) => {
@@ -530,8 +877,10 @@ export class Game {
       this.spawnBossFloat(fromPillar ? '撞柱 BREAK! 1.8x · 技能刷新' : 'BREAK! 破防 1.8x · 技能刷新', 'crit');
     },
     onPhase2Roar: (pos) => {
+      this.bgm.setPhase2(true);
       this.combatVfx.triggerDramaticBurst(pos, 2, true);
       this.spawnBossFloat('PHASE II · 熔核觉醒!', 'crit');
+      this.toast.say({ speaker: 'lyra', text: '二阶段觉醒了！火球飞过来时按 [F] 可以直接弹回去削韧！', duration: 4.0 }, true);
     },
     onFootstep: () => {
       this.cameraRig.addShake(0.14, 0.14);
@@ -543,6 +892,44 @@ export class Game {
   };
 
   private onBossDefeated(): void {
+    if (this.chapterId === 'secret_shrine') {
+      const firstSecret = !this.progress.data.secretShrineCleared;
+      this.progress.grantSecretShrineRewards();
+      if (firstSecret) {
+        this.mode = 'cutscene';
+        this.dialogue.play(SECRET_SHRINE_VICTORY_SCRIPT, {
+          onComplete: () => this.finishRun(true),
+        });
+        return;
+      }
+      this.finishRun(true);
+      return;
+    }
+    if (this.chapterId === 'finale') {
+      this.mode = 'cutscene';
+      this.dialogue.play(FINALE_VICTORY_SCRIPT, {
+        onChoice: (ch) => {
+          const ending = ch.choiceTag === 'shatter' ? 'shatter' : 'crown';
+          this.progress.grantFinaleClearRewards(ending, ch.rewardItemId);
+          this.audio.playCrit();
+        },
+        onComplete: () => this.finishRun(true),
+      });
+      return;
+    }
+    if (this.chapterId === 'act2') {
+      const firstAct2 = !this.progress.data.act2Cleared;
+      this.progress.grantAct2ClearRewards();
+      if (firstAct2) {
+        this.mode = 'cutscene';
+        this.dialogue.play(ACT2_VICTORY_SCRIPT, {
+          onComplete: () => this.finishRun(true),
+        });
+        return;
+      }
+      this.finishRun(true);
+      return;
+    }
     if (this.chapterId === 'act1') {
       const firstAct1 = !this.progress.data.act1Cleared;
       this.progress.grantAct1ClearRewards();
@@ -567,7 +954,9 @@ export class Game {
       this.mode = 'cutscene';
       this.dialogue.play(PROLOGUE_VICTORY_SCRIPT, {
         onChoice: (ch) => {
-          this.progress.data.storyChoice = ch.choiceTag;
+          if (ch.choiceTag === 'purify' || ch.choiceTag === 'absorb') {
+            this.progress.data.storyChoice = ch.choiceTag;
+          }
           this.progress.grantItem(ch.rewardItemId);
           this.progress.save();
           this.audio.playCrit();
@@ -585,12 +974,15 @@ export class Game {
     const player = this.player;
     if (!player || player.dead || this.mode !== 'playing') return;
     if (player.invulnerable) {
-      if (player.dashing) {
+      if (player.dashing && this.bulletTimeTimer <= 0) {
+        this.bulletTimeTimer = 0.48;
+        this.nextCritEmpowered = true;
+        this.combatVfx.triggerParry(player.root.position);
         if (this.heroStats.hasDodgeHeal) {
           player.hp = Math.min(player.maxHp, player.hp + 8);
-          this.spawnPlayerFloat('DODGE +8 HP!', 'info');
+          this.spawnPlayerFloat('精准闪避 · 子弹时间 +8HP!', 'crit');
         } else {
-          this.spawnPlayerFloat('DODGE!', 'info');
+          this.spawnPlayerFloat('精准闪避 · 子弹时间!', 'crit');
         }
       }
       return;
@@ -612,9 +1004,13 @@ export class Game {
   private damageBoss(baseAmount: number, guaranteedCrit: boolean, labelPrefix = '', staggerDmg = 8): boolean {
     const boss = this.boss;
     if (!boss || boss.dead || this.mode !== 'playing' || CHAPTERS[this.chapterId].isHub) return false;
-    const rolledCrit = guaranteedCrit || Math.random() * 100 < this.heroStats.critChance;
-    const scaled = baseAmount * this.heroStats.atkMult * (rolledCrit ? 1.35 : 1.0);
-    const dealt = boss.takeDamage(scaled, this.bossCallbacks, staggerDmg);
+    const empowered = this.nextCritEmpowered;
+    if (empowered) this.nextCritEmpowered = false;
+    const rolledCrit = empowered || guaranteedCrit || Math.random() * 100 < this.heroStats.critChance;
+    const mult = empowered ? 1.6 : rolledCrit ? 1.35 : 1.0;
+    const scaled = baseAmount * this.heroStats.atkMult * mult;
+    const dealt = boss.takeDamage(scaled, this.bossCallbacks, empowered ? staggerDmg + 12 : staggerDmg);
+    if (empowered && dealt > 0) labelPrefix = `反击必暴 ${labelPrefix}`;
     if (dealt <= 0) return false;
     this.comboCount++;
     this.comboDecay = 2.6;
@@ -629,6 +1025,7 @@ export class Game {
   private finishRun(victory: boolean): void {
     if (this.mode === 'ended') return;
     this.mode = 'ended';
+    if (victory) this.bgm.setTheme('victory');
     this.battleHud?.showEnd({
       victory,
       chapterName: CHAPTERS[this.chapterId].name,
@@ -694,9 +1091,29 @@ export class Game {
     const action = this.input.consumeCombatAction();
     if (action === 0) return;
 
+    const waveActive = !isHub && this.minions.active;
+    const nearestMinion = waveActive ? this.minions.getNearestPos(player.root.position, 14) : null;
     const dummyTarget = isHub ? this.hubProps.dummyPos : undefined;
-    const targetPos = !isHub && !boss.dead ? boss.root.position : dummyTarget;
-    const targetRadius = isHub ? this.hubProps.dummyRadius : BOSS_RADIUS;
+    const targetPos = waveActive ? (nearestMinion ?? undefined) : !isHub && !boss.dead ? boss.root.position : dummyTarget;
+    const targetRadius = isHub ? this.hubProps.dummyRadius : waveActive ? 0.65 : BOSS_RADIUS;
+
+    const hitMinions = (center: THREE.Vector3, radius: number, baseDmg: number, knock: number, crit = false) => {
+      if (!this.minions.active) return false;
+      const scaled = baseDmg * this.heroStats.atkMult * (crit ? 1.35 : 1.0);
+      const hits = this.minions.damageInRadius(center, radius, scaled, knock, {
+        onPlayerHit: () => {},
+        onWaveCleared: () => {
+          this.bossIntroTimer = 1.9;
+          this.toast.say({ speaker: 'lyra', text: '前哨清空！巨型 Boss 苏醒了，注意它的起手动作！', duration: 3.8 }, true);
+        },
+      });
+      for (const h of hits) {
+        const p = h.pos.clone().setY(1.6);
+        p.applyMatrix4(this.islandGroup.matrixWorld);
+        this.battleHud?.spawnFloatingText(`${h.dmg}${crit ? '!' : ''}`, p, this.cameraRig.camera, crit ? 'crit' : 'normal');
+      }
+      return hits.length > 0;
+    };
 
     if (action === 1) {
       const step = player.trySlash(targetPos);
@@ -704,11 +1121,14 @@ export class Game {
 
       const hitCenter = player.root.position.clone().addScaledVector(player.facing, 1.35);
       let hitPos: THREE.Vector3 | undefined;
-      if (targetPos) {
+      const dmg = step === 3 ? 38 : step === 2 ? 24 : 20;
+      if (hitMinions(hitCenter, step === 3 ? 2.6 : 2.1, dmg, step === 3 ? 7.5 : 4.2, step === 3)) {
+        hitPos = hitCenter.clone();
+      }
+      if (!waveActive && targetPos) {
         const dist = Math.hypot(targetPos.x - hitCenter.x, targetPos.z - hitCenter.z);
         const reach = (step === 3 ? 2.4 : 1.95) + targetRadius;
         if (dist <= reach) {
-          const dmg = step === 3 ? 38 : step === 2 ? 24 : 20;
           const stag = step === 3 ? 12 : 5;
           const hit = isHub ? this.damageTrainingDummy(dmg, step === 3) : this.damageBoss(dmg, step === 3, '', stag);
           if (hit) hitPos = targetPos.clone();
@@ -727,43 +1147,81 @@ export class Game {
       player.critCooldown *= this.heroStats.cdMult;
 
       const hitCenter = player.root.position.clone().addScaledVector(player.facing, 2.2);
-      const connected = !!targetPos && Math.hypot(targetPos.x - hitCenter.x, targetPos.z - hitCenter.z) <= 2.7 + targetRadius;
-      const strikePos = connected && targetPos ? targetPos.clone() : hitCenter;
-      if (connected && targetPos) {
-        if (isHub) this.damageTrainingDummy(46, true, '突刺 ');
-        else this.damageBoss(46, true, '突刺 ', 12);
-      }
-      this.combatVfx.triggerLightningStrike(strikePos, player.facing, this.cameraRig.camera, connected, () => {
-        if (!targetPos || (!isHub && boss.dead)) return;
-        const d = Math.hypot(targetPos.x - strikePos.x, targetPos.z - strikePos.z);
-        if (d <= 3.6 + targetRadius) {
-          if (isHub) this.damageTrainingDummy(72, true, '天雷 ');
-          else this.damageBoss(72, true, '天雷 ', 24);
+      const strikePos = targetPos && Math.hypot(targetPos.x - hitCenter.x, targetPos.z - hitCenter.z) <= 5.5 + targetRadius ? targetPos.clone() : hitCenter;
+
+      if (this.heroStats.skill2Mod === 'chain_lightning') {
+        this.combatVfx.triggerChainLightning(strikePos, (idx) => {
+          const pulseDmg = idx === 2 ? 56 : 34;
+          hitMinions(strikePos, 4.8, pulseDmg, 4.5, idx === 2);
+          if (waveActive || !targetPos || (!isHub && boss.dead)) return;
+          const d = Math.hypot(targetPos.x - strikePos.x, targetPos.z - strikePos.z);
+          if (d <= 4.6 + targetRadius) {
+            if (isHub) this.damageTrainingDummy(pulseDmg, idx === 2, '雷链 ');
+            else this.damageBoss(pulseDmg, idx === 2, '雷链 ', idx === 2 ? 14 : 8);
+          }
+        });
+      } else {
+        const hitMob = hitMinions(hitCenter, 2.7, 46, 6.5, true);
+        const connected = hitMob || (!waveActive && !!targetPos && Math.hypot(targetPos.x - hitCenter.x, targetPos.z - hitCenter.z) <= 2.7 + targetRadius);
+        if (!waveActive && connected && targetPos) {
+          if (isHub) this.damageTrainingDummy(46, true, '突刺 ');
+          else this.damageBoss(46, true, '突刺 ', 12);
         }
-      });
+        this.combatVfx.triggerLightningStrike(strikePos, player.facing, this.cameraRig.camera, connected, () => {
+          hitMinions(strikePos, 4.0, 72, 9.0, true);
+          if (waveActive || !targetPos || (!isHub && boss.dead)) return;
+          const d = Math.hypot(targetPos.x - strikePos.x, targetPos.z - strikePos.z);
+          if (d <= 3.6 + targetRadius) {
+            if (isHub) this.damageTrainingDummy(72, true, '天雷 ');
+            else this.damageBoss(72, true, '天雷 ', 24);
+          }
+        });
+      }
     } else if (action === 3) {
       if (!player.trySlam(targetPos)) return;
       player.slamCooldown *= this.heroStats.cdMult;
 
-      const isStarfall = this.heroStats.hasStarfallSlam;
       const startPos = player.root.position.clone().addScaledVector(player.facing, 1.8);
-      const dur = isStarfall ? 3.2 : 2.6;
-      this.combatVfx.triggerFireTornado(
-        startPos,
-        player.facing,
-        () => (isHub ? this.hubProps.dummyPos : !boss.dead ? boss.root.position : null),
-        (tnPos) => {
-          const curTarget = isHub ? this.hubProps.dummyPos : !boss.dead ? boss.root.position : null;
-          if (!curTarget) return;
-          const d = Math.hypot(curTarget.x - tnPos.x, curTarget.z - tnPos.z);
-          if (d <= 2.6 + targetRadius) {
-            const dmg = isStarfall ? 34 : 26;
-            if (isHub) this.damageTrainingDummy(dmg, Math.random() < 0.45, '烈焰 ');
-            else this.damageBoss(dmg, Math.random() < 0.45, '烈焰 ', 7);
+      if (this.heroStats.skill3Mod === 'flame_pillar') {
+        this.combatVfx.triggerFlamePillar(startPos, player.facing, (pillarPos, idx) => {
+          const pDmg = idx === 2 ? 78 : 54;
+          hitMinions(pillarPos, 3.3, pDmg, 8.5, true);
+          if (waveActive || !targetPos || (!isHub && boss.dead)) return;
+          const d = Math.hypot(targetPos.x - pillarPos.x, targetPos.z - pillarPos.z);
+          if (d <= 3.2 + targetRadius) {
+            if (isHub) this.damageTrainingDummy(pDmg, true, '火柱 ');
+            else this.damageBoss(pDmg, true, '火柱 ', idx === 2 ? 16 : 10);
           }
-        },
-        dur,
-      );
+        });
+      } else {
+        const isStarfall = this.heroStats.hasStarfallSlam;
+        const dur = isStarfall ? 3.2 : 2.6;
+        this.combatVfx.triggerFireTornado(
+          startPos,
+          player.facing,
+          () => {
+            if (isHub) return this.hubProps.dummyPos;
+            if (this.minions.active) return this.minions.getNearestPos(startPos, 18);
+            return !boss.dead ? boss.root.position : null;
+          },
+          (tnPos) => {
+            const dmg = isStarfall ? 34 : 26;
+            if (this.minions.active) {
+              this.minions.pullToward(tnPos, 5.2, 26, 0.25);
+              hitMinions(tnPos, 3.0, dmg, 2.0, Math.random() < 0.45);
+              return;
+            }
+            const curTarget = isHub ? this.hubProps.dummyPos : !boss.dead ? boss.root.position : null;
+            if (!curTarget) return;
+            const d = Math.hypot(curTarget.x - tnPos.x, curTarget.z - tnPos.z);
+            if (d <= 2.6 + targetRadius) {
+              if (isHub) this.damageTrainingDummy(dmg, Math.random() < 0.45, '烈焰 ');
+              else this.damageBoss(dmg, Math.random() < 0.45, '烈焰 ', 7);
+            }
+          },
+          dur,
+        );
+      }
     }
   }
 
@@ -787,6 +1245,7 @@ export class Game {
     if (this.input.consumeMap()) this.toggleMap();
 
     if (this.mode === 'cutscene') {
+      this.minimap?.setVisible(false);
       this.dialogue.update(dt);
       if (this.input.consumeStartOrRestart()) this.dialogue.advance();
       else if (this.input.consumePause()) this.dialogue.skip();
@@ -807,6 +1266,12 @@ export class Game {
       else if (this.mode === 'paused') this.setPaused(false);
     }
 
+    if (this.deployModal?.isOpen && !this.equipModal?.isOpen && !this.mapModal?.isOpen && this.input.consumeStartOrRestart()) {
+      this.deployModal.confirmIfOpen();
+      this.input.endFrame();
+      return;
+    }
+
     if (this.mode === 'title') {
       if (this.input.consumeStartOrRestart()) this.startFromTitle();
       else this.cameraRig.orbitKey(0.12, dt);
@@ -817,9 +1282,11 @@ export class Game {
     }
 
     if (this.input.consumeResetCamera()) {
-      this.cameraRig.resetView();
-      this.devPanel?.syncNumber('cameraDistance', 30);
-      this.devPanel?.syncNumber('cameraPitch', 42);
+      const dist = isHub ? 46 : 30;
+      const pitch = isHub ? 46 : 42;
+      this.cameraRig.resetView(dist, pitch);
+      this.devPanel?.syncNumber('cameraDistance', dist);
+      this.devPanel?.syncNumber('cameraPitch', pitch);
     }
 
     if (this.mode !== 'paused') {
@@ -832,16 +1299,28 @@ export class Game {
       }
     }
 
-    if (isHub && this.input.consumeInteract()) {
-      this.triggerHubInteract();
+    if (this.input.consumeInteract()) {
+      if (isHub) {
+        this.triggerHubInteract();
+      } else if (this.mode === 'playing' && !player.dead) {
+        const deflected = this.projectiles.deflectNear(player.root.position, 3.4, !boss.dead ? boss.root.position : undefined);
+        if (deflected > 0) {
+          this.combatVfx.triggerParry(player.root.position);
+          this.spawnPlayerFloat(`PARRY! 弹反 ×${deflected}`, 'crit');
+        }
+      }
     }
 
-    this.handleCombatInput(player, boss);
+    const tacticsActive = !!this.tactics?.active;
+    if (!tacticsActive) this.handleCombatInput(player, boss);
 
     let simDt = this.mode === 'paused' ? 0 : dt;
     if (simDt > 0 && this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       simDt = 0;
+    } else if (simDt > 0 && this.bulletTimeTimer > 0) {
+      this.bulletTimeTimer = Math.max(0, this.bulletTimeTimer - dt);
+      simDt *= 0.28;
     }
     this.simTime += simDt;
     if (this.mode === 'playing') {
@@ -859,10 +1338,11 @@ export class Game {
       if (this.comboDecay <= 0) this.comboCount = 0;
     }
 
-    const bob = isHub ? 0 : this.islandBobAmp;
+    const bob = isHub || tacticsActive ? 0 : this.islandBobAmp;
     this.islandGroup.position.y = Math.sin(this.simTime * 0.85) * bob;
     this.islandGroup.rotation.x = Math.sin(this.simTime * 0.55) * bob * 0.055;
     this.islandGroup.rotation.z = Math.cos(this.simTime * 0.43) * bob * 0.055;
+    this.questTracker.update(this.mode === 'playing' && isHub, this.chapterId, this.progress);
     this.hubProps.update(this.simTime, simDt);
 
     // Dawnstar Citadel contextual interactions (North Gate, West Smithy, Lyra, East Training Yard)
@@ -870,28 +1350,65 @@ export class Game {
     let interactText: string | null = null;
     if (isHub && this.mode === 'playing') {
       const pPos = player.root.position;
-      if (Math.hypot(pPos.x - this.hubProps.portalPos.x, pPos.z - this.hubProps.portalPos.z) < 3.4) {
+      if (Math.hypot(pPos.x - this.hubProps.portalPos.x, pPos.z - this.hubProps.portalPos.z) < 3.6) {
         this.activeInteract = 'portal';
         interactText = '按 [F] 或点击 · 王城远征星门（出征讨伐）';
       } else if (Math.hypot(pPos.x - this.hubProps.smithyPos.x, pPos.z - this.hubProps.smithyPos.z) < 3.2) {
         this.activeInteract = 'smithy';
         interactText = '按 [F] 或点击 · 王室铁匠铺（整备装备与剑技）';
       } else if (
+        this.bram?.active &&
+        Math.hypot(pPos.x - this.bram.root.position.x, pPos.z - this.bram.root.position.z) < 2.8
+      ) {
+        this.activeInteract = 'bram';
+        interactText = '按 [F] 或点击 · 与老将布拉姆交谈';
+      } else if (
+        this.silasAlly?.active &&
+        Math.hypot(pPos.x - this.silasAlly.root.position.x, pPos.z - this.silasAlly.root.position.z) < 2.8
+      ) {
+        this.activeInteract = 'silas';
+        interactText = '按 [F] 或点击 · 与副团长塞拉斯交谈';
+      } else if (
         this.companion?.active &&
         Math.hypot(pPos.x - this.companion.root.position.x, pPos.z - this.companion.root.position.z) < 2.8
       ) {
         this.activeInteract = 'lyra';
         interactText = '按 [F] 或点击 · 与莱拉交谈';
-      } else if (Math.hypot(pPos.x - this.hubProps.dummyPos.x, pPos.z - this.hubProps.dummyPos.z) < 4.5) {
-        interactText = '骑士团演武场 · 直接出招 (左键 / 2 天雷 / 3 烈焰龙卷) 打击木桩试招！';
+      } else if (Math.hypot(pPos.x - this.hubProps.secretShrinePos.x, pPos.z - this.hubProps.secretShrinePos.z) < 3.4) {
+        this.activeInteract = 'secret_shrine';
+        interactText = this.progress.data.secretShrineUnlocked
+          ? '按 [F] 或点击 · 踏入隐藏秘境「星辉双影试炼」（双 Boss 战棋副本）'
+          : '按 [F] 或点击 · 调查泛着紫光的古老星渊石碑（隐藏秘境）';
+      } else if (Math.hypot(pPos.x - this.hubProps.dummyPos.x, pPos.z - this.hubProps.dummyPos.z) < 5.0) {
+        interactText = '骑士团演武场 · 直接出招 (左键 / 2 天雷 / 3 烈焰龙卷 / V 星陨) 打击木桩试招！';
+      }
+      if (
+        !this.progress.data.memorialSeen &&
+        Math.hypot(pPos.x - this.hubProps.memorialPos.x, pPos.z - this.hubProps.memorialPos.z) < 3.2
+      ) {
+        this.progress.data.memorialSeen = true;
+        this.progress.grantItem('starlight_oath_ring');
+        this.progress.save();
+        this.mode = 'cutscene';
+        this.dialogue.play(HUB_MEMORIAL_FLASHBACK, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
       }
     }
 
     const activeWorld = isHub && this.kingdom ? this.kingdom : arena;
-    if (simDt > 0) {
+    if (tacticsActive && this.tactics) {
+      this.tactics.update(simDt, this.simTime, this.mode !== 'playing');
+      this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
+    } else if (simDt > 0) {
       const bounds: Bounds = { playRadius: activeWorld.meta.playRadius, obstacles: activeWorld.meta.obstacles, radius: HERO_RADIUS };
       if (this.mode === 'playing' || this.mode === 'ended') {
         const step = player.update(simDt, this.simTime, this.input, bounds, this.cameraRig.yaw);
+        if (isHub) {
+          player.root.position.y = kingdomFloorY(player.root.position.x, player.root.position.z);
+        }
         player.animate(this.simTime);
         if (!isHub) boss.animate(this.simTime);
 
@@ -901,35 +1418,15 @@ export class Game {
         }
         if (step.dashReady) this.fx.emitReadyPulse(player.root.position);
 
-        if (this.mode === 'playing' && !isHub && this.bossIntroTimer <= 0) {
-          boss.update(simDt, this.simTime, player.root.position, bounds, this.bossCallbacks, (dmg, dir) =>
-            this.damagePlayer(dmg, dir),
-          );
-          this.separateActors(player, boss);
+        if (this.companion?.active && isHub) {
+          this.companion.rig?.update(this.simTime);
         }
-
-        if (this.companion?.active) {
-          if (isHub) {
-            // In Hub Sanctum, Lyra stands peacefully near the campfire
-            this.companion.rig?.update(this.simTime);
-          } else {
-            this.companion.update(simDt, this.simTime, player.root.position, boss.root.position, !boss.dead && this.mode === 'playing', bounds, {
-              onBoltHitBoss: (_pos, dmg) => {
-                this.damageBoss(dmg, false, '星弹 ');
-              },
-              onHealHero: (amount) => {
-                if (!player.dead && player.hp < player.maxHp) {
-                  player.hp = Math.min(player.maxHp, player.hp + amount);
-                  this.spawnPlayerFloat(`+${amount} 星光愈合`, 'info');
-                }
-              },
-            });
-          }
+        if (this.bram?.active && isHub) {
+          this.bram.rig?.update(this.simTime);
         }
-
-        this.projectiles.update(simDt, this.simTime, arena.meta.playRadius, arena.meta.obstacles, player.root.position, (dmg, dir) =>
-          this.damagePlayer(dmg, dir),
-        );
+        if (this.silasAlly?.active && isHub) {
+          this.silasAlly.rig?.update(this.simTime);
+        }
         this.fx.update(simDt, this.simTime, player.root.position, player.facing, player.dashing, step.running);
       } else {
         this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
@@ -941,17 +1438,41 @@ export class Game {
     this.islandGroup.updateMatrixWorld(true);
     player.root.getWorldPosition(this.worldFeet);
     boss.root.getWorldPosition(this.worldBoss);
-    if (!isHub && !boss.dead) {
+    if (tacticsActive && this.tactics) {
+      this.tactics.getCameraFocus(this.camFocus);
+    } else if (!isHub && !boss.dead) {
       const focusWeight = this.bossIntroTimer > 0 ? 0.82 : this.mode === 'title' ? 0.45 : 0.3;
       this.camFocus.lerpVectors(this.worldFeet, this.worldBoss, focusWeight);
     } else {
       this.camFocus.copy(this.worldFeet);
     }
-    this.cameraRig.update(dt, this.camFocus, player.velocity, player.dashing);
+    this.toast.update(dt);
+    this.bgm.update(dt);
+    this.cameraRig.update(dt, this.camFocus, tacticsActive ? new THREE.Vector3() : player.velocity, !tacticsActive && player.dashing);
     this.combatVfx.update(simDt, this.mode === 'paused' ? 0 : dt, t, this.cameraRig.camera);
     this.pixel.pass.setSkyState(t, this.cameraRig.yaw);
-    this.updateShadow(this.worldFeet, player.dashLift);
-    this.updateBossShadow(this.worldBoss, !isHub && !boss.dead);
+    if (tacticsActive) {
+      this.pixel.pass.setShadow(0.5, 0.5, 0, 0, false);
+      this.pixel.pass.setBossShadow(0.5, 0.5, 0, 0, false);
+    } else {
+      this.updateShadow(this.worldFeet, player.dashLift);
+      this.updateBossShadow(this.worldBoss, !isHub && !boss.dead);
+    }
+
+    if (this.minimap) {
+      const showMinimap = isHub && this.mode === 'playing';
+      this.minimap.setVisible(showMinimap);
+      if (showMinimap) {
+        this.minimap.update(
+          t,
+          dt,
+          player.root.position,
+          player.facing,
+          !!this.companion?.active,
+          this.companion?.root.position,
+        );
+      }
+    }
 
     this.battleHud?.update(dt, {
       isHub,
@@ -975,24 +1496,15 @@ export class Game {
       linkAvailable: isHub || !!this.companion?.active,
       linkCd: this.linkBurstCd,
       linkMaxCd: isHub ? 4 : 12,
+      skill2Label: this.heroStats.skill2Mod === 'chain_lightning' ? '连锁闪电' : '天雷突刺',
+      skill3Label: this.heroStats.skill3Mod === 'flame_pillar' ? '冲天火柱' : '烈焰龙卷',
       interactPrompt: interactText,
     });
 
     this.publish();
   }
 
-  private separateActors(player: Player, boss: Boss): void {
-    if (boss.dead || player.dead || player.dashing) return;
-    const minDist = HERO_RADIUS + BOSS_RADIUS * 0.85;
-    const dx = player.root.position.x - boss.root.position.x;
-    const dz = player.root.position.z - boss.root.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 0.001 && d < minDist) {
-      const push = minDist - d;
-      player.root.position.x += (dx / d) * push;
-      player.root.position.z += (dz / d) * push;
-    }
-  }
+
 
   private updateShadow(feet: THREE.Vector3, dashLift: number): void {
     const camera = this.cameraRig.camera;
@@ -1026,10 +1538,16 @@ export class Game {
 
   private render(): void {
     shadeUniforms.camera.value.copy(this.cameraRig.camera.position);
-    this.player?.refresh();
     const isHub = !!CHAPTERS[this.chapterId].isHub;
-    if (!isHub) this.boss?.refresh();
-    this.companion?.refresh();
+    if (this.tactics?.active) {
+      this.tactics.refreshVisuals();
+    } else {
+      this.player?.refresh();
+      if (!isHub) this.boss?.refresh();
+      this.companion?.refresh();
+      this.bram?.refresh();
+      this.silasAlly?.refresh();
+    }
     if (isHub && this.kingdom) this.kingdom.grass?.updateVersion();
     else this.arena?.grass?.updateVersion();
 
@@ -1074,8 +1592,8 @@ export class Game {
         pixelSize: this.pixel.devicePixel,
         sampleScale: this.pixel.supersample,
         splats:
-          (this.arena?.meta.count ?? 0) +
-          (this.arena?.meta.free ?? 0) +
+          ((CHAPTERS[this.chapterId].isHub && this.kingdom ? this.kingdom.meta.count : this.arena?.meta.count) ?? 0) +
+          ((CHAPTERS[this.chapterId].isHub && this.kingdom ? this.kingdom.meta.free : this.arena?.meta.free) ?? 0) +
           (player?.model.count ?? 0) +
           (!CHAPTERS[this.chapterId].isHub ? (boss?.model.count ?? 0) : 0) +
           (this.companion?.active ? this.companion.model.count : 0),

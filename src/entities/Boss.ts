@@ -112,16 +112,16 @@ export class Boss {
     this.reset();
   }
 
-  static async create(): Promise<Boss> {
+  static async create(modelName = 'boss', height = BOSS_HEIGHT): Promise<Boss> {
     const flashUniform = dyno.dynoFloat(0);
-    const converted = await fetchModel('boss', { height: BOSS_HEIGHT, flash: flashUniform, detail: settings.modelDetail });
+    const converted = await fetchModel(modelName, { height, flash: flashUniform, detail: settings.modelDetail });
     if (converted) {
       converted.mesh.rotation.y = Math.PI;
       let rig: Rig | null = null;
       try {
-        rig = await loadRig('boss', converted);
-      } catch (error) {
-        throw new Error(`boss.rig.glb could not be loaded: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+        rig = await loadRig(modelName, converted);
+      } catch {
+        rig = null;
       }
       const boss = new Boss(converted, rig, 'psf', flashUniform);
       boss.anim?.pose('idle');

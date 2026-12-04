@@ -1,0 +1,313 @@
+// HD-2D Pixel Tactics HUD:
+// - Top CTB Turn Order Bar + Shared Party SP Crystals + Quick Buttons
+// - Bottom-Left Active Unit Card + Hover Tactical Forecast (Damage / Flank / Pillar Smash)
+// - Bottom-Center Command Bar (Move / Undo / 4 Skills [1-4] / Wait [Space])
+// - World-Space Overhead HP / Shield / Stagger bars for every unit on the 3D board.
+
+import * as THREE from 'three';
+import type { TacticsSkillDef, TacticsUnit } from './TacticsTypes';
+
+export interface TacticsForecast {
+  title: string;
+  lines: string[];
+  accent?: 'crit' | 'warn' | 'heal' | 'normal';
+}
+
+export interface TacticsHudState {
+  active: boolean;
+  chapterTitle: string;
+  round: number;
+  sp: number;
+  maxSp: number;
+  turnQueue: TacticsUnit[];
+  currentUnit: TacticsUnit | null;
+  isPlayerTurn: boolean;
+  hasMoved: boolean;
+  canUndoMove: boolean;
+  selectedSkillIdx: number; // -1 = move mode, 0..3 = skill index
+  forecast: TacticsForecast | null;
+  bannerText: string | null;
+}
+
+export interface TacticsHudCallbacks {
+  onSelectMove: () => void;
+  onUndoMove: () => void;
+  onSelectSkill: (idx: number) => void;
+  onWait: () => void;
+  onToggleMap: () => void;
+  onToggleEquip: () => void;
+  onToggleMute: () => void;
+}
+
+const _proj = new THREE.Vector3();
+
+export class TacticsHud {
+  private readonly root: HTMLDivElement;
+  private readonly turnStrip: HTMLDivElement;
+  private readonly spRow: HTMLDivElement;
+  private readonly roundLabel: HTMLSpanElement;
+  private readonly unitCard: HTMLDivElement;
+  private readonly forecastBox: HTMLDivElement;
+  private readonly cmdBar: HTMLDivElement;
+  private readonly bannerEl: HTMLDivElement;
+  private readonly overheadLayer: HTMLDivElement;
+  private readonly unitBars = new Map<string, HTMLDivElement>();
+  private lastCmdKey = '';
+
+  constructor(private readonly cb: TacticsHudCallbacks) {
+    this.root = document.createElement('div');
+    this.root.className = 'tactics-hud hidden';
+    this.root.innerHTML = `
+      <div class="tactics-top-bar">
+        <div class="tactics-top-left">
+          <span class="tactics-round-badge">ROUND 1</span>
+          <div class="tactics-sp-row" title="全队共享战技点 (SP)：普攻 +1，战技消耗 1~3"></div>
+        </div>
+        <div class="tactics-turn-strip"></div>
+        <div class="tactics-top-right">
+          <button type="button" class="mute-badge hud-btn tac-map-btn">星图 [TAB]</button>
+          <button type="button" class="mute-badge hud-btn tac-equip-btn">装备 [C]</button>
+          <button type="button" class="mute-badge hud-btn tac-mute-btn">SFX</button>
+        </div>
+      </div>
+
+      <div class="tactics-phase-banner hidden"></div>
+      <div class="tactics-overhead-layer"></div>
+
+      <div class="tactics-bottom-dock">
+        <div class="tactics-unit-card"></div>
+        <div class="tactics-center-col">
+          <div class="tactics-forecast hidden"></div>
+          <div class="tactics-cmd-bar"></div>
+        </div>
+      </div>
+    `;
+
+    this.turnStrip = this.root.querySelector('.tactics-turn-strip')!;
+    this.spRow = this.root.querySelector('.tactics-sp-row')!;
+    this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
+    this.unitCard = this.root.querySelector('.tactics-unit-card')!;
+    this.forecastBox = this.root.querySelector('.tactics-forecast')!;
+    this.cmdBar = this.root.querySelector('.tactics-cmd-bar')!;
+    this.bannerEl = this.root.querySelector('.tactics-phase-banner')!;
+    this.overheadLayer = this.root.querySelector('.tactics-overhead-layer')!;
+
+    this.root.querySelector('.tac-map-btn')?.addEventListener('click', () => this.cb.onToggleMap());
+    this.root.querySelector('.tac-equip-btn')?.addEventListener('click', () => this.cb.onToggleEquip());
+    this.root.querySelector('.tac-mute-btn')?.addEventListener('click', () => this.cb.onToggleMute());
+
+    document.body.appendChild(this.root);
+  }
+
+  setVisible(on: boolean): void {
+    this.root.classList.toggle('hidden', !on);
+    if (!on) this.clearOverhead();
+  }
+
+  renderState(s: TacticsHudState): void {
+    this.root.classList.toggle('hidden', !s.active);
+    if (!s.active) return;
+
+    this.roundLabel.textContent = `${s.chapterTitle} · R${s.round}`;
+
+    // SP Crystals
+    let spHtml = '<span class="sp-lbl">SP</span>';
+    for (let i = 0; i < s.maxSp; i++) {
+      spHtml += `<span class="sp-gem ${i < s.sp ? 'filled' : ''}">◆</span>`;
+    }
+    spHtml += `<span class="sp-num">${s.sp}/${s.maxSp}</span>`;
+    this.spRow.innerHTML = spHtml;
+
+    // CTB Turn Queue
+    this.turnStrip.innerHTML = s.turnQueue
+      .slice(0, 8)
+      .map((u, idx) => {
+        const isNow = idx === 0;
+        const avatar = u.portrait
+          ? `<img src="${u.portrait}" alt="${u.name}" />`
+          : `<span class="turn-glyph" style="background:${u.accentColor}">${u.name.slice(0, 1)}</span>`;
+        return `
+          <div class="turn-chip ${u.team} ${isNow ? 'now' : ''} ${u.broken ? 'broken' : ''}" title="${u.name} (HP ${Math.ceil(u.hp)}/${u.maxHp})">
+            <div class="turn-avatar">${avatar}</div>
+            <div class="turn-name">${u.name}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // Banner
+    if (s.bannerText) {
+      this.bannerEl.textContent = s.bannerText;
+      this.bannerEl.classList.remove('hidden');
+    } else {
+      this.bannerEl.classList.add('hidden');
+    }
+
+    // Active Unit Card
+    const u = s.currentUnit;
+    if (u) {
+      const hpPct = Math.max(0, Math.min(100, (u.hp / Math.max(1, u.maxHp)) * 100));
+      const avatar = u.portrait
+        ? `<img src="${u.portrait}" alt="${u.name}" />`
+        : `<div class="unit-card-fallback" style="background:${u.accentColor}">${u.name.slice(0, 1)}</div>`;
+      this.unitCard.innerHTML = `
+        <div class="unit-card-avatar" style="border-color:${u.accentColor}">${avatar}</div>
+        <div class="unit-card-info">
+          <div class="unit-card-name">${u.name} <span class="unit-card-title">${u.title}</span></div>
+          <div class="unit-card-hp-track">
+            <div class="unit-card-hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
+          </div>
+          <div class="unit-card-stats">
+            <span>HP ${Math.ceil(u.hp)}/${u.maxHp}${u.shield > 0 ? ` <b style="color:#7be0ff">+${Math.ceil(u.shield)}盾</b>` : ''}</span>
+            <span>ATK ${Math.round(u.atk)} · MOV ${u.move}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // Forecast
+    if (s.forecast) {
+      this.forecastBox.className = `tactics-forecast ${s.forecast.accent ?? 'normal'}`;
+      this.forecastBox.innerHTML = `
+        <div class="forecast-title">${s.forecast.title}</div>
+        <div class="forecast-lines">${s.forecast.lines.map((l) => `<span>${l}</span>`).join('')}</div>
+      `;
+    } else {
+      this.forecastBox.className = 'tactics-forecast hidden';
+    }
+
+    // Command Bar (rebuild only when state changes to keep clicks rock-solid)
+    const cmdKey = u
+      ? `${u.uid}|${s.isPlayerTurn}|${s.hasMoved}|${s.canUndoMove}|${s.selectedSkillIdx}|${s.sp}|${u.skills.map((k) => k.id).join(',')}`
+      : 'none';
+    if (cmdKey !== this.lastCmdKey) {
+      this.lastCmdKey = cmdKey;
+      this.rebuildCommands(s);
+    }
+  }
+
+  private rebuildCommands(s: TacticsHudState): void {
+    const u = s.currentUnit;
+    if (!u || !s.isPlayerTurn) {
+      this.cmdBar.innerHTML = `<div class="tactics-enemy-thinking">${u ? `${u.name} 行动中……` : '等待回合推进…'}</div>`;
+      return;
+    }
+
+    const moveActive = s.selectedSkillIdx === -1;
+    const moveBtn = s.canUndoMove
+      ? `<button type="button" class="tac-cmd-btn undo-btn" data-act="undo"><span class="tac-key">Z</span><span class="tac-ico">↩</span><span class="tac-lbl">撤销移动</span></button>`
+      : `<button type="button" class="tac-cmd-btn ${moveActive ? 'active' : ''}" data-act="move" ${s.hasMoved ? 'disabled' : ''}>
+           <span class="tac-key">M</span><span class="tac-ico">👣</span><span class="tac-lbl">${s.hasMoved ? '已移动' : '移动'}</span>
+         </button>`;
+
+    const skillBtns = u.skills
+      .map((sk: TacticsSkillDef, idx: number) => {
+        const cantAfford = sk.spCost > s.sp;
+        const active = s.selectedSkillIdx === idx;
+        const costTag = sk.spCost === 0 ? '+1 SP' : `${sk.spCost} SP`;
+        return `
+          <button type="button" class="tac-cmd-btn skill-btn ${active ? 'active' : ''} ${sk.spCost >= 3 ? 'ult' : ''}"
+                  data-skill="${idx}" ${cantAfford ? 'disabled' : ''} title="${sk.desc}">
+            <span class="tac-key">${idx + 1}</span>
+            <span class="tac-cost ${sk.spCost === 0 ? 'gain' : ''}">${costTag}</span>
+            <span class="tac-ico">${sk.icon}</span>
+            <span class="tac-lbl">${sk.name}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const waitBtn = `
+      <button type="button" class="tac-cmd-btn wait-btn" data-act="wait" title="结束当前角色回合 [SPACE]">
+        <span class="tac-key">SPC</span><span class="tac-ico">⏭</span><span class="tac-lbl">待机</span>
+      </button>
+    `;
+
+    this.cmdBar.innerHTML = `${moveBtn}${skillBtns}${waitBtn}`;
+
+    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="move"]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onSelectMove()),
+    );
+    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="undo"]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onUndoMove()),
+    );
+    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="wait"]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onWait()),
+    );
+    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onSelectSkill(Number(b.dataset.skill))),
+    );
+  }
+
+  /** Projects miniature HP / Shield / Stagger bars above every live unit on the 3D board. */
+  updateOverhead(units: TacticsUnit[], activeUid: string | null, camera: THREE.Camera, worldMatrix: THREE.Matrix4): void {
+    const aliveIds = new Set<string>();
+    for (const u of units) {
+      if (u.dead) continue;
+      aliveIds.add(u.uid);
+      let el = this.unitBars.get(u.uid);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = `tac-unit-bar ${u.team} ${u.isBoss ? 'boss' : ''}`;
+        el.innerHTML = `
+          <div class="tub-head"><span class="tub-name"></span><span class="tub-tags"></span></div>
+          <div class="tub-hp-track"><div class="tub-hp-fill"></div><div class="tub-shield-fill"></div></div>
+          <div class="tub-stag-track"><div class="tub-stag-fill"></div></div>
+        `;
+        this.overheadLayer.appendChild(el);
+        this.unitBars.set(u.uid, el);
+      }
+
+      const headY = u.isBoss ? 3.5 : 2.15;
+      _proj.copy(u.visual.root.position).setY(headY).applyMatrix4(worldMatrix).project(camera);
+      if (_proj.z > 1) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = '';
+      el.style.left = `${Math.round((_proj.x * 0.5 + 0.5) * window.innerWidth)}px`;
+      el.style.top = `${Math.round((1 - (_proj.y * 0.5 + 0.5)) * window.innerHeight)}px`;
+      el.classList.toggle('active', u.uid === activeUid);
+
+      const nameEl = el.querySelector('.tub-name')!;
+      nameEl.textContent = u.name;
+      const tagsEl = el.querySelector('.tub-tags')!;
+      const tags: string[] = [];
+      if (u.broken) tags.push('BREAK');
+      if (u.vulnTurns > 0) tags.push('易伤');
+      if (u.shield > 0) tags.push(`盾${Math.ceil(u.shield)}`);
+      tagsEl.textContent = tags.join(' ');
+
+      const hpPct = Math.max(0, Math.min(100, (u.hp / Math.max(1, u.maxHp)) * 100));
+      const shPct = Math.max(0, Math.min(100, (u.shield / Math.max(1, u.maxHp)) * 100));
+      (el.querySelector('.tub-hp-fill') as HTMLElement).style.width = `${hpPct.toFixed(1)}%`;
+      (el.querySelector('.tub-shield-fill') as HTMLElement).style.width = `${shPct.toFixed(1)}%`;
+
+      const stagTrack = el.querySelector('.tub-stag-track') as HTMLElement;
+      stagTrack.style.display = u.team === 'enemy' ? '' : 'none';
+      if (u.team === 'enemy') {
+        const stagPct = Math.max(0, Math.min(100, (u.stagger / Math.max(1, u.maxStagger)) * 100));
+        const fill = el.querySelector('.tub-stag-fill') as HTMLElement;
+        fill.style.width = `${stagPct.toFixed(1)}%`;
+        fill.classList.toggle('broken', u.broken);
+      }
+    }
+
+    for (const [uid, el] of this.unitBars) {
+      if (!aliveIds.has(uid)) {
+        el.remove();
+        this.unitBars.delete(uid);
+      }
+    }
+  }
+
+  clearOverhead(): void {
+    for (const el of this.unitBars.values()) el.remove();
+    this.unitBars.clear();
+  }
+
+  dispose(): void {
+    this.clearOverhead();
+    this.root.remove();
+  }
+}

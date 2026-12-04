@@ -13,11 +13,20 @@ export interface SaveData {
   prologueCleared: boolean;
   act1IntroSeen: boolean;
   act1Cleared: boolean;
+  act2IntroSeen: boolean;
+  act2Cleared: boolean;
+  finaleIntroSeen: boolean;
+  finaleCleared: boolean;
   storyChoice: 'purify' | 'absorb' | null;
+  endingTag: 'crown' | 'shatter' | null;
   unlockedParty: CharacterId[];
   inventory: string[];
   loadouts: Record<CharacterId, Loadout>;
   victories: number;
+  bestSpireFloor: number;
+  memorialSeen: boolean;
+  secretShrineUnlocked: boolean;
+  secretShrineCleared: boolean;
 }
 
 export interface ComputedStats {
@@ -31,6 +40,8 @@ export interface ComputedStats {
   slashPalette?: string[];
   hasDodgeHeal: boolean;
   hasStarfallSlam: boolean;
+  skill2Mod: 'thunder_lance' | 'chain_lightning';
+  skill3Mod: 'fire_tornado' | 'flame_pillar';
 }
 
 function defaultSave(): SaveData {
@@ -41,9 +52,14 @@ function defaultSave(): SaveData {
     prologueCleared: false,
     act1IntroSeen: false,
     act1Cleared: false,
+    act2IntroSeen: false,
+    act2Cleared: false,
+    finaleIntroSeen: false,
+    finaleCleared: false,
     storyChoice: null,
+    endingTag: null,
     unlockedParty: ['ash'],
-    inventory: ['rust_greatsword', 'ash_mantle', 'ember_brooch', 'spell_ground_slam'],
+    inventory: ['rust_greatsword', 'ash_mantle', 'ember_brooch', 'spell_ground_slam', 'spell_chain_lightning', 'spell_flame_pillar'],
     loadouts: {
       ash: {
         weapon: 'rust_greatsword',
@@ -66,6 +82,10 @@ function defaultSave(): SaveData {
       silas: { weapon: null, armor: null, relic: null, spell: null },
     },
     victories: 0,
+    bestSpireFloor: 0,
+    memorialSeen: false,
+    secretShrineUnlocked: false,
+    secretShrineCleared: false,
   };
 }
 
@@ -83,9 +103,11 @@ export class GameProgress {
       const parsed = JSON.parse(raw) as Partial<SaveData>;
       if (parsed.version !== 1) return defaultSave();
       const base = defaultSave();
+      const mergedInv = Array.from(new Set([...(parsed.inventory ?? base.inventory), 'spell_chain_lightning', 'spell_flame_pillar']));
       return {
         ...base,
         ...parsed,
+        inventory: mergedInv,
         loadouts: { ...base.loadouts, ...(parsed.loadouts ?? {}) },
       };
     } catch {
@@ -159,6 +181,37 @@ export class GameProgress {
     this.save();
   }
 
+  grantAct2ClearRewards(): void {
+    this.data.act2Cleared = true;
+    this.data.victories++;
+    this.unlockPartyMember('silas');
+    this.grantItem('silas_frostblade');
+    this.grantItem('frost_crest');
+    this.save();
+  }
+
+  grantFinaleClearRewards(ending: 'crown' | 'shatter', rewardId: string): void {
+    this.data.finaleCleared = true;
+    this.data.endingTag = ending;
+    this.data.victories++;
+    this.grantItem(rewardId);
+    this.save();
+  }
+
+  recordSpireFloor(floor: number): void {
+    if (floor > (this.data.bestSpireFloor ?? 0)) {
+      this.data.bestSpireFloor = floor;
+      this.save();
+    }
+  }
+
+  grantSecretShrineRewards(): void {
+    this.data.secretShrineCleared = true;
+    this.data.victories++;
+    this.grantItem('astral_twinblade');
+    this.save();
+  }
+
   computeStats(charId: CharacterId): ComputedStats {
     const prof = CHARACTERS[charId];
     const loadout = this.data.loadouts[charId];
@@ -171,6 +224,8 @@ export class GameProgress {
     let slashPalette: string[] | undefined;
     let hasDodgeHeal = false;
     let hasStarfallSlam = false;
+    let skill2Mod: 'thunder_lance' | 'chain_lightning' = 'thunder_lance';
+    let skill3Mod: 'fire_tornado' | 'flame_pillar' = 'fire_tornado';
 
     for (const slot of ['weapon', 'armor', 'relic', 'spell'] as const) {
       const id = loadout?.[slot];
@@ -185,6 +240,8 @@ export class GameProgress {
       if (item.slashPalette) slashPalette = item.slashPalette;
       if (item.passive === 'dodge_heal') hasDodgeHeal = true;
       if (item.passive === 'starfall_slam') hasStarfallSlam = true;
+      if (item.passive === 'chain_lightning') skill2Mod = 'chain_lightning';
+      if (item.passive === 'flame_pillar') skill3Mod = 'flame_pillar';
     }
 
     return {
@@ -198,6 +255,8 @@ export class GameProgress {
       slashPalette,
       hasDodgeHeal,
       hasStarfallSlam,
+      skill2Mod,
+      skill3Mod,
     };
   }
 }
