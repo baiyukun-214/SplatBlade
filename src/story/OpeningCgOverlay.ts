@@ -1,56 +1,35 @@
-// Animated Opening Worldview CG Storybook Overlay (开场世界观动画 CG).
-// Plays on first-time launch (and replayable anytime from the Title Screen!).
-// Features a live 60fps procedural starfall/ember/rune canvas + 4 dramatic lore chapters
-// with glowing crest transitions, parallax typography, and click/Enter/Skip controls.
+// Shows the South Gate and the fourth bell before the present-day prologue.
 
 interface CgScene {
   chapterTag: string;
   title: string;
   lines: string[];
-  theme: 'starfall' | 'betrayal' | 'abyss' | 'awakening';
+  theme: 'gate' | 'bell';
   duration: number;
 }
 
+const FOURTH_BELL_AT = 0.9;
+
 const OPENING_SCENES: CgScene[] = [
   {
-    chapterTag: 'PROLOGUE · 晨星历 412 年',
-    title: '墙上的公报',
+    chapterTag: '三年前 · 碎星之夜',
+    title: '南门',
     lines: [
-      '晨星历四百一十二年，王都贴出一张告示。原初星环崩裂，星辉骑士团擅启钟楼。',
-      '清晨有人领走死者名单，下午回来时，名单上的第一行已被墨涂过。',
+      '「再抬一寸。」门外的女人把女儿往缝里推。',
+      '铁闸贴着她们的手落下。孩子的白围巾留在门内。',
     ],
-    theme: 'starfall',
-    duration: 7.5,
+    theme: 'gate',
+    duration: 7.0,
   },
   {
-    chapterTag: 'THE SHATTERED NIGHT · 三年前的碎星之夜',
-    title: '第四下钟',
+    chapterTag: '晨星王都 · 封门令',
+    title: '第四声',
     lines: [
-      '当晚有人听见第四下钟。整条下街的人都说他们只听到三下。',
-      '后来孩子们长大了，数数也总让过第四声。',
+      '公示的封门令还钉在墙上，末尾签着「艾什」。',
+      '第三声刚过，钟砸裂了街心的石板。城里又响了一声。',
     ],
-    theme: 'betrayal',
-    duration: 8.0,
-  },
-  {
-    chapterTag: 'LOST MEMORY · 失落的剑锋',
-    title: '界石之间',
-    lines: [
-      '边境的莱拉沿古道抬回一个伤者。她问了十遍，他只认得「艾什」这个名字。',
-      '她等他睡着才取下他的手套。掌中是一枚烧断的旧徽。',
-    ],
-    theme: 'abyss',
-    duration: 7.5,
-  },
-  {
-    chapterTag: 'DAWN OF RETURN · 碎星远征启幕',
-    title: '喊你的名字',
-    lines: [
-      '镇外传来铁链拖过石地的声音。床上的人没睁眼，已经摸向左边的剑柄。',
-      '莱拉替他压住手腕。直到第三声响过，她才松手。',
-    ],
-    theme: 'awakening',
-    duration: 7.5,
+    theme: 'bell',
+    duration: 8.5,
   },
 ];
 
@@ -80,12 +59,17 @@ export class OpeningCgOverlay {
   private lastTs = 0;
   private particles: CgParticle[] = [];
   private onFinish: (() => void) | null = null;
+  private onFourthBell: (() => void) | undefined;
+  private playedFourthBell = false;
+  private reducedMotion = false;
 
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'cg-overlay hidden';
     this.root.innerHTML = `
+      <div class="cg-painting" aria-hidden="true"></div>
       <canvas class="cg-canvas"></canvas>
+      <div class="cg-writ" aria-hidden="true"><small>晨星王室 · 军令副本</small><strong>南门封缄令</strong><p>第三声钟响，落闸。<br>天亮前，任何人不得启门。</p><span>执令官　艾什</span></div>
       <div class="cg-vignette"></div>
       <div class="cg-letterbox top"></div>
       <div class="cg-letterbox bottom"></div>
@@ -97,8 +81,8 @@ export class OpeningCgOverlay {
       <div class="cg-controls">
         <div class="cg-dots"></div>
         <div class="cg-btns">
-          <button type="button" class="cg-btn cg-next-btn">下一幕 [SPACE / CLICK]</button>
-          <button type="button" class="cg-btn secondary cg-skip-btn">跳过片头 [ESC]</button>
+          <button type="button" class="cg-btn cg-next-btn">下一幕　›</button>
+          <button type="button" class="cg-btn secondary cg-skip-btn">跳过片头</button>
         </div>
       </div>
     `;
@@ -119,7 +103,7 @@ export class OpeningCgOverlay {
       this.finish();
     });
     this.root.addEventListener('click', () => this.nextScene());
-    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keydown', this.onKeyDown, true);
 
     document.body.appendChild(this.root);
     this.seedParticles();
@@ -129,8 +113,12 @@ export class OpeningCgOverlay {
     return this.active;
   }
 
-  play(onFinish: () => void): void {
+  play(onFinish: () => void, onFourthBell?: () => void): void {
+    cancelAnimationFrame(this.rafId);
     this.onFinish = onFinish;
+    this.onFourthBell = onFourthBell;
+    this.playedFourthBell = false;
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.active = true;
     this.sceneIdx = 0;
     this.sceneTime = 0;
@@ -159,11 +147,13 @@ export class OpeningCgOverlay {
     this.root.classList.add('hidden');
     const cb = this.onFinish;
     this.onFinish = null;
+    this.onFourthBell = undefined;
     cb?.();
   }
 
   private applyScene(): void {
     const sc = OPENING_SCENES[this.sceneIdx];
+    this.root.dataset.scene = sc.theme;
     this.tagEl.textContent = sc.chapterTag;
     this.titleEl.textContent = sc.title;
     this.textEl.innerHTML = sc.lines.map((l) => `<p>${l}</p>`).join('');
@@ -212,7 +202,12 @@ export class OpeningCgOverlay {
       if (!this.active) return;
     }
 
-    this.drawBackdrop(ts / 1000, dt, OPENING_SCENES[this.sceneIdx].theme);
+    const { theme } = OPENING_SCENES[this.sceneIdx];
+    if (theme === 'bell' && !this.playedFourthBell && this.sceneTime >= FOURTH_BELL_AT) {
+      this.playedFourthBell = true;
+      this.onFourthBell?.();
+    }
+    this.drawBackdrop(ts / 1000, dt, theme);
     this.rafId = requestAnimationFrame(this.loop);
   };
 
@@ -221,65 +216,20 @@ export class OpeningCgOverlay {
     const h = this.canvas.height;
     const ctx = this.ctx;
 
-    // Rich themed sky gradient
-    const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, w * 0.05, w * 0.5, h * 0.5, w * 0.72);
-    if (theme === 'starfall') {
-      grad.addColorStop(0, '#2a3466');
-      grad.addColorStop(0.55, '#121833');
-      grad.addColorStop(1, '#060812');
-    } else if (theme === 'betrayal') {
-      grad.addColorStop(0, '#5c182a');
-      grad.addColorStop(0.55, '#260b1c');
-      grad.addColorStop(1, '#08050d');
-    } else if (theme === 'abyss') {
-      grad.addColorStop(0, '#183554');
-      grad.addColorStop(0.55, '#0c1829');
-      grad.addColorStop(1, '#050810');
-    } else {
-      grad.addColorStop(0, '#5c3c18');
-      grad.addColorStop(0.5, '#24182e');
-      grad.addColorStop(1, '#080712');
+    const isBell = theme === 'bell';
+    ctx.clearRect(0, 0, w, h);
+    const elapsed = this.sceneTime - FOURTH_BELL_AT;
+    if (isBell && !this.reducedMotion && elapsed >= 0 && elapsed < .85) {
+      const light = ctx.createRadialGradient(w*.72,h*.43,0,w*.72,h*.43,w*.5);
+      light.addColorStop(0, 'rgba(238,175,113,' + .21*(1-elapsed/.85) + ')');
+      light.addColorStop(1, 'rgba(238,175,113,0)');
+      ctx.fillStyle = light;
+      ctx.fillRect(0,0,w,h);
     }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Rotating arcane star-ring crest in the center (HD-2D JRPG vibe)
-    const cx = w * 0.5;
-    const cy = h * 0.44;
-    const ringR = Math.min(w, h) * 0.28;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(t * (theme === 'betrayal' ? -0.22 : 0.14));
-    ctx.strokeStyle =
-      theme === 'betrayal'
-        ? 'rgba(232, 72, 78, 0.35)'
-        : theme === 'abyss'
-          ? 'rgba(122, 196, 245, 0.32)'
-          : 'rgba(236, 196, 83, 0.36)';
-    ctx.lineWidth = Math.max(2, w * 0.002);
-    ctx.setLineDash([12, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.rotate(-t * 0.3);
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const ang = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? ringR * 0.82 : ringR * 0.42;
-      if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
-      else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-
-    // Animated starfall / embers / frost motes
-    const pColor =
-      theme === 'betrayal' ? '#ff6a4d' : theme === 'abyss' ? '#8ad8ff' : theme === 'awakening' ? '#ffe27a' : '#ecc453';
+    const particleColor = isBell ? '#ff7855' : '#96bfe6';
+    if (this.reducedMotion) dt = 0;
     for (const p of this.particles) {
-      if (theme === 'betrayal') {
+      if (isBell) {
         p.x -= 0.06 * dt;
         p.y += 0.14 * dt;
       } else {
@@ -291,14 +241,14 @@ export class OpeningCgOverlay {
       if (p.x < -0.05) p.x = 1.05;
       if (p.x > 1.05) p.x = -0.05;
 
-      const blink = 0.55 + 0.45 * Math.sin(t * 4 + p.phase);
+      const blink = this.reducedMotion ? 0.6 : 0.55 + 0.45 * Math.sin(t * 4 + p.phase);
       ctx.globalAlpha = p.alpha * blink;
-      ctx.fillStyle = pColor;
+      ctx.fillStyle = particleColor;
       const px = Math.floor(p.x * w);
       const py = Math.floor(p.y * h);
       const sz = Math.max(2, Math.floor(p.size * (w / 1280)));
       ctx.fillRect(px, py, sz, sz);
-      if (theme === 'betrayal') {
+      if (isBell) {
         ctx.fillRect(px + sz, py - sz, sz, sz);
       }
     }
@@ -307,18 +257,17 @@ export class OpeningCgOverlay {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!this.active) return;
-    if (e.code === 'Space' || e.code === 'Enter') {
-      e.preventDefault();
-      this.nextScene();
-    } else if (e.code === 'Escape') {
-      e.preventDefault();
-      this.finish();
-    }
+    if (e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.code === 'Escape') this.finish();
+    else this.nextScene();
   };
 
   dispose(): void {
     cancelAnimationFrame(this.rafId);
-    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keydown', this.onKeyDown, true);
     this.root.remove();
   }
 }

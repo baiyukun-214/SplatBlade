@@ -3,6 +3,7 @@
 import { ACHIEVEMENTS, STARTER_CARDS, type AchievementDef, type IngredientId, type MealBuff } from './AchievementData';
 import { CHARACTERS, ITEMS, type CharacterId, type EquipSlot, type GearItem } from './StoryData';
 import { INITIAL_CLOCK, readWorldClock, type WorldClockState } from '../world/WorldClock';
+import type { PrologueRoute } from './PrologueInterlude';
 
 const SAVE_KEY = 'splatblade_save_v1';
 
@@ -13,6 +14,8 @@ export interface SaveData extends WorldClockState {
   chapter: number;
   introSeen: boolean;
   prologueCleared: boolean;
+  prologueRoute: PrologueRoute | null;
+  prologueChoicePending: boolean;
   act1IntroSeen: boolean;
   act1Cleared: boolean;
   act2IntroSeen: boolean;
@@ -74,6 +77,8 @@ function defaultSave(): SaveData {
     chapter: 0,
     introSeen: false,
     prologueCleared: false,
+    prologueRoute: null,
+    prologueChoicePending: false,
     act1IntroSeen: false,
     act1Cleared: false,
     act2IntroSeen: false,
@@ -153,6 +158,9 @@ export class GameProgress {
         ...base,
         ...parsed,
         ...readWorldClock(parsed),
+        prologueRoute: parsed.prologueRoute === 'rescue' || parsed.prologueRoute === 'orders' ? parsed.prologueRoute : null,
+        prologueChoicePending: parsed.prologueChoicePending === true,
+        storyChoice: parsed.storyChoice === 'purify' || parsed.storyChoice === 'absorb' ? parsed.storyChoice : null,
         forgeInscriptionDay: typeof parsed.forgeInscriptionDay === 'number' && Number.isSafeInteger(parsed.forgeInscriptionDay) && parsed.forgeInscriptionDay > 0
           ? parsed.forgeInscriptionDay : null,
         forgeInscriptionClaimed: parsed.forgeInscriptionClaimed === true,
@@ -221,14 +229,27 @@ export class GameProgress {
     return id ? (ITEMS[id] ?? null) : null;
   }
 
-  grantPrologueClearRewards(): void {
-    this.data.prologueCleared = true;
-    this.data.victories++;
-    this.unlockPartyMember('lyra');
-    this.grantItem('warden_emberblade');
-    this.grantItem('obsidian_plate');
-    this.grantItem('starlight_astrolabe');
-    this.grantItem('spell_starfall_nova');
+  get needsPrologueChoice(): boolean {
+    return this.data.storyChoice === null && (this.data.prologueChoicePending || this.data.prologueCleared);
+  }
+
+  completePrologue(choice: 'purify' | 'absorb', reward: string, ingredient: IngredientId): void {
+    if (!this.needsPrologueChoice || !ITEMS[reward]) return;
+    const data = this.data;
+    if (!data.prologueCleared) {
+      data.prologueCleared = true;
+      data.victories++;
+      if (!data.unlockedParty.includes('lyra')) data.unlockedParty.push('lyra');
+      const rewards = ['warden_emberblade', 'obsidian_plate', 'starlight_astrolabe', 'spell_starfall_nova'];
+      data.inventory = [...new Set([...data.inventory, ...rewards])];
+      data.stardust += 45;
+      data.ingredients[ingredient]++;
+      const buff = data.activeMealBuff;
+      if (buff && --buff.remainingBattles <= 0) data.activeMealBuff = null;
+    }
+    if (!data.inventory.includes(reward)) data.inventory.push(reward);
+    data.storyChoice = choice;
+    data.prologueChoicePending = false;
     this.save();
   }
 

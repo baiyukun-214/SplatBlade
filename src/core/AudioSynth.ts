@@ -244,6 +244,23 @@ export class AudioSynth {
     src.stop(now + 0.46);
   }
 
+  playBell(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const [frequency, volume, duration] of [[164, 0.10, 2.25], [278, 0.07, 1.8], [418, 0.04, 1.1], [683, 0.025, 0.68]]) {
+      const partial = ctx.createOscillator();
+      partial.frequency.value = frequency;
+      const envelope = ctx.createGain();
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.linearRampToValueAtTime(volume, now + 0.012);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      partial.connect(envelope).connect(ctx.destination);
+      partial.start(now);
+      partial.stop(now + duration);
+    }
+  }
+
   dispose(): void {
     this.ambience?.source.stop();
     this.ambience = null;

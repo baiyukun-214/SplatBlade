@@ -1,6 +1,7 @@
 // Loads authored GLB actors for exploration, cutscenes and tactics.
 
 import * as THREE from 'three';
+import { loadIllustratedActor } from '../render/Hd2dSpriteActor';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyActorMaterial, attachActorOutline, createActorOutlineMaterial } from './ActorMaterials';
 import { attachStylizedCharacterMeshes, CHARACTER_LOOKS } from './StylizedCharacterBuilder';
@@ -182,11 +183,11 @@ export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'dash'
 
 export interface HdGlbActor {
   readonly root: THREE.Group;
-  readonly mixer: THREE.AnimationMixer;
+  readonly mixer?: THREE.AnimationMixer;
   readonly clips: string[];
   readonly flashUniform: { value: number };
   readonly sockets: ActorSockets;
-  readonly assetSource: 'override' | 'bundled' | 'rig';
+  readonly assetSource: 'override' | 'bundled' | 'rig' | 'illustration';
   readonly isExternalOverride: boolean;
   playPose(pose: ActorPose, forceRestart?: boolean): void;
   setGaze(worldTarget: THREE.Vector3 | null): void;
@@ -511,6 +512,9 @@ export async function tryLoadHdGlbActor(name: string, targetHeight: number): Pro
       // The default model can still load if a customization cannot be parsed.
     }
   }
+
+  const illustrated = await loadIllustratedActor(name, targetHeight);
+  if (illustrated) return illustrated;
 
   if (ACTOR_ASSETS[name]) {
     try {

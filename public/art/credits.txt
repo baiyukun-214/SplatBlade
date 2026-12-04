@@ -1,0 +1,28 @@
+碎星远征 · 美术署名
+
+人物绘制
+六名同伴及遗迹守卫取自本项目已有的角色原画。场景用图经过抠图、去边和脚底定位。对白用图经过裁切与背景分离。米娅沿用了莱拉原画的造型笔触，重新处理了身形、配色和腕巾。
+
+Border woodland and timbers
+Forest Floor, Leafy Grass and Weathered Planks, Poly Haven. CC0. Cropped, graded and converted to WebP.
+https://polyhaven.com/a/forest_floor
+https://polyhaven.com/a/leafy_grass
+https://polyhaven.com/a/weathered_planks
+https://polyhaven.com/license
+
+Story paintings, scenery and supporting actors
+The Battle for Wesnoth contributors. Artwork is distributed separately under GNU GPL version 2 or later. License text is in licenses/GPL-2.0.txt. The following paths identify the original editable image files at revision 7284df50ebac52f4fe7b7b90d3580c688ddd2fa8.
+https://github.com/wesnoth/wesnoth/tree/7284df50ebac52f4fe7b7b90d3580c688ddd2fa8
+
+prologue/south-gate.webp — data/campaigns/The_Rise_Of_Wesnoth/images/story/trow_intro_02.webp
+prologue/archive.webp — data/campaigns/Descent_Into_Darkness/images/story/book.webp
+bridge/valley.webp — data/core/images/story/landscape-bridge.webp
+bridge/oak.webp, rowan.webp, snag.webp — data/core/images/terrain/forest/great-tree.png, great-tree2.png, great-tree-dead.png
+bridge/flowers-mixed-small.webp, stones-small.webp — data/core/images/terrain/embellishments/flowers-mixed-small.png, stones-small.png
+bridge/tent.webp — data/core/images/scenery/tent-ruin-1.png
+bridge/brazier.webp — data/core/images/items/brazier-lit1.png
+cast/grunt.webp — data/core/images/units/undead-skeletal/revenant/revenant.png
+cast/caster.webp — data/core/images/units/undead-necromancers/lich.png
+cast/brute.webp — data/core/images/units/undead-skeletal/draug.png
+
+Adaptations for SplatBlade include cropping, removal of baked shadows, resampling, conversion to WebP and in-game grading. These adaptations of Wesnoth art carry the same GPL-2.0-or-later license.

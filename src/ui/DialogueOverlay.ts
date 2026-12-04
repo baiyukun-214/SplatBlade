@@ -3,7 +3,7 @@
 // - Typewriter text + unlock banners ("NEW PARTY MEMBER") + branching story choices
 // - Graceful monogram fallback if /portraits/ash.jpg or /portraits/lyra.jpg aren't saved yet
 
-import { CHARACTERS, type CharacterId, type DialogueChoice, type DialogueLine } from '../story/StoryData';
+import { type DialogueChoice, type DialogueLine } from '../story/StoryData';
 
 export interface DialogueCallbacks {
   onLineChange?: (line: DialogueLine, index: number) => void;
@@ -212,22 +212,12 @@ export class DialogueOverlay {
     // Update portraits
     this.leftWrap.classList.remove('speaking');
     this.rightWrap.classList.remove('speaking');
-    const EXTRA_SPEAKERS: Record<'kael' | 'sera', { name: string; title: string; portrait: string }> = {
-      kael: { name: '凯尔', title: '苍风游侠 · 荒野斥候', portrait: '/portraits/kael.jpg' },
-      sera: { name: '塞拉', title: '晨星圣骑士 · 王城护卫长', portrait: '/portraits/sera.jpg' },
-    };
-    if (
-      line.speaker === 'ash' ||
-      line.speaker === 'lyra' ||
-      line.speaker === 'bram' ||
-      line.speaker === 'silas' ||
-      line.speaker === 'kael' ||
-      line.speaker === 'sera'
-    ) {
-      const prof =
-        line.speaker === 'kael' || line.speaker === 'sera'
-          ? EXTRA_SPEAKERS[line.speaker]
-          : CHARACTERS[line.speaker as CharacterId];
+    if (line.speaker === 'narrator') {
+      this.leftWrap.classList.add('hidden');
+      this.rightWrap.classList.add('hidden');
+    } else {
+      const id = line.speaker === 'warden' ? 'boss' : line.speaker;
+      const prof = { name: line.name, portrait: '/art/speakers/' + id + '.webp' };
       const wrap = line.side === 'left' ? this.leftWrap : this.rightWrap;
       const img = line.side === 'left' ? this.leftImg : this.rightImg;
       const fb = wrap.querySelector('.portrait-fallback') as HTMLDivElement;
@@ -235,7 +225,7 @@ export class DialogueOverlay {
       if (img.getAttribute('src') !== prof.portrait) {
         img.src = prof.portrait;
       }
-      fb.textContent = `${prof.name} · ${prof.title}`;
+      fb.textContent = prof.name;
       wrap.classList.remove('hidden');
       wrap.classList.add('speaking');
     }

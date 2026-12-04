@@ -371,6 +371,7 @@ export const ITEMS: Record<string, GearItem> = {
 export type CutsceneFocus =
   | 'ash'
   | 'lyra'
+  | 'mia'
   | 'bram'
   | 'silas'
   | 'boss'
@@ -411,13 +412,13 @@ export type CutsceneCue = { at?: number } & (
   | { kind: 'face'; actor: StoryActorId; target: StoryActorId }
   | { kind: 'step'; actor: StoryActorId; toward: StoryActorId; meters: number; duration?: number }
   | { kind: 'pose'; actor: StoryActorId; pose: 'draw' | 'cast' | 'react' | 'idle' | 'attack' }
-  | { kind: 'sound'; sound: 'strike' | 'chime' | 'rumble' }
+  | { kind: 'sound'; sound: 'strike' | 'chime' | 'rumble' | 'bell' }
   | { kind: 'flash'; intensity?: number }
   | { kind: 'music'; theme: BgmTheme }
 );
 
 export interface DialogueLine {
-  speaker: CharacterId | 'kael' | 'sera' | 'warden' | 'narrator';
+  speaker: CharacterId | 'kael' | 'sera' | 'warden' | 'mia' | 'narrator';
   name: string;
   side: 'left' | 'right' | 'center';
   text: string;
@@ -430,186 +431,148 @@ export interface DialogueLine {
 
 export const PROLOGUE_INTRO_SCRIPT: DialogueLine[] = [
   {
-    speaker: 'narrator',
-    name: '晨星历 · 序章：碎星之后的第三年',
-    side: 'center',
-    text: '晨星历四百一十二年，钟楼敲了四下。王都公报说，星辉骑士团当夜擅启星环，全团伏诛。有人记得，第四下响起以前，钟已经坠落。',
-    hold: 0.9,
-    cues: [
-      { kind: 'music', theme: 'none' },
-      { at: 0.3, kind: 'sound', sound: 'chime' },
-    ],
-    camera: { focus: [0, 1.5, 0], distance: 38, pitchDeg: 34, yaw: -0.55, orbitSpeed: 0.14, mood: 'flashback' },
-  },
-  {
-    speaker: 'narrator',
-    name: '边境小镇 · 残星荒原',
-    side: 'center',
-    text: '三年后，边境废墟。莱拉从瓦砾下拉出一个人。他连自己的名字都要问她，右手却攥着半枚烧焦的骑士徽章。',
-    camera: { focus: 'ash', distance: 15, pitchDeg: 22, yaw: 0.35, orbitSpeed: 0.08, mood: 'normal' },
-  },
-  {
     speaker: 'lyra',
-    name: '莱拉（边境奥术学者）',
+    name: '莱拉 · 三年后，边境木桥',
     side: 'right',
-    text: '艾什，先别拔剑。听见了吗？那声音跟你昏过去时数的钟声一样。',
-    hold: 0.7,
-    cues: [
-      { kind: 'face', actor: 'lyra', target: 'ash' },
-      { at: 0.2, kind: 'face', actor: 'ash', target: 'lyra' },
-    ],
-    camera: { focus: 'lyra', distance: 13.5, pitchDeg: 21, yaw: -0.23, fov: 28, lift: 0.2, orbitSpeed: 0, mood: 'normal' },
+    text: '米娅，踩白钉。抓紧扶绳，一步一步来。',
+    camera: { focus: 'mia', distance: 12.5, pitchDeg: 22, yaw: -1.1, fov: 27, lift: 0.15, orbitSpeed: 0 },
+    cues: [{ kind: 'music', theme: 'none' }, { at: 0.35, kind: 'sound', sound: 'strike' }],
+    hold: 0.65,
   },
   {
-    speaker: 'narrator',
-    name: '大地剧震',
+    speaker: 'warden',
+    name: '遗迹守卫',
     side: 'center',
-    text: '巨像拖着断链穿出雾幕。第一记重踏落下，镇上的吊灯一盏接一盏熄灭。',
-    hold: 0.75,
-    cues: [
-      { kind: 'sound', sound: 'rumble' },
-      { at: 0.2, kind: 'flash', intensity: 0.35 },
-    ],
-    camera: { focus: 'boss', distance: 19, pitchDeg: 18, yaw: 0.25, fov: 32, lift: 0.65, orbitSpeed: 0, mood: 'tense' },
-  },
-  {
-    speaker: 'lyra',
-    name: '莱拉',
-    side: 'right',
-    text: '镇民还没过桥。我能维持一道屏障，你说一声，我就撤。',
-    camera: { focus: 'boss', distance: 26, pitchDeg: 28, yaw: -0.2, orbitSpeed: 0.08, mood: 'tense' },
+    text: '封门执令官艾什。身份确认。旧令仍有效，三拍后撤桥。',
+    camera: { focus: 'boss', distance: 17, pitchDeg: 18, yaw: 0.28, fov: 29, lift: 0.72, orbitSpeed: 0, mood: 'tense' },
+    cues: [{ kind: 'face', actor: 'boss', target: 'ash' }, { at: 0.24, kind: 'sound', sound: 'rumble' }],
+    hold: 0.8,
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '它举剑前要数三下……我为什么知道？',
-    hold: 0.8,
+    text: '它刚才叫了我的名字。莱拉，什么旧令？',
+    camera: { focus: 'ash', distance: 11.5, pitchDeg: 20, yaw: 0.36, fov: 24, lift: 0.2, orbitSpeed: 0, mood: 'tense' },
+    cues: [{ kind: 'face', actor: 'ash', target: 'lyra' }],
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '三年前，南门是奉令关的。我认得令上的签名。救起你那天，我只提了你手里的徽章。',
+    camera: { focus: 'lyra', distance: 11.5, pitchDeg: 20, yaw: -0.28, fov: 25, lift: 0.2, orbitSpeed: 0 },
+    cues: [{ kind: 'face', actor: 'lyra', target: 'ash' }, { at: 0.34, kind: 'sound', sound: 'strike' }],
+    hold: 0.6,
+  },
+  {
+    speaker: 'warden',
+    name: '遗迹守卫',
+    side: 'center',
+    text: '第一拍。',
+    camera: { focus: 'boss', distance: 13.5, pitchDeg: 18, yaw: 0.24, fov: 26, lift: 0.72, shake: 0.18, orbitSpeed: 0, mood: 'tense' },
+    cues: [{ kind: 'sound', sound: 'rumble' }],
+    hold: 0.65,
+  },
+  {
+    speaker: 'mia', name: '米娅', side: 'left',
+    text: '他们以前也说，只关一刻钟。你能替我拿着这半截围巾吗？我娘认得它。',
+    camera: { focus: 'mia', distance: 10, pitchDeg: 18, yaw: -.38, fov: 23, orbitSpeed: 0 },
+    hold: .8,
+  },
+  {
+    speaker: 'ash',
+    name: '艾什',
+    side: 'left',
+    text: '米娅，看我的手。它数到三，我也不会松。莱拉，带她过去。',
+    camera: { focus: 'ash', distance: 12, pitchDeg: 19, yaw: -0.28, fov: 26, lift: 0.24, orbitSpeed: 0, mood: 'tense' },
     cues: [
       { kind: 'face', actor: 'ash', target: 'boss' },
-      { at: 0.2, kind: 'pose', actor: 'ash', pose: 'draw' },
-      { at: 0.32, kind: 'sound', sound: 'strike' },
+      { kind: 'step', actor: 'ash', toward: 'boss', meters: 1.05, duration: 0.46 },
+      { kind: 'step', actor: 'lyra', toward: 'boss', meters: -0.8, duration: 0.45 },
+      { at: 0.5, kind: 'pose', actor: 'ash', pose: 'draw' },
+      { at: 0.6, kind: 'sound', sound: 'strike' },
     ],
-    camera: { focus: 'ash', distance: 11.5, pitchDeg: 17, yaw: 0.35, fov: 23, lift: 0.32, orbitSpeed: 0, mood: 'tense' },
-  },
-  {
-    speaker: 'ash',
-    name: '艾什',
-    side: 'left',
-    text: '莱拉，退一步。桥上还有人。等它看着我，你再把屏障抬起来。',
     hold: 0.85,
-    cues: [
-      { kind: 'step', actor: 'lyra', toward: 'boss', meters: -0.8, duration: 0.55 },
-      { at: 0.18, kind: 'step', actor: 'ash', toward: 'boss', meters: 1.1, duration: 0.65 },
-    ],
-    camera: { focus: 'ash', distance: 13, pitchDeg: 21, yaw: -0.25, fov: 27, lift: 0.25, orbitSpeed: 0, mood: 'normal' },
-  },
-  {
-    speaker: 'lyra',
-    name: '莱拉',
-    side: 'right',
-    text: '我会等你的信号。万一你又认错了什么，我喊你的名字。',
-    hold: 0.6,
-    cues: [
-      { kind: 'face', actor: 'lyra', target: 'boss' },
-      { at: 0.1, kind: 'pose', actor: 'lyra', pose: 'cast' },
-      { kind: 'music', theme: 'battle' },
-    ],
-    camera: { focus: 'lyra', distance: 13, pitchDeg: 23, yaw: 0.2, fov: 29, lift: 0.15, orbitSpeed: 0, mood: 'normal' },
   },
 ];
+
+export const PROLOGUE_CORE_CHOICE: DialogueLine = {
+  speaker: 'lyra',
+  name: '莱拉',
+  side: 'right',
+  text: '星核还在一遍遍喊你的名字。净化它，米娅今晚就有灯。你也可以把它握住，听听旧令里还藏着谁的声音。',
+  camera: { focus: 'ash', distance: 13.5, pitchDeg: 21, yaw: 0.32, fov: 26, lift: 0.19, orbitSpeed: 0 },
+  choices: [
+    {
+      label: '净化星核，留给边境点灯',
+      sub: '获得传说护符「晨星守护印」（闪避回血 +30HP +10%减伤）',
+      rewardItemId: 'sanctum_seal',
+      choiceTag: 'purify',
+      followUp: [
+        {
+          speaker: 'lyra',
+          name: '莱拉',
+          side: 'right',
+          text: '听，停了。等米娅把灯提回家，我带你去看封门令的原件。这次我陪你一起读。',
+          camera: { focus: 'lyra', distance: 13, pitchDeg: 23, yaw: 0.25, fov: 28, orbitSpeed: 0 },
+          cues: [{ at: 0.3, kind: 'sound', sound: 'chime' }],
+          hold: 0.6,
+        },
+      ],
+    },
+    {
+      label: '汲取星核，听完旧令里的声音',
+      sub: '获得传说护符「碎星逆刃核心」（攻击+10 暴击+20% 冷却-22%）',
+      rewardItemId: 'void_heart',
+      choiceTag: 'absorb',
+      followUp: [
+        {
+          speaker: 'ash',
+          name: '艾什',
+          side: 'left',
+          text: '我听见有人把笔塞进我手里。他说，只关一刻钟……莱拉，带我去看那扇门。',
+          camera: { focus: 'ash', distance: 11.5, pitchDeg: 18, yaw: -0.25, fov: 23, lift: 0.27, orbitSpeed: 0, mood: 'flashback' },
+          cues: [
+            { kind: 'pose', actor: 'ash', pose: 'react' },
+            { at: 0.2, kind: 'sound', sound: 'chime' },
+            { at: 0.23, kind: 'flash', intensity: 0.34 },
+          ],
+          hold: 0.75,
+        },
+      ],
+    },
+  ],
+};
 
 export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
   {
     speaker: 'narrator',
-    name: '边境遗迹 · 失传剑技重现',
+    name: '桥的另一头',
     side: 'center',
-    text: '巨像俯身落进碎石。铁链终于停住，镇子的孩子从桥墩底下爬了出来。',
+    text: '铁链松了。米娅隔着雾喊：「他们还能过来吗？」桥上已经没有脚步声。',
+    camera: { focus: [0, 1.2, 0], distance: 22, pitchDeg: 24, yaw: 0.35, fov: 32, orbitSpeed: 0 },
+    cues: [{ kind: 'music', theme: 'none' }, { at: 0.18, kind: 'sound', sound: 'rumble' }],
     hold: 0.75,
-    cues: [
-      { kind: 'sound', sound: 'rumble' },
-      { kind: 'music', theme: 'none' },
-    ],
-    camera: { focus: 'boss', distance: 22, pitchDeg: 25, yaw: 0.35, fov: 31, lift: 0.3, orbitSpeed: 0, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '艾什。刚才那一剑，我在王室密档见过。画旁边有句批注：持此剑式者，应即送回王都。',
-    camera: { focus: 'ash', distance: 13.5, pitchDeg: 20, yaw: -0.35, orbitSpeed: 0.07, mood: 'normal' },
+    text: '晨星王都还存着那份封门令。你不醒的时候，有人拿着搜捕令找你。今早他们又来了，换成一张征召令。',
+    camera: { focus: 'lyra', distance: 13, pitchDeg: 22, yaw: -0.25, fov: 26, lift: 0.23, orbitSpeed: 0 },
+    cues: [{ kind: 'face', actor: 'lyra', target: 'ash' }],
+    hold: 0.55,
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '你提起过我的徽章，唯独没提这句。你当时就认出我了吗？',
-    hold: 0.65,
-    cues: [
-      { kind: 'face', actor: 'ash', target: 'lyra' },
-      { at: 0.22, kind: 'pose', actor: 'ash', pose: 'react' },
-    ],
-    camera: { focus: 'ash', distance: 11.7, pitchDeg: 17, yaw: 0.36, fov: 25, lift: 0.25, orbitSpeed: 0, mood: 'tense' },
+    text: '我们进城。你把当年听见的都告诉我。签字的人要是我，我想知道门外还有谁。',
+    banner: '莱拉加入队伍 · 解锁晨星王都',
+    camera: { focus: 'ash', distance: 12, pitchDeg: 19, yaw: 0.32, fov: 25, lift: 0.21, orbitSpeed: 0 },
+    cues: [{ kind: 'face', actor: 'ash', target: 'lyra' }, { at: 0.18, kind: 'step', actor: 'ash', toward: 'lyra', meters: 0.42 }],
+    hold: 0.75,
   },
-  {
-    speaker: 'lyra',
-    name: '莱拉',
-    side: 'right',
-    text: '我认出了徽章。你人还没醒，我们就接到搜捕令。现在他们换了一张纸，叫征召。',
-    banner: 'NEW PARTY MEMBER · 奥术学者「莱拉」正式同行！',
-    camera: { focus: 'ash', distance: 17, pitchDeg: 24, yaw: 0.15, orbitSpeed: 0.1, mood: 'epic' },
-  },
-  {
-    speaker: 'ash',
-    name: '艾什',
-    side: 'left',
-    text: '那就回去问问。问完了，谁欠谁一条命，我们自己算。',
-    camera: { focus: 'ash', distance: 14, pitchDeg: 21, yaw: -0.2, orbitSpeed: 0.06, mood: 'normal' },
-  },
-  {
-    speaker: 'lyra',
-    name: '莱拉',
-    side: 'right',
-    text: '走之前，把巨像胸口的星核处置了。隔着手套都能感觉到它在跳。',
-    banner: '解锁主城「晨星王都」· 获得传说武器「晨星断罪大剑」',
-    camera: { focus: 'boss', distance: 18, pitchDeg: 25, yaw: 0, orbitSpeed: 0.08, mood: 'epic' },
-    choices: [
-      {
-        label: '净化星核，让它成为边境的灯',
-        sub: '获得传说护符「晨星守护印」（闪避回血 +30HP +10%减伤）',
-        rewardItemId: 'sanctum_seal',
-        choiceTag: 'purify',
-        followUp: [
-          {
-            speaker: 'lyra',
-            name: '莱拉',
-            side: 'right',
-            text: '它安静了。交给我吧。进了王都，让征召你的人先把那份旧搜捕令拿出来。',
-            camera: { focus: 'ash', distance: 16, pitchDeg: 22, yaw: 0.3, orbitSpeed: 0.09, mood: 'epic' },
-          },
-        ],
-      },
-      {
-        label: '汲取星核，追索闪回里的旧事',
-        sub: '获得传说护符「碎星逆刃核心」（攻击+10 暴击+20% 冷却-22%）',
-        rewardItemId: 'void_heart',
-        choiceTag: 'absorb',
-        followUp: [
-          {
-            speaker: 'ash',
-            name: '艾什',
-            side: 'left',
-            text: '刚才我看见了钟楼。有人递给我一方印。我好像伸手接了。',
-            hold: 0.75,
-            cues: [
-              { kind: 'flash', intensity: 0.4 },
-              { at: 0.21, kind: 'sound', sound: 'chime' },
-              { at: 0.15, kind: 'pose', actor: 'ash', pose: 'react' },
-            ],
-            camera: { focus: 'ash', distance: 11.5, pitchDeg: 17, yaw: -0.25, fov: 23, lift: 0.3, orbitSpeed: 0, mood: 'flashback' },
-          },
-        ],
-      },
-    ],
-  },
+  PROLOGUE_CORE_CHOICE,
 ];

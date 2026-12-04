@@ -13,6 +13,7 @@ import { MinionWaveManager } from '../entities/Minions';
 import { Player, PLAYER_TUNING, type Bounds } from '../entities/Player';
 import { ProjectilePool } from '../entities/Projectiles';
 import { SilasCompanion } from '../entities/SilasCompanion';
+import { frameIllustratedActors } from '../render/Hd2dSpriteActor';
 import { ExplorationAtmosphere } from '../render/ExplorationAtmosphere';
 import { PixelRenderer } from '../render/PixelRenderer';
 import { shadeUniforms } from '../render/SplatShade';
@@ -26,7 +27,8 @@ import {
   SERA_GATE_DIALOGUE, SERA_MARKET_DIALOGUE, SERA_OBSERVATORY_DIALOGUE,
 } from '../story/CityEvents';
 import { OpeningCgOverlay } from '../story/OpeningCgOverlay';
-import { ITEMS, PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT, type CutsceneFocus, type DialogueLine } from '../story/StoryData';
+import { PrologueInterlude, type PrologueRoute } from '../story/PrologueInterlude';
+import { ITEMS, PROLOGUE_CORE_CHOICE, PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT, type CutsceneFocus, type DialogueLine } from '../story/StoryData';
 import { CameraRig } from '../systems/CameraRig';
 import { DeployModal } from '../tactics/DeployModal';
 import {
@@ -56,6 +58,7 @@ import { WeatherSystem } from '../vfx/WeatherSystem';
 import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
 import { wildernessFloorY } from '../authoring/wildernessLayout';
 import { loadArena, type Arena } from '../world/Arena';
+import { BorderBridgeSet } from '../world/BorderBridgeSet';
 import { BattleStageBuilder, themeForChapter } from '../world/BattleStageBuilder';
 import {
   ACT1_INTRO_SCRIPT,
@@ -101,6 +104,36 @@ import { ToastDialogue } from '../ui/ToastDialogue';
 
 const SHADOW_RX = 0.44, SHADOW_RZ = 0.32;
 const HERO_RADIUS = 0.34;
+const PROLOGUE_RESPONSES: Record<PrologueRoute, DialogueLine[]> = {
+  rescue: [
+    {
+      speaker: 'lyra', name: '莱拉', side: 'right',
+      text: '别回头，米娅。到那头再松手。艾什，我们得替桥对面的人多争一点时间。',
+      camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 23, lift: -0.2, orbitSpeed: 0 },
+      hold: 1.75,
+    },
+    {
+      speaker: 'warden', name: '遗迹守卫', side: 'center',
+      text: '桥门未闭。执行官艾什，您的名字将被列入违令名单。',
+      cues: [{ kind: 'sound', sound: 'rumble' }],
+      camera: { focus: 'boss', distance: 11, pitchDeg: 19, fov: 31, shake: 0.12, orbitSpeed: 0 },
+    },
+  ],
+  orders: [
+    {
+      speaker: 'ash', name: '艾什', side: 'left',
+      text: '撤回也要我的签名。守卫每念完一道命令，胸前的锁就会松一下。',
+      camera: { focus: 'ash', distance: 9.5, pitchDeg: 22, yaw: 0.28, fov: 26, orbitSpeed: 0 },
+    },
+    {
+      speaker: 'lyra', name: '莱拉', side: 'right',
+      text: '米娅，低头！……就是现在，艾什，打那道锁。',
+      cues: [{ kind: 'pose', actor: 'lyra', pose: 'cast' }],
+      camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 24, lift: -0.2, orbitSpeed: 0 },
+      hold: 1.45,
+    },
+  ],
+};
 const PLAZA_EXITS: Partial<Record<DistrictId, THREE.Vector3>> = {
   hub_market: new THREE.Vector3(-19, 0, 4.9),
   hub_observatory: new THREE.Vector3(17.7, 0, -5.6),
@@ -157,6 +190,7 @@ export class Game {
       else if (cue.kind === 'flash') this.dialogue.flash(cue.intensity);
       else if (cue.sound === 'strike') this.audio.playSlash();
       else if (cue.sound === 'chime') this.audio.playCrit();
+      else if (cue.sound === 'bell') this.audio.playBell();
       else this.audio.playSlam();
     },
     (x, z) => this.chapterId === 'hub' ? kingdomFloorY(x, z)
@@ -209,6 +243,9 @@ export class Game {
   private deployModal: DeployModal | null = null;
   private blessingModal: BlessingModal | null = null;
   private readonly openingCg = new OpeningCgOverlay();
+  private borderBridge: BorderBridgeSet | null = null;
+  private readonly prologueInterlude = new PrologueInterlude((route) => this.choosePrologueRoute(route));
+  private openingWalkActive = false;
   private readonly questTracker = new QuestTracker();
   private spireFloor = 1;
   private spireBlessings: BlessingId[] = [];
@@ -281,6 +318,7 @@ export class Game {
     this.scene.add(this.pixel.spark);
     this.scene.add(this.weather.group);
     this.scene.add(this.islandGroup);
+    this.islandGroup.add(this.prologueInterlude.group);
     this.scene.add(this.fx.worldGroup);
     this.islandGroup.add(this.battleStage.group);
     this.islandGroup.add(this.hubProps.group);
@@ -371,7 +409,7 @@ export class Game {
       onToggleEquip: () => this.toggleEquipment(),
       onToggleMap: () => this.toggleMap(),
       onInteractClick: () => this.triggerHubInteract(),
-    });
+    }, this.progress.data.introSeen || this.progress.data.prologueCleared);
     this.battleHud.setMode('title');
 
     this.touchControls = new TouchControls({
@@ -555,7 +593,7 @@ export class Game {
       onBattleEnd: (victory, stats) => {
         this.hitsTaken = stats.hitsTaken;
         this.maxCombo = stats.maxCombo;
-        if (victory) {
+        if (victory && (this.chapterId !== 'prologue' || this.progress.data.prologueCleared)) {
           this.progress.consumeMealBattle();
           this.grantBattleLoot(this.chapterId !== 'wilderness' && !this.activePatrol);
         }
@@ -819,11 +857,20 @@ export class Game {
 
   /** Transitions to Hub Sanctum, Prologue, or Act I (swapping 28-color biome palette & Boss config). */
   loadChapter(id: ChapterId): void {
+    this.openingWalkActive = false;
+    this.prologueInterlude.setVisible(false);
+    this.prologueInterlude.setDressingVisible(false);
+    if (id === 'prologue') this.prologueInterlude.resetMia();
     this.clockHud.close();
     this.dialogue.cancel();
     this.endCutscene();
     let startIntro: (() => void) | undefined;
     this.chapterId = id;
+    if (id === 'prologue' && !this.borderBridge) {
+      this.borderBridge = new BorderBridgeSet();
+      this.islandGroup.add(this.borderBridge.group);
+    }
+    if (this.borderBridge) this.borderBridge.group.visible = id === 'prologue';
     this.scheduleKey = '';
     for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) {
       if (actor) actor.root.visible = false;
@@ -983,13 +1030,14 @@ export class Game {
     } else {
       this.battleWorldGroup.visible = false;
       if (this.arena) {
-        this.battleStage.build(themeForChapter(id, this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
+        if (id === 'prologue') this.battleStage.setVisible(false);
+        else this.battleStage.build(themeForChapter(id, this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
       }
       this.kingdomWorldGroup.visible = false;
       this.wildernessWorldGroup.visible = false;
       this.hubProps.setVisible(false);
       this.wildernessMgr.setVisible(false, false);
-      this.fx.setIslandAmbient(true);
+      this.fx.setIslandAmbient(id !== 'prologue');
       this.minimap?.setVisible(false);
       this.bgm.setTheme('battle');
 
@@ -1009,7 +1057,22 @@ export class Game {
         this.deployModal.showForChapter(cfg);
       };
 
-      if (id === 'act1' && !this.progress.data.act1IntroSeen) {
+      if (id === 'prologue' && this.progress.needsPrologueChoice) {
+        startIntro = () => this.playPrologueResolution(true);
+      } else if (id === 'prologue' && !this.progress.data.prologueCleared) {
+        const route = this.progress.data.prologueRoute;
+        startIntro = route
+          ? () => this.startPrologueEncounter(route)
+          : this.progress.data.introSeen
+            ? () => this.beginPrologueWalk()
+            : () => this.playCutscene(PROLOGUE_INTRO_SCRIPT, {
+              onComplete: () => {
+                this.progress.data.introSeen = true;
+                this.progress.save();
+                this.beginPrologueWalk();
+              },
+            });
+      } else if (id === 'act1' && !this.progress.data.act1IntroSeen) {
         this.progress.unlockPartyMember('bram');
         this.progress.grantItem('bram_warhammer');
         startIntro = () => this.playCutscene(ACT1_INTRO_SCRIPT, {
@@ -1148,23 +1211,85 @@ export class Game {
     this.bgm.unlock();
     this.input.clearDashBuffer();
     this.cameraRig.resetView();
-    if (!this.progress.data.introSeen) {
+    if (this.progress.needsPrologueChoice) {
+      this.loadChapter('prologue');
+    } else if (!this.progress.data.introSeen && !this.progress.data.prologueCleared) {
       this.mode = 'cutscene';
       this.battleHud?.setMode('playing');
+      this.battleHud?.setNarrativeMode(true);
       this.openingCg.play(() => {
-        this.playCutscene(PROLOGUE_INTRO_SCRIPT, {
-          onComplete: () => {
-            this.progress.data.introSeen = true;
-            this.progress.save();
-            this.loadChapter('prologue');
-          },
-        });
-      });
+        this.input.endFrame();
+        this.input.clearDashBuffer();
+        this.loadChapter('prologue');
+      }, () => this.audio.playBell());
     } else if (this.progress.data.prologueCleared) {
       this.loadChapter('hub');
     } else {
       this.loadChapter('prologue');
     }
+  }
+
+  private beginPrologueWalk(): void {
+    if (!this.player) return;
+    this.mode = 'playing';
+    this.openingWalkActive = true;
+    this.input.clearDashBuffer();
+    this.player.root.position.set(0, 0, 7);
+    this.player.root.visible = true;
+    this.companion?.setActive(true);
+    this.companion?.root.position.set(1.2, 0, 5.4);
+    if (this.golemBoss) {
+      this.golemBoss.root.position.set(0, 0, -4.6);
+      this.golemBoss.root.rotation.y = Math.PI;
+      this.golemBoss.root.visible = true;
+    }
+    this.cameraRig.setPreset(19, 42, true);
+    this.cameraRig.snapTo(this.player.root.getWorldPosition(this.worldFeet));
+    this.prologueInterlude.setVisible(true);
+  }
+
+  private choosePrologueRoute(route: PrologueRoute): void {
+    if (!this.openingWalkActive || this.mode !== 'playing') return;
+    this.openingWalkActive = false;
+    this.prologueInterlude.setVisible(false);
+    this.progress.data.prologueRoute = route;
+    this.progress.save();
+    this.playCutscene(PROLOGUE_RESPONSES[route], {
+      onLineChange: (_line, index) => {
+        if (index === (route === 'rescue' ? 0 : 1)) this.prologueInterlude.startMiaCrossing(route);
+      },
+      onComplete: () => this.startPrologueEncounter(route),
+    });
+  }
+
+  private startPrologueEncounter(route: PrologueRoute): void {
+    if (!this.tactics || !this.arena) return;
+    this.prologueInterlude.finishMiaCrossing();
+    this.mode = 'playing';
+    this.battleHud?.setMode('playing');
+    this.cameraRig.setPreset(29, 45, true);
+    this.cameraRig.snapTo(new THREE.Vector3());
+    void this.tactics.startChapter('prologue', '序章 · 桥门之下',
+      this.arena.meta.playRadius, this.arena.meta.obstacles, ['ash', 'lyra'], { openingRoute: route });
+  }
+
+  private playPrologueResolution(resume: boolean): void {
+    this.tactics?.stop();
+    this.prologueInterlude.finishMiaCrossing();
+    const script = resume ? [PROLOGUE_CORE_CHOICE] : PROLOGUE_VICTORY_SCRIPT;
+    this.playCutscene(script, {
+      onChoice: (choice) => {
+        if (choice.choiceTag !== 'purify' && choice.choiceTag !== 'absorb') return;
+        const ingredients = Object.keys(INGREDIENTS) as IngredientId[];
+        this.progress.completePrologue(choice.choiceTag, choice.rewardItemId, ingredients[Math.floor(Math.random() * ingredients.length)]);
+        this.audio.playCrit();
+        this.checkAndNotifyAchievements();
+      },
+      onComplete: () => {
+        if (resume) this.loadChapter('hub');
+        else this.finishRun(true);
+      },
+    });
   }
 
   setPaused(paused: boolean): void {
@@ -1286,6 +1411,8 @@ export class Game {
       case 'lyra':
         if (this.companion) return this.companion.root.getWorldPosition(v);
         break;
+      case 'mia':
+        return this.prologueInterlude.miaPosition(v);
       case 'bram':
         if (this.bram) return this.bram.root.getWorldPosition(v);
         break;
@@ -1328,7 +1455,10 @@ export class Game {
 
   private playCutscene(script: DialogueLine[], cb: DialogueCallbacks): void {
     this.endCutscene();
+    this.prologueInterlude.setDressingVisible(this.chapterId === 'prologue');
     this.mode = 'cutscene';
+    this.battleHud?.setNarrativeMode(true);
+    this.touchControls?.setVisible(false);
     this.cutsceneTheme = this.bgm.currentTheme;
     this.cutsceneSilasDuel = script === ACT2_INTRO_SCRIPT;
     const cast = {
@@ -1388,8 +1518,10 @@ export class Game {
 
   private endCutscene(): void {
     if (this.cutsceneTheme === null) return;
+    this.prologueInterlude.setDressingVisible(false);
     this.cutsceneDirector.end();
     this.cameraRig.endCutscene();
+    this.battleHud?.setNarrativeMode(false);
     this.bgm.setTheme(this.cutsceneTheme);
     this.cutsceneTheme = null;
     this.cutsceneFocus = undefined;
@@ -1598,6 +1730,8 @@ export class Game {
     this.deployModal?.dispose();
     this.blessingModal?.dispose();
     this.openingCg.dispose();
+    this.prologueInterlude.dispose();
+    this.borderBridge?.dispose();
     this.questTracker.dispose();
     this.touchControls?.dispose();
     this.dialogue.dispose();
@@ -1764,27 +1898,14 @@ export class Game {
       return;
     }
 
-    const firstClear = !this.progress.data.prologueCleared;
-    this.progress.grantPrologueClearRewards();
-    if (this.player && this.companion) {
-      this.companion.setActive(true, this.player.root.position);
+    if (!this.progress.data.prologueCleared) {
+      this.progress.data.prologueChoicePending = true;
+      this.progress.save();
     }
-
-    if (firstClear) {
-      this.playCutscene(PROLOGUE_VICTORY_SCRIPT, {
-        onChoice: (ch) => {
-          if (ch.choiceTag === 'purify' || ch.choiceTag === 'absorb') {
-            this.progress.data.storyChoice = ch.choiceTag;
-          }
-          this.progress.grantItem(ch.rewardItemId);
-          this.progress.save();
-          this.audio.playCrit();
-        },
-        onComplete: () => {
-          this.finishRun(true);
-        },
-      });
-    } else {
+    if (this.progress.needsPrologueChoice) this.playPrologueResolution(false);
+    else {
+      this.progress.data.victories++;
+      this.progress.save();
       this.finishRun(true);
     }
   }
@@ -2057,6 +2178,25 @@ export class Game {
     const district = isCityDistrict(this.chapterId) ? getDistrict(this.chapterId) : null;
 
     this.input.tick(dt);
+    if (this.openingWalkActive) {
+      this.touchControls?.setVisible(true);
+      this.touchControls?.setLinkAvailable(false);
+      if (this.touchControls) this.input.setVirtualMove(this.touchControls.moveVec);
+      if (this.input.consumeMute()) this.toggleMute();
+      this.simTime += dt;
+      player.update(dt, this.simTime, this.input, {
+        playRadius: arena.meta.playRadius, obstacles: arena.meta.obstacles, radius: HERO_RADIUS,
+      }, this.cameraRig.yaw);
+      player.animate(this.simTime);
+      player.root.getWorldPosition(this.worldFeet);
+      this.cameraRig.update(dt, this.worldFeet, player.velocity, player.dashing);
+      this.prologueInterlude.update(this.camera, player.root.position, t);
+      if (this.input.consumeInteract()) this.prologueInterlude.interact();
+      this.bgm.update(dt);
+      this.input.endFrame();
+      this.publish();
+      return;
+    }
     if (this.districtFade.active) {
       this.districtFade.update(dt);
       this.input.endFrame();
@@ -2102,6 +2242,7 @@ export class Game {
       this.input.endFrame();
       if (this.cutsceneTheme !== null) {
         this.cutsceneDirector.update(dt);
+        if (this.chapterId === 'prologue') this.prologueInterlude.updateDressing(dt);
         this.cameraRig.setCutsceneFocus(this.resolveCutsceneFocus(this.cutsceneFocus));
       }
       this.bgm.update(dt);
@@ -2544,6 +2685,13 @@ export class Game {
     else if (this.chapterId === 'hub' && this.kingdom) this.kingdom.grass?.updateVersion();
     else this.arena?.grass?.updateVersion();
 
+    this.prologueInterlude.setBattleVisible(this.chapterId === 'prologue' && !!this.tactics?.active && this.mode !== 'cutscene');
+    this.borderBridge?.update(this.frameDelta);
+    frameIllustratedActors(camera, area ? this.atmosphere.nightLight : .12, !!area && this.progress.data.weather === 'rain');
+    if (this.borderBridge?.group.visible) {
+      this.pixel.pass.setShadow(0, 0, 0, 0, false);
+      this.pixel.pass.setBossShadow(0, 0, 0, 0, false);
+    }
     this.pixel.begin();
     this.pixel.renderer.render(this.scene, camera);
     this.pixel.end();

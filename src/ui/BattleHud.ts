@@ -84,7 +84,7 @@ export class BattleHud {
 
   private bossTrailPct = 100;
 
-  constructor(private readonly cb: BattleHudCallbacks) {
+  constructor(private readonly cb: BattleHudCallbacks, hasProgress = false) {
     this.root = document.createElement('div');
     this.root.className = 'battle-hud';
 
@@ -138,22 +138,19 @@ export class BattleHud {
         <div class="title-vignette"></div>
         <div class="title-stage">
           <div class="title-brand">
-            <div class="title-crest">✦ DAWNSTAR CHRONICLES · 晨星历 ✦</div>
-            <div class="title-logo">SPLATBLADE</div>
-            <div class="title-sub">碎星远征 · 星辉骑士团的归来</div>
+            <div class="title-crest">DAWNSTAR CHRONICLES</div>
+            <div class="title-logo">碎星远征</div>
+            <div class="title-sub">SPLATBLADE</div>
             <div class="title-tagline">
-              三年前碎星之夜坠落失忆的骑士，在边境小镇重拾剑锋——重返晨星王都，集结莱拉、布拉姆与塞拉斯，揭开星辉骑士团覆灭的真相。
+              三年前，晨星王都封上南门。失忆的骑士艾什连自己为何在封门令上签字都想不起来。如今，有人拿着同一份命令，来请他回家。
             </div>
             <div class="title-menu">
-              <button type="button" class="title-menu-btn primary start-btn">▶ 开始冒险 / 继续征程 [ENTER]</button>
-              <button type="button" class="title-menu-btn kingdom-btn">🏰 直达晨星王都（主城与演武场）</button>
-              <button type="button" class="title-menu-btn title-mute-btn">🔊 音效与配乐：开启 [M]</button>
+              <button type="button" class="title-menu-btn primary start-btn">${hasProgress ? '继续征程' : '开始冒险'}</button>
+              <button type="button" class="title-menu-btn kingdom-btn">前往晨星王都</button>
+              <button type="button" class="title-menu-btn title-mute-btn">音效与配乐 · 开启</button>
             </div>
           </div>
-          <div class="title-footer-tips">
-            <span>WASD 移动 · SPACE 无敌翻滚 · C 队伍装备 · TAB 章节星图</span>
-            <span>左键/1 三连斩 · 2 天雷突刺 · 3 烈焰龙卷 · V 星陨奥义</span>
-            <span class="tip-gold">✦ 战斗中按 [F] 可弹反火球削韧 · 削空金色韧性条触发 4 秒 BREAK</span>
+          <div class="title-footer-tips"><span>Enter 开始　·　M 音效</span><a href="/art/credits.txt" target="_blank" rel="noopener">美术署名</a>
           </div>
         </div>
       </div>
@@ -233,17 +230,29 @@ export class BattleHud {
   }
 
   private tacticsMode = false;
+  private narrativeMode = false;
+  private hudMode: 'title' | 'playing' | 'paused' | 'ended' = 'title';
 
   setTacticsMode(on: boolean): void {
     this.tacticsMode = on;
-    if (on) this.combatBars.classList.add('hidden');
+    this.updateBarsVisibility();
+  }
+
+  setNarrativeMode(on: boolean): void {
+    this.narrativeMode = on;
+    this.updateBarsVisibility();
+  }
+
+  private updateBarsVisibility(): void {
+    this.combatBars.classList.toggle('hidden', this.hudMode === 'title' || this.tacticsMode || this.narrativeMode);
   }
 
   setMode(mode: 'title' | 'playing' | 'paused' | 'ended'): void {
+    this.hudMode = mode;
     this.titleModal.classList.toggle('hidden', mode !== 'title');
     this.pauseModal.classList.toggle('hidden', mode !== 'paused');
     this.endModal.classList.toggle('hidden', mode !== 'ended');
-    this.combatBars.classList.toggle('hidden', mode === 'title' || this.tacticsMode);
+    this.updateBarsVisibility();
     this.titleFx.setActive(mode === 'title');
   }
 
@@ -251,7 +260,7 @@ export class BattleHud {
     this.muteBadge.textContent = muted ? 'SFX OFF' : 'SFX ON';
     this.muteBadge.classList.toggle('muted', muted);
     const titleMute = this.root.querySelector('.title-mute-btn');
-    if (titleMute) titleMute.textContent = muted ? '🔇 音效与配乐：静音 [M]' : '🔊 音效与配乐：开启 [M]';
+    if (titleMute) titleMute.textContent = muted ? '音效与配乐 · 静音' : '音效与配乐 · 开启';
   }
 
   update(dt: number, s: HudSnapshot): void {

@@ -161,6 +161,7 @@ export class TacticsEngine {
       customEncounter?: import('./TacticsTypes').ChapterEncounter;
       blessings?: BlessingId[];
       carryHp?: Record<string, number>;
+      openingRoute?: 'rescue' | 'orders';
     },
   ): Promise<void> {
     this.clearBattle();
@@ -170,9 +171,11 @@ export class TacticsEngine {
     this.rainOnBoard = this.deps.progress.data.weather === 'rain';
     this.hud.setRain(this.rainOnBoard);
     const meal = this.deps.progress.data.activeMealBuff;
+    const openingRoute = chapterId === 'prologue' ? opts?.openingRoute : undefined;
     this.round = 1;
     const baseSp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
-    this.sp = Math.min(this.maxSp, baseSp + (meal?.startSp ?? 0));
+    const rescueSp = openingRoute === 'rescue' ? 1 : 0;
+    this.sp = Math.min(this.maxSp, baseSp + (meal?.startSp ?? 0) + rescueSp);
     this.linkGauge = 0;
     this.linkBurstMode = false;
     this.hitsTaken = 0;
@@ -219,13 +222,21 @@ export class TacticsEngine {
         atkOverride: sp.atkOverride,
         nameOverride: sp.nameOverride,
       });
-      if (unit) this.units.push(unit);
+      if (unit) {
+        if (openingRoute === 'orders' && unit.isBoss) unit.stagger = Math.max(1, unit.stagger - 24);
+        this.units.push(unit);
+      }
     }
 
     this.spawnChapterTraps(chapterId);
     this.hud.setVisible(true);
     this.showBanner(`TACTICS BATTLE · ${chapterTitle}`, 1.6);
-    this.deps.onToast('lyra', '战棋开始！善用地形机关（熔岩/寒霜/星辉阵）与夹击连携——连携满 100% 按 [V] 释放不耗回合的「星陨连携」！');
+    if (openingRoute) {
+      const routeHint = openingRoute === 'rescue' ? '救援争取了 1 点起始 SP。' : '王令暴露了守卫的弱点，开战韧性降低 24。';
+      this.deps.onToast('lyra', `${routeHint}点蓝格移动，再点敌人普攻，或用 1–4 选技能。`);
+    } else {
+      this.deps.onToast('lyra', '战棋开始！善用地形机关（熔岩/寒霜/星辉阵）与夹击连携——连携满 100% 按 [V] 释放不耗回合的「星陨连携」！');
+    }
     this.advanceToNextTurn();
   }
 
@@ -282,7 +293,9 @@ export class TacticsEngine {
     let visual: TacticsActorVisual | null = this.deps.getPreloadedVisual(bp.modelId);
     if (!visual) {
       if (bp.modelId.startsWith('procedural:')) {
-        visual = this.createProceduralEnemyVisual(bp.modelId.split(':')[1] as 'grunt' | 'caster' | 'brute', bp.accentColor);
+        const actor = await tryLoadHdGlbActor(bp.id, bp.modelHeight);
+        if (actor) visual = { root: actor.root, hdGlb: actor, ownedByTactics: true };
+        else visual = this.createProceduralEnemyVisual(bp.modelId.split(':')[1] as 'grunt' | 'caster' | 'brute', bp.accentColor);
         this.unitGroup.add(visual.root);
       } else {
         // Priority #1: HD 3D Cel-Shaded GLB (`public/models/<id>.glb` or stylized 41-bone rig), Priority #2: .psf fallback
@@ -1432,6 +1445,7 @@ export class TacticsEngine {
           w.segT = 0;
           if (w.segIdx >= w.path.length - 1) {
             w.unit.visual.anim?.pose('idle');
+            w.unit.visual.hdGlb?.playPose('idle');
             const landed = w.unit;
             const cb = w.onDone;
             this.walkAnim = null;
