@@ -18,7 +18,7 @@ import { shadeUniforms } from '../render/SplatShade';
 import { settings } from '../settings';
 import { GameProgress, type ComputedStats } from '../story/GameProgress';
 import { OpeningCgOverlay } from '../story/OpeningCgOverlay';
-import { PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT } from '../story/StoryData';
+import { ITEMS, PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT, type CutsceneFocus, type DialogueLine } from '../story/StoryData';
 import { CameraRig } from '../systems/CameraRig';
 import { DeployModal } from '../tactics/DeployModal';
 import {
@@ -33,12 +33,13 @@ import { BattleHud } from '../ui/BattleHud';
 import { QuestTracker } from '../ui/QuestTracker';
 import { ChapterMapModal } from '../ui/ChapterMapModal';
 import { DevPanel } from '../ui/DevPanel';
-import { DialogueOverlay } from '../ui/DialogueOverlay';
+import { DialogueOverlay, type DialogueCallbacks } from '../ui/DialogueOverlay';
 import { EquipmentModal } from '../ui/EquipmentModal';
 import { TouchControls } from '../ui/TouchControls';
 import { AmbientAndHeroFx } from '../vfx/AmbientAndHeroFx';
 import { CombatVfxManager } from '../vfx/CombatVfxManager';
 import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
+import { wildernessFloorY } from '../authoring/wildernessLayout';
 import { loadArena, type Arena } from '../world/Arena';
 import {
   ACT1_INTRO_SCRIPT,
@@ -53,11 +54,20 @@ import {
   HUB_LYRA_DIALOGUE,
   HUB_MEMORIAL_FLASHBACK,
   HUB_SECRET_MONOLITH_DISCOVER,
+  HUB_FIRST_ARRIVAL_SCRIPT,
   HUB_SILAS_DIALOGUE,
   SECRET_SHRINE_VICTORY_SCRIPT,
+  WILDERNESS_CAMP_DIALOGUE,
+  WILDERNESS_FIRST_ARRIVAL_SCRIPT,
   type ChapterId,
 } from '../world/ChapterData';
 import { HubProps } from '../world/HubProps';
+import {
+  WILDERNESS_FALLBACK_RADIUS,
+  WILDERNESS_SPOTS,
+  WildernessManager,
+  type WildernessPatrol,
+} from '../world/WildernessManager';
 import { KingdomMinimap } from '../ui/KingdomMinimap';
 import { ToastDialogue } from '../ui/ToastDialogue';
 
@@ -88,8 +98,14 @@ export class Game {
 
   private arena: Arena | null = null;
   private kingdom: Arena | null = null;
+  private wildernessArena: Arena | null = null;
   private readonly battleWorldGroup = new THREE.Group();
   private readonly kingdomWorldGroup = new THREE.Group();
+  private readonly wildernessWorldGroup = new THREE.Group();
+  private readonly wildernessMgr = new WildernessManager();
+  private activePatrol: WildernessPatrol | null = null;
+  private savedWildernessPos: THREE.Vector3 | null = null;
+  private activeChestId: string | null = null;
   private player: Player | null = null;
   private golemBoss: Boss | null = null;
   private silasBoss: Boss | null = null;
@@ -115,7 +131,19 @@ export class Game {
   private heroStats: ComputedStats;
 
   private chapterId: ChapterId = 'prologue';
-  private activeInteract: 'portal' | 'smithy' | 'lyra' | 'bram' | 'silas' | 'secret_shrine' | null = null;
+  private activeInteract:
+    | 'portal'
+    | 'smithy'
+    | 'lyra'
+    | 'bram'
+    | 'silas'
+    | 'secret_shrine'
+    | 'south_gate'
+    | 'wild_return'
+    | 'wild_camp'
+    | 'wild_cave'
+    | 'wild_chest'
+    | null = null;
   private bossIntroTimer = 0;
 
   private shadowEnabled = settings.shadow;
@@ -154,9 +182,14 @@ export class Game {
     });
 
     this.scene.add(this.pixel.spark);
+    this.scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3b304f, 1.2));
+    const sun = new THREE.DirectionalLight(0xfff0d4, 1.5);
+    sun.position.set(18, 30, 16);
+    this.scene.add(sun);
     this.scene.add(this.islandGroup);
     this.scene.add(this.fx.worldGroup);
     this.islandGroup.add(this.hubProps.group);
+    this.islandGroup.add(this.wildernessMgr.group);
     this.islandGroup.add(this.minions.group);
     this.islandGroup.add(this.fx.islandFxGroup);
     this.islandGroup.add(this.projectiles.mesh);
@@ -188,12 +221,14 @@ export class Game {
   async init(): Promise<void> {
     this.onResize();
 
-    const [arena, kingdom] = await Promise.all([
+    const [arena, kingdom, wildernessArena] = await Promise.all([
       loadArena('/models/arena.dio'),
       loadArena('/models/kingdom.dio').catch(() => null),
+      loadArena('/models/wilderness.dio').catch(() => null),
     ]);
     this.arena = arena;
     this.kingdom = kingdom;
+    this.wildernessArena = wildernessArena;
 
     this.battleWorldGroup.add(arena.mesh);
     if (arena.grass) this.battleWorldGroup.add(arena.grass);
@@ -206,6 +241,14 @@ export class Game {
       if (kingdom.still) this.kingdomWorldGroup.add(kingdom.still);
       this.kingdomWorldGroup.visible = false;
       this.islandGroup.add(this.kingdomWorldGroup);
+    }
+
+    if (wildernessArena) {
+      this.wildernessWorldGroup.add(wildernessArena.mesh);
+      if (wildernessArena.grass) this.wildernessWorldGroup.add(wildernessArena.grass);
+      if (wildernessArena.still) this.wildernessWorldGroup.add(wildernessArena.still);
+      this.wildernessWorldGroup.visible = false;
+      this.islandGroup.add(this.wildernessWorldGroup);
     }
 
     this.player = await Player.create();
@@ -385,6 +428,20 @@ export class Game {
       onBattleEnd: (victory, stats) => {
         this.hitsTaken = stats.hitsTaken;
         this.maxCombo = stats.maxCombo;
+        if (this.activePatrol) {
+          const patrol = this.activePatrol;
+          this.activePatrol = null;
+          if (victory) {
+            this.wildernessMgr.markPatrolDefeated(patrol.id);
+            this.progress.data.victories++;
+            this.progress.save();
+            this.loadChapter('wilderness');
+            this.toast.say({ speaker: 'lyra', text: `击败「${patrol.name}」！继续探索边境荒野吧！`, duration: 4.0 }, true);
+          } else {
+            this.finishRun(false);
+          }
+          return;
+        }
         if (this.chapterId === 'spire') {
           if (victory) {
             this.progress.recordSpireFloor(this.spireFloor);
@@ -414,6 +471,19 @@ export class Game {
     this.deployModal = new DeployModal(this.progress, {
       onDeploy: (selectedHeroIds) => {
         if (!this.arena || !this.tactics) return;
+        if (this.activePatrol) {
+          this.mode = 'playing';
+          this.battleHud?.setMode('playing');
+          void this.tactics.startChapter(
+            'wilderness',
+            `野外遭遇 · ${this.activePatrol.name}`,
+            this.arena.meta.playRadius,
+            this.arena.meta.obstacles,
+            selectedHeroIds,
+            { customEncounter: this.activePatrol.encounter },
+          );
+          return;
+        }
         if (this.chapterId === 'spire') {
           this.spireFloor = 1;
           this.spireBlessings = [];
@@ -434,7 +504,14 @@ export class Game {
         );
       },
       onOpenEquip: () => this.toggleEquipment(),
-      onCancelToHub: () => this.loadChapter('hub'),
+      onCancelToHub: () => {
+        if (this.activePatrol) {
+          this.activePatrol = null;
+          this.loadChapter('wilderness');
+        } else {
+          this.loadChapter('hub');
+        }
+      },
     });
 
     this.devPanel = new DevPanel(
@@ -492,8 +569,8 @@ export class Game {
         },
         onResetCamera: () => {
           const isHub = !!CHAPTERS[this.chapterId].isHub;
-          const dist = isHub ? 46 : 30;
-          const pitch = isHub ? 46 : 42;
+          const dist = this.chapterId === 'wilderness' ? 27 : isHub ? 24 : 30;
+          const pitch = isHub ? 32 : 44;
           this.cameraRig.resetView(dist, pitch);
           this.devPanel?.syncNumber('cameraDistance', dist);
           this.devPanel?.syncNumber('cameraPitch', pitch);
@@ -547,14 +624,60 @@ export class Game {
     this.player?.reset();
     this.applyHeroStats(true);
 
+    this.activePatrol = null;
     this.deployModal?.close();
-    if (cfg.isHub) {
+    const isWilderness = id === 'wilderness';
+    if (isWilderness) {
+      this.tactics?.stop();
+      this.battleHud?.setTacticsMode(false);
+      const hasWildDio = !!this.wildernessArena;
+      this.battleWorldGroup.visible = false;
+      this.kingdomWorldGroup.visible = false;
+      this.wildernessWorldGroup.visible = hasWildDio;
+      this.hubProps.setVisible(false);
+      this.wildernessMgr.setVisible(true, hasWildDio);
+      this.wildernessMgr.syncOpenedChests(this.progress.data.openedChests);
+      this.fx.setIslandAmbient(false);
+      this.minimap?.setVisible(false);
+      if (this.golemBoss) this.golemBoss.root.visible = false;
+      if (this.silasBoss) this.silasBoss.root.visible = false;
+      if (this.bram) this.bram.setActive(false);
+      if (this.silasAlly) this.silasAlly.setActive(false);
+      if (this.player) {
+        this.player.root.visible = true;
+        const spawn = this.savedWildernessPos ?? WILDERNESS_SPOTS.playerSpawn;
+        this.player.root.position.set(spawn.x, 0, spawn.z);
+        this.savedWildernessPos = null;
+      }
+      if (this.companion) {
+        this.companion.setActive(true);
+        this.companion.root.position.set(WILDERNESS_SPOTS.campPos.x + 1.8, 0, WILDERNESS_SPOTS.campPos.z + 1.2);
+        this.companion.root.rotation.y = Math.PI * 0.25;
+        this.companion.anim?.pose('idle');
+      }
+      this.bgm.setTheme('kingdom');
+      this.battleHud?.setMode('playing');
+      if (!this.progress.data.wildernessTourSeen) {
+        this.progress.data.wildernessTourSeen = true;
+        this.progress.save();
+        this.playCutscene(WILDERNESS_FIRST_ARRIVAL_SCRIPT, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
+      } else {
+        this.toast.say({ speaker: 'lyra', text: '这里是边境荒野古道！撞上巡逻怪会进入战棋遭遇战，四周藏有 3 座传说宝箱与东北隐秘洞窟！', duration: 4.8 });
+        this.mode = 'playing';
+      }
+    } else if (cfg.isHub) {
       this.tactics?.stop();
       this.battleHud?.setTacticsMode(false);
       const hasKingdom = !!this.kingdom;
       this.battleWorldGroup.visible = !hasKingdom;
       this.kingdomWorldGroup.visible = hasKingdom;
+      this.wildernessWorldGroup.visible = false;
       this.hubProps.setVisible(true);
+      this.wildernessMgr.setVisible(false, false);
       this.fx.setIslandAmbient(false);
       if (this.golemBoss) this.golemBoss.root.visible = false;
       if (this.silasBoss) this.silasBoss.root.visible = false;
@@ -587,13 +710,25 @@ export class Game {
         }
       }
       this.bgm.setTheme('kingdom');
-      this.toast.say({ speaker: 'lyra', text: '欢迎回到晨星王都！西侧铁匠铺可整备装备，东侧演武场试招，北侧星门出征战棋讨伐！', duration: 4.4 });
-      this.mode = 'playing';
       this.battleHud?.setMode('playing');
+      if (!this.progress.data.hubTourSeen) {
+        this.progress.data.hubTourSeen = true;
+        this.progress.save();
+        this.playCutscene(HUB_FIRST_ARRIVAL_SCRIPT, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
+      } else {
+        this.toast.say({ speaker: 'lyra', text: '欢迎回到晨星王都！北侧星门出征战棋讨伐，南门可前往「边境荒野」自由探索！', duration: 4.4 });
+        this.mode = 'playing';
+      }
     } else {
       this.battleWorldGroup.visible = true;
       this.kingdomWorldGroup.visible = false;
+      this.wildernessWorldGroup.visible = false;
       this.hubProps.setVisible(false);
+      this.wildernessMgr.setVisible(false, false);
       this.fx.setIslandAmbient(true);
       this.minimap?.setVisible(false);
       this.bgm.setTheme('battle');
@@ -615,10 +750,9 @@ export class Game {
       };
 
       if (id === 'act1' && !this.progress.data.act1IntroSeen) {
-        this.mode = 'cutscene';
         this.progress.unlockPartyMember('bram');
         this.progress.grantItem('bram_warhammer');
-        this.dialogue.play(ACT1_INTRO_SCRIPT, {
+        this.playCutscene(ACT1_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.act1IntroSeen = true;
             this.progress.save();
@@ -626,8 +760,7 @@ export class Game {
           },
         });
       } else if (id === 'act2' && !this.progress.data.act2IntroSeen) {
-        this.mode = 'cutscene';
-        this.dialogue.play(ACT2_INTRO_SCRIPT, {
+        this.playCutscene(ACT2_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.act2IntroSeen = true;
             this.progress.save();
@@ -635,8 +768,7 @@ export class Game {
           },
         });
       } else if (id === 'finale' && !this.progress.data.finaleIntroSeen) {
-        this.mode = 'cutscene';
-        this.dialogue.play(FINALE_INTRO_SCRIPT, {
+        this.playCutscene(FINALE_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.finaleIntroSeen = true;
             this.progress.save();
@@ -648,8 +780,8 @@ export class Game {
       }
     }
 
-    const camDist = cfg.isHub ? 46 : 31;
-    const camPitch = cfg.isHub ? 46 : 46;
+    const camDist = id === 'wilderness' ? 27 : cfg.isHub ? 24 : 31;
+    const camPitch = cfg.isHub ? 32 : 45;
     this.cameraRig.setPreset(camDist, camPitch, true);
     this.devPanel?.syncNumber('cameraDistance', camDist);
     this.devPanel?.syncNumber('cameraPitch', camPitch);
@@ -694,7 +826,7 @@ export class Game {
       this.mode = 'cutscene';
       this.battleHud?.setMode('playing');
       this.openingCg.play(() => {
-        this.dialogue.play(PROLOGUE_INTRO_SCRIPT, {
+        this.playCutscene(PROLOGUE_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.introSeen = true;
             this.progress.save();
@@ -750,12 +882,130 @@ export class Game {
     this.loadChapter(this.chapterId);
   }
 
+  private resolveCutsceneFocus(focus?: CutsceneFocus | [number, number, number]): THREE.Vector3 {
+    if (Array.isArray(focus)) return new THREE.Vector3(focus[0], focus[1], focus[2]);
+    this.islandGroup.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    switch (focus) {
+      case 'lyra':
+        if (this.companion) return this.companion.root.getWorldPosition(v);
+        break;
+      case 'bram':
+        if (this.bram) return this.bram.root.getWorldPosition(v);
+        break;
+      case 'silas':
+        if (this.silasAlly) return this.silasAlly.root.getWorldPosition(v);
+        break;
+      case 'boss':
+        if (this.boss) return this.boss.root.getWorldPosition(v);
+        break;
+      case 'fountain':
+        return v.copy(this.hubProps.campfirePos);
+      case 'portal':
+        return v.copy(this.hubProps.portalPos);
+      case 'smithy':
+        return v.copy(this.hubProps.smithyPos);
+      case 'dummy':
+        return v.copy(this.hubProps.dummyPos);
+      case 'memorial':
+        return v.copy(this.hubProps.memorialPos);
+      case 'shrine':
+        return v.copy(this.hubProps.secretShrinePos);
+      case 'south_gate':
+        return v.set(0, 0, 21.8);
+      case 'ruins':
+        return v.copy(WILDERNESS_SPOTS.ruinPlazaPos);
+      case 'camp':
+        return v.copy(WILDERNESS_SPOTS.campPos);
+      case 'cave':
+        return v.copy(WILDERNESS_SPOTS.secretCavePos);
+      case 'ash':
+      default:
+        break;
+    }
+    return this.player ? this.player.root.getWorldPosition(v) : v.set(0, 0, 0);
+  }
+
+  private playCutscene(script: DialogueLine[], cb: DialogueCallbacks): void {
+    this.mode = 'cutscene';
+    this.dialogue.play(script, {
+      onLineChange: (line) => {
+        const cam = line.camera;
+        const focus = this.resolveCutsceneFocus(cam?.focus ?? (line.speaker === 'lyra' ? 'lyra' : 'ash'));
+        this.cameraRig.setCutsceneShot({
+          focus,
+          distance: cam?.distance ?? 18,
+          pitchDeg: cam?.pitchDeg ?? 25,
+          yaw: cam?.yaw,
+          orbitSpeed: cam?.orbitSpeed ?? 0.08,
+          shake: cam?.shake,
+        });
+      },
+      onChoice: cb.onChoice,
+      onComplete: () => {
+        this.cameraRig.endCutscene();
+        cb.onComplete();
+      },
+    });
+  }
+
+  private startPatrolBattle(patrol: WildernessPatrol): void {
+    if (!this.player || !this.deployModal) return;
+    this.savedWildernessPos = this.player.root.position.clone();
+    this.activePatrol = patrol;
+    this.audio.playCrit();
+    this.toast.say({ speaker: 'lyra', text: `遭遇「${patrol.name}」！列阵迎敌！`, duration: 3.2 }, true);
+    this.battleWorldGroup.visible = true;
+    this.kingdomWorldGroup.visible = false;
+    this.wildernessWorldGroup.visible = false;
+    this.wildernessMgr.setVisible(false, false);
+    this.fx.setIslandAmbient(true);
+    this.bgm.setTheme('battle');
+    if (this.companion) this.companion.setActive(false);
+    this.battleHud?.setTacticsMode(true);
+    this.cameraRig.setPreset(31, 46, true);
+    this.cameraRig.snapTo(new THREE.Vector3(0, 0, 0));
+    this.mode = 'paused';
+    this.deployModal.showForChapter({
+      ...CHAPTERS.wilderness,
+      code: 'PATROL ENCOUNTER',
+      name: patrol.name,
+      subtitle: '野外明雷遭遇战 · 战棋讨伐',
+      desc: `击败「${patrol.name}」后将自动返回边境荒野原位继续探索！`,
+    });
+  }
+
   private triggerHubInteract(): void {
     if (this.mode !== 'playing' || !CHAPTERS[this.chapterId].isHub) return;
     if (this.activeInteract === 'portal') {
       this.toggleMap();
     } else if (this.activeInteract === 'smithy') {
       this.toggleEquipment();
+    } else if (this.activeInteract === 'south_gate') {
+      this.loadChapter('wilderness');
+    } else if (this.activeInteract === 'wild_return') {
+      this.loadChapter('hub');
+    } else if (this.activeInteract === 'wild_camp') {
+      if (this.player) this.player.hp = this.player.maxHp;
+      this.audio.playCrit();
+      this.mode = 'cutscene';
+      this.dialogue.play(WILDERNESS_CAMP_DIALOGUE, {
+        onComplete: () => {
+          this.mode = 'playing';
+        },
+      });
+    } else if (this.activeInteract === 'wild_cave') {
+      if (this.player) this.savedWildernessPos = this.player.root.position.clone();
+      this.loadChapter('wilderness_cave');
+    } else if (this.activeInteract === 'wild_chest' && this.activeChestId) {
+      const chest = this.wildernessMgr.chests.find((c) => c.id === this.activeChestId);
+      if (chest && !chest.opened && this.progress.openChest(chest.id, chest.itemId)) {
+        this.wildernessMgr.syncOpenedChests(this.progress.data.openedChests);
+        this.audio.playCrit();
+        const itemName = ITEMS[chest.itemId]?.name ?? chest.itemId;
+        this.spawnPlayerFloat(`获得「${itemName}」!`, 'crit');
+        this.toast.say({ speaker: 'lyra', text: `开启${chest.label}！获得了传说装备「${itemName}」（按 E 装备）！`, duration: 4.5 }, true);
+      }
     } else if (this.activeInteract === 'lyra') {
       this.mode = 'cutscene';
       const script = this.progress.data.act1Cleared ? HUB_LYRA_AFTER_ACT1_DIALOGUE : HUB_LYRA_DIALOGUE;
@@ -819,6 +1069,7 @@ export class Game {
     this.projectiles.dispose();
     this.companion?.dispose();
     this.hubProps.dispose();
+    this.wildernessMgr.dispose();
     this.fx.dispose();
     this.audio.dispose();
     this.bgm.dispose();
@@ -892,6 +1143,14 @@ export class Game {
   };
 
   private onBossDefeated(): void {
+    if (this.chapterId === 'wilderness_cave') {
+      this.progress.data.wildernessCaveCleared = true;
+      this.progress.data.victories++;
+      this.progress.grantItem('ancient_star_blade');
+      this.progress.save();
+      this.finishRun(true);
+      return;
+    }
     if (this.chapterId === 'secret_shrine') {
       const firstSecret = !this.progress.data.secretShrineCleared;
       this.progress.grantSecretShrineRewards();
@@ -1252,7 +1511,6 @@ export class Game {
       this.input.endFrame();
       this.fx.update(dt, t, player.root.position, player.facing, false, false);
       this.hubProps.update(t);
-      this.cameraRig.orbitKey(0.08, dt);
       this.cameraRig.update(dt, this.camFocus, new THREE.Vector3(), false);
       this.pixel.pass.setSkyState(t, this.cameraRig.yaw);
       this.publish();
@@ -1282,8 +1540,8 @@ export class Game {
     }
 
     if (this.input.consumeResetCamera()) {
-      const dist = isHub ? 46 : 30;
-      const pitch = isHub ? 46 : 42;
+      const dist = this.chapterId === 'wilderness' ? 27 : isHub ? 24 : 30;
+      const pitch = isHub ? 32 : 44;
       this.cameraRig.resetView(dist, pitch);
       this.devPanel?.syncNumber('cameraDistance', dist);
       this.devPanel?.syncNumber('cameraPitch', pitch);
@@ -1345,14 +1603,43 @@ export class Game {
     this.questTracker.update(this.mode === 'playing' && isHub, this.chapterId, this.progress);
     this.hubProps.update(this.simTime, simDt);
 
-    // Dawnstar Citadel contextual interactions (North Gate, West Smithy, Lyra, East Training Yard)
+    // Contextual interactions for Dawnstar Citadel & Border Wilderness
+    const isWilderness = this.chapterId === 'wilderness';
     this.activeInteract = null;
+    this.activeChestId = null;
     let interactText: string | null = null;
-    if (isHub && this.mode === 'playing') {
+    if (isWilderness && this.mode === 'playing' && !tacticsActive) {
+      const pPos = player.root.position;
+      const hitPatrol = this.wildernessMgr.update(this.simTime, simDt, pPos);
+      if (hitPatrol) {
+        this.startPatrolBattle(hitPatrol);
+      } else if (Math.hypot(pPos.x - WILDERNESS_SPOTS.returnGatePos.x, pPos.z - WILDERNESS_SPOTS.returnGatePos.z) < 3.6) {
+        this.activeInteract = 'wild_return';
+        interactText = '按 [F] 或点击 · 返回「晨星王都」中央广场';
+      } else if (Math.hypot(pPos.x - WILDERNESS_SPOTS.campPos.x, pPos.z - WILDERNESS_SPOTS.campPos.z) < 3.2) {
+        this.activeInteract = 'wild_camp';
+        interactText = '按 [F] 或点击 · 旅人篝火休整（回复全队状态）';
+      } else if (Math.hypot(pPos.x - WILDERNESS_SPOTS.secretCavePos.x, pPos.z - WILDERNESS_SPOTS.secretCavePos.z) < 3.5) {
+        this.activeInteract = 'wild_cave';
+        interactText = '按 [F] 或点击 · 深入东北秘境「碎星古窟」（高难战棋副本）';
+      } else {
+        for (const c of this.wildernessMgr.chests) {
+          if (!c.opened && Math.hypot(pPos.x - c.pos.x, pPos.z - c.pos.z) < 2.8) {
+            this.activeInteract = 'wild_chest';
+            this.activeChestId = c.id;
+            interactText = `按 [F] 或点击 · 开启「${c.label}」`;
+            break;
+          }
+        }
+      }
+    } else if (isHub && this.mode === 'playing') {
       const pPos = player.root.position;
       if (Math.hypot(pPos.x - this.hubProps.portalPos.x, pPos.z - this.hubProps.portalPos.z) < 3.6) {
         this.activeInteract = 'portal';
         interactText = '按 [F] 或点击 · 王城远征星门（出征讨伐）';
+      } else if (Math.hypot(pPos.x - 0, pPos.z - 21.8) < 3.8) {
+        this.activeInteract = 'south_gate';
+        interactText = '按 [F] 或点击 · 走出王都南门，前往「边境荒野」自由探索';
       } else if (Math.hypot(pPos.x - this.hubProps.smithyPos.x, pPos.z - this.hubProps.smithyPos.z) < 3.2) {
         this.activeInteract = 'smithy';
         interactText = '按 [F] 或点击 · 王室铁匠铺（整备装备与剑技）';
@@ -1398,16 +1685,22 @@ export class Game {
       }
     }
 
-    const activeWorld = isHub && this.kingdom ? this.kingdom : arena;
+    const activeWorld = isWilderness ? this.wildernessArena : isHub && this.kingdom ? this.kingdom : arena;
     if (tacticsActive && this.tactics) {
       this.tactics.update(simDt, this.simTime, this.mode !== 'playing');
       this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
     } else if (simDt > 0) {
-      const bounds: Bounds = { playRadius: activeWorld.meta.playRadius, obstacles: activeWorld.meta.obstacles, radius: HERO_RADIUS };
+      const bounds: Bounds = activeWorld
+        ? { playRadius: activeWorld.meta.playRadius, obstacles: activeWorld.meta.obstacles, radius: HERO_RADIUS }
+        : { playRadius: WILDERNESS_FALLBACK_RADIUS, obstacles: [], radius: HERO_RADIUS };
       if (this.mode === 'playing' || this.mode === 'ended') {
         const step = player.update(simDt, this.simTime, this.input, bounds, this.cameraRig.yaw);
-        if (isHub) {
+        if (this.chapterId === 'hub') {
           player.root.position.y = kingdomFloorY(player.root.position.x, player.root.position.z);
+        } else if (isWilderness) {
+          player.root.position.y = this.wildernessArena
+            ? wildernessFloorY(player.root.position.x, player.root.position.z)
+            : 0;
         }
         player.animate(this.simTime);
         if (!isHub) boss.animate(this.simTime);
@@ -1460,7 +1753,7 @@ export class Game {
     }
 
     if (this.minimap) {
-      const showMinimap = isHub && this.mode === 'playing';
+      const showMinimap = this.chapterId === 'hub' && this.mode === 'playing';
       this.minimap.setVisible(showMinimap);
       if (showMinimap) {
         this.minimap.update(
@@ -1548,7 +1841,8 @@ export class Game {
       this.bram?.refresh();
       this.silasAlly?.refresh();
     }
-    if (isHub && this.kingdom) this.kingdom.grass?.updateVersion();
+    if (this.chapterId === 'wilderness' && this.wildernessArena) this.wildernessArena.grass?.updateVersion();
+    else if (this.chapterId === 'hub' && this.kingdom) this.kingdom.grass?.updateVersion();
     else this.arena?.grass?.updateVersion();
 
     this.pixel.begin();

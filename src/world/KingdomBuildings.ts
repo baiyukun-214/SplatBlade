@@ -20,15 +20,15 @@ import { kingdomTerrainY } from '../authoring/kingdom';
 type ColorRamp = readonly [string, string, string]; // [shadow, mid, lit]
 
 const RAMPS = {
-  stone: ['#454956', '#636877', '#b9bdc4'] as ColorRamp,
-  plaster: ['#636877', '#8b909c', '#b9bdc4'] as ColorRamp,
-  timber: ['#2c2327', '#44363a', '#604d4e'] as ColorRamp,
-  crimson: ['#4a121c', '#8e2130', '#d8484e'] as ColorRamp,
-  slate: ['#262a35', '#5f6a80', '#a9b4c8'] as ColorRamp,
-  gold: ['#5c3f1a', '#a97a2a', '#ecc453'] as ColorRamp,
-  foliage: ['#22331f', '#3c5a2c', '#649140'] as ColorRamp,
-  sand: ['#44363a', '#604d4e', '#a97a2a'] as ColorRamp,
-  glow: ['#ecc453', '#ecc453', '#ecc453'] as ColorRamp,
+  stone: ['#444a5c', '#6c7387', '#aeb6c9'] as ColorRamp,
+  plaster: ['#9c8f7d', '#cfc1ab', '#ede2ce'] as ColorRamp,
+  timber: ['#30201a', '#52372a', '#75503d'] as ColorRamp,
+  crimson: ['#571822', '#9c2c38', '#d44d4e'] as ColorRamp,
+  slate: ['#273145', '#4c5f80', '#7e94b8'] as ColorRamp,
+  gold: ['#6e4c1a', '#c4912e', '#ffd460'] as ColorRamp,
+  foliage: ['#1d3822', '#396934', '#6ba349'] as ColorRamp,
+  sand: ['#5c4636', '#8a6b4e', '#c99f68'] as ColorRamp,
+  glow: ['#ffdf78', '#ffdf78', '#fff0b3'] as ColorRamp,
 };
 
 const SUN = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
@@ -411,14 +411,45 @@ export class KingdomBuildings {
     const merged = mergeGeometries(parts, false);
     for (const p of parts) p.dispose();
     if (merged) {
-      const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
       const staticMesh = new THREE.Mesh(merged, mat);
       this.group.add(staticMesh);
     }
 
+    // Warm golden ground light pools beneath every street lamp & soft contact shadows beneath trees
+    const lampPoolGeo = new THREE.CircleGeometry(2.35, 18);
+    lampPoolGeo.rotateX(-Math.PI / 2);
+    const lampPoolMat = new THREE.MeshBasicMaterial({
+      color: cachedLinear('#ffb94d'),
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const l of KINGDOM_LAMPS) {
+      const pool = new THREE.Mesh(lampPoolGeo, lampPoolMat);
+      pool.position.set(l.x + 0.25, l.y + 0.05, l.z);
+      this.group.add(pool);
+    }
+    const treeShadowGeo = new THREE.CircleGeometry(1.45, 16);
+    treeShadowGeo.rotateX(-Math.PI / 2);
+    const treeShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0e18,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    for (const t of KINGDOM_TREES) {
+      if (!t.inside) continue;
+      const sh = new THREE.Mesh(treeShadowGeo, treeShadowMat);
+      sh.scale.setScalar(t.scale);
+      sh.position.set(t.x, 0.04, t.z);
+      this.group.add(sh);
+    }
+
     // Animated royal crimson banners
     const clothGeo = new THREE.BoxGeometry(0.84, 2.0, 0.06);
-    const clothMat = new THREE.MeshBasicMaterial({ color: cachedLinear('#8e2130') });
+    const clothMat = new THREE.MeshStandardMaterial({ color: cachedLinear('#a82638'), roughness: 0.75 });
     for (let i = 0; i < KINGDOM_BANNERS.length; i++) {
       const bn = KINGDOM_BANNERS[i];
       const h = bn.tall ? 4.8 : 3.6;

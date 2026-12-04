@@ -27,6 +27,10 @@ export interface SaveData {
   memorialSeen: boolean;
   secretShrineUnlocked: boolean;
   secretShrineCleared: boolean;
+  openedChests: string[];
+  wildernessCaveCleared: boolean;
+  hubTourSeen: boolean;
+  wildernessTourSeen: boolean;
 }
 
 export interface ComputedStats {
@@ -86,6 +90,10 @@ function defaultSave(): SaveData {
     memorialSeen: false,
     secretShrineUnlocked: false,
     secretShrineCleared: false,
+    openedChests: [],
+    wildernessCaveCleared: false,
+    hubTourSeen: false,
+    wildernessTourSeen: false,
   };
 }
 
@@ -210,6 +218,14 @@ export class GameProgress {
     this.data.victories++;
     this.grantItem('astral_twinblade');
     this.save();
+  }
+
+  openChest(chestId: string, itemId: string): boolean {
+    if (this.data.openedChests.includes(chestId)) return false;
+    this.data.openedChests.push(chestId);
+    this.grantItem(itemId);
+    this.save();
+    return true;
   }
 
   computeStats(charId: CharacterId): ComputedStats {

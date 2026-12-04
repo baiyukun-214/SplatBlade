@@ -59,6 +59,7 @@ export class PixelPass {
 
       vec4 texel(vec2 t) {
         vec4 s = texture(source, (t + 0.5) / (lowRes * ss));
+        if (s.a > 1.5) return vec4(pow(max(s.rgb, vec3(0.0)), vec3(1.0 / 2.2)), s.a);
         if (s.a > 0.0) s.rgb = pow(max(s.rgb / s.a, vec3(0.0)), vec3(1.0 / 2.2)) * s.a;
         return s;
       }
@@ -177,18 +178,22 @@ export class PixelPass {
         vec2 cell = floor(gl_FragCoord.xy);
         int N = ss < 1.5 ? 1 : 4;
         vec4 smp[4];
-        vec4 sum = vec4(0.0), solidSum = vec4(0.0);
+        vec4 sum = vec4(0.0), solidSum = vec4(0.0), hdSum = vec4(0.0);
         for (int i = 0; i < 4; i++) {
           if (i >= N) break;
           smp[i] = texel(N == 1 ? cell : cell * 2.0 + vec2(float(i - (i / 2) * 2), float(i / 2)));
           sum += smp[i];
-          if (smp[i].a > ${SOLID_ALPHA}) solidSum += vec4(smp[i].rgb / smp[i].a, 1.0);
+          if (smp[i].a > 1.5) hdSum += vec4(smp[i].rgb, 1.0);
+          else if (smp[i].a > ${SOLID_ALPHA}) solidSum += vec4(smp[i].rgb / smp[i].a, 1.0);
         }
         sum /= float(N);
-        float cov = solidSum.a / float(N);
+        float cov = (solidSum.a + hdSum.a) / float(N);
         vec3 col;
 
-        if (crisp < 0.5) {
+        if (hdSum.a >= float(N) * 0.5) {
+          // True-color HD-2D paper sprite: preserve exact pixel art palette & outlines!
+          col = hdSum.rgb / hdSum.a;
+        } else if (crisp < 0.5) {
           vec3 bg = voidSky(cell);
           col = sum.rgb + bg * (1.0 - clamp(sum.a, 0.0, 1.0));
           if (quantise > 0.5) col = palette[nearest(col, false)];
@@ -213,10 +218,13 @@ export class PixelPass {
             col = palette[best];
             if (edge) col = palette[nearest(ink(col), true)];
           } else if (edge) {
-            col = ink(col);
+            col = mix(col, ink(col), 0.55);
           }
           float sh = max(ellipseShadow(cell, shadow, shadowOn), ellipseShadow(cell, bossShadow, bossShadowOn));
-          if (sh > 0.0 && quantise > 0.5) col = palette[nearest(col * mix(1.0, 0.5, sh), true)];
+          if (sh > 0.0) {
+            if (quantise > 0.5) col = palette[nearest(col * mix(1.0, 0.5, sh), true)];
+            else col *= mix(1.0, 0.58, sh);
+          }
         } else {
           float a = clamp(sum.a, 0.0, 1.0);
           if (a < 0.3) {
@@ -226,7 +234,22 @@ export class PixelPass {
             if (quantise > 0.5) col = haze(sum.rgb / max(a, 1e-4), a);
           }
         }
-        fragColor = vec4(col, 1.0);
+
+        // HD-2D Filmic Finishing: warm golden-hour highlights, cool twilight shadows, subtle bloom lift & soft vignette
+        if (quantise < 0.5) {
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          vec3 coolShadow = col * vec3(0.92, 0.96, 1.07);
+          vec3 warmLight = col * vec3(1.06, 1.02, 0.94);
+          col = mix(coolShadow, warmLight, smoothstep(0.18, 0.72, luma));
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+          float bright = smoothstep(0.76, 1.0, max(col.r, max(col.g, col.b)));
+          col += col * bright * 0.18;
+          vec2 uv = (cell + 0.5) / lowRes;
+          vec2 v = (uv - 0.5) * vec2(1.15, 1.05);
+          float vig = 1.0 - dot(v, v) * 0.42;
+          col *= clamp(vig, 0.72, 1.0);
+        }
+        fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }
     `,
   });

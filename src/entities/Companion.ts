@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { box, cone, ellipsoid, sampleSurface, shape, sphere } from '../authoring/sdf';
 import { hexToRgb, type Rgb } from '../palette';
 import { modelShade } from '../render/SplatShade';
+import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import { settings } from '../settings';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
 import type { SurfelData } from '../world/format';
@@ -94,6 +95,7 @@ export class Companion {
   readonly root = new THREE.Group();
   readonly boltMesh: THREE.InstancedMesh;
   readonly model: SplatModel;
+  readonly hdGlb: HdGlbActor | null;
   readonly rig: Rig | null;
   /** Picks the clips of a converted model; null for the placeholder. */
   readonly anim: AnimSet | null;
@@ -109,10 +111,15 @@ export class Companion {
   private castSeq = 0;
   private casting = false;
 
-  private constructor(model: SplatModel, rig: Rig | null, anim: AnimSet | null) {
+  private constructor(model: SplatModel, hdGlb: HdGlbActor | null, rig: Rig | null, anim: AnimSet | null) {
     this.model = model;
+    this.hdGlb = hdGlb;
     this.rig = rig;
     this.anim = anim;
+    if (hdGlb) {
+      model.mesh.visible = false;
+      this.root.add(hdGlb.root);
+    }
     this.root.add(model.mesh);
     this.root.visible = false;
 
@@ -136,16 +143,18 @@ export class Companion {
   }
 
   static async create(): Promise<Companion> {
-    const converted = await fetchModel('lyra', { height: LYRA_HEIGHT, detail: settings.modelDetail });
+    const [hdGlb, converted] = await Promise.all([
+      tryLoadHdGlbActor('lyra', LYRA_HEIGHT),
+      fetchModel('lyra', { height: LYRA_HEIGHT, detail: settings.modelDetail }),
+    ]);
     if (converted) {
       converted.mesh.rotation.y = Math.PI;
       const rig = await loadRig('lyra', converted).catch(() => null);
       const anim = rig ? new AnimSet(rig, LYRA_POSES) : null;
       if (rig && !anim?.pose('idle') && rig.clips.length > 0) {
-        // clips named unlike KayKit's: anything beats the bind pose
         rig.play(rig.clips[0]);
       }
-      return new Companion(converted, rig, anim);
+      return new Companion(converted, hdGlb, rig, anim);
     }
     const surfels = bakeLyraPlaceholder();
     const model: SplatModel = {
@@ -157,7 +166,7 @@ export class Companion {
       scale: 1,
       skin: null,
     };
-    return new Companion(model, null, null);
+    return new Companion(model, hdGlb, null, null);
   }
 
   setActive(on: boolean, nearPos?: THREE.Vector3): void {
@@ -286,7 +295,11 @@ export class Companion {
   }
 
   refresh(): void {
-    if (this.active) this.model.mesh.updateVersion();
+    if (this.hdGlb) {
+      if (this.root.visible) this.hdGlb.update(0.016);
+      return;
+    }
+    if (this.active || this.root.visible) this.model.mesh.updateVersion();
   }
 
   clearBolts(): void {
@@ -301,6 +314,7 @@ export class Companion {
   }
 
   dispose(): void {
+    this.hdGlb?.dispose();
     this.boltMesh.geometry.dispose();
     (this.boltMesh.material as THREE.Material).dispose();
   }

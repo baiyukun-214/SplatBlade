@@ -15,6 +15,7 @@ import type { CombatVfxManager } from '../vfx/CombatVfxManager';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
 import type { Obstacle } from '../authoring/arena';
 import type { ChapterId } from '../world/ChapterData';
+import { tryLoadHdGlbActor } from '../world/HdGlbActor';
 import { fetchModel } from '../world/Model';
 import { loadRig } from '../world/Rig';
 import type { BlessingId } from './RogueliteSpire';
@@ -35,6 +36,8 @@ import type {
   TacticsUnit,
   UnitBlueprint,
 } from './TacticsTypes';
+
+
 
 const GENERIC_POSES: Readonly<Record<string, ClipChoice>> = {
   idle: { clip: [/^Idle$/, /^Idle_Combat$/, /Idle/] },
@@ -235,23 +238,41 @@ export class TacticsEngine {
         visual = this.createProceduralEnemyVisual(bp.modelId.split(':')[1] as 'grunt' | 'caster' | 'brute', bp.accentColor);
         this.unitGroup.add(visual.root);
       } else {
-        // Dynamic loader for any future custom playable character added to HERO_ROSTER!
-        const model = await fetchModel(bp.modelId, { height: bp.modelHeight, detail: settings.modelDetail });
-        if (!model) return null;
-        model.mesh.rotation.y = Math.PI;
-        const rig = await loadRig(bp.modelId, model).catch(() => null);
-        const anim = rig ? new AnimSet(rig, GENERIC_POSES) : null;
-        const root = new THREE.Group();
-        root.add(model.mesh);
-        this.unitGroup.add(root);
-        visual = {
-          root,
-          model,
-          rig,
-          anim,
-          refresh: () => model.mesh.updateVersion(),
-          ownedByTactics: true,
-        };
+        // Priority #1: HD 3D Cel-Shaded GLB (`public/models/<id>.glb`), Priority #2: Full-density .psf/.rig.glb (e.g. kael.psf / sera.psf)
+        const hdGlb = await tryLoadHdGlbActor(bp.id, bp.modelHeight);
+        if (hdGlb) {
+          this.unitGroup.add(hdGlb.root);
+          visual = {
+            root: hdGlb.root,
+            ownedByTactics: true,
+            updateProcedural: (_t, moving, hitFlash) => {
+              hdGlb.flashUniform.value = hitFlash > 0 ? Math.min(1, hitFlash / 0.16) : 0;
+              hdGlb.playPose(moving ? 'run' : 'idle');
+              hdGlb.update(0.016);
+            },
+          };
+        } else {
+          const model = await fetchModel(bp.modelId, { height: bp.modelHeight, detail: settings.modelDetail }).catch(() => null);
+          if (model) {
+            model.mesh.rotation.y = Math.PI;
+            const rig = await loadRig(bp.modelId, model).catch(() => null);
+            const anim = rig ? new AnimSet(rig, GENERIC_POSES) : null;
+            const root = new THREE.Group();
+            root.add(model.mesh);
+            this.unitGroup.add(root);
+            visual = {
+              root,
+              model,
+              rig,
+              anim,
+              refresh: () => model.mesh.updateVersion(),
+              ownedByTactics: true,
+            };
+          } else {
+            visual = this.createProceduralEnemyVisual('grunt', bp.accentColor);
+            this.unitGroup.add(visual.root);
+          }
+        }
       }
     }
 
@@ -320,7 +341,7 @@ export class TacticsEngine {
     const root = new THREE.Group();
     const scale = kind === 'brute' ? 1.38 : kind === 'caster' ? 0.96 : 1.05;
     const bodyColor = kind === 'brute' ? 0x5c241c : kind === 'caster' ? 0x2e1e52 : 0x3b2a34;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.7, metalness: 0.25 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.6, metalness: 0.3 });
     const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accentHex) });
 
     const body = new THREE.Mesh(

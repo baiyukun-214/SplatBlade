@@ -16,7 +16,7 @@ export interface CameraRigOptions {
 }
 
 const ZERO = new THREE.Vector3();
-const MIN_DISTANCE = 16;
+const MIN_DISTANCE = 10;
 const MAX_DISTANCE = 64;
 const DEFAULT_DISTANCE = 30;
 const DEFAULT_PITCH = 42;
@@ -30,6 +30,7 @@ export class CameraRig {
   yaw = 0;
 
   private targetYaw = 0;
+  private targetPitchDeg: number;
   private targetDistance: number;
   private readonly baseFov: number;
   private fovOffset = 0;
@@ -47,6 +48,14 @@ export class CameraRig {
   private zoomPunch = 0;
   private zoomPunchDecay = 3.2;
 
+  // Cinematic cutscene director state
+  private cutsceneActive = false;
+  private cutsceneOrbitSpeed = 0.08;
+  private readonly cutsceneFocus = new THREE.Vector3();
+  private savedDist = DEFAULT_DISTANCE;
+  private savedPitch = DEFAULT_PITCH;
+  private savedYaw = 0;
+
   constructor({
     fov = 30,
     pitchDeg = DEFAULT_PITCH,
@@ -59,6 +68,7 @@ export class CameraRig {
   }: CameraRigOptions = {}) {
     this.baseFov = fov;
     this.pitchDeg = pitchDeg;
+    this.targetPitchDeg = pitchDeg;
     this.distance = distance;
     this.targetDistance = distance;
     this.lookHeight = height;
@@ -75,7 +85,8 @@ export class CameraRig {
   }
 
   setPitchDeg(deg: number): void {
-    this.pitchDeg = THREE.MathUtils.clamp(deg, 25, 68);
+    this.pitchDeg = THREE.MathUtils.clamp(deg, 14, 68);
+    this.targetPitchDeg = this.pitchDeg;
     this.recomputeOffset();
   }
 
@@ -109,10 +120,44 @@ export class CameraRig {
   }
 
   setPreset(distance: number, pitchDeg: number, resetYaw = true): void {
+    this.cutsceneActive = false;
     if (resetYaw) this.targetYaw = 0;
     this.targetDistance = THREE.MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE);
-    this.pitchDeg = THREE.MathUtils.clamp(pitchDeg, 25, 68);
+    this.pitchDeg = THREE.MathUtils.clamp(pitchDeg, 14, 68);
+    this.targetPitchDeg = this.pitchDeg;
     this.recomputeOffset();
+  }
+
+  /** Smoothly glides the camera to a dramatic JRPG cutscene framing. */
+  setCutsceneShot(opts: {
+    focus: THREE.Vector3;
+    distance?: number;
+    pitchDeg?: number;
+    yaw?: number;
+    orbitSpeed?: number;
+    shake?: number;
+  }): void {
+    if (!this.cutsceneActive) {
+      this.savedDist = this.targetDistance;
+      this.savedPitch = this.targetPitchDeg;
+      this.savedYaw = this.targetYaw;
+      this.cutsceneActive = true;
+    }
+    this.cutsceneFocus.copy(opts.focus);
+    if (opts.distance !== undefined) this.targetDistance = THREE.MathUtils.clamp(opts.distance, 10, 56);
+    if (opts.pitchDeg !== undefined) this.targetPitchDeg = THREE.MathUtils.clamp(opts.pitchDeg, 14, 62);
+    if (opts.yaw !== undefined) this.targetYaw = opts.yaw;
+    this.cutsceneOrbitSpeed = opts.orbitSpeed ?? 0.08;
+    if (opts.shake) this.addShake(opts.shake, 0.35);
+  }
+
+  /** Restores the gameplay camera smoothly when a cutscene finishes. */
+  endCutscene(): void {
+    if (!this.cutsceneActive) return;
+    this.cutsceneActive = false;
+    this.targetDistance = this.savedDist;
+    this.targetPitchDeg = this.savedPitch;
+    this.targetYaw = this.savedYaw;
   }
 
   resetView(distance = DEFAULT_DISTANCE, pitchDeg = DEFAULT_PITCH): void {
@@ -130,14 +175,18 @@ export class CameraRig {
   }
 
   update(dt: number, target: THREE.Vector3, velocity: THREE.Vector3 = ZERO, dashing = false): void {
-    const smooth = 1 - Math.exp(-dt * 12);
+    if (this.cutsceneActive && this.cutsceneOrbitSpeed !== 0) {
+      this.targetYaw += this.cutsceneOrbitSpeed * dt;
+    }
+    const smooth = 1 - Math.exp(-dt * (this.cutsceneActive ? 3.8 : 12));
     this.yaw += (this.targetYaw - this.yaw) * smooth;
+    this.pitchDeg += (this.targetPitchDeg - this.pitchDeg) * smooth;
     if (Math.abs(this.zoomPunch) > 0.01) {
       this.zoomPunch *= Math.exp(-dt * this.zoomPunchDecay * 3.2);
     } else {
       this.zoomPunch = 0;
     }
-    const effTarget = THREE.MathUtils.clamp(this.targetDistance + this.zoomPunch, MIN_DISTANCE - 3, MAX_DISTANCE);
+    const effTarget = THREE.MathUtils.clamp(this.targetDistance + this.zoomPunch, MIN_DISTANCE - 2, MAX_DISTANCE);
     this.distance += (effTarget - this.distance) * smooth;
     this.recomputeOffset();
 
@@ -165,8 +214,9 @@ export class CameraRig {
       this.shakeOffset.set(0, 0, 0);
     }
 
-    this.lookPoint(target, velocity, this.wanted);
-    const followLag = dashing ? this.lag * 0.85 : this.lag;
+    const activeTarget = this.cutsceneActive ? this.cutsceneFocus : target;
+    this.lookPoint(activeTarget, this.cutsceneActive ? ZERO : velocity, this.wanted);
+    const followLag = this.cutsceneActive ? 0.34 : dashing ? this.lag * 0.85 : this.lag;
     this.focus.lerp(this.wanted, 1 - Math.exp(-dt / followLag));
     this.place();
   }

@@ -7,6 +7,7 @@ import type { Input } from '../core/Input';
 import type { Obstacle } from '../authoring/arena';
 import { HERO_HEIGHT, HERO_HIP, bakeHeroPlaceholder } from '../authoring/hero';
 import { modelShade } from '../render/SplatShade';
+import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import { settings } from '../settings';
 import { fetchModel, type SplatModel } from '../world/Model';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
@@ -79,6 +80,7 @@ export class Player {
   readonly velocity = new THREE.Vector3();
   readonly facing = new THREE.Vector3(0, 0, -1);
   readonly model: SplatModel;
+  readonly hdGlb: HdGlbActor | null;
   readonly rig: Rig | null;
   /** State-to-clip mapping; null for the procedural stand-in. */
   readonly anim: AnimSet | null;
@@ -126,12 +128,14 @@ export class Player {
 
   private constructor(
     model: SplatModel,
+    hdGlb: HdGlbActor | null,
     rig: Rig | null,
     source: HeroSource,
     tuning: PlayerTuning,
     flashUniform: ReturnType<typeof dyno.dynoFloat>,
   ) {
     this.model = model;
+    this.hdGlb = hdGlb;
     this.rig = rig;
     this.anim = rig ? new AnimSet(rig, HERO_POSES) : null;
     this.source = source;
@@ -142,6 +146,10 @@ export class Player {
 
     this.pivot.position.y = HERO_HIP;
     this.body.position.y = -HERO_HIP;
+    if (hdGlb) {
+      model.mesh.visible = false;
+      this.body.add(hdGlb.root);
+    }
     this.body.add(model.mesh);
     this.pivot.add(this.body);
     this.root.add(this.pivot);
@@ -149,9 +157,11 @@ export class Player {
 
   static async create(tuning: PlayerTuning = PLAYER_TUNING): Promise<Player> {
     const flashUniform = dyno.dynoFloat(0);
-    const model = await fetchModel('hero', { height: HERO_HEIGHT, flash: flashUniform, detail: settings.modelDetail });
+    const [hdGlb, model] = await Promise.all([
+      tryLoadHdGlbActor('ash', HERO_HEIGHT),
+      fetchModel('hero', { height: HERO_HEIGHT, flash: flashUniform, detail: settings.modelDetail }),
+    ]);
     if (model) {
-      // Standard glTF/KayKit characters face +Z; align to SplatBlade's -Z forward
       model.mesh.rotation.y = Math.PI;
       let rig: Rig | null = null;
       try {
@@ -159,7 +169,7 @@ export class Player {
       } catch (error) {
         throw new Error(`hero.rig.glb could not be loaded: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
-      const player = new Player(model, rig, 'psf', tuning, flashUniform);
+      const player = new Player(model, hdGlb, rig, 'psf', tuning, flashUniform);
       player.anim?.pose('idle');
       return player;
     }
@@ -173,7 +183,7 @@ export class Player {
       scale: 1,
       skin: null,
     };
-    return new Player(placeholder, null, 'procedural', tuning, flashUniform);
+    return new Player(placeholder, hdGlb, null, 'procedural', tuning, flashUniform);
   }
 
   get dashing(): boolean {
@@ -521,12 +531,27 @@ export class Player {
     }
   }
 
+  private lastAnimT = 0;
+
   animate(t: number): void {
+    const dt = this.lastAnimT > 0 ? Math.min(0.05, Math.max(0, t - this.lastAnimT)) : 0.016;
+    this.lastAnimT = t;
+    if (this.hdGlb) {
+      this.hdGlb.flashUniform.value = this.flashUniform.value;
+      const speed = Math.hypot(this.velocity.x, this.velocity.z);
+      if (this.dead) this.hdGlb.playPose('dead');
+      else if (this.dashing) this.hdGlb.playPose('dash');
+      else if (this.actionKind !== 'none') this.hdGlb.playPose('attack');
+      else if (speed > 0.35) this.hdGlb.playPose('run');
+      else this.hdGlb.playPose('idle');
+      this.hdGlb.update(dt);
+      return;
+    }
     this.rig?.update(t);
   }
 
   refresh(): void {
-    this.model.mesh.updateVersion();
+    if (!this.hdGlb) this.model.mesh.updateVersion();
   }
 
   reset(): void {

@@ -8,7 +8,7 @@
 import { BACKGROUND, LIGHT_ONLY, SURFACE } from '../palette';
 import type { DialogueLine } from '../story/StoryData';
 
-export type ChapterId = 'hub' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine';
+export type ChapterId = 'hub' | 'wilderness' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine' | 'wilderness_cave';
 
 export interface BiomePalette {
   background: string;
@@ -88,6 +88,12 @@ export const KINGDOM_PALETTE: BiomePalette = {
   lightOnly: ['#1e2a4d', '#33467a'],
 };
 
+export const WILDERNESS_PALETTE: BiomePalette = {
+  background: '#0c1614',
+  surface: SURFACE,
+  lightOnly: ['#1b3328', '#30543a'],
+};
+
 export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
   hub: {
     id: 'hub',
@@ -157,6 +163,15 @@ export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
     desc: '自由编队进入无尽碎星高塔！每突破一层抽取 3 选 1 强力战棋祝福（雷鸣夹击/熔核双倍撞柱/2SP奥义），血量继承、无限挑战极限层数！',
     palette: VOID_PALETTE,
   },
+  wilderness: {
+    id: 'wilderness',
+    code: 'BORDER WILDERNESS',
+    name: '边境荒野 · 自由探索',
+    subtitle: '明雷巡逻怪撞怪进战棋 · 3 座野外宝箱 · 营地篝火 · 隐秘洞窟',
+    desc: '走出晨星王都南门后的 80m 广袤荒野古道！自由跑图搜寻传说宝箱、在旅人篝火休整、触发明雷战棋遭遇战，或探索东北山崖的隐秘洞窟！',
+    isHub: true,
+    palette: WILDERNESS_PALETTE,
+  },
   secret_shrine: {
     id: 'secret_shrine',
     code: 'HIDDEN DUNGEON',
@@ -165,6 +180,15 @@ export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
     desc: '藏于晨星王都东南角星渊石碑后的古代试炼场！同时迎战「遗迹守卫」与「霜刃塞拉斯」双首领，通关掉落终极武器「双星陨落圣剑」！',
     bossName: 'TWIN ECHOES · 星辉双影',
     palette: VOID_PALETTE,
+  },
+  wilderness_cave: {
+    id: 'wilderness_cave',
+    code: 'SECRET CAVE',
+    name: '荒野秘境 · 碎星古窟',
+    subtitle: '高难战棋副本：古代守卫精锐群',
+    desc: '藏在边境荒野东北山崖深处的远古星核洞窟，击败盘踞其中的精锐守卫军团！',
+    bossName: 'ANCIENT CAVE GUARDIAN · 古窟领主',
+    palette: FORGE_PALETTE,
   },
 };
 
@@ -453,5 +477,89 @@ export const SECRET_SHRINE_VICTORY_SCRIPT: DialogueLine[] = [
     side: 'left',
     text: '双首领的夹击也不过如此……这柄「双星陨落圣剑」，就由星辉骑士团收下了！',
     banner: '隐藏秘境通关！获得终极传说武器「双星陨落圣剑」',
+  },
+];
+
+export const WILDERNESS_CAMP_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'lyra',
+    name: '莱拉（旅人营地篝火）',
+    side: 'right',
+    text: '在野外篝火旁稍微喘口气吧。大家的状态都已经恢复如初——西边林子里和北边断崖好像还有没开启的古宝箱，东北角山崖也有奇怪的紫光洞口！',
+    banner: 'CAMP REST · 全队状态已恢复！',
+    camera: { focus: 'camp', distance: 15, pitchDeg: 24, yaw: 0.35, orbitSpeed: 0.08 },
+  },
+];
+
+/** Auto-plays the FIRST time Ash arrives at Dawnstar Citadel — full 6-shot cinematic camera tour! */
+export const HUB_FIRST_ARRIVAL_SCRIPT: DialogueLine[] = [
+  {
+    speaker: 'narrator',
+    name: '晨星王都 · 黄金时代最后的孤城',
+    side: 'center',
+    text: '穿过高耸的城门，晨星王都的中央广场在暮光中徐徐展开。蓝金战旗猎猎作响，可老兵们谈起三年前的“碎星之夜”时，依然讳莫如深……',
+    camera: { focus: 'fountain', distance: 32, pitchDeg: 32, yaw: -0.5, orbitSpeed: 0.14, mood: 'epic' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '这就是晨星王都的「晨星喷泉广场」！艾什，你看北边台阶上那座宏伟的凯旋星门——王国军务部的远征讨伐令全在那里接取。',
+    camera: { focus: 'portal', distance: 19, pitchDeg: 24, yaw: 0.12, orbitSpeed: 0.08, mood: 'normal' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '广场西侧是「王室铁匠铺」，炉火日夜不熄——你可以随时在那里更换武器、重甲，甚至切换「连锁闪电」和「冲天火柱」等秘传剑技流派。',
+    camera: { focus: 'smithy', distance: 17, pitchDeg: 24, yaw: -0.45, orbitSpeed: 0.07, mood: 'normal' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '东边是「骑士团演武场」，换完新装备可以直接砍木桩试手感；而西北角阴影里……立着一座刻满剑痕的旧骑士团纪念碑。',
+    camera: { focus: 'memorial', distance: 16, pitchDeg: 22, yaw: 0.4, orbitSpeed: 0.07, mood: 'flashback' },
+  },
+  {
+    speaker: 'ash',
+    name: '艾什',
+    side: 'left',
+    text: '……那座纪念碑。刚一看到它，掌心里这枚旧徽章就烫得吓人。回头我一定要过去看看碑文上写了什么。',
+    camera: { focus: 'ash', distance: 13, pitchDeg: 19, yaw: -0.25, orbitSpeed: 0.06, mood: 'flashback' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '另外，走出南门石拱门就能直接去城外的「边境荒野」自由探险寻宝！整备好了就随你安排——我们随时准备出发，艾什。',
+    banner: 'DAWNSTAR CITADEL · 王都全设施已开放（按 M 打开星图 / E 整备装备）',
+    camera: { focus: 'ash', distance: 20, pitchDeg: 28, yaw: 0, orbitSpeed: 0.05, mood: 'epic' },
+  },
+];
+
+/** Auto-plays the FIRST time Ash steps out into Border Wilderness — sweeping establishing shots! */
+export const WILDERNESS_FIRST_ARRIVAL_SCRIPT: DialogueLine[] = [
+  {
+    speaker: 'narrator',
+    name: '边境荒野 · 霜雪古道',
+    side: 'center',
+    text: '踏出王都南门，石板古道蜿蜒没入连绵的荒野草坡。三年前星环坠落的碎片，至今仍在这片土地上散发着微弱的共鸣……',
+    camera: { focus: 'ruins', distance: 32, pitchDeg: 30, yaw: 0.35, orbitSpeed: 0.12, mood: 'epic' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '前方中央是「碎星古遗迹」，有好几支黑曜巡逻队在附近游荡——撞上它们就会直接展开战棋遭遇战！',
+    camera: { focus: 'ruins', distance: 21, pitchDeg: 24, yaw: -0.35, orbitSpeed: 0.08, mood: 'tense' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '东北山崖深处隐约透出紫金裂光，多半藏着一座远古秘境洞窟；打累了就回西边的旅人篝火休整。祝我们好运，艾什！',
+    banner: 'BORDER WILDERNESS · 探索 3 座传说宝箱、4 支巡逻队与东北秘境古窟',
+    camera: { focus: 'cave', distance: 20, pitchDeg: 24, yaw: 0.2, orbitSpeed: 0.08, mood: 'normal' },
   },
 ];

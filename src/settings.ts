@@ -18,9 +18,9 @@ export const settings = {
   cssPixel: num('px', 1),
   supersample: num('ss', 2) === 1 ? 1 : 2,
   outline: flag('outline', true),
-  quantise: flag('quant', true),
+  quantise: flag('quant', false),
   crisp: flag('crisp', true),
   shadow: flag('shadow', true),
-  /** Share of each converted model's surfels the game draws; see fetchModel(). */
-  modelDetail: Math.min(1, num('detail', 0.33)),
+  /** Share of each converted model's surfels the game draws; 1.0 = full density for crisp 3D silhouettes. */
+  modelDetail: Math.min(1, num('detail', 1.0)),
 };

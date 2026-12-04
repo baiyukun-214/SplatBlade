@@ -299,7 +299,63 @@ export const ITEMS: Record<string, GearItem> = {
     stats: { atk: 36, crit: 32, cdReduce: 18 },
     slashPalette: ['#0b162c', '#20488a', '#6a38b8', '#e85888', '#ffda66', '#ffffff'],
   },
+  wilderness_bow_charm: {
+    id: 'wilderness_bow_charm',
+    name: '苍风游侠符',
+    slot: 'relic',
+    rarity: 'epic',
+    icon: '🏹',
+    desc: '【边境荒野西林宝箱】风行游侠遗留的星风护符，+12 攻击、+15% 移速与 +10% 暴击。',
+    stats: { atk: 12, speed: 15, crit: 10 },
+  },
+  paladin_aegis_crest: {
+    id: 'paladin_aegis_crest',
+    name: '晨星圣盾徽',
+    slot: 'armor',
+    rarity: 'legendary',
+    icon: '🛡',
+    desc: '【边境荒野碎星废墟宝箱】古老圣骑士团的精金护甲，+105 HP 与 24% 减伤！',
+    stats: { hp: 105, dmgReduce: 24 },
+  },
+  ancient_star_blade: {
+    id: 'ancient_star_blade',
+    name: '远古星陨大剑',
+    slot: 'weapon',
+    rarity: 'legendary',
+    owner: 'ash',
+    icon: '☄',
+    desc: '【边境荒野北崖战箱】埋藏在断崖古道下的远古大剑，+28 攻击、+24% 暴击，翠金星火斩击！',
+    stats: { atk: 28, crit: 24, cdReduce: 12 },
+    slashPalette: ['#0c291a', '#1e6e46', '#48c77e', '#ecc453', '#ffffff'],
+  },
 };
+
+export type CutsceneFocus =
+  | 'ash'
+  | 'lyra'
+  | 'bram'
+  | 'silas'
+  | 'boss'
+  | 'fountain'
+  | 'portal'
+  | 'smithy'
+  | 'dummy'
+  | 'memorial'
+  | 'shrine'
+  | 'south_gate'
+  | 'ruins'
+  | 'camp'
+  | 'cave';
+
+export interface CutsceneCameraCue {
+  focus?: CutsceneFocus | [number, number, number];
+  distance?: number;
+  pitchDeg?: number;
+  yaw?: number;
+  orbitSpeed?: number;
+  shake?: number;
+  mood?: 'normal' | 'flashback' | 'tense' | 'epic';
+}
 
 export interface DialogueChoice {
   label: string;
@@ -315,62 +371,113 @@ export interface DialogueLine {
   side: 'left' | 'right' | 'center';
   text: string;
   banner?: string;
+  camera?: CutsceneCameraCue;
   choices?: DialogueChoice[];
 }
 
 export const PROLOGUE_INTRO_SCRIPT: DialogueLine[] = [
   {
     speaker: 'narrator',
-    name: '晨星历 · 序章：边境苏醒',
+    name: '晨星历 · 序章：碎星之后的第三年',
     side: 'center',
-    text: '三年前那场撕裂天穹的“碎星之战”后，你在王国最偏远的边境小镇重伤醒来，彻底失去了过去的一切记忆……',
+    text: '三年前，悬浮于王都之巅的原初星环骤然崩裂。被称为“王国之盾”的星辉骑士团在一夜之间全军覆没，连团长也尸骨无存……',
+    camera: { focus: [0, 1.5, 0], distance: 38, pitchDeg: 34, yaw: -0.55, orbitSpeed: 0.14, mood: 'flashback' },
+  },
+  {
+    speaker: 'narrator',
+    name: '边境小镇 · 残星荒原',
+    side: 'center',
+    text: '你在最偏远的边境废墟里被人拖出瓦砾，睁开眼时却记不起自己的名字——唯独掌心死死攥着半枚被火灼黑的星辉旧徽。',
+    camera: { focus: 'ash', distance: 15, pitchDeg: 22, yaw: 0.35, orbitSpeed: 0.08, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉（边境奥术学者）',
     side: 'right',
-    text: '艾什！快拿上剑！镇外遗迹里那尊沉睡百年的巨型守卫突然暴走了，它正朝小镇逼近！',
+    text: '艾什！别发呆了——快把剑拔出来！北边古遗迹的封印刚刚碎了！',
+    camera: { focus: 'ash', distance: 13.5, pitchDeg: 20, yaw: -0.3, orbitSpeed: 0.06, shake: 0.35, mood: 'tense' },
   },
   {
-    speaker: 'ash',
-    name: '艾什',
-    side: 'left',
-    text: '……奇怪，我明明记不起自己是谁，可一握住剑柄，胸口就像有雷火在烧。莱拉，退后，我去拦住它。',
+    speaker: 'narrator',
+    name: '大地剧震',
+    side: 'center',
+    text: '低沉的金属摩擦声撕裂夜雾。一尊沉睡百年的黑曜石巨像挣断锁链，胸腔中燃起炽烈如熔炉的星核赤炎，缓缓抬起巨剑！',
+    camera: { focus: 'boss', distance: 19, pitchDeg: 18, yaw: 0.25, orbitSpeed: -0.1, shake: 0.72, mood: 'tense' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '小心！它体型太庞大了——看准它的重砸前摇闪避，削空它的金色韧性条或诱使它冲锋撞柱，就能打出 BREAK 破防！',
+    text: '那是旧纪元的「遗迹守卫」！怎么会突然苏醒……再这样下去，整座边境小镇都会被它碾成平地！',
+    camera: { focus: 'boss', distance: 26, pitchDeg: 28, yaw: -0.2, orbitSpeed: 0.08, mood: 'tense' },
+  },
+  {
+    speaker: 'ash',
+    name: '艾什',
+    side: 'left',
+    text: '……真奇怪。我明明连昨天吃过什么都记不太清，可刚才那阵震动传过来时，我的左手已经自己按在了剑柄上。',
+    camera: { focus: 'ash', distance: 12.5, pitchDeg: 18, yaw: 0.45, orbitSpeed: 0.06, mood: 'epic' },
+  },
+  {
+    speaker: 'ash',
+    name: '艾什',
+    side: 'left',
+    text: '呼吸、步距、重心下沉半寸……身体比大脑更早认出了怎么对付这种大家伙。莱拉，退到石柱后面去。',
+    camera: { focus: 'ash', distance: 14, pitchDeg: 22, yaw: -0.4, orbitSpeed: 0.09, mood: 'epic' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '等等，我跟你一起上！我的星盘能测出它的魔力破绽——记住，站到敌人侧后方能打出夹击，削空它的金色韧性条就能让它陷入 1.8 倍易伤的 BREAK 状态！',
+    camera: { focus: [0, 1.0, 0], distance: 29, pitchDeg: 36, yaw: 0, orbitSpeed: 0.05, mood: 'normal' },
   },
 ];
 
 export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
   {
     speaker: 'narrator',
-    name: '边境遗迹 · 剑技惊世',
+    name: '边境遗迹 · 失传剑技重现',
     side: 'center',
-    text: '最后一记天雷与烈焰龙卷撕裂巨像核心。赶来增援的王室传令官目瞪口呆——你刚才本能挥出的，正是三年前失传的「星辉碎星剑技」。',
+    text: '最后一记天雷与烈焰剑弧贯穿黑曜巨像的星核。崩碎的金尘如流星雨般洒满夜空，远处的火把队列正急速赶来。',
+    camera: { focus: 'boss', distance: 24, pitchDeg: 26, yaw: 0.35, orbitSpeed: 0.12, mood: 'epic' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '太不可思议了，艾什！王室刚刚发来征召令，破格任命你为王国骑兵，邀我们即刻前往「晨星王都」！我也随你同行，帮你查清你的身世！',
-    banner: 'NEW PARTY MEMBER · 奥术学者「莱拉」正式同行！',
+    text: '艾什……你刚才最后一剑收势时，剑锋划出的那道“逆星弧光”……我在王室密档的残页里见过插图！',
+    camera: { focus: 'ash', distance: 13.5, pitchDeg: 20, yaw: -0.35, orbitSpeed: 0.07, mood: 'normal' },
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '晨星王都吗……或许踏进那座城，就能想起三年前我究竟失去了什么。',
+    text: '密档里的剑法？我只是顺着本能挥出去的……',
+    camera: { focus: 'ash', distance: 12, pitchDeg: 18, yaw: 0.25, orbitSpeed: 0.05, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '王室还赐下了「晨星断罪大剑」与「星辉龙卷·极意」卷轴。在回王都前，这枚巨像遗留的炽热星核，你要怎么处置？',
+    text: '那是三年前随「星辉骑士团」一同失传的镇团剑技！赶来增援的王室传令官亲眼看到了那一剑——他刚发来紧急征召令，破格任命你为王国骑兵，即刻入驻「晨星王都」！',
+    banner: 'NEW PARTY MEMBER · 奥术学者「莱拉」正式同行！',
+    camera: { focus: 'ash', distance: 17, pitchDeg: 24, yaw: 0.15, orbitSpeed: 0.1, mood: 'epic' },
+  },
+  {
+    speaker: 'ash',
+    name: '艾什',
+    side: 'left',
+    text: '晨星王都……听到这个名字，胸口竟然有点发闷。既然三年前的答案埋在那座城里，那我就亲自走一趟。',
+    camera: { focus: 'ash', distance: 14, pitchDeg: 21, yaw: -0.2, orbitSpeed: 0.06, mood: 'normal' },
+  },
+  {
+    speaker: 'lyra',
+    name: '莱拉',
+    side: 'right',
+    text: '我也跟你一起进王都！顺便帮你盯着那些心思深沉的王室议会老家伙。出发前，巨像胸口掉出的这枚炽热星核，你要怎么处置？',
     banner: '解锁主城「晨星王都」· 获得传说武器「晨星断罪大剑」',
+    camera: { focus: 'boss', distance: 18, pitchDeg: 25, yaw: 0, orbitSpeed: 0.08, mood: 'epic' },
     choices: [
       {
         label: '以星光净化星核，献给晨星王都守护民众',
@@ -382,7 +489,8 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
             speaker: 'lyra',
             name: '莱拉',
             side: 'right',
-            text: '果然是真正的骑士气度。我们回「晨星王都」广场吧——西侧有铁匠铺可以换装，东侧演武场还能打木桩试招！',
+            text: '狂暴的星火在你掌心里温顺得像一盏灯……艾什，你过去一定是个把百姓看得比命还重的人。走吧，晨星王都就在前方！',
+            camera: { focus: 'ash', distance: 16, pitchDeg: 22, yaw: 0.3, orbitSpeed: 0.09, mood: 'epic' },
           },
         ],
       },
@@ -396,7 +504,8 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
             speaker: 'ash',
             name: '艾什',
             side: 'left',
-            text: '脑海里闪过一瞬火海与断旗的画面……不管当年发生了什么，我需要更强的力量。走吧，去晨星王都！',
+            text: '……唔！一瞬间眼前全是燃烧的钟楼和断裂的蓝金战旗！不管三年前是谁把我们推下深渊，没有力量就查不到真相。出发，去晨星王都！',
+            camera: { focus: 'ash', distance: 12.5, pitchDeg: 18, yaw: -0.4, orbitSpeed: 0.12, shake: 0.4, mood: 'flashback' },
           },
         ],
       },

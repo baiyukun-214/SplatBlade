@@ -9,6 +9,7 @@ import { dyno } from '@sparkjsdev/spark';
 import type { Obstacle } from '../authoring/arena';
 import { BOSS_HEIGHT, BOSS_HIP, bakeBossModel } from '../authoring/boss';
 import { modelShade } from '../render/SplatShade';
+import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import { settings } from '../settings';
 import { fetchModel, type SplatModel } from '../world/Model';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
@@ -60,6 +61,7 @@ const STAGGERED_SHAPE = new THREE.Vector3(1.06, 0.9, 1.06);
 export class Boss {
   readonly root = new THREE.Group();
   readonly model: SplatModel;
+  readonly hdGlb: HdGlbActor | null;
   readonly rig: Rig | null;
   readonly anim: AnimSet | null;
   readonly source: 'psf' | 'procedural';
@@ -95,17 +97,23 @@ export class Boss {
 
   private constructor(
     model: SplatModel,
+    hdGlb: HdGlbActor | null,
     rig: Rig | null,
     source: 'psf' | 'procedural',
     flashUniform: ReturnType<typeof dyno.dynoFloat>,
   ) {
     this.model = model;
+    this.hdGlb = hdGlb;
     this.rig = rig;
     this.anim = rig ? new AnimSet(rig, BOSS_POSES) : null;
     this.source = source;
     this.flashUniform = flashUniform;
     this.pivot.position.y = BOSS_HIP;
     this.body.position.y = -BOSS_HIP;
+    if (hdGlb) {
+      model.mesh.visible = false;
+      this.body.add(hdGlb.root);
+    }
     this.body.add(model.mesh);
     this.pivot.add(this.body);
     this.root.add(this.pivot);
@@ -114,7 +122,10 @@ export class Boss {
 
   static async create(modelName = 'boss', height = BOSS_HEIGHT): Promise<Boss> {
     const flashUniform = dyno.dynoFloat(0);
-    const converted = await fetchModel(modelName, { height, flash: flashUniform, detail: settings.modelDetail });
+    const [hdGlb, converted] = await Promise.all([
+      tryLoadHdGlbActor(modelName, height),
+      fetchModel(modelName, { height, flash: flashUniform, detail: settings.modelDetail }),
+    ]);
     if (converted) {
       converted.mesh.rotation.y = Math.PI;
       let rig: Rig | null = null;
@@ -123,7 +134,7 @@ export class Boss {
       } catch {
         rig = null;
       }
-      const boss = new Boss(converted, rig, 'psf', flashUniform);
+      const boss = new Boss(converted, hdGlb, rig, 'psf', flashUniform);
       boss.anim?.pose('idle');
       return boss;
     }
@@ -137,7 +148,7 @@ export class Boss {
       scale: 1,
       skin: null,
     };
-    return new Boss(model, null, 'procedural', flashUniform);
+    return new Boss(model, hdGlb, null, 'procedural', flashUniform);
   }
 
   animate(t: number): void {
@@ -535,6 +546,13 @@ export class Boss {
   }
 
   refresh(): void {
+    if (this.hdGlb) {
+      if (this.root.visible) {
+        this.hdGlb.flashUniform.value = this.flashUniform.value;
+        this.hdGlb.update(0.016);
+      }
+      return;
+    }
     this.model.mesh.updateVersion();
   }
 

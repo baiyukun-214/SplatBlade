@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { settings } from '../settings';
+import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
 import { fetchModel, type SplatModel } from '../world/Model';
 import { loadRig, type Rig } from '../world/Rig';
@@ -32,6 +33,7 @@ export interface SilasCallbacks {
 export class SilasCompanion {
   readonly root = new THREE.Group();
   readonly model: SplatModel;
+  readonly hdGlb: HdGlbActor | null;
   readonly rig: Rig | null;
   readonly anim: AnimSet | null;
 
@@ -41,16 +43,24 @@ export class SilasCompanion {
   private attackSeq = 0;
   private attacking = false;
 
-  private constructor(model: SplatModel, rig: Rig | null, anim: AnimSet | null) {
+  private constructor(model: SplatModel, hdGlb: HdGlbActor | null, rig: Rig | null, anim: AnimSet | null) {
     this.model = model;
+    this.hdGlb = hdGlb;
     this.rig = rig;
     this.anim = anim;
+    if (hdGlb) {
+      model.mesh.visible = false;
+      this.root.add(hdGlb.root);
+    }
     this.root.add(model.mesh);
     this.root.visible = false;
   }
 
   static async create(): Promise<SilasCompanion | null> {
-    const converted = await fetchModel('silas', { height: SILAS_HEIGHT, detail: settings.modelDetail });
+    const [hdGlb, converted] = await Promise.all([
+      tryLoadHdGlbActor('silas', SILAS_HEIGHT),
+      fetchModel('silas', { height: SILAS_HEIGHT, detail: settings.modelDetail }),
+    ]);
     if (!converted) return null;
     converted.mesh.rotation.y = Math.PI;
     const rig = await loadRig('silas', converted).catch(() => null);
@@ -58,7 +68,7 @@ export class SilasCompanion {
     if (rig && !anim?.pose('idle') && rig.clips.length > 0) {
       rig.play(rig.clips[0]);
     }
-    return new SilasCompanion(converted, rig, anim);
+    return new SilasCompanion(converted, hdGlb, rig, anim);
   }
 
   setActive(on: boolean, nearPos?: THREE.Vector3): void {
@@ -154,10 +164,14 @@ export class SilasCompanion {
   }
 
   refresh(): void {
-    if (this.active) this.model.mesh.updateVersion();
+    if (this.hdGlb) {
+      if (this.root.visible) this.hdGlb.update(0.016);
+      return;
+    }
+    if (this.active || this.root.visible) this.model.mesh.updateVersion();
   }
 
   dispose(): void {
-    // SplatMesh disposed by scene traversal in Game.dispose()
+    this.hdGlb?.dispose();
   }
 }

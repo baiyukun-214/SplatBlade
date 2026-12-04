@@ -6,6 +6,7 @@
 import { CHARACTERS, type CharacterId, type DialogueChoice, type DialogueLine } from '../story/StoryData';
 
 export interface DialogueCallbacks {
+  onLineChange?: (line: DialogueLine, index: number) => void;
   onChoice?: (choice: DialogueChoice) => void;
   onComplete: () => void;
 }
@@ -158,6 +159,9 @@ export class DialogueOverlay {
     this.revealed = 0;
     this.typeTimer = 0;
     this.typing = true;
+
+    this.cb?.onLineChange?.(line, idx);
+    this.root.dataset.mood = line.camera?.mood ?? 'normal';
 
     this.speakerEl.textContent = line.name;
     this.textEl.textContent = '';

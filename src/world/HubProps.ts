@@ -1,12 +1,16 @@
-// Dawnstar Citadel Plaza (晨星王都广场) 3D Props, Medieval Buildings & Interactive Training Dummy:
-// - Central Morning-Star Fountain & Brazier (0, 0, 0) with flickering golden flame
+// Dawnstar Citadel Plaza (晨星王都广场) 3D Props, Medieval Buildings, Royal Banners,
+// Sparkling Fountain Mist, South Gate Archway & Interactive Training Dummy:
+// - Central Morning-Star Fountain (0, 0, 0) with shimmering water rings, rising mist droplets & golden flame
+// - North Royal Avenue lined with 6 swaying navy-and-gold Starlight Knights banners
 // - North Royal Expedition Gate atop the wide steps & Triumphal Arch (0, 1.05, -18.5)
-// - West Royal Smithy (-14.4, 0, -1.6) with glowing forge core & iron anvil
+// - South Royal Gate Archway (0, 0, 21.8) with twin blazing braziers leading to Border Wilderness
+// - West Royal Smithy (-14.4, 0, -1.6) with glowing forge core, rising sparks & iron anvil
 // - East Knights' Training Dummy (14.2, 0, -1.5) with live wobble & DPS tracking
-// - Full 50m x 50m medieval buildings, tower spires, street lamps, trees, barrels & banners
+// - 48 gently drifting golden starlight motes floating across the citadel plaza
 
 import * as THREE from 'three';
 import { KINGDOM_LANDMARKS } from '../authoring/kingdomLayout';
+import { populateEnvProps } from './EnvAssetKit';
 import { KingdomBuildings } from './KingdomBuildings';
 
 function palColor(hex: string): THREE.Color {
@@ -16,6 +20,9 @@ function palColor(hex: string): THREE.Color {
   c.b = Math.pow(c.b, 2.2);
   return c;
 }
+
+const MOTE_COUNT = 48;
+const DROPLET_COUNT = 18;
 
 export class HubProps {
   readonly group = new THREE.Group();
@@ -46,11 +53,18 @@ export class HubProps {
 
   private readonly buildings = new KingdomBuildings();
   private readonly flameCore: THREE.Mesh;
+  private readonly fountainRipple: THREE.Mesh;
   private readonly forgeGlow: THREE.Mesh;
   private readonly portalRingOuter: THREE.Mesh;
   private readonly portalRingInner: THREE.Mesh;
   private readonly memorialGem: THREE.Mesh;
   private readonly secretRing: THREE.Mesh;
+  private readonly bannerCloths: THREE.Mesh[] = [];
+  private readonly southFlames: THREE.Mesh[] = [];
+  private readonly motesMesh: THREE.InstancedMesh;
+  private readonly dropletsMesh: THREE.InstancedMesh;
+  private readonly moteSeeds: Array<{ x: number; y: number; z: number; phase: number; speed: number; radius: number }> = [];
+  private readonly dummyObj = new THREE.Object3D();
 
   // Interactive Training Dummy state
   private readonly dummyPivot = new THREE.Group();
@@ -68,61 +82,137 @@ export class HubProps {
     this.group.add(this.buildings.group);
 
     const goldColor = palColor('#ecc453');
-    const flameColor = palColor('#d8484e');
+    const flameColor = palColor('#ff6e3a');
     const darkSteel = palColor('#2e313b');
     const lightSteel = palColor('#8b909c');
     const wood = palColor('#604d4e');
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5c6375, roughness: 0.85, metalness: 0.08 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xebb944, roughness: 0.35, metalness: 0.72 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c303d, roughness: 0.55, metalness: 0.65 });
+    const royalBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e356b, roughness: 0.75, side: THREE.DoubleSide });
+    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x9c2032, roughness: 0.75, side: THREE.DoubleSide });
 
-    // 1. Central Morning-Star Fountain Brazier Flame (sits atop the baked fountain pedestal at 0, 1.5, 0)
+    // 1. Central Morning-Star Fountain: Brazier Flame + Shimmering Water Ring + Rising Sparkling Droplets
     this.flameCore = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.48, 0),
+      new THREE.OctahedronGeometry(0.46, 0),
       new THREE.MeshBasicMaterial({ color: goldColor }),
     );
-    this.flameCore.position.set(0, 1.82, 0);
+    this.flameCore.position.set(0, 1.88, 0);
     this.group.add(this.flameCore);
 
-    // 2. North Royal Expedition Star-Gate inside the Triumphal Arch (0, 1.05, -18.5)
+    const waterPool = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.65, 2.65, 0.08, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x3b8cc4,
+        emissive: 0x16446e,
+        emissiveIntensity: 0.55,
+        roughness: 0.18,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.78,
+      }),
+    );
+    waterPool.position.set(0, 0.42, 0);
+    this.group.add(waterPool);
+
+    this.fountainRipple = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.28, 24),
+      new THREE.MeshBasicMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+    );
+    this.fountainRipple.rotation.x = -Math.PI / 2;
+    this.fountainRipple.position.set(0, 0.48, 0);
+    this.group.add(this.fountainRipple);
+
+    // 2. Royal Starlight Avenue Banners (6 sculpted poles with gently waving pennants)
+    const bannerCoords: Array<[number, number, boolean]> = [
+      [-4.6, -5.2, false],
+      [4.6, -5.2, false],
+      [-4.6, -10.2, true],
+      [4.6, -10.2, true],
+      [-4.6, -14.8, false],
+      [4.6, -14.8, false],
+    ];
+    for (const [bx, bz, isCrimson] of bannerCoords) {
+      const poleGroup = new THREE.Group();
+      poleGroup.position.set(bx, 0, bz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.45, 8), stoneMat);
+      base.position.y = 0.22;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 4.4, 8), ironMat);
+      pole.position.y = 2.2;
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), goldMat);
+      finial.position.y = 4.55;
+      const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 6), goldMat);
+      crossbar.rotation.z = Math.PI / 2;
+      crossbar.position.set(bx < 0 ? 0.48 : -0.48, 3.85, 0);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 2.05, 1, 4), isCrimson ? crimsonMat : royalBlueMat);
+      cloth.position.set(bx < 0 ? 0.48 : -0.48, 2.8, 0);
+      // Gold star crest on the banner
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), goldMat);
+      crest.scale.set(1, 1, 0.25);
+      crest.position.set(0, 0.22, 0.04);
+      cloth.add(crest);
+      this.bannerCloths.push(cloth);
+      poleGroup.add(base, pole, finial, crossbar, cloth);
+      this.group.add(poleGroup);
+    }
+
+    // 3. North Royal Expedition Star-Gate inside the Triumphal Arch (0, 1.05, -18.5)
     this.portalRingOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(2.2, 0.12, 6, 22),
-      new THREE.MeshBasicMaterial({ color: goldColor }),
+      new THREE.TorusGeometry(2.25, 0.13, 8, 28),
+      goldMat,
     );
     this.portalRingOuter.position.set(this.portalPos.x, this.portalPos.y + 2.75, this.portalPos.z);
     this.group.add(this.portalRingOuter);
 
     this.portalRingInner = new THREE.Mesh(
-      new THREE.TorusGeometry(1.42, 0.08, 6, 18),
-      new THREE.MeshBasicMaterial({ color: palColor('#a9b4c8') }),
+      new THREE.TorusGeometry(1.48, 0.08, 8, 22),
+      new THREE.MeshBasicMaterial({ color: palColor('#8ee6ff') }),
     );
     this.portalRingInner.position.set(this.portalPos.x, this.portalPos.y + 2.75, this.portalPos.z);
     this.group.add(this.portalRingInner);
 
-    // 3. West Royal Smithy Anvil & Glowing Forge Core
+    // 4. Grand South Gate Archway (0, 0, 21.8) leading to Border Wilderness!
+    const southGate = new THREE.Group();
+    southGate.position.set(0, 0, 21.8);
+    for (const side of [-3.1, 3.1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.25, 3.8, 1.25), stoneMat);
+      pier.position.set(side, 1.9, 0);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 1.5), goldMat);
+      cap.position.set(side, 3.9, 0);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.32, 0.45, 8), ironMat);
+      bowl.position.set(side, 4.3, 0);
+      const flame = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.36, 0),
+        new THREE.MeshBasicMaterial({ color: flameColor }),
+      );
+      flame.position.set(side, 4.78, 0);
+      this.southFlames.push(flame);
+      southGate.add(pier, cap, bowl, flame);
+    }
+    const southRoadCrest = new THREE.Mesh(
+      new THREE.RingGeometry(1.4, 1.75, 24),
+      new THREE.MeshBasicMaterial({ color: goldColor, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+    );
+    southRoadCrest.rotation.x = -Math.PI / 2;
+    southRoadCrest.position.set(0, 0.05, 0);
+    southGate.add(southRoadCrest);
+    this.group.add(southGate);
+
+    // 5. West Royal Smithy Anvil & Glowing Forge Core
     this.forgeGlow = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
       new THREE.MeshBasicMaterial({ color: flameColor }),
     );
-    this.forgeGlow.position.set(
-      KINGDOM_LANDMARKS.forgePos.x + 1.3,
-      1.05,
-      KINGDOM_LANDMARKS.forgePos.z,
-    );
+    this.forgeGlow.position.set(KINGDOM_LANDMARKS.forgePos.x + 1.3, 1.05, KINGDOM_LANDMARKS.forgePos.z);
     this.group.add(this.forgeGlow);
 
-    const anvilBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.54, 0.54),
-      new THREE.MeshBasicMaterial({ color: darkSteel }),
-    );
+    const anvilBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.54, 0.54), ironMat);
     anvilBase.position.set(this.smithyPos.x - 0.1, 0.27, this.smithyPos.z);
-    this.group.add(anvilBase);
-
-    const anvilTop = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.26, 0.48),
-      new THREE.MeshBasicMaterial({ color: lightSteel }),
-    );
+    const anvilTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.26, 0.48), new THREE.MeshStandardMaterial({ color: 0x9aa2b2, roughness: 0.35, metalness: 0.8 }));
     anvilTop.position.set(this.smithyPos.x - 0.1, 0.65, this.smithyPos.z);
-    this.group.add(anvilTop);
+    this.group.add(anvilBase, anvilTop);
 
-    // 4. East Knights' Training Dummy (14.2, 0, -1.5)
+    // 6. East Knights' Training Dummy (14.2, 0, -1.5)
     this.dummyPivot.position.copy(this.dummyPos);
     this.group.add(this.dummyPivot);
 
@@ -136,7 +226,6 @@ export class HubProps {
       this.dummyPivot.add(m);
     };
 
-    // Base plinth + central timber post + cross arms + armored torso + helm
     addDummyPart(new THREE.CylinderGeometry(0.55, 0.65, 0.22, 8), '#454956', 0, 0.11, 0);
     addDummyPart(new THREE.CylinderGeometry(0.11, 0.13, 2.0, 6), '#604d4e', 0, 1.05, 0);
     addDummyPart(new THREE.BoxGeometry(1.35, 0.16, 0.16), '#604d4e', 0, 1.45, 0);
@@ -150,21 +239,75 @@ export class HubProps {
     ring.position.set(this.dummyPos.x, 0.04, this.dummyPos.z);
     this.group.add(ring);
 
-    // 5. NW Knights' Memorial Obelisk (triggers automatic memory flashback on approach!)
-    const obeliskBase = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.6), new THREE.MeshBasicMaterial({ color: darkSteel }));
+    // 7. NW Knights' Memorial Obelisk (triggers automatic memory flashback on approach!)
+    const obeliskBase = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.45, 1.65), stoneMat);
     obeliskBase.position.set(this.memorialPos.x, 0.22, this.memorialPos.z);
-    const obeliskShaft = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.1, 0.9), new THREE.MeshBasicMaterial({ color: lightSteel }));
-    obeliskShaft.position.set(this.memorialPos.x, 1.9, this.memorialPos.z);
+    const obeliskShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 3.2, 4), new THREE.MeshStandardMaterial({ color: 0x8b93a6, roughness: 0.55, metalness: 0.25 }));
+    obeliskShaft.rotation.y = Math.PI / 4;
+    obeliskShaft.position.set(this.memorialPos.x, 1.95, this.memorialPos.z);
     this.memorialGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshBasicMaterial({ color: goldColor }));
-    this.memorialGem.position.set(this.memorialPos.x, 3.9, this.memorialPos.z);
+    this.memorialGem.position.set(this.memorialPos.x, 4.05, this.memorialPos.z);
     this.group.add(obeliskBase, obeliskShaft, this.memorialGem);
 
-    // 6. SE Hidden Astral Rift Monolith (unlocks & enters Hidden Dungeon: Twin Echoes!)
-    const riftPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.68, 2.8, 6), new THREE.MeshBasicMaterial({ color: palColor('#2d1f47') }));
+    // 8. SE Hidden Astral Rift Monolith (unlocks & enters Hidden Dungeon: Twin Echoes!)
+    const riftPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.68, 2.8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x352254, roughness: 0.5, metalness: 0.35 }),
+    );
     riftPillar.position.set(this.secretShrinePos.x, 1.4, this.secretShrinePos.z);
-    this.secretRing = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 6, 18), new THREE.MeshBasicMaterial({ color: palColor('#a85cf0') }));
-    this.secretRing.position.set(this.secretShrinePos.x, 2.5, this.secretShrinePos.z);
+    this.secretRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.09, 8, 22),
+      new THREE.MeshBasicMaterial({ color: palColor('#a85cf0') }),
+    );
+    this.secretRing.position.set(this.secretShrinePos.x, 2.55, this.secretShrinePos.z);
     this.group.add(riftPillar, this.secretRing);
+
+    // 9. Atmospheric Golden Starlight Motes floating around Dawnstar Citadel
+    this.motesMesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.075, 0),
+      new THREE.MeshBasicMaterial({ color: goldColor, transparent: true, opacity: 0.85 }),
+      MOTE_COUNT,
+    );
+    this.motesMesh.frustumCulled = false;
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      const a = (i / MOTE_COUNT) * Math.PI * 2 + (i % 7) * 0.4;
+      const dist = 2.5 + ((i * 7.3) % 19.5);
+      this.moteSeeds.push({
+        x: Math.cos(a) * dist,
+        y: 0.9 + ((i * 1.37) % 4.2),
+        z: Math.sin(a) * dist,
+        phase: i * 1.13,
+        speed: 0.55 + (i % 5) * 0.14,
+        radius: 0.45 + (i % 3) * 0.25,
+      });
+    }
+    this.group.add(this.motesMesh);
+
+    // 10. Fountain Rising Sparkling Droplets
+    this.dropletsMesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.06, 0),
+      new THREE.MeshBasicMaterial({ color: palColor('#b8f0ff'), transparent: true, opacity: 0.85 }),
+      DROPLET_COUNT,
+    );
+    this.dropletsMesh.frustumCulled = false;
+    this.group.add(this.dropletsMesh);
+
+    // Optional CC0 Fantasy Town GLB set-dressing (auto-loads from public/models/env/ when present!)
+    const envGroup = new THREE.Group();
+    this.group.add(envGroup);
+    void populateEnvProps(envGroup, [
+      { asset: 'stall-red', x: -11.5, z: 7.5, yaw: 0.4, scale: 2.2 },
+      { asset: 'stall-green', x: 11.2, z: 8.2, yaw: -0.5, scale: 2.2 },
+      { asset: 'cart-high', x: -8.6, z: 14.5, yaw: 0.8, scale: 2.0 },
+      { asset: 'cart', x: 9.8, z: 15.2, yaw: -0.6, scale: 2.0 },
+      { asset: 'hedge-large', x: -6.2, z: 0, yaw: Math.PI / 2, scale: 2.1 },
+      { asset: 'hedge-large', x: 6.2, z: 0, yaw: Math.PI / 2, scale: 2.1 },
+      { asset: 'tree-high', x: -16.5, z: 12.5, yaw: 0.3, scale: 2.4 },
+      { asset: 'tree-high', x: 16.8, z: -12.2, yaw: 1.4, scale: 2.4 },
+    ]);
+
+    void darkSteel;
+    void lightSteel;
   }
 
   /** Called when the hero's sword, lightning, or fire tornado hits the Training Dummy. */
@@ -208,6 +351,26 @@ export class HubProps {
     this.flameCore.scale.set(0.95, flicker * 1.32, 0.95);
     this.flameCore.rotation.y = t * 2.5;
 
+    // Fountain expanding water ripple
+    const rip = (t * 0.55) % 1;
+    const rScale = 0.75 + rip * 1.35;
+    this.fountainRipple.scale.set(rScale, rScale, 1);
+    (this.fountainRipple.material as THREE.MeshBasicMaterial).opacity = (1 - rip) * 0.55;
+
+    // Gentle wind sway on Royal Avenue Banners
+    for (let i = 0; i < this.bannerCloths.length; i++) {
+      this.bannerCloths[i].rotation.x = Math.sin(t * 2.2 + i * 0.9) * 0.11;
+      this.bannerCloths[i].rotation.y = Math.cos(t * 1.6 + i * 1.3) * 0.08;
+    }
+
+    // South Gate twin braziers
+    for (let i = 0; i < this.southFlames.length; i++) {
+      const f = this.southFlames[i];
+      const sf = 0.88 + 0.24 * Math.sin(t * 15 + i * 2.1);
+      f.scale.set(1, sf * 1.25, 1);
+      f.rotation.y = t * 2.8 + i;
+    }
+
     const forgeFlicker = 0.8 + 0.3 * Math.sin(t * 19 + 1.2);
     this.forgeGlow.scale.set(forgeFlicker, forgeFlicker * 1.2, forgeFlicker);
     this.forgeGlow.rotation.y = -t * 3.1;
@@ -216,9 +379,40 @@ export class HubProps {
     this.portalRingInner.rotation.z = -t * 0.95;
     this.portalRingInner.rotation.y = Math.sin(t * 0.75) * 0.42;
     this.memorialGem.rotation.y = t * 1.8;
-    this.memorialGem.position.y = 3.9 + Math.sin(t * 3.0) * 0.14;
+    this.memorialGem.position.y = 4.05 + Math.sin(t * 3.0) * 0.14;
     this.secretRing.rotation.y = t * 1.4;
     this.secretRing.rotation.x = Math.sin(t * 2.1) * 0.45;
+
+    // Animate golden citadel motes
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      const s = this.moteSeeds[i];
+      const ang = t * s.speed + s.phase;
+      this.dummyObj.position.set(
+        s.x + Math.cos(ang) * s.radius,
+        s.y + Math.sin(ang * 1.3) * 0.45,
+        s.z + Math.sin(ang) * s.radius,
+      );
+      const sc = 0.65 + 0.45 * Math.sin(t * 3.2 + s.phase);
+      this.dummyObj.scale.setScalar(sc);
+      this.dummyObj.rotation.set(t + s.phase, t * 1.3, 0);
+      this.dummyObj.updateMatrix();
+      this.motesMesh.setMatrixAt(i, this.dummyObj.matrix);
+    }
+    this.motesMesh.instanceMatrix.needsUpdate = true;
+
+    // Animate fountain rising water-sparkle arcs
+    for (let i = 0; i < DROPLET_COUNT; i++) {
+      const u = (t * 0.85 + i / DROPLET_COUNT) % 1;
+      const a = (i / DROPLET_COUNT) * Math.PI * 2 + t * 0.3;
+      const r = 0.45 + u * 1.65;
+      const y = 0.55 + Math.sin(u * Math.PI) * 1.35;
+      this.dummyObj.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      this.dummyObj.scale.setScalar(Math.sin(u * Math.PI) * 1.15);
+      this.dummyObj.rotation.set(0, a, 0);
+      this.dummyObj.updateMatrix();
+      this.dropletsMesh.setMatrixAt(i, this.dummyObj.matrix);
+    }
+    this.dropletsMesh.instanceMatrix.needsUpdate = true;
 
     this.buildings.update(t);
 
