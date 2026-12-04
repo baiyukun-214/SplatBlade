@@ -1,12 +1,14 @@
 // Everything that decides how big a pixel is, and how the picture is drawn:
 //
 //   scene (Spark depthWrite: true + DepthTexture) ──▶ low-resolution target (2× art res)
+//         ──▶ optional HDR highlights and bloom from the scene target
 //         ──▶ pixel pass, once per art pixel ──▶ art-resolution picture
 //         ──▶ optional ImpactPostPass (shockwave / impact-frame) ──▶ artPost
 //         ──▶ nearest upscaling, once per device pixel ──▶ canvas
 
 import * as THREE from 'three';
 import { SparkRenderer } from '@sparkjsdev/spark';
+import { BloomPass } from './BloomPass';
 import { ImpactPostPass } from './ImpactPostPass';
 import { PixelPass } from './PixelPass';
 import { UpscalePass } from './UpscalePass';
@@ -23,6 +25,8 @@ export class PixelRenderer {
   readonly pass = new PixelPass();
   readonly impact = new ImpactPostPass();
   private readonly upscale = new UpscalePass();
+  private readonly bloom: BloomPass | null;
+  private combatBloom = false;
 
   /** Source samples per art pixel, per side. 2 = four samples per pixel. */
   readonly supersample: number;
@@ -36,11 +40,12 @@ export class PixelRenderer {
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    { cssPixel = 3, supersample = 2 } = {},
+    { cssPixel = 3, supersample = 2, bloom = true } = {},
   ) {
     THREE.ColorManagement.enabled = false;
     this.cssPixel = cssPixel;
     this.supersample = supersample >= 2 ? 2 : 1;
+    this.bloom = bloom ? new BloomPass() : null;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -83,6 +88,7 @@ export class PixelRenderer {
     this.target.setSize(this.artWidth * this.supersample, this.artHeight * this.supersample);
     this.art.setSize(this.artWidth, this.artHeight);
     this.artPost.setSize(this.artWidth, this.artHeight);
+    this.bloom?.resize(this.artWidth, this.artHeight);
     this.pass.setSizes(this.artWidth, this.artHeight, this.supersample);
     this.impact.setAspect(this.artWidth / Math.max(this.artHeight, 1));
     this.upscale.setScale(this.devicePixel);
@@ -96,6 +102,14 @@ export class PixelRenderer {
     this.pass.setCrisp(on);
   }
 
+  setExplorationPost(enabled: boolean): void {
+    this.pass.setFilmic(enabled);
+  }
+
+  setCombatBloom(active: boolean): void {
+    this.combatBloom = active;
+  }
+
   /** Starts a frame: the scene is drawn into the low-resolution target. */
   begin(): void {
     this.renderer.info.reset();
@@ -104,10 +118,11 @@ export class PixelRenderer {
     this.renderer.clear(true, true, false);
   }
 
-  /** Ends the frame: pixel pass → optional optical impact pass → nearest upscale. */
+  /** Ends the frame with color resolve, optical impact effects and nearest upscaling. */
   end(): void {
+    const bloom = this.pass.wantsBloom(this.combatBloom) ? this.bloom?.render(this.renderer, this.target.texture) : undefined;
     this.renderer.setRenderTarget(this.art);
-    this.pass.render(this.renderer, this.target.texture);
+    this.pass.render(this.renderer, this.target.texture, bloom);
 
     let finalTex = this.art.texture;
     if (this.impact.active) {
@@ -126,6 +141,7 @@ export class PixelRenderer {
     this.target.dispose();
     this.art.dispose();
     this.artPost.dispose();
+    this.bloom?.dispose();
     this.pass.dispose();
     this.impact.dispose();
     this.upscale.dispose();

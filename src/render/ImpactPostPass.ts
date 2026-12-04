@@ -10,6 +10,10 @@ const _projTmp = new THREE.Vector3();
 export class ImpactPostPass {
   readonly uniforms = {
     tDiffuse: { value: null as THREE.Texture | null },
+    tDepth: { value: null as THREE.DepthTexture | null },
+    uFocus: { value: 0 },
+    uClip: { value: new THREE.Vector2(0.5, 260) },
+    uArtPixel: { value: new THREE.Vector2(1, 1) },
     uTime: { value: 0 },
     uAspect: { value: 16 / 9 },
     uTargetUV: { value: new THREE.Vector2(0.5, 0.5) },
@@ -40,6 +44,10 @@ export class ImpactPostPass {
     fragmentShader: /* glsl */ `
       precision highp float;
       uniform sampler2D tDiffuse;
+      uniform sampler2D tDepth;
+      uniform float uFocus;
+      uniform vec2 uClip;
+      uniform vec2 uArtPixel;
       uniform float uTime;
       uniform float uAspect;
       uniform vec2 uTargetUV;
@@ -82,10 +90,25 @@ export class ImpactPostPass {
         return pow(max(0.0001, base), 3.0) * smoothstep(0.12, 0.36, r);
       }
 
+      vec3 sceneColor(vec2 uv) {
+        vec3 color = texture2D(tDiffuse, uv).rgb;
+        if (uFocus <= 0.0) return color;
+        float depth = texture2D(tDepth, uv).x;
+        float distance = uClip.x * uClip.y / mix(uClip.y, uClip.x, depth);
+        float blur = smoothstep(1.8, 7.5, abs(distance - uFocus));
+        if (blur <= 0.0) return color;
+        vec2 span = uArtPixel * (1.0 + 3.0 * blur);
+        vec3 surrounding = texture2D(tDiffuse, uv + vec2(span.x, 0.0)).rgb +
+                           texture2D(tDiffuse, uv - vec2(span.x, 0.0)).rgb +
+                           texture2D(tDiffuse, uv + vec2(0.0, span.y)).rgb +
+                           texture2D(tDiffuse, uv - vec2(0.0, span.y)).rgb;
+        return mix(color, surrounding * 0.25, blur * 0.54);
+      }
+
       void main() {
         float activeSum = uImpactFrame + uColorWash + uChroma + uFlash + uShockwaveStrength + uHeatHaze;
         if (activeSum <= 0.001) {
-          gl_FragColor = texture2D(tDiffuse, vUv);
+          gl_FragColor = vec4(sceneColor(vUv), 1.0);
           return;
         }
 
@@ -125,7 +148,7 @@ export class ImpactPostPass {
           col.g = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).g;
           col.b = texture2D(tDiffuse, clamp(uv - caOff, 0.001, 0.999)).b;
         } else {
-          col = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
+          col = sceneColor(clamp(uv, 0.001, 0.999));
         }
 
         // 4. Color wash & radial flash
@@ -181,6 +204,7 @@ export class ImpactPostPass {
 
   get active(): boolean {
     const u = this.uniforms;
+    if (u.uFocus.value > 0) return true;
     return (
       u.uImpactFrame.value +
         u.uColorWash.value +
@@ -194,6 +218,13 @@ export class ImpactPostPass {
 
   setAspect(aspect: number): void {
     this.uniforms.uAspect.value = aspect;
+  }
+
+  setFocus(distance: number, camera: THREE.PerspectiveCamera, depth: THREE.DepthTexture | null, width: number, height: number): void {
+    this.uniforms.uFocus.value = depth ? distance : 0;
+    this.uniforms.uClip.value.set(camera.near, camera.far);
+    this.uniforms.uArtPixel.value.set(1 / width, 1 / height);
+    this.uniforms.tDepth.value = depth;
   }
 
   setTargetWorldPos(worldPos: THREE.Vector3, camera: THREE.Camera): boolean {

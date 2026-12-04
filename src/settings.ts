@@ -4,7 +4,8 @@
 //   ?outline=0   no darker silhouette pixels
 //   ?quant=0     no palette snapping
 //   ?crisp=0     classic soft, blended Gaussians
-//   ?shadow=0    no contact shadow under the hero
+//   ?shadow=0    no hero contact or exploration directional shadows
+//   ?bloom=0     no exploration bloom
 //   ?detail=1    every surfel of the hero and Boss models instead of a share
 
 const params = new URLSearchParams(location.search);
@@ -21,6 +22,7 @@ export const settings = {
   quantise: flag('quant', false),
   crisp: flag('crisp', true),
   shadow: flag('shadow', true),
+  bloom: flag('bloom', true),
   /** Share of each converted model's surfels the game draws; 1.0 = full density for crisp 3D silhouettes. */
   modelDetail: Math.min(1, num('detail', 1.0)),
 };

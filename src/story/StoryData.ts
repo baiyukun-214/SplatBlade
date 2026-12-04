@@ -3,6 +3,8 @@
 // swordsmanship to save the town, enters Dawnstar Citadel as a Royal Knight, and
 // gradually uncovers that he was once the Kingdom's strongest Knight Commander.
 
+import type { BgmTheme } from '../core/BgmSynth';
+
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type EquipSlot = 'weapon' | 'armor' | 'relic' | 'spell';
 export type CharacterId = 'ash' | 'lyra' | 'bram' | 'silas';
@@ -328,6 +330,24 @@ export const ITEMS: Record<string, GearItem> = {
     stats: { atk: 28, crit: 24, cdReduce: 12 },
     slashPalette: ['#0c291a', '#1e6e46', '#48c77e', '#ecc453', '#ffffff'],
   },
+  forge_vow_talisman: {
+    id: 'forge_vow_talisman',
+    name: '熔炉誓约护符',
+    slot: 'relic',
+    rarity: 'legendary',
+    icon: '⚒',
+    desc: '【王都支线 · 炉火往事】布拉姆以当年星辉骑士团残刃重铸的誓约护符。+65 HP、+16 攻击、+12% 减伤。',
+    stats: { hp: 65, atk: 16, dmgReduce: 12 },
+  },
+  shattered_star_shard: {
+    id: 'shattered_star_shard',
+    name: '碎星残片护符',
+    slot: 'relic',
+    rarity: 'legendary',
+    icon: '✦',
+    desc: '【荒野事件 · 古遗迹共鸣】三年前原初星环坠落留下的共鸣残片，蕴藏惊人星力。+18 攻击、+18% 暴击、冷却 -14%。',
+    stats: { atk: 18, crit: 18, cdReduce: 14 },
+  },
 };
 
 export type CutsceneFocus =
@@ -354,6 +374,8 @@ export interface CutsceneCameraCue {
   yaw?: number;
   orbitSpeed?: number;
   shake?: number;
+  fov?: number;
+  lift?: number;
   mood?: 'normal' | 'flashback' | 'tense' | 'epic';
 }
 
@@ -365,6 +387,17 @@ export interface DialogueChoice {
   followUp: DialogueLine[];
 }
 
+export type StoryActorId = CharacterId | 'boss';
+
+export type CutsceneCue = { at?: number } & (
+  | { kind: 'face'; actor: StoryActorId; target: StoryActorId }
+  | { kind: 'step'; actor: StoryActorId; toward: StoryActorId; meters: number; duration?: number }
+  | { kind: 'pose'; actor: StoryActorId; pose: 'draw' | 'cast' | 'react' | 'idle' | 'attack' }
+  | { kind: 'sound'; sound: 'strike' | 'chime' | 'rumble' }
+  | { kind: 'flash'; intensity?: number }
+  | { kind: 'music'; theme: BgmTheme }
+);
+
 export interface DialogueLine {
   speaker: CharacterId | 'warden' | 'narrator';
   name: string;
@@ -372,6 +405,8 @@ export interface DialogueLine {
   text: string;
   banner?: string;
   camera?: CutsceneCameraCue;
+  cues?: readonly CutsceneCue[];
+  hold?: number;
   choices?: DialogueChoice[];
 }
 
@@ -380,57 +415,89 @@ export const PROLOGUE_INTRO_SCRIPT: DialogueLine[] = [
     speaker: 'narrator',
     name: '晨星历 · 序章：碎星之后的第三年',
     side: 'center',
-    text: '三年前，悬浮于王都之巅的原初星环骤然崩裂。被称为“王国之盾”的星辉骑士团在一夜之间全军覆没，连团长也尸骨无存……',
+    text: '晨星历四百一十二年，钟楼敲了四下。王都公报说，星辉骑士团当夜擅启星环，全团伏诛。有人记得，第四下响起以前，钟已经坠落。',
+    hold: 0.9,
+    cues: [
+      { kind: 'music', theme: 'none' },
+      { at: 0.3, kind: 'sound', sound: 'chime' },
+    ],
     camera: { focus: [0, 1.5, 0], distance: 38, pitchDeg: 34, yaw: -0.55, orbitSpeed: 0.14, mood: 'flashback' },
   },
   {
     speaker: 'narrator',
     name: '边境小镇 · 残星荒原',
     side: 'center',
-    text: '你在最偏远的边境废墟里被人拖出瓦砾，睁开眼时却记不起自己的名字——唯独掌心死死攥着半枚被火灼黑的星辉旧徽。',
+    text: '三年后，边境废墟。莱拉从瓦砾下拉出一个人。他连自己的名字都要问她，右手却攥着半枚烧焦的骑士徽章。',
     camera: { focus: 'ash', distance: 15, pitchDeg: 22, yaw: 0.35, orbitSpeed: 0.08, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉（边境奥术学者）',
     side: 'right',
-    text: '艾什！别发呆了——快把剑拔出来！北边古遗迹的封印刚刚碎了！',
-    camera: { focus: 'ash', distance: 13.5, pitchDeg: 20, yaw: -0.3, orbitSpeed: 0.06, shake: 0.35, mood: 'tense' },
+    text: '艾什，先别拔剑。听见了吗？那声音跟你昏过去时数的钟声一样。',
+    hold: 0.7,
+    cues: [
+      { kind: 'face', actor: 'lyra', target: 'ash' },
+      { at: 0.2, kind: 'face', actor: 'ash', target: 'lyra' },
+    ],
+    camera: { focus: 'lyra', distance: 13.5, pitchDeg: 21, yaw: -0.23, fov: 28, lift: 0.2, orbitSpeed: 0, mood: 'normal' },
   },
   {
     speaker: 'narrator',
     name: '大地剧震',
     side: 'center',
-    text: '低沉的金属摩擦声撕裂夜雾。一尊沉睡百年的黑曜石巨像挣断锁链，胸腔中燃起炽烈如熔炉的星核赤炎，缓缓抬起巨剑！',
-    camera: { focus: 'boss', distance: 19, pitchDeg: 18, yaw: 0.25, orbitSpeed: -0.1, shake: 0.72, mood: 'tense' },
+    text: '巨像拖着断链穿出雾幕。第一记重踏落下，镇上的吊灯一盏接一盏熄灭。',
+    hold: 0.75,
+    cues: [
+      { kind: 'sound', sound: 'rumble' },
+      { at: 0.2, kind: 'flash', intensity: 0.35 },
+    ],
+    camera: { focus: 'boss', distance: 19, pitchDeg: 18, yaw: 0.25, fov: 32, lift: 0.65, orbitSpeed: 0, mood: 'tense' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '那是旧纪元的「遗迹守卫」！怎么会突然苏醒……再这样下去，整座边境小镇都会被它碾成平地！',
+    text: '镇民还没过桥。我能维持一道屏障，你说一声，我就撤。',
     camera: { focus: 'boss', distance: 26, pitchDeg: 28, yaw: -0.2, orbitSpeed: 0.08, mood: 'tense' },
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '……真奇怪。我明明连昨天吃过什么都记不太清，可刚才那阵震动传过来时，我的左手已经自己按在了剑柄上。',
-    camera: { focus: 'ash', distance: 12.5, pitchDeg: 18, yaw: 0.45, orbitSpeed: 0.06, mood: 'epic' },
+    text: '它举剑前要数三下……我为什么知道？',
+    hold: 0.8,
+    cues: [
+      { kind: 'face', actor: 'ash', target: 'boss' },
+      { at: 0.2, kind: 'pose', actor: 'ash', pose: 'draw' },
+      { at: 0.32, kind: 'sound', sound: 'strike' },
+    ],
+    camera: { focus: 'ash', distance: 11.5, pitchDeg: 17, yaw: 0.35, fov: 23, lift: 0.32, orbitSpeed: 0, mood: 'tense' },
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '呼吸、步距、重心下沉半寸……身体比大脑更早认出了怎么对付这种大家伙。莱拉，退到石柱后面去。',
-    camera: { focus: 'ash', distance: 14, pitchDeg: 22, yaw: -0.4, orbitSpeed: 0.09, mood: 'epic' },
+    text: '莱拉，退一步。桥上还有人。等它看着我，你再把屏障抬起来。',
+    hold: 0.85,
+    cues: [
+      { kind: 'step', actor: 'lyra', toward: 'boss', meters: -0.8, duration: 0.55 },
+      { at: 0.18, kind: 'step', actor: 'ash', toward: 'boss', meters: 1.1, duration: 0.65 },
+    ],
+    camera: { focus: 'ash', distance: 13, pitchDeg: 21, yaw: -0.25, fov: 27, lift: 0.25, orbitSpeed: 0, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '等等，我跟你一起上！我的星盘能测出它的魔力破绽——记住，站到敌人侧后方能打出夹击，削空它的金色韧性条就能让它陷入 1.8 倍易伤的 BREAK 状态！',
-    camera: { focus: [0, 1.0, 0], distance: 29, pitchDeg: 36, yaw: 0, orbitSpeed: 0.05, mood: 'normal' },
+    text: '我会等你的信号。万一你又认错了什么，我喊你的名字。',
+    hold: 0.6,
+    cues: [
+      { kind: 'face', actor: 'lyra', target: 'boss' },
+      { at: 0.1, kind: 'pose', actor: 'lyra', pose: 'cast' },
+      { kind: 'music', theme: 'battle' },
+    ],
+    camera: { focus: 'lyra', distance: 13, pitchDeg: 23, yaw: 0.2, fov: 29, lift: 0.15, orbitSpeed: 0, mood: 'normal' },
   },
 ];
 
@@ -439,28 +506,38 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
     speaker: 'narrator',
     name: '边境遗迹 · 失传剑技重现',
     side: 'center',
-    text: '最后一记天雷与烈焰剑弧贯穿黑曜巨像的星核。崩碎的金尘如流星雨般洒满夜空，远处的火把队列正急速赶来。',
-    camera: { focus: 'boss', distance: 24, pitchDeg: 26, yaw: 0.35, orbitSpeed: 0.12, mood: 'epic' },
+    text: '巨像俯身落进碎石。铁链终于停住，镇子的孩子从桥墩底下爬了出来。',
+    hold: 0.75,
+    cues: [
+      { kind: 'sound', sound: 'rumble' },
+      { kind: 'music', theme: 'none' },
+    ],
+    camera: { focus: 'boss', distance: 22, pitchDeg: 25, yaw: 0.35, fov: 31, lift: 0.3, orbitSpeed: 0, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '艾什……你刚才最后一剑收势时，剑锋划出的那道“逆星弧光”……我在王室密档的残页里见过插图！',
+    text: '艾什。刚才那一剑，我在王室密档见过。画旁边有句批注：持此剑式者，应即送回王都。',
     camera: { focus: 'ash', distance: 13.5, pitchDeg: 20, yaw: -0.35, orbitSpeed: 0.07, mood: 'normal' },
   },
   {
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '密档里的剑法？我只是顺着本能挥出去的……',
-    camera: { focus: 'ash', distance: 12, pitchDeg: 18, yaw: 0.25, orbitSpeed: 0.05, mood: 'normal' },
+    text: '你提起过我的徽章，唯独没提这句。你当时就认出我了吗？',
+    hold: 0.65,
+    cues: [
+      { kind: 'face', actor: 'ash', target: 'lyra' },
+      { at: 0.22, kind: 'pose', actor: 'ash', pose: 'react' },
+    ],
+    camera: { focus: 'ash', distance: 11.7, pitchDeg: 17, yaw: 0.36, fov: 25, lift: 0.25, orbitSpeed: 0, mood: 'tense' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '那是三年前随「星辉骑士团」一同失传的镇团剑技！赶来增援的王室传令官亲眼看到了那一剑——他刚发来紧急征召令，破格任命你为王国骑兵，即刻入驻「晨星王都」！',
+    text: '我认出了徽章。你人还没醒，我们就接到搜捕令。现在他们换了一张纸，叫征召。',
     banner: 'NEW PARTY MEMBER · 奥术学者「莱拉」正式同行！',
     camera: { focus: 'ash', distance: 17, pitchDeg: 24, yaw: 0.15, orbitSpeed: 0.1, mood: 'epic' },
   },
@@ -468,19 +545,19 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
     speaker: 'ash',
     name: '艾什',
     side: 'left',
-    text: '晨星王都……听到这个名字，胸口竟然有点发闷。既然三年前的答案埋在那座城里，那我就亲自走一趟。',
+    text: '那就回去问问。问完了，谁欠谁一条命，我们自己算。',
     camera: { focus: 'ash', distance: 14, pitchDeg: 21, yaw: -0.2, orbitSpeed: 0.06, mood: 'normal' },
   },
   {
     speaker: 'lyra',
     name: '莱拉',
     side: 'right',
-    text: '我也跟你一起进王都！顺便帮你盯着那些心思深沉的王室议会老家伙。出发前，巨像胸口掉出的这枚炽热星核，你要怎么处置？',
+    text: '走之前，把巨像胸口的星核处置了。隔着手套都能感觉到它在跳。',
     banner: '解锁主城「晨星王都」· 获得传说武器「晨星断罪大剑」',
     camera: { focus: 'boss', distance: 18, pitchDeg: 25, yaw: 0, orbitSpeed: 0.08, mood: 'epic' },
     choices: [
       {
-        label: '以星光净化星核，献给晨星王都守护民众',
+        label: '净化星核，让它成为边境的灯',
         sub: '获得传说护符「晨星守护印」（闪避回血 +30HP +10%减伤）',
         rewardItemId: 'sanctum_seal',
         choiceTag: 'purify',
@@ -489,13 +566,13 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
             speaker: 'lyra',
             name: '莱拉',
             side: 'right',
-            text: '狂暴的星火在你掌心里温顺得像一盏灯……艾什，你过去一定是个把百姓看得比命还重的人。走吧，晨星王都就在前方！',
+            text: '它安静了。交给我吧。进了王都，让征召你的人先把那份旧搜捕令拿出来。',
             camera: { focus: 'ash', distance: 16, pitchDeg: 22, yaw: 0.3, orbitSpeed: 0.09, mood: 'epic' },
           },
         ],
       },
       {
-        label: '直接汲取星核中的狂暴战意，唤醒沉睡本能',
+        label: '汲取星核，追索闪回里的旧事',
         sub: '获得传说护符「碎星逆刃核心」（攻击+10 暴击+20% 冷却-22%）',
         rewardItemId: 'void_heart',
         choiceTag: 'absorb',
@@ -504,8 +581,14 @@ export const PROLOGUE_VICTORY_SCRIPT: DialogueLine[] = [
             speaker: 'ash',
             name: '艾什',
             side: 'left',
-            text: '……唔！一瞬间眼前全是燃烧的钟楼和断裂的蓝金战旗！不管三年前是谁把我们推下深渊，没有力量就查不到真相。出发，去晨星王都！',
-            camera: { focus: 'ash', distance: 12.5, pitchDeg: 18, yaw: -0.4, orbitSpeed: 0.12, shake: 0.4, mood: 'flashback' },
+            text: '刚才我看见了钟楼。有人递给我一方印。我好像伸手接了。',
+            hold: 0.75,
+            cues: [
+              { kind: 'flash', intensity: 0.4 },
+              { at: 0.21, kind: 'sound', sound: 'chime' },
+              { at: 0.15, kind: 'pose', actor: 'ash', pose: 'react' },
+            ],
+            camera: { focus: 'ash', distance: 11.5, pitchDeg: 17, yaw: -0.25, fov: 23, lift: 0.3, orbitSpeed: 0, mood: 'flashback' },
           },
         ],
       },

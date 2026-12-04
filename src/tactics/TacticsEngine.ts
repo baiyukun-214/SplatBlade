@@ -220,6 +220,20 @@ export class TacticsEngine {
     for (const u of this.units) {
       if (u.visual.ownedByTactics) {
         this.unitGroup.remove(u.visual.root);
+        if (u.visual.hdGlb) {
+          u.visual.hdGlb.dispose();
+        } else if (u.visual.model) {
+          u.visual.model.mesh.dispose();
+        } else {
+          const materials = new Set<THREE.Material>();
+          u.visual.root.traverse((object) => {
+            const mesh = object as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            mesh.geometry.dispose();
+            for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+          });
+          for (const material of materials) material.dispose();
+        }
       }
     }
     this.units = [];
@@ -238,18 +252,14 @@ export class TacticsEngine {
         visual = this.createProceduralEnemyVisual(bp.modelId.split(':')[1] as 'grunt' | 'caster' | 'brute', bp.accentColor);
         this.unitGroup.add(visual.root);
       } else {
-        // Priority #1: HD 3D Cel-Shaded GLB (`public/models/<id>.glb`), Priority #2: Full-density .psf/.rig.glb (e.g. kael.psf / sera.psf)
+        // Priority #1: HD 3D Cel-Shaded GLB (`public/models/<id>.glb` or stylized 41-bone rig), Priority #2: .psf fallback
         const hdGlb = await tryLoadHdGlbActor(bp.id, bp.modelHeight);
         if (hdGlb) {
           this.unitGroup.add(hdGlb.root);
           visual = {
             root: hdGlb.root,
+            hdGlb,
             ownedByTactics: true,
-            updateProcedural: (_t, moving, hitFlash) => {
-              hdGlb.flashUniform.value = hitFlash > 0 ? Math.min(1, hitFlash / 0.16) : 0;
-              hdGlb.playPose(moving ? 'run' : 'idle');
-              hdGlb.update(0.016);
-            },
           };
         } else {
           const model = await fetchModel(bp.modelId, { height: bp.modelHeight, detail: settings.modelDetail }).catch(() => null);
@@ -766,6 +776,7 @@ export class TacticsEngine {
     }
 
     caster.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
+    caster.visual.hdGlb?.playPose('attack', true);
     const aoeTiles = this.grid.getSkillAoe({ gx: caster.gx, gz: caster.gz }, targetTile, sk.shape, sk.aoeSize);
     const castWorldPos = this.grid.gridToWorld(targetTile.gx, targetTile.gz);
     this.actionFocusPos.copy(castWorldPos);
@@ -837,8 +848,11 @@ export class TacticsEngine {
           }
           this.faceTowards(ally, victim.gx, victim.gz);
           ally.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
+          ally.visual.hdGlb?.playPose('attack', true);
           const fDir = victim.visual.root.position.clone().sub(ally.visual.root.position).setY(0).normalize();
-          this.deps.combatVfx.triggerSlash(ally.visual.root.position, fDir, this.deps.camera, 3, victim.visual.root.position, ally.slashPalette);
+          this.deps.combatVfx.triggerSlash(
+            ally.visual.root.position, fDir, this.deps.camera, 3, victim.visual.root.position, ally.slashPalette, ally.visual.hdGlb?.sockets,
+          );
           const fDmg = Math.round(ally.atk * 0.72 * (victim.broken ? 1.8 : 1.0));
           this.applyDamage(victim, fDmg, 18, true, `夹击(${ally.name}) `);
           this.scheduleAfter(0.42, onComplete);
@@ -858,15 +872,15 @@ export class TacticsEngine {
 
     switch (sk.vfx) {
       case 'slash':
-        this.deps.combatVfx.triggerTacticsSlash(castWorldPos, dir, this.deps.camera, caster.slashPalette, sk.spCost > 0);
+        this.deps.combatVfx.triggerTacticsSlash(castWorldPos, dir, this.deps.camera, caster.slashPalette, sk.spCost > 0, caster.visual.hdGlb?.sockets);
         applyEffects();
         break;
       case 'frost_burst':
-        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, false);
+        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, false, caster.visual.hdGlb?.sockets);
         applyEffects();
         break;
       case 'frost_exec':
-        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, true);
+        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, true, caster.visual.hdGlb?.sockets);
         this.scheduleAfter(0.45, applyEffects);
         break;
       case 'lightning':
@@ -1294,11 +1308,17 @@ export class TacticsEngine {
         if (u.dead) continue;
         if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
         const moving = this.walkAnim?.unit === u;
-        if (!moving && u.visual.anim?.finished) {
-          u.visual.anim.pose('idle');
+        if (u.visual.hdGlb) {
+          u.visual.hdGlb.flashUniform.value = u.hitFlash > 0 ? Math.min(1, u.hitFlash / 0.16) : 0;
+          if (moving) u.visual.hdGlb.playPose('run');
+          u.visual.hdGlb.update(dt);
+        } else {
+          if (!moving && u.visual.anim?.finished) {
+            u.visual.anim.pose('idle');
+          }
+          u.visual.rig?.update(t);
+          u.visual.updateProcedural?.(t, moving, u.hitFlash);
         }
-        u.visual.rig?.update(t);
-        u.visual.updateProcedural?.(t, moving, u.hitFlash);
       }
     }
 

@@ -21,6 +21,10 @@ export class BgmSynth {
   private stepTimer = 0;
   private victoryPlayed = false;
 
+  get currentTheme(): BgmTheme {
+    return this.theme;
+  }
+
   setTheme(theme: BgmTheme): void {
     if (this.theme === theme) return;
     this.theme = theme;

@@ -5,12 +5,14 @@
 // - 4 Articulated 3D Patrolling Enemy Squads (明雷巡逻怪) with armor, capes, glowing weapons & aggro rings
 // - 3 Ornate 3D Iron-Banded Treasure Chests with golden light beams & smooth lid-open animation
 // - NE Secret Cave Astral Rift (22, 0, -18) with orbiting rune stones & swirling violet vortex
-// - 60 drifting meadow pollen & northern frost motes across the 80m wilderness
+// - Southern fireflies and snowfall on the northern road
 
 import * as THREE from 'three';
-import { WILDERNESS_LANDMARKS, wildernessFloorY } from '../authoring/wildernessLayout';
-import { populateEnvProps } from './EnvAssetKit';
+import { WILDERNESS_LANDMARKS, WILDERNESS_ROCKS, WILDERNESS_TREES, wildernessFloorY } from '../authoring/wildernessLayout';
+import { EnvironmentAssets, type EnvPlacement } from './EnvAssetKit';
+import { tryLoadHdGlbActor, type HdGlbActor } from './HdGlbActor';
 import type { ChapterEncounter } from '../tactics/TacticsTypes';
+import { ExplorationParticles, StarVortex } from '../vfx/ExplorationFx';
 
 function palColor(hex: string): THREE.Color {
   const c = new THREE.Color(hex);
@@ -19,8 +21,6 @@ function palColor(hex: string): THREE.Color {
   c.b = Math.pow(c.b, 2.2);
   return c;
 }
-
-const WILD_MOTE_COUNT = 60;
 
 export interface WildernessChest {
   id: string;
@@ -44,6 +44,7 @@ export interface WildernessPatrol {
   defeated: boolean;
   root: THREE.Group;
   weapon: THREE.Mesh;
+  actor?: HdGlbActor;
   aggroRing: THREE.Mesh;
   encounter: ChapterEncounter;
 }
@@ -64,16 +65,20 @@ export class WildernessManager {
   readonly chests: WildernessChest[] = [];
   readonly patrols: WildernessPatrol[] = [];
 
+  private readonly assets = new EnvironmentAssets();
+  private disposed = false;
   private readonly campFlameOuter: THREE.Mesh;
   private readonly campFlameInner: THREE.Mesh;
+  private readonly campLight = new THREE.PointLight(0xff8e48, 15, 7, 2);
+  private readonly campSparks = new ExplorationParticles('sparks');
+  private readonly snow = new ExplorationParticles('snow', wildernessFloorY);
+  private readonly fireflies = new ExplorationParticles('fireflies', wildernessFloorY);
   private readonly caveRingOuter: THREE.Mesh;
   private readonly caveRingInner: THREE.Mesh;
+  private readonly caveVortex = new StarVortex(1.52, 0xa56bff, 1.15);
   private readonly returnRing: THREE.Mesh;
   private readonly ruinShards: THREE.Mesh[] = [];
   private readonly ruinRuneRing: THREE.Mesh;
-  private readonly motesMesh: THREE.InstancedMesh;
-  private readonly moteSeeds: Array<{ x: number; y: number; z: number; phase: number; speed: number }> = [];
-  private readonly dummyObj = new THREE.Object3D();
   private patrolCooldown = 0;
 
   constructor() {
@@ -97,20 +102,23 @@ export class WildernessManager {
     // 1. Traveler's Campfire (-12, 0, 12): Stone Ring + Stacked Firewood + Layered Flame + Lantern Post
     const campGroup = new THREE.Group();
     campGroup.position.copy(WILDERNESS_SPOTS.campPos);
+    const firewood = new THREE.Group();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), stoneMat);
       st.position.set(Math.cos(a) * 1.05, 0.16, Math.sin(a) * 1.05);
       st.scale.set(1.1, 0.75, 0.9);
-      campGroup.add(st);
+      firewood.add(st);
     }
     for (let i = 0; i < 3; i++) {
       const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.35, 6), woodMat);
       log.rotation.z = Math.PI / 2 - 0.18;
       log.rotation.y = (i / 3) * Math.PI;
       log.position.y = 0.22;
-      campGroup.add(log);
+      firewood.add(log);
     }
+    campGroup.add(firewood);
+    this.fitProp(campGroup, 'village-bonfire', { w: 2.25, h: 0.55, d: 2.25 }, [firewood]);
     this.campFlameOuter = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.46, 0),
       new THREE.MeshBasicMaterial({ color: palColor('#ff6e24') }),
@@ -121,6 +129,7 @@ export class WildernessManager {
       new THREE.MeshBasicMaterial({ color: palColor('#ffe36e') }),
     );
     this.campFlameInner.position.y = 0.68;
+    this.campLight.position.y = 0.85;
     // Traveler's hanging lantern post beside campfire
     const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 6), woodMat);
     lPost.position.set(1.9, 1.3, -1.2);
@@ -128,7 +137,7 @@ export class WildernessManager {
     lArm.position.set(1.55, 2.48, -1.2);
     const lLamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color: palColor('#ffd86b') }));
     lLamp.position.set(1.22, 2.2, -1.2);
-    campGroup.add(this.campFlameOuter, this.campFlameInner, lPost, lArm, lLamp);
+    campGroup.add(this.campFlameOuter, this.campFlameInner, this.campLight, this.campSparks.points, lPost, lArm, lLamp);
     this.group.add(campGroup);
 
     // 2. Central Shattered-Star Ruin Plaza (0, 0, -4): Glowing Starlight Rune Circle + Levitating Crystal Shards!
@@ -182,8 +191,10 @@ export class WildernessManager {
       new THREE.MeshBasicMaterial({ color: palColor('#ffda66') }),
     );
     this.caveRingInner.position.set(0, 2.15, 0);
-    caveGroup.add(cavePillarL, cavePillarR, caveLintel, this.caveRingOuter, this.caveRingInner);
+    this.caveVortex.mesh.position.set(0, 2.15, 0.04);
+    caveGroup.add(cavePillarL, cavePillarR, caveLintel, this.caveRingOuter, this.caveRingInner, this.caveVortex.mesh);
     this.group.add(caveGroup);
+    this.fitProp(caveGroup, 'castle-arch', { w: 5.6, h: 4.6, d: 1.65 }, [cavePillarL, cavePillarR, caveLintel]);
 
     // 4. South Return Gate to Dawnstar Citadel (0, 0, 34.5)
     const returnGroup = new THREE.Group();
@@ -289,41 +300,83 @@ export class WildernessManager {
       this.patrols.push(this.createPatrol(p.id, p.name, p.anchor, p.color, p.encounter));
     }
 
-    // 7. 60 Drifting Golden Pollen / Frost Motes across the 80m Wilderness
-    this.motesMesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(0.08, 0),
-      new THREE.MeshBasicMaterial({ color: palColor('#e8f6ff'), transparent: true, opacity: 0.78 }),
-      WILD_MOTE_COUNT,
-    );
-    this.motesMesh.frustumCulled = false;
-    for (let i = 0; i < WILD_MOTE_COUNT; i++) {
-      const a = (i / WILD_MOTE_COUNT) * Math.PI * 2 + (i % 9) * 0.35;
-      const dist = 4 + ((i * 11.7) % 33);
-      const x = Math.cos(a) * dist;
-      const z = Math.sin(a) * dist;
-      this.moteSeeds.push({
-        x,
-        y: wildernessFloorY(x, z) + 0.9 + ((i * 1.9) % 3.8),
-        z,
-        phase: i * 1.4,
-        speed: 0.45 + (i % 4) * 0.15,
-      });
-    }
-    this.group.add(this.motesMesh);
+    this.group.add(this.snow.points, this.fireflies.points);
 
-    // Optional CC0 Nature & Ruins GLB set-dressing (auto-loads from public/models/env/ when present!)
+    // Rich CC0 Nature, Ruins & Camp GLB set-dressing synced with wildernessLayout.ts
     const envGroup = new THREE.Group();
     this.group.add(envGroup);
     const wp = (x: number, z: number) => wildernessFloorY(x, z);
-    void populateEnvProps(envGroup, [
-      { asset: 'cart', x: -9.2, y: wp(-9.2, 13.8), z: 13.8, yaw: 0.6, scale: 2.1 },
-      { asset: 'pillar-stone', x: -4.8, y: wp(-4.8, -8.8), z: -8.8, yaw: 0.3, scale: 2.6 },
-      { asset: 'pillar-stone', x: 4.8, y: wp(4.8, -8.8), z: -8.8, yaw: -0.3, scale: 2.6 },
-      { asset: 'rock-large', x: -18.5, y: wp(-18.5, 16.0), z: 16.0, yaw: 0.9, scale: 2.5 },
-      { asset: 'rock-large', x: 18.2, y: wp(18.2, 11.5), z: 11.5, yaw: 1.7, scale: 2.4 },
-      { asset: 'tree-crooked', x: -19.5, y: wp(-19.5, -8.0), z: -8.0, yaw: 0.4, scale: 2.6 },
-      { asset: 'tree-high', x: 16.0, y: wp(16.0, 22.0), z: 22.0, yaw: 1.2, scale: 2.6 },
-    ]);
+    const envPlacements: EnvPlacement[] = [
+      // Traveler's Campfire supply wagon, green merchant canopy & windbreak bushes
+      { asset: 'village-wagon', x: -9.0, y: wp(-9.0, 14.0), z: 14.0, yaw: 0.65, targetHeight: 1.62 },
+      { asset: 'village-stall-board', x: -15.4, y: wp(-15.4, 10.6), z: 10.6, yaw: 0.55, targetHeight: 2.65 },
+      { asset: 'village-wagon', x: -14.1, y: wp(-14.1, 14.8), z: 14.8, yaw: -0.4, targetHeight: 1.22 },
+      { asset: 'village-barrel', x: -14.1, y: wp(-14.1, 13.2), z: 13.2, yaw: -0.25, targetHeight: 0.78 },
+      { asset: 'fern-verge', x: -16.2, y: wp(-16.2, 11.3), z: 11.3, yaw: 0.2, targetHeight: 0.61 },
+      { asset: 'shrub-verge', x: -16.8, y: wp(-16.8, 13.0), z: 13.0, yaw: 1.2, targetHeight: 1.25 },
+      // Central Shattered-Star Ruin Plaza colonnade (upright + weathered tilted ancient pillars)
+      { asset: 'castle-pillar', x: -5.2, y: wp(-5.2, -9.2), z: -9.2, yaw: 0.3, targetHeight: 4.1 },
+      { asset: 'castle-pillar', x: 5.2, y: wp(5.2, -9.2), z: -9.2, yaw: -0.3, targetHeight: 4.2 },
+      { asset: 'castle-pillar', x: -5.6, y: wp(-5.6, 1.4), z: 1.4, yaw: 0.8, rotZ: 0.14, targetHeight: 3.4 },
+      { asset: 'castle-pillar', x: 5.6, y: wp(5.6, 1.4), z: 1.4, yaw: -0.6, rotX: -0.1, targetHeight: 3.6 },
+      { asset: 'castle-pillar', x: -7.8, y: wp(-7.8, -4.0), z: -4.0, yaw: 1.2, rotZ: -0.18, targetHeight: 2.9 },
+      { asset: 'castle-pillar', x: 7.8, y: wp(7.8, -4.0), z: -4.0, yaw: -1.1, targetHeight: 3.5 },
+      // South Royal Road entrance flanking stone waymarkers & hedges
+      { asset: 'castle-pillar', x: -4.2, y: wp(-4.2, 27.0), z: 27.0, yaw: 0, targetHeight: 3.0 },
+      { asset: 'castle-pillar', x: 4.2, y: wp(4.2, 27.0), z: 27.0, yaw: 0, targetHeight: 3.0 },
+      { asset: 'shrub-verge', x: -5.5, y: wp(-5.5, 31.5), z: 31.5, yaw: 0.2, targetHeight: 1.2 },
+      { asset: 'shrub-verge', x: 5.5, y: wp(5.5, 31.5), z: 31.5, yaw: -0.2, targetHeight: 1.2 },
+      // NE Secret Cave dramatic cliff rocks & ancient rift pillars
+      { asset: 'castle-pillar', x: 18.6, y: wp(18.6, -19.2), z: -19.2, yaw: 0.6, targetHeight: 3.8, tint: 0xd0d8f0 },
+      { asset: 'castle-pillar', x: 24.6, y: wp(24.6, -15.4), z: -15.4, yaw: -0.5, targetHeight: 3.7, tint: 0xd0d8f0 },
+      { asset: 'boulder-slab', x: 18.4, y: wp(18.4, -22.6) - 0.15, z: -22.6, yaw: 0.4, targetHeight: 3.2, tint: 0xcfe2f7 },
+      { asset: 'boulder-slab', x: 26.8, y: wp(26.8, -15.0) - 0.15, z: -15.0, yaw: -0.7, targetHeight: 3.1, tint: 0xcfe2f7 },
+    ];
+
+    // Select broadleaf trees for the valley and conifers for the frost road.
+    for (let i = 0; i < WILDERNESS_TREES.length; i++) {
+      const t = WILDERNESS_TREES[i];
+      envPlacements.push({
+        asset: t.frost ? (i % 2 === 0 ? 'pine-highland' : 'pine-slender') : (i % 3 === 0 ? 'twisted-oak' : 'oak-canopy'),
+        x: t.x,
+        y: wp(t.x, t.z) - 0.12,
+        z: t.z,
+        yaw: (i * 1.618) % (Math.PI * 2),
+        targetHeight: (t.inside ? 4.8 : 6.4) * t.scale,
+        tint: t.frost ? 0xcce4f8 : i % 3 === 0 ? 0xeef5dc : undefined,
+        castShadow: t.inside && i % 2 === 0,
+      });
+    }
+
+    // Select sculptural 3D boulders synced to inner WILDERNESS_ROCKS
+    for (let i = 0; i < WILDERNESS_ROCKS.length; i += 2) {
+      const rk = WILDERNESS_ROCKS[i];
+      if (!rk.inside) continue;
+      envPlacements.push({
+        asset: i % 4 === 0 ? 'boulder-moss' : 'boulder-slab',
+        x: rk.x,
+        y: wp(rk.x, rk.z) - 0.18,
+        z: rk.z,
+        yaw: rk.yaw,
+        targetHeight: Math.max(1.4, rk.ry * 1.45),
+        tint: rk.frost ? 0xd2e6fa : 0xe4e8dc,
+      });
+    }
+
+    void this.assets.populate(envGroup, envPlacements);
+  }
+
+  private fitProp(
+    parent: THREE.Group,
+    name: string,
+    size: { w: number; h: number; d: number },
+    placeholders: readonly THREE.Object3D[],
+  ): void {
+    void this.assets.fitted(name, size).then((asset) => {
+      if (!asset || this.disposed) return;
+      for (const placeholder of placeholders) placeholder.visible = false;
+      parent.add(asset);
+    });
   }
 
   private createChest(
@@ -373,7 +426,20 @@ export class WildernessManager {
 
     g.add(body, bandL, bandR, clasp, lid, beacon, beam);
     this.group.add(g);
-    return { id, label, itemId, pos: pos.clone(), opened: false, lid, beacon, beam };
+    const chest = { id, label, itemId, pos: pos.clone(), opened: false, lid, beacon, beam };
+    void this.assets.fitted('dungeon-chest', { w: 1.28, h: 0.93, d: 0.88 }).then((asset) => {
+      const hinge = asset?.getObjectByName('ChestTop');
+      if (!asset || !hinge || this.disposed) return;
+      g.add(asset);
+      const lidPivot = new THREE.Group();
+      lidPivot.position.copy(asset.worldToLocal(hinge.getWorldPosition(new THREE.Vector3())));
+      asset.add(lidPivot);
+      lidPivot.attach(hinge);
+      lidPivot.rotation.x = lid.rotation.x;
+      chest.lid = lidPivot;
+      body.visible = bandL.visible = bandR.visible = clasp.visible = lid.visible = false;
+    });
+    return chest;
   }
 
   private createPatrol(
@@ -418,10 +484,12 @@ export class WildernessManager {
     aggroRing.rotation.x = -Math.PI / 2;
     aggroRing.position.y = 0.08;
 
-    root.add(torso, pauldronL, pauldronR, cape, helm, visor, weapon, aggroRing);
+    const placeholder = new THREE.Group();
+    placeholder.add(torso, pauldronL, pauldronR, cape, helm, visor, weapon);
+    root.add(placeholder, aggroRing);
     this.group.add(root);
 
-    return {
+    const patrol: WildernessPatrol = {
       id,
       name,
       anchor: anchor.clone(),
@@ -435,6 +503,18 @@ export class WildernessManager {
       aggroRing,
       encounter,
     };
+    void tryLoadHdGlbActor('patrol', 1.82).then((actor) => {
+      if (!actor) return;
+      if (this.disposed) {
+        actor.dispose();
+        return;
+      }
+      placeholder.visible = false;
+      root.add(actor.root);
+      patrol.actor = actor;
+      actor.playPose('walk');
+    });
+    return patrol;
   }
 
   setVisible(on: boolean, hasBakedDio: boolean): void {
@@ -476,10 +556,15 @@ export class WildernessManager {
     this.campFlameOuter.scale.set(1, 0.9 + 0.28 * Math.sin(t * 14), 1);
     this.campFlameInner.rotation.y = -t * 3.6;
     this.campFlameInner.scale.set(1, 0.85 + 0.35 * Math.cos(t * 18), 1);
+    this.campLight.intensity = 16 + 3.5 * Math.sin(t * 9.3) + 2.2 * Math.sin(t * 17.9);
+    this.campLight.position.x = 0.11 * Math.sin(t * 2.7);
+    this.campLight.position.z = 0.09 * Math.cos(t * 3.1);
+    this.campSparks.update(t);
 
     this.caveRingOuter.rotation.z = t * 0.9;
     this.caveRingInner.rotation.z = -t * 1.4;
     this.caveRingInner.rotation.y = Math.sin(t * 1.2) * 0.45;
+    this.caveVortex.update(t);
     this.returnRing.rotation.z = -t * 0.65;
 
     // Central Shattered-Star Ruin Plaza levitating crystal shards
@@ -498,21 +583,8 @@ export class WildernessManager {
       }
     }
 
-    // Drift wilderness pollen & frost motes
-    for (let i = 0; i < WILD_MOTE_COUNT; i++) {
-      const s = this.moteSeeds[i];
-      const ang = t * s.speed + s.phase;
-      this.dummyObj.position.set(
-        s.x + Math.cos(ang) * 1.1,
-        s.y + Math.sin(ang * 1.2) * 0.55,
-        s.z + Math.sin(ang) * 1.1,
-      );
-      this.dummyObj.scale.setScalar(0.6 + 0.45 * Math.sin(t * 2.6 + s.phase));
-      this.dummyObj.rotation.set(t + s.phase, t * 0.9, 0);
-      this.dummyObj.updateMatrix();
-      this.motesMesh.setMatrixAt(i, this.dummyObj.matrix);
-    }
-    this.motesMesh.instanceMatrix.needsUpdate = true;
+    this.snow.update(t);
+    this.fireflies.update(t);
 
     if (this.patrolCooldown > 0) this.patrolCooldown = Math.max(0, this.patrolCooldown - dt);
 
@@ -526,7 +598,8 @@ export class WildernessManager {
       p.root.rotation.y = Math.atan2(-(nx - p.pos.x), -(nz - p.pos.z));
       p.pos.set(nx, gy, nz);
       p.root.position.set(nx, gy + Math.abs(Math.sin(t * 6)) * 0.1, nz);
-      p.weapon.rotation.y = t * 2.2;
+      if (p.actor) p.actor.update(dt * 0.62);
+      else p.weapon.rotation.y = t * 2.2;
       const ringPulse = 0.96 + 0.08 * Math.sin(t * 4.5);
       p.aggroRing.scale.set(ringPulse, ringPulse, 1);
 
@@ -542,6 +615,12 @@ export class WildernessManager {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.assets.dispose();
+    for (const patrol of this.patrols) {
+      patrol.actor?.root.removeFromParent();
+      patrol.actor?.dispose();
+    }
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();

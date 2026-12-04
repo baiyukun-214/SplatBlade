@@ -1,10 +1,9 @@
-// HD 3D Skeletal GLB Character Loader with Cel/Toon Shading & PixelPass True-Color Passthrough.
-// Drop any rigged `.glb` (from Tripo3D, Meshy, Rodin, VRoid, or Mixamo) into
-// `public/models/<id>.glb` (e.g. `ash.glb`, `lyra.glb`, `bram.glb`, `silas.glb`, `kael.glb`, `sera.glb`, `boss.glb`)
-// and the game automatically upgrades that character to crisp full-color cel-shaded 3D!
+// Loads authored GLB actors for exploration, cutscenes and tactics.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { applyActorMaterial, attachActorOutline, createActorOutlineMaterial } from './ActorMaterials';
+import { attachStylizedCharacterMeshes, CHARACTER_LOOKS } from './StylizedCharacterBuilder';
 
 const loader = new GLTFLoader();
 const availabilityCache = new Map<string, Promise<boolean>>();
@@ -23,151 +22,407 @@ async function glbExists(url: string): Promise<boolean> {
   return cached;
 }
 
-/** Upgrades a standard GLB material with crisp cel-shading + warm rim light + alpha=2.0 true-color marker. */
-function applyHdToonShader(mat: THREE.Material, flashUniform: { value: number }): void {
-  const std = mat as THREE.MeshStandardMaterial;
-  if (std.isMeshStandardMaterial) {
-    std.roughness = Math.max(0.55, std.roughness ?? 0.7);
-    std.metalness = Math.min(0.35, std.metalness ?? 0.1);
-  }
-  mat.blending = THREE.NoBlending;
-  mat.transparent = false;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFlash = flashUniform;
-    shader.fragmentShader = `uniform float uFlash;\n` + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <dithering_fragment>',
-      `#include <dithering_fragment>
-       // Subtle 3-band cel-shading & rim lift + white-gold hit-flash
-       float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-       float cel = mix(0.82, 1.12, smoothstep(0.18, 0.65, lum));
-       gl_FragColor.rgb = clamp(gl_FragColor.rgb * cel, 0.0, 1.0);
-       if (uFlash > 0.01) {
-         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.94, 0.75), clamp(uFlash, 0.0, 1.0));
-       }
-       // Alpha = 2.0 tells PixelPass (HalfFloat target) to render full true-color HD 3D!
-       gl_FragColor.a = 2.0;`,
-    );
-  };
-  mat.needsUpdate = true;
+interface WeaponSpec {
+  nodes: readonly string[];
+  axis?: 'y' | 'z';
+  trail?: boolean;
 }
+
+interface ActorAsset {
+  weapon: WeaponSpec;
+  offhand?: WeaponSpec;
+  cape?: string;
+  hide?: readonly string[];
+  eyes?: string;
+}
+
+const ACTOR_ASSETS: Readonly<Partial<Record<string, ActorAsset>>> = {
+  ash: { weapon: { nodes: ['2H_Sword'] }, cape: 'Knight_Cape', hide: ['Knight_Helmet'] },
+  lyra: { weapon: { nodes: ['2H_Staff', '1H_Wand'] }, cape: 'Mage_Cape' },
+  bram: { weapon: { nodes: ['2H_Axe'] }, cape: 'Barbarian_Cape' },
+  silas: { weapon: { nodes: ['Knife'] }, offhand: { nodes: ['Knife_Offhand'] }, cape: 'Rogue_Cape' },
+  kael: { weapon: { nodes: ['2H_Bow', '2H_Crossbow'], axis: 'z' }, cape: 'Rogue_Cape' },
+  patrol: { weapon: { nodes: ['1H_Sword'] }, eyes: 'Skeleton_Warrior_Eyes' },
+  sera: {
+    weapon: { nodes: ['1H_Hammer', '1H_Sword'] },
+    offhand: { nodes: ['Badge_Shield', 'Rectangle_Shield'], trail: false },
+    cape: 'Knight_Cape',
+  },
+  boss: {
+    weapon: { nodes: ['2H_Mace', '2H_Sword', '2H_Axe', 'Skeleton_Warrior_Sword', '1H_Sword'] },
+    offhand: { nodes: ['Skeleton_Warrior_Shield', 'Round_Shield'], trail: false },
+    eyes: 'Skeleton_Warrior_Eyes',
+  },
+};
+
+function findNode(model: THREE.Group, names: readonly string[]): THREE.Object3D | undefined {
+  for (const name of names) {
+    const node = model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+    if (node) return node;
+  }
+  return undefined;
+}
+
+function isWithin(node: THREE.Object3D, parent: THREE.Object3D): boolean {
+  for (let current: THREE.Object3D | null = node; current; current = current.parent) {
+    if (current === parent) return true;
+  }
+  return false;
+}
+
+function addSocket(parent: THREE.Object3D, name: string, position = new THREE.Vector3()): THREE.Object3D {
+  const socket = new THREE.Object3D();
+  socket.name = name;
+  socket.position.copy(position);
+  parent.add(socket);
+  return socket;
+}
+
+function addWeaponTip(weapon: THREE.Object3D | undefined, axis: 'y' | 'z' = 'y'): THREE.Object3D | undefined {
+  if (!weapon) return undefined;
+  weapon.updateWorldMatrix(true, true);
+  const bounds = new THREE.Box3();
+  const local = new THREE.Matrix4().copy(weapon.matrixWorld).invert();
+  const meshBounds = new THREE.Box3();
+  const transform = new THREE.Matrix4();
+  weapon.traverseVisible((part) => {
+    const mesh = part as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    if (mesh.geometry.boundingBox) {
+      transform.multiplyMatrices(local, mesh.matrixWorld);
+      bounds.union(meshBounds.copy(mesh.geometry.boundingBox).applyMatrix4(transform));
+    }
+  });
+  if (bounds.isEmpty()) return undefined;
+  const tip = bounds.getCenter(new THREE.Vector3());
+  tip[axis] = bounds.max[axis];
+  return addSocket(weapon, 'BladeTip', tip);
+}
+
+export interface ActorSockets {
+  readonly weaponBase?: THREE.Object3D;
+  readonly weaponTip?: THREE.Object3D;
+  readonly offhandBase?: THREE.Object3D;
+  readonly offhandTip?: THREE.Object3D;
+  readonly cast?: THREE.Object3D;
+  readonly head?: THREE.Object3D;
+}
+
+function bindEquipment(model: THREE.Group, name: string, asset: ActorAsset | undefined, bundled: boolean): {
+  sockets: ActorSockets;
+  held: THREE.Object3D[];
+} {
+  const rightHand = findNode(model, ['handslot.r', 'RightHandSocket', 'mixamorigRightHand']);
+  const leftHand = findNode(model, ['handslot.l', 'LeftHandSocket', 'mixamorigLeftHand']);
+  const weapon = findNode(model, asset?.weapon.nodes ?? []);
+  const offhand = findNode(model, asset?.offhand?.nodes ?? []);
+
+  if (bundled && (weapon || offhand)) {
+    for (const slot of [rightHand, leftHand]) {
+      for (const part of slot?.children ?? []) {
+        if ((part as THREE.Mesh).isMesh) part.visible = part === weapon || part === offhand;
+      }
+    }
+    for (const hidden of asset?.hide ?? []) {
+      const node = findNode(model, [hidden]);
+      if (node) node.visible = false;
+    }
+  }
+
+  const weaponTip = findNode(model, ['WeaponTrailTip', 'WeaponTip', 'BladeTip', 'Muzzle'])
+    ?? addWeaponTip(weapon, asset?.weapon.axis);
+  const offhandTip = findNode(model, ['OffhandTrailTip', 'OffhandTip'])
+    ?? (asset?.offhand?.trail === false ? undefined : addWeaponTip(offhand, asset?.offhand?.axis));
+  return {
+    sockets: {
+      weaponBase: findNode(model, ['WeaponTrailBase', 'WeaponBase', 'BladeBase']) ?? weapon ?? rightHand,
+      weaponTip,
+      offhandBase: findNode(model, ['OffhandTrailBase', 'OffhandBase']) ?? offhand ?? leftHand,
+      offhandTip,
+      cast: findNode(model, ['CastSocket', 'SpellSocket', 'Muzzle'])
+        ?? (name === 'lyra' || name === 'kael' ? weaponTip : undefined)
+        ?? rightHand,
+      head: findNode(model, ['LookSocket', 'EyeLine', 'head', 'Head', 'mixamorigHead']),
+    },
+    held: [rightHand, leftHand, weapon, offhand].filter((node) => node !== undefined),
+  };
+}
+
+export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'dash' | 'dead' | 'draw' | 'cast' | 'react';
 
 export interface HdGlbActor {
   readonly root: THREE.Group;
   readonly mixer: THREE.AnimationMixer;
   readonly clips: string[];
   readonly flashUniform: { value: number };
-  playPose(pose: 'idle' | 'run' | 'walk' | 'attack' | 'dash' | 'dead', forceRestart?: boolean): void;
+  readonly sockets: ActorSockets;
+  readonly assetSource: 'override' | 'bundled' | 'rig';
+  readonly isExternalOverride: boolean;
+  playPose(pose: ActorPose, forceRestart?: boolean): void;
+  setGaze(worldTarget: THREE.Vector3 | null): void;
   update(dt: number): void;
   dispose(): void;
 }
 
-const POSE_PATTERNS: Record<string, RegExp[]> = {
-  idle: [/idle/i, /stand/i, /breathe/i],
-  run: [/run/i, /sprint/i, /walk/i],
-  walk: [/walk/i, /run/i],
-  attack: [/attack/i, /slash/i, /swing/i, /strike/i, /cast/i, /punch/i, /skill/i],
-  dash: [/dodge/i, /roll/i, /dash/i, /jump/i, /run/i],
-  dead: [/death/i, /die/i, /fall/i],
+const DEFAULT_POSE_PATTERNS: Record<ActorPose, RegExp[]> = {
+  idle: [/^Idle$/, /^Idle_Combat$/, /idle/i, /stand/i, /breathe/i],
+  run: [/^Running_A$/, /^Running_B$/, /run/i, /sprint/i, /walk/i],
+  walk: [/^Walking_A$/, /^Running_A$/, /walk/i, /run/i],
+  backstep: [/^Walking_Backwards$/, /step.*back|walk.*back/i, /^Walking_A$/],
+  attack: [/^1H_Melee_Attack_Slice_Diagonal$/, /^2H_Melee_Attack_Slice$/, /attack/i, /slash/i, /swing/i, /strike/i, /cast/i],
+  dash: [/^Dodge_Forward$/, /dodge/i, /roll/i, /dash/i, /jump/i, /run/i],
+  dead: [/^Death_A$/, /death/i, /die/i, /fall/i],
+  draw: [/^Draw(?:_Weapon)?$/i, /^Equip(?:_Weapon)?$/i, /^Block$/, /^2H_Melee_Idle$/, /draw|equip|guard|combat.?idle/i],
+  cast: [/^Spellcast_Raise$/, /^Spellcast_Shoot$/, /^Spellcast_Long$/, /spell|cast/i],
+  react: [/^Hit_A$/, /^Hit_B$/, /^Dodge_Backward$/, /recoil|stagger|flinch|hurt/i],
 };
 
-/**
- * Attempts to load `public/models/<name>.glb` and normalize it to `targetHeight` metres
- * with feet grounded at y=0 and cel-shaded true-color materials.
- * Returns null if `public/models/<name>.glb` does not exist yet.
- */
+const RETURN_TO_IDLE = new Set<ActorPose>(['attack', 'dash', 'draw', 'cast', 'react']);
+
+const ROLE_ATTACK_PATTERNS: Record<string, RegExp[]> = {
+  ash: [/^2H_Melee_Attack_Slice$/, /^1H_Melee_Attack_Slice_Diagonal$/, /^2H_Melee_Attack_Chop$/],
+  lyra: [/^Spellcast_Shoot$/, /^Spellcast_Raise$/, /^Spellcasting$/],
+  bram: [/^2H_Melee_Attack_Chop$/, /^2H_Melee_Attack_Spin$/, /^1H_Melee_Attack_Chop$/],
+  silas: [/^Dualwield_Melee_Attack_Slice$/, /^Dualwield_Melee_Attack_Stab$/, /^1H_Melee_Attack_Stab$/],
+  kael: [/^2H_Ranged_Shoot$/, /^1H_Ranged_Shoot$/, /^2H_Ranged_Aiming$/],
+  sera: [/^1H_Melee_Attack_Chop$/, /^1H_Melee_Attack_Stab$/, /^Block_Attack$/],
+  boss: [/^2H_Melee_Attack_Chop$/, /^1H_Melee_Attack_Jump_Chop$/, /^2H_Melee_Attack_Spin$/],
+};
+
+function normalizeAndBindActor(
+  model: THREE.Group,
+  animations: THREE.AnimationClip[],
+  name: string,
+  targetHeight: number,
+  assetSource: HdGlbActor['assetSource'],
+): HdGlbActor {
+  const root = new THREE.Group();
+  const flashUniform = { value: 0 };
+  const asset = ACTOR_ASSETS[name];
+  const bundled = assetSource === 'bundled';
+  const { sockets, held } = bindEquipment(model, name, asset, bundled);
+  const visual = new THREE.Group();
+  visual.rotation.y = Math.PI;
+  visual.add(model);
+  root.add(visual);
+  root.updateMatrixWorld(true);
+
+  // Fit the visible body to the gameplay height. Oversized weapons and hidden variants
+  // otherwise change the actor's scale and move the ground pivot away from their feet.
+  const bounds = new THREE.Box3();
+  const meshBounds = new THREE.Box3();
+  const visibleMeshes: THREE.Mesh[] = [];
+  const eyes = bundled && asset?.eyes ? findNode(model, [asset.eyes]) : undefined;
+  model.traverseVisible((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    visibleMeshes.push(mesh);
+    if (!held.some((prop) => isWithin(mesh, prop))) {
+      const skinned = mesh as THREE.SkinnedMesh;
+      if (skinned.isSkinnedMesh) skinned.computeBoundingBox();
+      else if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const localBounds = skinned.isSkinnedMesh ? skinned.boundingBox : mesh.geometry.boundingBox;
+      if (localBounds) bounds.union(meshBounds.copy(localBounds).applyMatrix4(mesh.matrixWorld));
+    }
+    if (eyes && isWithin(mesh, eyes)) {
+      const eyeMaterial = (material: THREE.Material): THREE.Material => {
+        const physical = material as THREE.MeshStandardMaterial;
+        if (!physical.isMeshStandardMaterial) return material;
+        const copy = physical.clone();
+        copy.emissive.setRGB(0.68, 0.27, 0.08);
+        copy.emissiveIntensity = 0.55;
+        return copy;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(eyeMaterial) : eyeMaterial(mesh.material);
+    }
+  });
+  if (bounds.isEmpty()) bounds.setFromObject(model);
+  const height = bounds.max.y - bounds.min.y;
+  if (height > 1e-4 && Number.isFinite(height)) {
+    const scale = targetHeight / height;
+    const center = bounds.getCenter(new THREE.Vector3());
+    visual.scale.setScalar(scale);
+    visual.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+  }
+
+  const outline = createActorOutlineMaterial();
+  const shadedMaterials = new Set<THREE.Material>();
+  for (const mesh of visibleMeshes) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mesh.castShadow = materials.some((part) => !part.transparent || part.alphaTest > 0);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    for (const material of materials) {
+      if (shadedMaterials.has(material)) continue;
+      applyActorMaterial(material, flashUniform);
+      shadedMaterials.add(material);
+    }
+    if (bundled && mesh !== eyes) attachActorOutline(mesh, outline);
+  }
+
+  const cape = bundled && asset?.cape ? findNode(model, [asset.cape]) : undefined;
+  const capeHasAnimation = cape && animations.some((clip) => clip.tracks.some((track) => track.name.startsWith(`${cape.name}.`)));
+  const capeRest = cape && !capeHasAnimation ? cape.rotation.clone() : undefined;
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = new Map<string, THREE.AnimationAction>();
+  const clips: string[] = [];
+  for (const clip of animations) {
+    clips.push(clip.name);
+    actions.set(clip.name, mixer.clipAction(clip));
+  }
+
+  let currentAction: THREE.AnimationAction | null = null;
+  let currentPose: ActorPose = 'idle';
+  let oneShotReturnTimer = 0;
+  let actorTime = 0;
+  const head = sockets.head as THREE.Bone | undefined;
+  const gazeTarget = new THREE.Vector3();
+  const localGaze = new THREE.Vector3();
+  const headPose = new THREE.Quaternion();
+  const gazeRotation = new THREE.Quaternion();
+  const gazeAxis = new THREE.Vector3();
+  let gazeActive = false;
+  let gazeApplied = false;
+
+  const clearGazePose = () => {
+    if (head && gazeApplied) head.quaternion.copy(headPose);
+    gazeApplied = false;
+  };
+
+  const findClip = (pose: ActorPose): THREE.AnimationAction | null => {
+    const pats =
+      pose === 'attack' && ROLE_ATTACK_PATTERNS[name]
+        ? [...ROLE_ATTACK_PATTERNS[name], ...DEFAULT_POSE_PATTERNS.attack]
+        : DEFAULT_POSE_PATTERNS[pose];
+    for (const re of pats) {
+      const hit = clips.find((n) => re.test(n));
+      if (hit) return actions.get(hit) ?? null;
+    }
+    if (pose === 'draw' || pose === 'cast' || pose === 'react') return findClip('idle');
+    return actions.get(clips[0]) ?? null;
+  };
+
+  const playPose: HdGlbActor['playPose'] = (pose, forceRestart = false) => {
+    if (pose === currentPose && !forceRestart) return;
+    const next = findClip(pose);
+    if (!next) return;
+    const returnsToIdle = RETURN_TO_IDLE.has(pose);
+    const isOneShot = returnsToIdle || pose === 'dead';
+    next.setLoop(isOneShot ? THREE.LoopOnce : THREE.LoopRepeat, isOneShot ? 1 : Infinity);
+    next.clampWhenFinished = pose === 'dead';
+    next.timeScale = pose === 'attack' ? 1.65 : pose === 'dash' ? 1.45 : 1.0;
+    if (forceRestart || isOneShot) next.reset();
+    // A finished cross-fade disables its previous action, including reusable idle loops.
+    next.enabled = true;
+    next.paused = false;
+    if (currentAction && currentAction !== next) {
+      currentAction.crossFadeTo(next, isOneShot ? 0.08 : 0.16, false);
+    }
+    next.play();
+    currentAction = next;
+    currentPose = pose;
+    oneShotReturnTimer = returnsToIdle ? next.getClip().duration / Math.max(0.5, next.timeScale) : 0;
+  };
+
+  playPose('idle', true);
+
+  return {
+    root,
+    mixer,
+    clips,
+    flashUniform,
+    sockets,
+    assetSource,
+    isExternalOverride: assetSource === 'override',
+    playPose,
+    setGaze: (target) => {
+      gazeActive = target !== null;
+      if (target) gazeTarget.copy(target);
+      else clearGazePose();
+    },
+    update: (dt: number) => {
+      clearGazePose();
+      mixer.update(dt);
+      actorTime += dt;
+      if (gazeActive && head?.isBone && head.parent) {
+        const direction = root.worldToLocal(localGaze.copy(gazeTarget));
+        const turn = THREE.MathUtils.clamp(Math.atan2(-direction.x, -direction.z), -0.37, 0.37);
+        head.parent.getWorldQuaternion(gazeRotation).invert();
+        gazeAxis.set(0, 1, 0).applyQuaternion(gazeRotation);
+        headPose.copy(head.quaternion);
+        head.quaternion.premultiply(gazeRotation.setFromAxisAngle(gazeAxis, turn));
+        gazeApplied = true;
+      }
+      if (cape && capeRest) {
+        const running = currentPose === 'run' || currentPose === 'dash';
+        cape.rotation.x = capeRest.x - (running ? 0.14 : 0.0) + Math.sin(actorTime * (running ? 6.1 : 2.6)) * 0.045;
+        cape.rotation.z = capeRest.z + Math.sin(actorTime * 2.8) * 0.025;
+      }
+      if (oneShotReturnTimer > 0) {
+        oneShotReturnTimer -= dt;
+        if (oneShotReturnTimer <= 0 && RETURN_TO_IDLE.has(currentPose)) {
+          playPose('idle');
+        }
+      }
+    },
+    dispose: () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>([outline]);
+      const textures = new Set<THREE.Texture>();
+      const skeletons = new Set<THREE.Skeleton>();
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        geometries.add(m.geometry);
+        for (const material of Array.isArray(m.material) ? m.material : [m.material]) materials.add(material);
+        const skinned = m as THREE.SkinnedMesh;
+        if (skinned.isSkinnedMesh) skeletons.add(skinned.skeleton);
+      });
+      for (const material of materials) {
+        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value as THREE.Texture);
+        material.dispose();
+      }
+      for (const geometry of geometries) geometry.dispose();
+      for (const texture of textures) texture.dispose();
+      for (const skeleton of skeletons) skeleton.dispose();
+    },
+  };
+}
+
 export async function tryLoadHdGlbActor(name: string, targetHeight: number): Promise<HdGlbActor | null> {
-  const url = `/models/${name}.glb`;
-  if (!(await glbExists(url))) return null;
+  // Custom drop-in models take precedence over the shipped assets.
+  const overrideUrl = `/models/${name}.glb`;
+  if (await glbExists(overrideUrl)) {
+    try {
+      const gltf = await loader.loadAsync(overrideUrl);
+      return normalizeAndBindActor(gltf.scene, gltf.animations, name, targetHeight, 'override');
+    } catch {
+      // The default model can still load if a customization cannot be parsed.
+    }
+  }
+
+  if (ACTOR_ASSETS[name]) {
+    try {
+      const gltf = await loader.loadAsync(`/models/actors/${name}.glb`);
+      return normalizeAndBindActor(gltf.scene, gltf.animations, name, targetHeight, 'bundled');
+    } catch {
+      // The rig fallback also permits starting with an incomplete local asset directory.
+    }
+  }
+
+  const look = CHARACTER_LOOKS[name];
+  if (!look) return null;
+  const rigUrl = `/models/${look.rigFile}.rig.glb`;
+  if (!(await glbExists(rigUrl))) return null;
 
   try {
-    const gltf = await loader.loadAsync(url);
-    const root = new THREE.Group();
-    const model = gltf.scene;
-    const flashUniform = { value: 0 };
-
-    model.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.frustumCulled = false;
-      if (Array.isArray(mesh.material)) {
-        mesh.material.forEach((m) => applyHdToonShader(m, flashUniform));
-      } else if (mesh.material) {
-        applyHdToonShader(mesh.material, flashUniform);
-      }
-    });
-
-    // Auto-normalize scale & anchor feet cleanly to y=0
-    model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model);
-    const size = box.getSize(new THREE.Vector3());
-    const scale = size.y > 1e-4 ? targetHeight / size.y : 1;
-    model.scale.setScalar(scale);
-    model.updateMatrixWorld(true);
-    const scaledBox = new THREE.Box3().setFromObject(model);
-    const center = scaledBox.getCenter(new THREE.Vector3());
-    model.position.set(-center.x, -scaledBox.min.y, -center.z);
-    // Align standard +Z facing glTF models to SplatBlade's -Z forward
-    model.rotation.y = Math.PI;
-    root.add(model);
-
-    const mixer = new THREE.AnimationMixer(model);
-    const actions = new Map<string, THREE.AnimationAction>();
-    const clips: string[] = [];
-    for (const clip of gltf.animations) {
-      clips.push(clip.name);
-      actions.set(clip.name, mixer.clipAction(clip));
-    }
-
-    let currentAction: THREE.AnimationAction | null = null;
-    let currentPose = '';
-
-    const findClip = (pose: string): THREE.AnimationAction | null => {
-      const pats = POSE_PATTERNS[pose] ?? [];
-      for (const re of pats) {
-        const hit = clips.find((n) => re.test(n));
-        if (hit) return actions.get(hit) ?? null;
-      }
-      return clips.length > 0 ? (actions.get(clips[0]) ?? null) : null;
-    };
-
-    const playPose: HdGlbActor['playPose'] = (pose, forceRestart = false) => {
-      if (pose === currentPose && !forceRestart) return;
-      const next = findClip(pose);
-      if (!next) return;
-      const isOneShot = pose === 'attack' || pose === 'dash' || pose === 'dead';
-      next.setLoop(isOneShot ? THREE.LoopOnce : THREE.LoopRepeat, isOneShot ? 1 : Infinity);
-      next.clampWhenFinished = pose === 'dead';
-      if (forceRestart) next.reset();
-      if (currentAction && currentAction !== next) {
-        currentAction.crossFadeTo(next, 0.14, false);
-      }
-      next.play();
-      currentAction = next;
-      currentPose = pose;
-    };
-
-    playPose('idle', true);
-
-    return {
-      root,
-      mixer,
-      clips,
-      flashUniform,
-      playPose,
-      update: (dt: number) => mixer.update(dt),
-      dispose: () => {
-        mixer.stopAllAction();
-        root.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (m.geometry) m.geometry.dispose();
-          if (m.material) {
-            if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
-            else m.material.dispose();
-          }
-        });
-      },
-    };
+    const gltf = await loader.loadAsync(rigUrl);
+    attachStylizedCharacterMeshes(gltf.scene, name);
+    return normalizeAndBindActor(gltf.scene, gltf.animations, name, targetHeight, 'rig');
   } catch {
     return null;
   }

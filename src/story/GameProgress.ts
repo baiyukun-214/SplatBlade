@@ -29,6 +29,9 @@ export interface SaveData {
   secretShrineCleared: boolean;
   openedChests: string[];
   wildernessCaveCleared: boolean;
+  wildernessRuinsSeen: boolean;
+  wildernessCaveIntroSeen: boolean;
+  bramForgeSidequestDone: boolean;
   hubTourSeen: boolean;
   wildernessTourSeen: boolean;
 }
@@ -92,6 +95,9 @@ function defaultSave(): SaveData {
     secretShrineCleared: false,
     openedChests: [],
     wildernessCaveCleared: false,
+    wildernessRuinsSeen: false,
+    wildernessCaveIntroSeen: false,
+    bramForgeSidequestDone: false,
     hubTourSeen: false,
     wildernessTourSeen: false,
   };

@@ -11,6 +11,9 @@ const SOLID_ALPHA = 0.95;
 export class PixelPass {
   private readonly uniforms = {
     source: { value: null as THREE.Texture | null },
+    bloomSource: { value: null as THREE.Texture | null },
+    bloomOn: { value: false },
+    filmicOn: { value: false },
     lowRes: { value: new THREE.Vector2(1, 1) },
     ss: { value: 2 },
     outline: { value: 1 },
@@ -32,6 +35,7 @@ export class PixelPass {
   private readonly material = new THREE.ShaderMaterial({
     uniforms: this.uniforms,
     glslVersion: THREE.GLSL3,
+    toneMapped: false,
     depthTest: false,
     depthWrite: false,
     vertexShader: /* glsl */ `
@@ -44,6 +48,8 @@ export class PixelPass {
     fragmentShader: /* glsl */ `
       precision highp float;
       uniform sampler2D source;
+      uniform sampler2D bloomSource;
+      uniform bool bloomOn, filmicOn;
       uniform vec2 lowRes;
       uniform float quantise, crisp, ss, outline;
       uniform vec3 palette[${MAX_COLOURS}];
@@ -57,8 +63,19 @@ export class PixelPass {
       in vec2 vUv;
       out vec4 fragColor;
 
+      #include <tonemapping_pars_fragment>
+
+      bool useFilmic() {
+        return filmicOn && quantise < 0.5;
+      }
+
+      vec3 workingColor(vec3 displayColor) {
+        return useFilmic() ? sRGBTransferEOTF(vec4(displayColor, 1.0)).rgb : displayColor;
+      }
+
       vec4 texel(vec2 t) {
         vec4 s = texture(source, (t + 0.5) / (lowRes * ss));
+        if (useFilmic()) return s;
         if (s.a > 1.5) return vec4(pow(max(s.rgb, vec3(0.0)), vec3(1.0 / 2.2)), s.a);
         if (s.a > 0.0) s.rgb = pow(max(s.rgb / s.a, vec3(0.0)), vec3(1.0 / 2.2)) * s.a;
         return s;
@@ -182,7 +199,7 @@ export class PixelPass {
         for (int i = 0; i < 4; i++) {
           if (i >= N) break;
           smp[i] = texel(N == 1 ? cell : cell * 2.0 + vec2(float(i - (i / 2) * 2), float(i / 2)));
-          sum += smp[i];
+          sum += useFilmic() ? vec4(smp[i].rgb, min(smp[i].a, 1.0)) : smp[i];
           if (smp[i].a > 1.5) hdSum += vec4(smp[i].rgb, 1.0);
           else if (smp[i].a > ${SOLID_ALPHA}) solidSum += vec4(smp[i].rgb / smp[i].a, 1.0);
         }
@@ -194,7 +211,7 @@ export class PixelPass {
           // True-color HD-2D paper sprite: preserve exact pixel art palette & outlines!
           col = hdSum.rgb / hdSum.a;
         } else if (crisp < 0.5) {
-          vec3 bg = voidSky(cell);
+          vec3 bg = workingColor(voidSky(cell));
           col = sum.rgb + bg * (1.0 - clamp(sum.a, 0.0, 1.0));
           if (quantise > 0.5) col = palette[nearest(col, false)];
         } else if (cov >= 0.5) {
@@ -228,15 +245,22 @@ export class PixelPass {
         } else {
           float a = clamp(sum.a, 0.0, 1.0);
           if (a < 0.3) {
-            col = voidSky(cell);
+            col = workingColor(voidSky(cell));
           } else {
-            col = background * (1.0 - a) + sum.rgb;
+            col = workingColor(background) * (1.0 - a) + sum.rgb;
             if (quantise > 0.5) col = haze(sum.rgb / max(a, 1e-4), a);
           }
         }
 
-        // HD-2D Filmic Finishing: warm golden-hour highlights, cool twilight shadows, subtle bloom lift & soft vignette
-        if (quantise < 0.5) {
+        if (useFilmic()) {
+          vec2 uv = (cell + 0.5) / lowRes;
+          if (bloomOn) col += texture(bloomSource, uv).rgb * 0.22;
+          vec2 edge = (uv - 0.5) * 2.0;
+          float vignette = 1.0 - 0.12 * smoothstep(0.36, 1.8, dot(edge, edge));
+          // Resolve HDR before writing the display-encoded art buffer used by the impact pass.
+          col = sRGBTransferOETF(vec4(ACESFilmicToneMapping(max(col, 0.0) * 0.72), 1.0)).rgb * vignette;
+        } else if (quantise < 0.5) {
+          // Keep the existing battle grade and compatibility with the pixel-art palette controls.
           float luma = dot(col, vec3(0.299, 0.587, 0.114));
           vec3 coolShadow = col * vec3(0.92, 0.96, 1.07);
           vec3 warmLight = col * vec3(1.06, 1.02, 0.94);
@@ -248,6 +272,11 @@ export class PixelPass {
           vec2 v = (uv - 0.5) * vec2(1.15, 1.05);
           float vig = 1.0 - dot(v, v) * 0.42;
           col *= clamp(vig, 0.72, 1.0);
+          if (bloomOn) {
+            vec3 linear = sRGBTransferEOTF(vec4(clamp(col, 0.0, 1.0), 1.0)).rgb;
+            linear += texture(bloomSource, uv).rgb * 0.16;
+            col = sRGBTransferOETF(vec4(linear, 1.0)).rgb;
+          }
         }
         fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }
@@ -282,6 +311,10 @@ export class PixelPass {
 
   setOutline(on: boolean): void { this.uniforms.outline.value = on ? 1 : 0; }
   setQuantise(on: boolean): void { this.uniforms.quantise.value = on ? 1 : 0; }
+  setFilmic(on: boolean): void { this.uniforms.filmicOn.value = on; }
+  wantsBloom(combatEffectActive: boolean): boolean {
+    return this.uniforms.quantise.value === 0 && (this.uniforms.filmicOn.value || combatEffectActive);
+  }
   setCrisp(on: boolean): void { this.uniforms.crisp.value = on ? 1 : 0; }
   setSky(on: boolean): void { this.uniforms.uSky.value = on ? 1 : 0; }
   setSkyState(time: number, yaw: number): void {
@@ -297,8 +330,10 @@ export class PixelPass {
     this.uniforms.bossShadowOn.value = on ? 1 : 0;
   }
 
-  render(renderer: THREE.WebGLRenderer, texture: THREE.Texture): void {
+  render(renderer: THREE.WebGLRenderer, texture: THREE.Texture, bloom?: THREE.Texture): void {
     this.uniforms.source.value = texture;
+    this.uniforms.bloomSource.value = bloom ?? null;
+    this.uniforms.bloomOn.value = bloom !== undefined;
     renderer.render(this.scene, this.camera);
   }
 

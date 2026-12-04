@@ -4,6 +4,7 @@
 
 import type * as THREE from 'three';
 import type { AnimSet } from '../world/AnimSet';
+import type { HdGlbActor } from '../world/HdGlbActor';
 import type { SplatModel } from '../world/Model';
 import type { Rig } from '../world/Rig';
 
@@ -96,6 +97,7 @@ export interface UnitBlueprint {
 export interface TacticsActorVisual {
   root: THREE.Group;
   model?: SplatModel;
+  hdGlb?: HdGlbActor | null;
   rig?: Rig | null;
   anim?: AnimSet | null;
   /** Optional procedural mesh update callback (for non-splat enemy constructs). */

@@ -1,10 +1,9 @@
 // Dual-track Combat VFX Manager:
-// Combines patch-gg/pixelfx 2D pixel-art billboards (sword-slash, crit-hit,
+// Combines depth-tested mesh effects and patch-gg/pixelfx 2D billboards (crit-hit,
 // ground-slam, fire-tornado, lightning-strike, meteor) with threejs-aaa-vfx-builder
 // 5-beat choreography (anticipation telegraph -> burst -> hitstop -> ImpactPostPass).
 
 import * as THREE from 'three';
-import * as swordSlashMod from '../vendor/pixelfx/fx/melee/sword-slash.js';
 import * as critHitMod from '../vendor/pixelfx/fx/impacts/crit-hit.js';
 import * as groundSlamMod from '../vendor/pixelfx/fx/impacts/ground-slam.js';
 import * as parryMod from '../vendor/pixelfx/fx/impacts/parry.js';
@@ -15,12 +14,13 @@ import * as chainLightningMod from '../vendor/pixelfx/fx/lightning/chain-lightni
 import * as lightningStrikeMod from '../vendor/pixelfx/fx/lightning/lightning-strike.js';
 import type { AudioSynth } from '../core/AudioSynth';
 import type { ImpactPostPass } from '../render/ImpactPostPass';
+import type { ActorSockets } from '../world/HdGlbActor';
+import { CombatMeshEffects } from './CombatMeshEffects';
 import { ChargeTelegraph, GroundTelegraph, type TelegraphLike } from './GroundTelegraph';
 import { PixelFxBillboard } from './PixelFxBillboard';
 import { clamp01, easeOutCubic, pulseEnvelope } from './VfxTimeline';
 
 const SLASH_PALETTE = ['#262a35', '#4a121c', '#8e2130', '#d8484e', '#a97a2a', '#ecc453', '#ffffff'];
-const SLASH_SPARKS = ['#ffffff', '#ecc453', '#d8484e', '#8e2130'];
 const CRIT_PALETTE = ['#1a1519', '#4a121c', '#8e2130', '#d8484e', '#a97a2a', '#ecc453', '#fff0a8', '#ffffff'];
 const SLAM_PALETTE = ['#1a1519', '#4a121c', '#8e2130', '#d8484e', '#ecc453', '#fff0b4', '#ffffff'];
 
@@ -64,6 +64,7 @@ export interface CombatVfxCallbacks {
 export class CombatVfxManager {
   readonly group = new THREE.Group();
 
+  private readonly meshEffects = new CombatMeshEffects(this.group);
   private readonly billboards: PixelFxBillboard[] = [];
   private readonly telegraphs: TelegraphLike[] = [];
   private readonly tornadoes: ActiveTornado[] = [];
@@ -78,6 +79,10 @@ export class CombatVfxManager {
     private readonly cb: CombatVfxCallbacks,
   ) {}
 
+  get meshEffectsActive(): boolean {
+    return this.meshEffects.active;
+  }
+
   /** Hero sword slash (combo 1/2/3), centered accurately in front of the knight. */
   triggerSlash(
     heroLocalPos: THREE.Vector3,
@@ -86,27 +91,23 @@ export class CombatVfxManager {
     comboStep: 1 | 2 | 3,
     hitPos?: THREE.Vector3,
     customPalette?: string[],
+    sockets?: ActorSockets,
   ): void {
-    const pos = heroLocalPos.clone().addScaledVector(facing, 1.1);
-    pos.y = 1.05;
+    const pos = heroLocalPos.clone().addScaledVector(facing, 0.18);
+    pos.y += 1.05;
 
     const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const baseFlip = facing.dot(camRight) < 0;
     const flip = comboStep === 2 ? !baseFlip : baseFlip;
 
-    const bb = new PixelFxBillboard(swordSlashMod, pos, {
-      worldPerPixel: comboStep === 3 ? 0.042 : 0.034,
-      align: 'center',
-      flip,
-      lightK: comboStep === 3 ? 1.45 : 1.25,
-      fxOptions: {
-        palette: customPalette ?? SLASH_PALETTE,
-        sparks: SLASH_SPARKS,
-        seed: this.nextSeed(),
-      },
-    });
-    this.billboards.push(bb);
-    this.group.add(bb.mesh);
+    const palette = customPalette ?? SLASH_PALETTE;
+    const color = palette.at(-2) ?? '#ecc453';
+    this.meshEffects.slash(pos, facing, color, comboStep === 3, comboStep === 2, sockets);
+    if (hitPos) {
+      const impact = hitPos.clone();
+      impact.y += 1.2;
+      this.meshEffects.hit(impact, color, comboStep === 3);
+    }
 
     if (hitPos && comboStep === 3) {
       const spark = new PixelFxBillboard(critHitMod, hitPos.clone().setY(1.6), {
@@ -180,10 +181,12 @@ export class CombatVfxManager {
     this.cb.onHitstop(connected ? 0.065 : 0.03);
     this.cb.onShake(connected ? 0.55 : 0.28, 0.24);
 
-    // Lightning bolt slams down at t = 0.74s inside lightning-strike.js
+    // Lightning bolt reaches the marked ground at t = 0.74s.
+    this.meshEffects.rune(floorPos, 'lightning', 0.74);
     this.scheduled.push({
       timer: 0.74,
       fn: () => {
+        this.meshEffects.burst(floorPos, 'lightning', 1.15);
         this.audio.playSlam();
         this.cb.onHitstop(0.085);
         this.cb.onShake(0.85, 0.34);
@@ -226,6 +229,7 @@ export class CombatVfxManager {
     });
     this.group.add(bb.mesh);
 
+    this.meshEffects.burst(startPos, 'fire', 0.72);
     this.tornadoes.push({
       billboard: bb,
       pos: startPos,
@@ -273,6 +277,7 @@ export class CombatVfxManager {
       this.scheduled.push({
         timer: delay,
         fn: () => {
+          this.meshEffects.burst(impactLocalPos, 'lightning', idx === 2 ? 1.05 : 0.67);
           this.audio.playCrit();
           this.cb.onHitstop(idx === 2 ? 0.065 : 0.025);
           this.cb.onShake(idx === 2 ? 0.72 : 0.35, 0.22);
@@ -304,6 +309,7 @@ export class CombatVfxManager {
       this.scheduled.push({
         timer: idx * 0.16,
         fn: () => {
+          this.meshEffects.burst(pillarPos, 'fire', idx === 2 ? 1.18 : 0.92);
           const bb = new PixelFxBillboard(flamePillarMod, pillarPos, {
             worldPerPixel: 0.046,
             align: 'ground',
@@ -350,7 +356,9 @@ export class CombatVfxManager {
     this.group.add(bb.mesh);
 
     this.audio.playCharge();
+    this.meshEffects.rune(floorPos, 'meteor', 0.62, 1.04);
     this.spawnTelegraph(floorPos, 4.2, 0.62, () => {
+      this.meshEffects.burst(floorPos, 'meteor');
       this.audio.playSlam();
       this.cb.onHitstop(0.115);
       this.cb.onShake(1.15, 0.52);
@@ -388,6 +396,7 @@ export class CombatVfxManager {
   /** Spawns the ground-slam crater & shockwave directly at `pos`. */
   spawnGroundSlamBurst(pos: THREE.Vector3, intensity = 1.0): void {
     const floorPos = pos.clone().setY(0);
+    this.meshEffects.hit(floorPos.clone().setY(0.2), '#ecc453', intensity >= 1);
     const bb = new PixelFxBillboard(groundSlamMod, floorPos, {
       worldPerPixel: 0.042 * (0.85 + 0.15 * intensity),
       align: 'ground',
@@ -422,6 +431,7 @@ export class CombatVfxManager {
   /** Crisp golden-cyan parry spark when deflecting Boss / Caster fireballs with [F]. */
   triggerParry(pos: THREE.Vector3): void {
     const anchor = pos.clone().setY(1.2);
+    this.meshEffects.hit(anchor, '#95e5ff', false);
     const bb = new PixelFxBillboard(parryMod, anchor, {
       worldPerPixel: 0.036,
       align: 'center',
@@ -452,6 +462,7 @@ export class CombatVfxManager {
   /** Boss Phase 2 roar / BREAK / death dramatic optical shockwave. */
   triggerDramaticBurst(pos: THREE.Vector3, mode: 0 | 1 | 2 = 2, strong = true): void {
     const anchor = pos.clone().setY(2.2);
+    this.meshEffects.hit(anchor, '#ffb85e', strong);
     const bb = new PixelFxBillboard(critHitMod, anchor, {
       worldPerPixel: strong ? 0.046 : 0.034,
       align: 'center',
@@ -489,20 +500,16 @@ export class CombatVfxManager {
     camera: THREE.Camera,
     palette?: string[],
     strong = false,
+    sockets?: ActorSockets,
   ): void {
-    const pos = targetTilePos.clone().setY(1.05);
+    const pos = targetTilePos.clone().addScaledVector(facing, strong ? -1.33 : -1.07);
+    pos.y += 1.05;
     const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const flip = facing.dot(camRight) < 0;
 
-    const bb = new PixelFxBillboard(swordSlashMod, pos, {
-      worldPerPixel: strong ? 0.044 : 0.036,
-      align: 'center',
-      flip,
-      lightK: strong ? 1.5 : 1.3,
-      fxOptions: { palette: palette ?? SLASH_PALETTE, sparks: SLASH_SPARKS, seed: this.nextSeed() },
-    });
-    this.billboards.push(bb);
-    this.group.add(bb.mesh);
+    const color = (palette ?? SLASH_PALETTE).at(-2) ?? '#ecc453';
+    this.meshEffects.slash(pos, facing, color, strong, false, sockets);
+    this.meshEffects.hit(targetTilePos.clone().setY(targetTilePos.y + 1.17), color, strong);
 
     const spark = new PixelFxBillboard(critHitMod, targetTilePos.clone().setY(1.35), {
       worldPerPixel: strong ? 0.034 : 0.026,
@@ -520,9 +527,16 @@ export class CombatVfxManager {
   }
 
   /** Frostblade shadowstep / execution burst (icy blue crit + parry + slash + optional sky bolt). */
-  triggerFrostBurst(targetTilePos: THREE.Vector3, facing: THREE.Vector3, camera: THREE.Camera, strong = false): void {
+  triggerFrostBurst(
+    targetTilePos: THREE.Vector3,
+    facing: THREE.Vector3,
+    camera: THREE.Camera,
+    strong = false,
+    sockets?: ActorSockets,
+  ): void {
     const frostPal = ['#0d1a2e', '#1a3a66', '#2e6eb8', '#68b8f0', '#b8ebff', '#ffffff'];
-    this.triggerTacticsSlash(targetTilePos, facing, camera, frostPal, strong);
+    this.triggerTacticsSlash(targetTilePos, facing, camera, frostPal, strong, sockets);
+    this.meshEffects.burst(targetTilePos, 'frost', strong ? 1.12 : 0.78);
     const parryBb = new PixelFxBillboard(parryMod, targetTilePos.clone().setY(1.2), {
       worldPerPixel: strong ? 0.042 : 0.032,
       align: 'center',
@@ -556,6 +570,7 @@ export class CombatVfxManager {
       this.scheduled.push({
         timer: idx * 0.1,
         fn: () => {
+          this.meshEffects.rune(floorPos, 'lightning', 0.72, 0.74);
           const bolt = new PixelFxBillboard(lightningStrikeMod, floorPos, {
             worldPerPixel: 0.038,
             align: 'ground',
@@ -565,6 +580,10 @@ export class CombatVfxManager {
           this.billboards.push(bolt);
           this.group.add(bolt.mesh);
         },
+      });
+      this.scheduled.push({
+        timer: 0.72 + idx * 0.1,
+        fn: () => this.meshEffects.burst(floorPos, 'lightning', 0.76),
       });
     });
     this.scheduled.push({
@@ -601,6 +620,11 @@ export class CombatVfxManager {
       this.scheduled.push({
         timer: idx * 0.08,
         fn: () => {
+          this.meshEffects.burst(p, 'lightning', 0.62);
+          const previousTile = tilePositions[idx - 1];
+          if (previousTile) {
+            this.meshEffects.link(previousTile.clone().setY(previousTile.y + 1.1), p.clone().setY(p.y + 1.1));
+          }
           const bb = new PixelFxBillboard(chainLightningMod, p.clone().setY(1.2), {
             worldPerPixel: 0.038,
             align: 'center',
@@ -634,6 +658,7 @@ export class CombatVfxManager {
       this.scheduled.push({
         timer: idx * 0.11,
         fn: () => {
+          this.meshEffects.burst(p, 'fire', 0.82);
           const bb = new PixelFxBillboard(flamePillarMod, p.clone().setY(0.06), {
             worldPerPixel: 0.042,
             align: 'ground',
@@ -673,6 +698,7 @@ export class CombatVfxManager {
     this.scheduled.push({
       timer: 0.28,
       fn: () => {
+        this.meshEffects.burst(floorPos, 'fire', 1.18);
         this.audio.playSlam();
         this.cb.onHitstop(0.055);
         onImpact();
@@ -780,6 +806,7 @@ export class CombatVfxManager {
       }
     }
 
+    this.meshEffects.update(simDt);
     this.impactPass.uniforms.uTime.value = t;
     if (!this.optical) {
       this.impactPass.reset();
@@ -815,6 +842,7 @@ export class CombatVfxManager {
   }
 
   clear(): void {
+    this.meshEffects.clear();
     this.scheduled.length = 0;
     for (const bb of this.billboards) {
       this.group.remove(bb.mesh);
@@ -837,6 +865,7 @@ export class CombatVfxManager {
 
   dispose(): void {
     this.clear();
+    this.meshEffects.dispose();
   }
 
   private startOptical(spec: Omit<OpticalBurst, 'age' | 'worldAnchor'> & { anchorLocal: THREE.Vector3 }): void {

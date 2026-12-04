@@ -10,8 +10,9 @@
 
 import * as THREE from 'three';
 import { KINGDOM_LANDMARKS } from '../authoring/kingdomLayout';
-import { populateEnvProps } from './EnvAssetKit';
+import { StarVortex } from '../vfx/ExplorationFx';
 import { KingdomBuildings } from './KingdomBuildings';
+import { EnvironmentAssets } from './EnvAssetKit';
 
 function palColor(hex: string): THREE.Color {
   const c = new THREE.Color(hex);
@@ -52,11 +53,14 @@ export class HubProps {
   readonly secretShrinePos = new THREE.Vector3(16.5, 0, 14.5);
 
   private readonly buildings = new KingdomBuildings();
+  private readonly assets = new EnvironmentAssets();
+  private disposed = false;
   private readonly flameCore: THREE.Mesh;
-  private readonly fountainRipple: THREE.Mesh;
+  private readonly fountainTime = { value: 0 };
   private readonly forgeGlow: THREE.Mesh;
   private readonly portalRingOuter: THREE.Mesh;
   private readonly portalRingInner: THREE.Mesh;
+  private readonly portalVortex = new StarVortex(2.15, 0x6ec9ff);
   private readonly memorialGem: THREE.Mesh;
   private readonly secretRing: THREE.Mesh;
   private readonly bannerCloths: THREE.Mesh[] = [];
@@ -68,7 +72,7 @@ export class HubProps {
 
   // Interactive Training Dummy state
   private readonly dummyPivot = new THREE.Group();
-  private readonly dummyMats: THREE.MeshBasicMaterial[] = [];
+  private readonly dummyMats: Array<THREE.MeshBasicMaterial | THREE.MeshStandardMaterial> = [];
   private readonly dummyBaseColors: THREE.Color[] = [];
   private dummyWobbleAmp = 0;
   private dummyWobblePhase = 0;
@@ -100,28 +104,48 @@ export class HubProps {
     this.flameCore.position.set(0, 1.88, 0);
     this.group.add(this.flameCore);
 
-    const waterPool = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.65, 2.65, 0.08, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0x3b8cc4,
-        emissive: 0x16446e,
-        emissiveIntensity: 0.55,
-        roughness: 0.18,
-        metalness: 0.35,
-        transparent: true,
-        opacity: 0.78,
-      }),
-    );
-    waterPool.position.set(0, 0.42, 0);
+    const waterMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0x287d98,
+      emissive: 0x056f9a,
+      emissiveIntensity: 0.16,
+      roughness: 0.25,
+      ior: 1.333,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
+    });
+    waterMaterial.onBeforeCompile = (shader) => {
+      const varying = 'varying vec2 vFountainPoint; varying vec3 vFountainU; varying vec3 vFountainV;\n';
+      shader.uniforms.uFountainTime = this.fountainTime;
+      shader.vertexShader = varying + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vFountainPoint = position.xy;
+        vFountainU = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+        vFountainV = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));`,
+      );
+      shader.fragmentShader = varying + 'uniform float uFountainTime;\n' + shader.fragmentShader
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec2 point = vFountainPoint;
+          float distanceFromCenter = length(point);
+          float ringPhase = distanceFromCenter * 21.0 - uFountainTime * 4.1;
+          vec2 ringSlope = cos(ringPhase) * point * (0.105 / max(distanceFromCenter, 0.38));
+          vec2 crossSlope = vec2(
+            cos(dot(point, vec2(11.3, 3.4)) + uFountainTime * 1.7),
+            cos(dot(point, vec2(-4.8, 13.7)) - uFountainTime * 1.9)
+          ) * 0.075;
+          vec2 rippleSlope = ringSlope + crossSlope;
+          normal = normalize(normal + vFountainU * rippleSlope.x + vFountainV * rippleSlope.y);
+          diffuseColor.rgb *= 1.0 + 0.075 * sin(ringPhase);`)
+        .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+          #ifdef USE_CLEARCOAT
+            clearcoatNormal = normal;
+          #endif`);
+    };
+    const waterPool = new THREE.Mesh(new THREE.RingGeometry(0.46, 1.53, 72), waterMaterial);
+    waterPool.rotation.x = -Math.PI / 2;
+    waterPool.position.set(this.campfirePos.x, 0.44, this.campfirePos.z);
+    waterPool.receiveShadow = true;
     this.group.add(waterPool);
-
-    this.fountainRipple = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.28, 24),
-      new THREE.MeshBasicMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
-    );
-    this.fountainRipple.rotation.x = -Math.PI / 2;
-    this.fountainRipple.position.set(0, 0.48, 0);
-    this.group.add(this.fountainRipple);
 
     // 2. Royal Starlight Avenue Banners (6 sculpted poles with gently waving pennants)
     const bannerCoords: Array<[number, number, boolean]> = [
@@ -170,6 +194,9 @@ export class HubProps {
     );
     this.portalRingInner.position.set(this.portalPos.x, this.portalPos.y + 2.75, this.portalPos.z);
     this.group.add(this.portalRingInner);
+    this.portalVortex.mesh.position.copy(this.portalRingOuter.position);
+    this.portalVortex.mesh.position.z += 0.035;
+    this.group.add(this.portalVortex.mesh);
 
     // 4. Grand South Gate Archway (0, 0, 21.8) leading to Border Wilderness!
     const southGate = new THREE.Group();
@@ -215,6 +242,8 @@ export class HubProps {
     // 6. East Knights' Training Dummy (14.2, 0, -1.5)
     this.dummyPivot.position.copy(this.dummyPos);
     this.group.add(this.dummyPivot);
+    const dummyPlaceholder = new THREE.Group();
+    this.dummyPivot.add(dummyPlaceholder);
 
     const addDummyPart = (geo: THREE.BufferGeometry, hex: string, x: number, y: number, z: number) => {
       const col = palColor(hex);
@@ -223,7 +252,7 @@ export class HubProps {
       this.dummyBaseColors.push(col);
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
-      this.dummyPivot.add(m);
+      dummyPlaceholder.add(m);
     };
 
     addDummyPart(new THREE.CylinderGeometry(0.55, 0.65, 0.22, 8), '#454956', 0, 0.11, 0);
@@ -232,6 +261,23 @@ export class HubProps {
     addDummyPart(new THREE.CylinderGeometry(0.36, 0.3, 0.92, 8), '#8e2130', 0, 1.32, 0);
     addDummyPart(new THREE.BoxGeometry(0.76, 0.14, 0.42), '#ecc453', 0, 1.56, 0);
     addDummyPart(new THREE.BoxGeometry(0.42, 0.44, 0.42), '#8b909c', 0, 2.05, 0);
+    void this.assets.fitted('castle-dummy', { w: 1.55, h: 2.25, d: 0.92 }).then((asset) => {
+      if (!asset || this.disposed) return;
+      dummyPlaceholder.visible = false;
+      this.dummyPivot.add(asset);
+      const materials = new Set<THREE.MeshStandardMaterial>();
+      asset.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        for (const material of [object.material].flat()) {
+          if (material instanceof THREE.MeshStandardMaterial) materials.add(material);
+        }
+      });
+      this.dummyMats.length = this.dummyBaseColors.length = 0;
+      for (const material of materials) {
+        this.dummyMats.push(material);
+        this.dummyBaseColors.push(material.color.clone());
+      }
+    });
 
     const ringMat = new THREE.MeshBasicMaterial({ color: wood });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.04, 5, 16), ringMat);
@@ -292,19 +338,13 @@ export class HubProps {
     this.dropletsMesh.frustumCulled = false;
     this.group.add(this.dropletsMesh);
 
-    // Optional CC0 Fantasy Town GLB set-dressing (auto-loads from public/models/env/ when present!)
-    const envGroup = new THREE.Group();
-    this.group.add(envGroup);
-    void populateEnvProps(envGroup, [
-      { asset: 'stall-red', x: -11.5, z: 7.5, yaw: 0.4, scale: 2.2 },
-      { asset: 'stall-green', x: 11.2, z: 8.2, yaw: -0.5, scale: 2.2 },
-      { asset: 'cart-high', x: -8.6, z: 14.5, yaw: 0.8, scale: 2.0 },
-      { asset: 'cart', x: 9.8, z: 15.2, yaw: -0.6, scale: 2.0 },
-      { asset: 'hedge-large', x: -6.2, z: 0, yaw: Math.PI / 2, scale: 2.1 },
-      { asset: 'hedge-large', x: 6.2, z: 0, yaw: Math.PI / 2, scale: 2.1 },
-      { asset: 'tree-high', x: -16.5, z: 12.5, yaw: 0.3, scale: 2.4 },
-      { asset: 'tree-high', x: 16.8, z: -12.2, yaw: 1.4, scale: 2.4 },
-    ]);
+    this.group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
+      object.receiveShadow = true;
+      if (object !== waterPool && !object.material.transparent) object.castShadow = true;
+    });
+
+    // Streetscape CC0 GLB props & trees are now unified inside KingdomBuildings.
 
     void darkSteel;
     void lightSteel;
@@ -351,11 +391,7 @@ export class HubProps {
     this.flameCore.scale.set(0.95, flicker * 1.32, 0.95);
     this.flameCore.rotation.y = t * 2.5;
 
-    // Fountain expanding water ripple
-    const rip = (t * 0.55) % 1;
-    const rScale = 0.75 + rip * 1.35;
-    this.fountainRipple.scale.set(rScale, rScale, 1);
-    (this.fountainRipple.material as THREE.MeshBasicMaterial).opacity = (1 - rip) * 0.55;
+    this.fountainTime.value = t;
 
     // Gentle wind sway on Royal Avenue Banners
     for (let i = 0; i < this.bannerCloths.length; i++) {
@@ -378,6 +414,7 @@ export class HubProps {
     this.portalRingOuter.rotation.z = t * 0.55;
     this.portalRingInner.rotation.z = -t * 0.95;
     this.portalRingInner.rotation.y = Math.sin(t * 0.75) * 0.42;
+    this.portalVortex.update(t);
     this.memorialGem.rotation.y = t * 1.8;
     this.memorialGem.position.y = 4.05 + Math.sin(t * 3.0) * 0.14;
     this.secretRing.rotation.y = t * 1.4;
@@ -404,9 +441,9 @@ export class HubProps {
     for (let i = 0; i < DROPLET_COUNT; i++) {
       const u = (t * 0.85 + i / DROPLET_COUNT) % 1;
       const a = (i / DROPLET_COUNT) * Math.PI * 2 + t * 0.3;
-      const r = 0.45 + u * 1.65;
-      const y = 0.55 + Math.sin(u * Math.PI) * 1.35;
-      this.dummyObj.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      const r = 0.5 + u * 0.91;
+      const y = 0.46 + Math.sin(u * Math.PI) * 1.2;
+      this.dummyObj.position.set(this.campfirePos.x + Math.cos(a) * r, y, this.campfirePos.z + Math.sin(a) * r);
       this.dummyObj.scale.setScalar(Math.sin(u * Math.PI) * 1.15);
       this.dummyObj.rotation.set(0, a, 0);
       this.dummyObj.updateMatrix();
@@ -438,6 +475,8 @@ export class HubProps {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.assets.dispose();
     this.buildings.dispose();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;

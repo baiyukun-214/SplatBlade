@@ -102,6 +102,8 @@ export class AmbientAndHeroFx {
 
   private dashEmitTimer = 0;
   private stepEmitTimer = 0;
+  private bladeEmitTimer = 0;
+  private readonly bladePosition = new THREE.Vector3();
   private islandAmbientOn = true;
 
   constructor(seed = 4207) {
@@ -253,6 +255,7 @@ export class AmbientAndHeroFx {
     playerFacing: THREE.Vector3,
     dashing: boolean,
     running: boolean,
+    bladeTip?: THREE.Object3D,
   ): void {
     if (this.islandAmbientOn) {
       // 1. Update orbiting floating rocks
@@ -320,6 +323,17 @@ export class AmbientAndHeroFx {
           0.09 + Math.random() * 0.04,
           this.colDust,
         );
+      }
+    }
+
+    if (bladeTip) {
+      this.bladeEmitTimer -= dt;
+      if (this.bladeEmitTimer <= 0) {
+        this.bladeEmitTimer = running || dashing ? 0.04 : 0.1;
+        bladeTip.getWorldPosition(this.bladePosition);
+        this.islandFxGroup.worldToLocal(this.bladePosition);
+        const { x, y, z } = this.bladePosition;
+        this.spawnTrail(x, y, z, -0.18 * playerFacing.x, 0.2, -0.18 * playerFacing.z, 0.33, 0.062, this.colGold);
       }
     }
 

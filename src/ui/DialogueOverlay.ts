@@ -22,6 +22,8 @@ export class DialogueOverlay {
   private readonly textEl: HTMLDivElement;
   private readonly choicesEl: HTMLDivElement;
   private readonly nextHintEl: HTMLDivElement;
+  private readonly flashEl: HTMLDivElement;
+  private flashAnimation: Animation | null = null;
 
   private queue: DialogueLine[] = [];
   private index = 0;
@@ -29,6 +31,7 @@ export class DialogueOverlay {
   private revealed = 0;
   private typing = false;
   private typeTimer = 0;
+  private lineElapsed = 0;
   private active = false;
   private cb: DialogueCallbacks | null = null;
 
@@ -36,6 +39,7 @@ export class DialogueOverlay {
     this.root = document.createElement('div');
     this.root.className = 'dialogue-overlay hidden';
     this.root.innerHTML = `
+      <div class="dialogue-flash" aria-hidden="true"></div>
       <div class="letterbox top"></div>
       <div class="letterbox bottom"></div>
       <div class="dialogue-banner hidden"></div>
@@ -69,6 +73,7 @@ export class DialogueOverlay {
     this.textEl = this.root.querySelector('.dialogue-text')!;
     this.choicesEl = this.root.querySelector('.dialogue-choices')!;
     this.nextHintEl = this.root.querySelector('.dialogue-next')!;
+    this.flashEl = this.root.querySelector('.dialogue-flash')!;
 
     for (const img of [this.leftImg, this.rightImg]) {
       img.addEventListener('error', () => {
@@ -104,31 +109,28 @@ export class DialogueOverlay {
   }
 
   update(dt: number): void {
-    if (!this.active || !this.typing || !this.current) return;
-    this.typeTimer += dt * 42;
-    const nextChars = Math.min(this.current.text.length, Math.floor(this.typeTimer));
-    if (nextChars !== this.revealed) {
-      this.revealed = nextChars;
-      this.textEl.textContent = this.current.text.slice(0, this.revealed);
+    if (!this.active || !this.current) return;
+    const wasHeld = this.held;
+    this.lineElapsed += dt;
+    if (this.typing) {
+      this.typeTimer += dt * 42;
+      const nextChars = Math.min(this.current.text.length, Math.floor(this.typeTimer));
+      if (nextChars !== this.revealed) {
+        this.revealed = nextChars;
+        this.textEl.textContent = this.current.text.slice(0, this.revealed);
+      }
+      if (this.revealed >= this.current.text.length) this.revealText();
     }
-    if (this.revealed >= this.current.text.length) {
-      this.typing = false;
-      this.renderChoicesIfAny();
-    }
+    if (wasHeld && !this.held && !this.typing) this.updateAdvanceControls();
   }
 
   advance(): void {
     if (!this.active || !this.current) return;
     if (this.typing) {
-      this.revealed = this.current.text.length;
-      this.textEl.textContent = this.current.text;
-      this.typing = false;
-      this.renderChoicesIfAny();
+      this.revealText();
       return;
     }
-    // Wait for explicit click if choices are displayed
-    if (this.current.choices && this.current.choices.length > 0) return;
-
+    if (this.held || this.current.choices?.length) return;
     if (this.index + 1 < this.queue.length) {
       this.showLine(this.index + 1);
     } else {
@@ -138,18 +140,48 @@ export class DialogueOverlay {
 
   skip(): void {
     if (!this.active) return;
-    // If there is an unresolved choice in the remaining queue, jump directly to it so player still gets their loot!
     for (let i = this.index; i < this.queue.length; i++) {
-      if (this.queue[i].choices && this.queue[i].choices!.length > 0) {
-        this.showLine(i);
-        this.revealed = this.queue[i].text.length;
-        this.textEl.textContent = this.queue[i].text;
-        this.typing = false;
-        this.renderChoicesIfAny();
+      const line = this.queue[i];
+      if (line.choices?.length) {
+        if (i !== this.index) this.showLine(i);
+        this.lineElapsed = line.hold ?? 0;
+        this.revealText();
         return;
       }
     }
     this.close();
+  }
+
+  flash(intensity = 0.7): void {
+    if (!this.active) return;
+    this.flashAnimation?.cancel();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+    this.flashAnimation = this.flashEl.animate(
+      [{ opacity: Math.max(0, Math.min(intensity, 0.72)) }, { opacity: 0 }],
+      { duration: 340, easing: 'ease-out' },
+    );
+  }
+
+  cancel(): void {
+    if (this.active) this.close(false);
+  }
+
+  private get held(): boolean {
+    return this.lineElapsed < (this.current?.hold ?? 0);
+  }
+
+  private revealText(): void {
+    if (!this.current) return;
+    this.revealed = this.current.text.length;
+    this.textEl.textContent = this.current.text;
+    this.typing = false;
+    this.updateAdvanceControls();
+  }
+
+  private updateAdvanceControls(): void {
+    this.nextHintEl.classList.toggle('hidden', this.held || Boolean(this.current?.choices?.length));
+    if (!this.held) this.renderChoicesIfAny();
   }
 
   private showLine(idx: number): void {
@@ -158,6 +190,7 @@ export class DialogueOverlay {
     this.current = line;
     this.revealed = 0;
     this.typeTimer = 0;
+    this.lineElapsed = 0;
     this.typing = true;
 
     this.cb?.onLineChange?.(line, idx);
@@ -194,7 +227,7 @@ export class DialogueOverlay {
   }
 
   private renderChoicesIfAny(): void {
-    if (!this.current?.choices || this.current.choices.length === 0) return;
+    if (!this.current?.choices?.length || !this.choicesEl.classList.contains('hidden')) return;
     this.nextHintEl.classList.add('hidden');
     this.choicesEl.innerHTML = '';
     this.choicesEl.classList.remove('hidden');
@@ -205,6 +238,7 @@ export class DialogueOverlay {
       btn.className = 'choice-btn';
       btn.innerHTML = `<span class="choice-title">${ch.label}</span><span class="choice-sub">${ch.sub}</span>`;
       btn.addEventListener('click', () => {
+        if (!this.active || !this.current?.choices?.includes(ch)) return;
         this.cb?.onChoice?.(ch);
         if (ch.followUp.length > 0) {
           this.queue = [...ch.followUp];
@@ -217,17 +251,20 @@ export class DialogueOverlay {
     }
   }
 
-  private close(): void {
+  private close(notify = true): void {
     this.active = false;
     this.current = null;
+    this.flashAnimation?.cancel();
+    this.flashAnimation = null;
     this.root.classList.add('hidden');
     this.bannerEl.classList.add('hidden');
     const done = this.cb?.onComplete;
     this.cb = null;
-    done?.();
+    if (notify) done?.();
   }
 
   dispose(): void {
+    this.cancel();
     this.root.remove();
   }
 }

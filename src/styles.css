@@ -747,10 +747,20 @@ body {
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
+  isolation: isolate;
 }
 
 .dialogue-overlay.hidden {
   display: none;
+}
+
+.dialogue-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #fff3de;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .letterbox {
@@ -759,7 +769,17 @@ body {
   right: 0;
   height: 44px;
   background: #06060b;
-  z-index: 1;
+  z-index: 2;
+  transition: height 240ms ease, background-color 240ms ease;
+}
+
+.dialogue-overlay[data-mood="flashback"] .letterbox {
+  height: clamp(44px, 8vh, 62px);
+  background: #100d19;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letterbox { transition: none; }
 }
 
 .letterbox.top {

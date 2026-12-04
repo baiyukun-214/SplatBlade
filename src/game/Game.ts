@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { AudioSynth } from '../core/AudioSynth';
-import { BgmSynth } from '../core/BgmSynth';
+import { BgmSynth, type BgmTheme } from '../core/BgmSynth';
 import { Input } from '../core/Input';
 import { Loop } from '../core/Loop';
 import { Boss, BOSS_RADIUS, type BossCallbacks } from '../entities/Boss';
@@ -13,10 +13,12 @@ import { MinionWaveManager } from '../entities/Minions';
 import { Player, PLAYER_TUNING, type Bounds } from '../entities/Player';
 import { ProjectilePool } from '../entities/Projectiles';
 import { SilasCompanion } from '../entities/SilasCompanion';
+import { ExplorationAtmosphere } from '../render/ExplorationAtmosphere';
 import { PixelRenderer } from '../render/PixelRenderer';
 import { shadeUniforms } from '../render/SplatShade';
 import { settings } from '../settings';
 import { GameProgress, type ComputedStats } from '../story/GameProgress';
+import { CutsceneDirector } from '../story/CutsceneDirector';
 import { OpeningCgOverlay } from '../story/OpeningCgOverlay';
 import { ITEMS, PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT, type CutsceneFocus, type DialogueLine } from '../story/StoryData';
 import { CameraRig } from '../systems/CameraRig';
@@ -50,17 +52,25 @@ import {
   FINALE_INTRO_SCRIPT,
   FINALE_VICTORY_SCRIPT,
   HUB_BRAM_DIALOGUE,
+  HUB_BRAM_FORGE_SIDEQUEST,
   HUB_LYRA_AFTER_ACT1_DIALOGUE,
+  HUB_LYRA_AFTER_ACT2_DIALOGUE,
   HUB_LYRA_DIALOGUE,
+  HUB_LYRA_POST_FINALE_DIALOGUE,
   HUB_MEMORIAL_FLASHBACK,
   HUB_SECRET_MONOLITH_DISCOVER,
   HUB_FIRST_ARRIVAL_SCRIPT,
   HUB_SILAS_DIALOGUE,
+  HUB_SILAS_POST_FINALE_DIALOGUE,
   SECRET_SHRINE_VICTORY_SCRIPT,
   WILDERNESS_CAMP_DIALOGUE,
+  WILDERNESS_CAVE_INTRO_SCRIPT,
+  WILDERNESS_CAVE_VICTORY_SCRIPT,
   WILDERNESS_FIRST_ARRIVAL_SCRIPT,
+  WILDERNESS_RUINS_RESONANCE,
   type ChapterId,
 } from '../world/ChapterData';
+import { ExplorationDetail } from '../world/ExplorationDetail';
 import { HubProps } from '../world/HubProps';
 import {
   WILDERNESS_FALLBACK_RADIUS,
@@ -77,6 +87,8 @@ const HERO_RADIUS = 0.34;
 export class Game {
   private readonly pixel: PixelRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly atmosphere: ExplorationAtmosphere;
+  private readonly explorationDetail = new ExplorationDetail();
   private readonly islandGroup = new THREE.Group();
   private readonly fx = new AmbientAndHeroFx();
   private readonly hubProps = new HubProps();
@@ -86,6 +98,20 @@ export class Game {
   private readonly bgm = new BgmSynth();
   private readonly progress = new GameProgress();
   private readonly dialogue = new DialogueOverlay();
+  private readonly cutsceneDirector = new CutsceneDirector(
+    (cue) => {
+      if (cue.kind === 'music') this.bgm.setTheme(cue.theme);
+      else if (cue.kind === 'flash') this.dialogue.flash(cue.intensity);
+      else if (cue.sound === 'strike') this.audio.playSlash();
+      else if (cue.sound === 'chime') this.audio.playCrit();
+      else this.audio.playSlam();
+    },
+    (x, z) => this.chapterId === 'hub' ? kingdomFloorY(x, z) : this.chapterId === 'wilderness' ? wildernessFloorY(x, z) : 0,
+  );
+  private cutsceneTheme: BgmTheme | null = null;
+  private cutsceneFocus: CutsceneFocus | [number, number, number] | undefined;
+  private cutsceneDepthOfField = false;
+  private cutsceneSilasDuel = false;
   private readonly toast = new ToastDialogue();
   private readonly combatVfx: CombatVfxManager;
   private readonly cameraRig = new CameraRig();
@@ -165,7 +191,10 @@ export class Game {
   constructor(readonly canvas: HTMLCanvasElement) {
     this.heroStats = this.progress.computeStats('ash');
     this.input = new Input(canvas);
-    this.pixel = new PixelRenderer(canvas, { cssPixel: settings.cssPixel, supersample: settings.supersample });
+    this.pixel = new PixelRenderer(canvas, {
+      cssPixel: settings.cssPixel, supersample: settings.supersample, bloom: settings.bloom,
+    });
+    this.atmosphere = new ExplorationAtmosphere(this.scene, this.pixel.renderer);
     this.pixel.setCrisp(settings.crisp);
     this.applyBiomePalette('prologue');
     this.pixel.pass.setOutline(settings.outline);
@@ -182,14 +211,12 @@ export class Game {
     });
 
     this.scene.add(this.pixel.spark);
-    this.scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3b304f, 1.2));
-    const sun = new THREE.DirectionalLight(0xfff0d4, 1.5);
-    sun.position.set(18, 30, 16);
-    this.scene.add(sun);
     this.scene.add(this.islandGroup);
     this.scene.add(this.fx.worldGroup);
     this.islandGroup.add(this.hubProps.group);
     this.islandGroup.add(this.wildernessMgr.group);
+    this.hubProps.group.add(this.explorationDetail.hub);
+    this.wildernessMgr.group.add(this.explorationDetail.wilderness);
     this.islandGroup.add(this.minions.group);
     this.islandGroup.add(this.fx.islandFxGroup);
     this.islandGroup.add(this.projectiles.mesh);
@@ -236,6 +263,8 @@ export class Game {
     this.islandGroup.add(this.battleWorldGroup);
 
     if (kingdom) {
+      this.atmosphere.applySplatFog(kingdom.mesh, kingdom.grass, kingdom.still);
+      this.atmosphere.addGround('hub', this.kingdomWorldGroup, 25, kingdomFloorY);
       this.kingdomWorldGroup.add(kingdom.mesh);
       if (kingdom.grass) this.kingdomWorldGroup.add(kingdom.grass);
       if (kingdom.still) this.kingdomWorldGroup.add(kingdom.still);
@@ -244,6 +273,8 @@ export class Game {
     }
 
     if (wildernessArena) {
+      this.atmosphere.applySplatFog(wildernessArena.mesh, wildernessArena.grass, wildernessArena.still);
+      this.atmosphere.addGround('wilderness', this.wildernessWorldGroup, WILDERNESS_FALLBACK_RADIUS + 3, wildernessFloorY);
       this.wildernessWorldGroup.add(wildernessArena.mesh);
       if (wildernessArena.grass) this.wildernessWorldGroup.add(wildernessArena.grass);
       if (wildernessArena.still) this.wildernessWorldGroup.add(wildernessArena.still);
@@ -359,6 +390,7 @@ export class Game {
           return {
             root: this.player.root,
             model: this.player.model,
+            hdGlb: this.player.hdGlb,
             rig: this.player.rig,
             anim: this.player.anim,
             refresh: () => this.player?.refresh(),
@@ -369,6 +401,7 @@ export class Game {
           return {
             root: this.companion.root,
             model: this.companion.model,
+            hdGlb: this.companion.hdGlb,
             rig: this.companion.rig,
             anim: this.companion.anim,
             refresh: () => this.companion?.refresh(),
@@ -379,6 +412,7 @@ export class Game {
           return {
             root: this.bram.root,
             model: this.bram.model,
+            hdGlb: this.bram.hdGlb,
             rig: this.bram.rig,
             anim: this.bram.anim,
             refresh: () => this.bram?.refresh(),
@@ -389,6 +423,7 @@ export class Game {
           return {
             root: this.silasAlly.root,
             model: this.silasAlly.model,
+            hdGlb: this.silasAlly.hdGlb,
             rig: this.silasAlly.rig,
             anim: this.silasAlly.anim,
             refresh: () => this.silasAlly?.refresh(),
@@ -399,6 +434,7 @@ export class Game {
           return {
             root: this.golemBoss.root,
             model: this.golemBoss.model,
+            hdGlb: this.golemBoss.hdGlb,
             rig: this.golemBoss.rig,
             anim: this.golemBoss.anim,
             refresh: () => this.golemBoss?.refresh(),
@@ -409,6 +445,7 @@ export class Game {
           return {
             root: this.silasBoss.root,
             model: this.silasBoss.model,
+            hdGlb: this.silasBoss.hdGlb,
             rig: this.silasBoss.rig,
             anim: this.silasBoss.anim,
             refresh: () => this.silasBoss?.refresh(),
@@ -597,6 +634,9 @@ export class Game {
 
   /** Transitions to Hub Sanctum, Prologue, or Act I (swapping 28-color biome palette & Boss config). */
   loadChapter(id: ChapterId): void {
+    this.dialogue.cancel();
+    this.endCutscene();
+    let startIntro: (() => void) | undefined;
     this.chapterId = id;
     const cfg = CHAPTERS[id];
     this.applyBiomePalette(id);
@@ -660,7 +700,7 @@ export class Game {
       if (!this.progress.data.wildernessTourSeen) {
         this.progress.data.wildernessTourSeen = true;
         this.progress.save();
-        this.playCutscene(WILDERNESS_FIRST_ARRIVAL_SCRIPT, {
+        startIntro = () => this.playCutscene(WILDERNESS_FIRST_ARRIVAL_SCRIPT, {
           onComplete: () => {
             this.mode = 'playing';
           },
@@ -714,7 +754,7 @@ export class Game {
       if (!this.progress.data.hubTourSeen) {
         this.progress.data.hubTourSeen = true;
         this.progress.save();
-        this.playCutscene(HUB_FIRST_ARRIVAL_SCRIPT, {
+        startIntro = () => this.playCutscene(HUB_FIRST_ARRIVAL_SCRIPT, {
           onComplete: () => {
             this.mode = 'playing';
           },
@@ -752,7 +792,7 @@ export class Game {
       if (id === 'act1' && !this.progress.data.act1IntroSeen) {
         this.progress.unlockPartyMember('bram');
         this.progress.grantItem('bram_warhammer');
-        this.playCutscene(ACT1_INTRO_SCRIPT, {
+        startIntro = () => this.playCutscene(ACT1_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.act1IntroSeen = true;
             this.progress.save();
@@ -760,7 +800,7 @@ export class Game {
           },
         });
       } else if (id === 'act2' && !this.progress.data.act2IntroSeen) {
-        this.playCutscene(ACT2_INTRO_SCRIPT, {
+        startIntro = () => this.playCutscene(ACT2_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.act2IntroSeen = true;
             this.progress.save();
@@ -768,9 +808,17 @@ export class Game {
           },
         });
       } else if (id === 'finale' && !this.progress.data.finaleIntroSeen) {
-        this.playCutscene(FINALE_INTRO_SCRIPT, {
+        startIntro = () => this.playCutscene(FINALE_INTRO_SCRIPT, {
           onComplete: () => {
             this.progress.data.finaleIntroSeen = true;
+            this.progress.save();
+            openDeploy();
+          },
+        });
+      } else if (id === 'wilderness_cave' && !this.progress.data.wildernessCaveIntroSeen) {
+        startIntro = () => this.playCutscene(WILDERNESS_CAVE_INTRO_SCRIPT, {
+          onComplete: () => {
+            this.progress.data.wildernessCaveIntroSeen = true;
             this.progress.save();
             openDeploy();
           },
@@ -793,6 +841,7 @@ export class Game {
     } else {
       this.cameraRig.snapTo(new THREE.Vector3(0, 0, 0));
     }
+    startIntro?.();
   }
 
   private launchSpireFloor(): void {
@@ -883,9 +932,9 @@ export class Game {
   }
 
   private resolveCutsceneFocus(focus?: CutsceneFocus | [number, number, number]): THREE.Vector3 {
-    if (Array.isArray(focus)) return new THREE.Vector3(focus[0], focus[1], focus[2]);
-    this.islandGroup.updateMatrixWorld(true);
     const v = new THREE.Vector3();
+    const landmark = (local: THREE.Vector3): THREE.Vector3 => this.islandGroup.localToWorld(v.copy(local));
+    if (Array.isArray(focus)) return this.islandGroup.localToWorld(v.fromArray(focus));
     switch (focus) {
       case 'lyra':
         if (this.companion) return this.companion.root.getWorldPosition(v);
@@ -894,31 +943,35 @@ export class Game {
         if (this.bram) return this.bram.root.getWorldPosition(v);
         break;
       case 'silas':
+        if (this.cutsceneSilasDuel && this.silasBoss) return this.silasBoss.root.getWorldPosition(v);
         if (this.silasAlly) return this.silasAlly.root.getWorldPosition(v);
         break;
       case 'boss':
-        if (this.boss) return this.boss.root.getWorldPosition(v);
+        if (this.cutsceneSilasDuel && this.silasBoss) return this.silasBoss.root.getWorldPosition(v);
+        if (this.golemBoss) return this.golemBoss.root.getWorldPosition(v);
         break;
       case 'fountain':
-        return v.copy(this.hubProps.campfirePos);
+        return landmark(this.hubProps.campfirePos);
       case 'portal':
-        return v.copy(this.hubProps.portalPos);
+        return landmark(this.hubProps.portalPos);
       case 'smithy':
-        return v.copy(this.hubProps.smithyPos);
+        return landmark(this.hubProps.smithyPos);
       case 'dummy':
-        return v.copy(this.hubProps.dummyPos);
+        return landmark(this.hubProps.dummyPos);
       case 'memorial':
-        return v.copy(this.hubProps.memorialPos);
+        return landmark(this.hubProps.memorialPos);
       case 'shrine':
-        return v.copy(this.hubProps.secretShrinePos);
+        return landmark(this.hubProps.secretShrinePos);
       case 'south_gate':
-        return v.set(0, 0, 21.8);
+        return this.chapterId === 'wilderness'
+          ? landmark(WILDERNESS_SPOTS.returnGatePos)
+          : this.islandGroup.localToWorld(v.set(0, 0, 21.8));
       case 'ruins':
-        return v.copy(WILDERNESS_SPOTS.ruinPlazaPos);
+        return landmark(WILDERNESS_SPOTS.ruinPlazaPos);
       case 'camp':
-        return v.copy(WILDERNESS_SPOTS.campPos);
+        return landmark(WILDERNESS_SPOTS.campPos);
       case 'cave':
-        return v.copy(WILDERNESS_SPOTS.secretCavePos);
+        return landmark(WILDERNESS_SPOTS.secretCavePos);
       case 'ash':
       default:
         break;
@@ -927,26 +980,69 @@ export class Game {
   }
 
   private playCutscene(script: DialogueLine[], cb: DialogueCallbacks): void {
+    this.endCutscene();
     this.mode = 'cutscene';
+    this.cutsceneTheme = this.bgm.currentTheme;
+    this.cutsceneSilasDuel = script === ACT2_INTRO_SCRIPT;
+    const cast = {
+      ash: this.player, lyra: this.companion, bram: this.bram,
+      silas: this.cutsceneSilasDuel ? this.silasBoss : this.silasAlly,
+      boss: this.cutsceneSilasDuel ? null : this.golemBoss,
+    };
+    if (this.chapterId === 'hub' || this.chapterId === 'wilderness') {
+      const ash = this.player?.root.position;
+      const bringLyra = script === HUB_FIRST_ARRIVAL_SCRIPT || script === HUB_MEMORIAL_FLASHBACK
+        || script === WILDERNESS_FIRST_ARRIVAL_SCRIPT || script === WILDERNESS_RUINS_RESONANCE
+        || script === WILDERNESS_CAMP_DIALOGUE;
+      this.cutsceneDirector.begin(cast, ash && bringLyra ? { lyra: [ash.x + 1.5, ash.z - 1.2] } : undefined);
+    } else {
+      const bossEntrance = script === PROLOGUE_INTRO_SCRIPT || script === ACT1_INTRO_SCRIPT
+        || script === FINALE_INTRO_SCRIPT || script === WILDERNESS_CAVE_INTRO_SCRIPT;
+      const withBram = this.chapterId === 'act1' || this.chapterId === 'act2' || this.chapterId === 'finale';
+      const withSilas = this.chapterId === 'act2' || this.chapterId === 'finale';
+      this.cutsceneDirector.begin(cast, {
+        ash: [-0.8, 2.7], lyra: [1.1, 3.6],
+        bram: withBram ? [-2.2, 1.6] : undefined,
+        silas: withSilas ? this.cutsceneSilasDuel ? [0.3, -2.4] : [1.5, 1.2] : undefined,
+        boss: bossEntrance ? [0, -4.6] : undefined,
+      });
+    }
     this.dialogue.play(script, {
-      onLineChange: (line) => {
+      onLineChange: (line, index) => {
         const cam = line.camera;
-        const focus = this.resolveCutsceneFocus(cam?.focus ?? (line.speaker === 'lyra' ? 'lyra' : 'ash'));
+        this.cutsceneDepthOfField = cam?.fov !== undefined && cam.fov <= 34;
+        const speakerFocus = line.speaker === 'narrator' ? 'ash' : line.speaker === 'warden' ? 'boss' : line.speaker;
+        this.cutsceneFocus = cam?.focus ?? speakerFocus;
+        this.cutsceneDirector.playLine(line.cues);
         this.cameraRig.setCutsceneShot({
-          focus,
+          focus: this.resolveCutsceneFocus(this.cutsceneFocus),
           distance: cam?.distance ?? 18,
           pitchDeg: cam?.pitchDeg ?? 25,
           yaw: cam?.yaw,
           orbitSpeed: cam?.orbitSpeed ?? 0.08,
           shake: cam?.shake,
+          fov: cam?.fov,
+          lift: cam?.lift,
         });
+        cb.onLineChange?.(line, index);
       },
       onChoice: cb.onChoice,
       onComplete: () => {
-        this.cameraRig.endCutscene();
+        this.endCutscene();
         cb.onComplete();
       },
     });
+  }
+
+  private endCutscene(): void {
+    if (this.cutsceneTheme === null) return;
+    this.cutsceneDirector.end();
+    this.cameraRig.endCutscene();
+    this.bgm.setTheme(this.cutsceneTheme);
+    this.cutsceneTheme = null;
+    this.cutsceneFocus = undefined;
+    this.cutsceneDepthOfField = false;
+    this.cutsceneSilasDuel = false;
   }
 
   private startPatrolBattle(patrol: WildernessPatrol): void {
@@ -988,8 +1084,7 @@ export class Game {
     } else if (this.activeInteract === 'wild_camp') {
       if (this.player) this.player.hp = this.player.maxHp;
       this.audio.playCrit();
-      this.mode = 'cutscene';
-      this.dialogue.play(WILDERNESS_CAMP_DIALOGUE, {
+      this.playCutscene(WILDERNESS_CAMP_DIALOGUE, {
         onComplete: () => {
           this.mode = 'playing';
         },
@@ -1007,23 +1102,39 @@ export class Game {
         this.toast.say({ speaker: 'lyra', text: `开启${chest.label}！获得了传说装备「${itemName}」（按 E 装备）！`, duration: 4.5 }, true);
       }
     } else if (this.activeInteract === 'lyra') {
-      this.mode = 'cutscene';
-      const script = this.progress.data.act1Cleared ? HUB_LYRA_AFTER_ACT1_DIALOGUE : HUB_LYRA_DIALOGUE;
-      this.dialogue.play(script, {
+      const script = this.progress.data.finaleCleared
+        ? HUB_LYRA_POST_FINALE_DIALOGUE
+        : this.progress.data.act2Cleared
+          ? HUB_LYRA_AFTER_ACT2_DIALOGUE
+          : this.progress.data.act1Cleared
+            ? HUB_LYRA_AFTER_ACT1_DIALOGUE
+            : HUB_LYRA_DIALOGUE;
+      this.playCutscene(script, {
         onComplete: () => {
           this.mode = 'playing';
         },
       });
     } else if (this.activeInteract === 'bram') {
-      this.mode = 'cutscene';
-      this.dialogue.play(HUB_BRAM_DIALOGUE, {
-        onComplete: () => {
-          this.mode = 'playing';
-        },
-      });
+      if (this.progress.data.act1Cleared && !this.progress.data.bramForgeSidequestDone) {
+        this.progress.data.bramForgeSidequestDone = true;
+        this.progress.grantItem('forge_vow_talisman');
+        this.progress.save();
+        this.audio.playCrit();
+        this.playCutscene(HUB_BRAM_FORGE_SIDEQUEST, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
+      } else {
+        this.playCutscene(HUB_BRAM_DIALOGUE, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
+      }
     } else if (this.activeInteract === 'silas') {
-      this.mode = 'cutscene';
-      this.dialogue.play(HUB_SILAS_DIALOGUE, {
+      const script = this.progress.data.finaleCleared ? HUB_SILAS_POST_FINALE_DIALOGUE : HUB_SILAS_DIALOGUE;
+      this.playCutscene(script, {
         onComplete: () => {
           this.mode = 'playing';
         },
@@ -1032,8 +1143,7 @@ export class Game {
       if (!this.progress.data.secretShrineUnlocked) {
         this.progress.data.secretShrineUnlocked = true;
         this.progress.save();
-        this.mode = 'cutscene';
-        this.dialogue.play(HUB_SECRET_MONOLITH_DISCOVER, {
+        this.playCutscene(HUB_SECRET_MONOLITH_DISCOVER, {
           onComplete: () => {
             this.loadChapter('secret_shrine');
           },
@@ -1050,6 +1160,7 @@ export class Game {
 
   dispose(): void {
     this.loop.stop();
+    this.endCutscene();
     this.input.dispose();
     this.devPanel?.dispose();
     this.battleHud?.dispose();
@@ -1068,6 +1179,8 @@ export class Game {
     this.minions.dispose();
     this.projectiles.dispose();
     this.companion?.dispose();
+    this.explorationDetail.dispose();
+    this.atmosphere.dispose();
     this.hubProps.dispose();
     this.wildernessMgr.dispose();
     this.fx.dispose();
@@ -1144,10 +1257,17 @@ export class Game {
 
   private onBossDefeated(): void {
     if (this.chapterId === 'wilderness_cave') {
+      const firstCave = !this.progress.data.wildernessCaveCleared;
       this.progress.data.wildernessCaveCleared = true;
       this.progress.data.victories++;
       this.progress.grantItem('ancient_star_blade');
       this.progress.save();
+      if (firstCave) {
+        this.playCutscene(WILDERNESS_CAVE_VICTORY_SCRIPT, {
+          onComplete: () => this.finishRun(true),
+        });
+        return;
+      }
       this.finishRun(true);
       return;
     }
@@ -1155,8 +1275,7 @@ export class Game {
       const firstSecret = !this.progress.data.secretShrineCleared;
       this.progress.grantSecretShrineRewards();
       if (firstSecret) {
-        this.mode = 'cutscene';
-        this.dialogue.play(SECRET_SHRINE_VICTORY_SCRIPT, {
+        this.playCutscene(SECRET_SHRINE_VICTORY_SCRIPT, {
           onComplete: () => this.finishRun(true),
         });
         return;
@@ -1165,8 +1284,7 @@ export class Game {
       return;
     }
     if (this.chapterId === 'finale') {
-      this.mode = 'cutscene';
-      this.dialogue.play(FINALE_VICTORY_SCRIPT, {
+      this.playCutscene(FINALE_VICTORY_SCRIPT, {
         onChoice: (ch) => {
           const ending = ch.choiceTag === 'shatter' ? 'shatter' : 'crown';
           this.progress.grantFinaleClearRewards(ending, ch.rewardItemId);
@@ -1180,8 +1298,7 @@ export class Game {
       const firstAct2 = !this.progress.data.act2Cleared;
       this.progress.grantAct2ClearRewards();
       if (firstAct2) {
-        this.mode = 'cutscene';
-        this.dialogue.play(ACT2_VICTORY_SCRIPT, {
+        this.playCutscene(ACT2_VICTORY_SCRIPT, {
           onComplete: () => this.finishRun(true),
         });
         return;
@@ -1193,8 +1310,7 @@ export class Game {
       const firstAct1 = !this.progress.data.act1Cleared;
       this.progress.grantAct1ClearRewards();
       if (firstAct1) {
-        this.mode = 'cutscene';
-        this.dialogue.play(ACT1_VICTORY_SCRIPT, {
+        this.playCutscene(ACT1_VICTORY_SCRIPT, {
           onComplete: () => this.finishRun(true),
         });
         return;
@@ -1210,8 +1326,7 @@ export class Game {
     }
 
     if (firstClear) {
-      this.mode = 'cutscene';
-      this.dialogue.play(PROLOGUE_VICTORY_SCRIPT, {
+      this.playCutscene(PROLOGUE_VICTORY_SCRIPT, {
         onChoice: (ch) => {
           if (ch.choiceTag === 'purify' || ch.choiceTag === 'absorb') {
             this.progress.data.storyChoice = ch.choiceTag;
@@ -1400,6 +1515,7 @@ export class Game {
         step,
         hitPos,
         this.heroStats.slashPalette,
+        player.hdGlb?.sockets.weaponTip ? player.hdGlb.sockets : undefined,
       );
     } else if (action === 2) {
       if (!player.tryCrit(targetPos)) return;
@@ -1488,6 +1604,7 @@ export class Game {
     this.frame++;
     const player = this.player, boss = this.boss, arena = this.arena;
     if (!player || !boss || !arena) return;
+    this.explorationDetail.update(t);
 
     const cfg = CHAPTERS[this.chapterId];
     const isHub = !!cfg.isHub;
@@ -1509,8 +1626,14 @@ export class Game {
       if (this.input.consumeStartOrRestart()) this.dialogue.advance();
       else if (this.input.consumePause()) this.dialogue.skip();
       this.input.endFrame();
+      if (this.cutsceneTheme !== null) {
+        this.cutsceneDirector.update(dt);
+        this.cameraRig.setCutsceneFocus(this.resolveCutsceneFocus(this.cutsceneFocus));
+      }
+      this.bgm.update(dt);
       this.fx.update(dt, t, player.root.position, player.facing, false, false);
       this.hubProps.update(t);
+      this.wildernessMgr.update(t, 0, player.root.position);
       this.cameraRig.update(dt, this.camFocus, new THREE.Vector3(), false);
       this.pixel.pass.setSkyState(t, this.cameraRig.yaw);
       this.publish();
@@ -1613,6 +1736,19 @@ export class Game {
       const hitPatrol = this.wildernessMgr.update(this.simTime, simDt, pPos);
       if (hitPatrol) {
         this.startPatrolBattle(hitPatrol);
+      } else if (
+        !this.progress.data.wildernessRuinsSeen &&
+        Math.hypot(pPos.x - WILDERNESS_SPOTS.ruinPlazaPos.x, pPos.z - WILDERNESS_SPOTS.ruinPlazaPos.z) < 5.6
+      ) {
+        this.progress.data.wildernessRuinsSeen = true;
+        this.progress.grantItem('shattered_star_shard');
+        this.progress.save();
+        this.audio.playCrit();
+        this.playCutscene(WILDERNESS_RUINS_RESONANCE, {
+          onComplete: () => {
+            this.mode = 'playing';
+          },
+        });
       } else if (Math.hypot(pPos.x - WILDERNESS_SPOTS.returnGatePos.x, pPos.z - WILDERNESS_SPOTS.returnGatePos.z) < 3.6) {
         this.activeInteract = 'wild_return';
         interactText = '按 [F] 或点击 · 返回「晨星王都」中央广场';
@@ -1648,7 +1784,9 @@ export class Game {
         Math.hypot(pPos.x - this.bram.root.position.x, pPos.z - this.bram.root.position.z) < 2.8
       ) {
         this.activeInteract = 'bram';
-        interactText = '按 [F] 或点击 · 与老将布拉姆交谈';
+        interactText = this.progress.data.act1Cleared && !this.progress.data.bramForgeSidequestDone
+          ? '按 [F] 或点击 · 与布拉姆交谈【支线 · 炉火往事】'
+          : '按 [F] 或点击 · 与老将布拉姆交谈';
       } else if (
         this.silasAlly?.active &&
         Math.hypot(pPos.x - this.silasAlly.root.position.x, pPos.z - this.silasAlly.root.position.z) < 2.8
@@ -1676,8 +1814,7 @@ export class Game {
         this.progress.data.memorialSeen = true;
         this.progress.grantItem('starlight_oath_ring');
         this.progress.save();
-        this.mode = 'cutscene';
-        this.dialogue.play(HUB_MEMORIAL_FLASHBACK, {
+        this.playCutscene(HUB_MEMORIAL_FLASHBACK, {
           onComplete: () => {
             this.mode = 'playing';
           },
@@ -1712,15 +1849,18 @@ export class Game {
         if (step.dashReady) this.fx.emitReadyPulse(player.root.position);
 
         if (this.companion?.active && isHub) {
-          this.companion.rig?.update(this.simTime);
+          if (this.companion.hdGlb) this.companion.hdGlb.update(simDt);
+          else this.companion.rig?.update(this.simTime);
         }
         if (this.bram?.active && isHub) {
-          this.bram.rig?.update(this.simTime);
+          if (this.bram.hdGlb) this.bram.hdGlb.update(simDt);
+          else this.bram.rig?.update(this.simTime);
         }
         if (this.silasAlly?.active && isHub) {
-          this.silasAlly.rig?.update(this.simTime);
+          if (this.silasAlly.hdGlb) this.silasAlly.hdGlb.update(simDt);
+          else this.silasAlly.rig?.update(this.simTime);
         }
-        this.fx.update(simDt, this.simTime, player.root.position, player.facing, player.dashing, step.running);
+        this.fx.update(simDt, this.simTime, player.root.position, player.facing, player.dashing, step.running, player.hdGlb?.sockets.weaponTip);
       } else {
         this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
       }
@@ -1830,8 +1970,21 @@ export class Game {
   }
 
   private render(): void {
-    shadeUniforms.camera.value.copy(this.cameraRig.camera.position);
+    const camera = this.cameraRig.camera;
+    shadeUniforms.camera.value.copy(camera.position);
     const isHub = !!CHAPTERS[this.chapterId].isHub;
+    const area = this.wildernessMgr.group.visible && this.chapterId === 'wilderness'
+      ? 'wilderness'
+      : this.hubProps.group.visible && isHub ? 'hub' : null;
+    this.atmosphere.setArea(area);
+    this.pixel.setExplorationPost(area !== null);
+    this.pixel.setCombatBloom(this.combatVfx.meshEffectsActive);
+    const focusDistance = this.cutsceneDepthOfField
+      ? Math.max(camera.near, -this.resolveCutsceneFocus(this.cutsceneFocus).applyMatrix4(camera.matrixWorldInverse).z)
+      : 0;
+    this.pixel.impact.setFocus(focusDistance, camera, this.pixel.target.depthTexture, this.pixel.artWidth, this.pixel.artHeight);
+    if (this.player && area) this.player.root.getWorldPosition(this.worldFeet);
+    this.atmosphere.update(camera, this.worldFeet, this.simTime, this.shadowEnabled);
     if (this.tactics?.active) {
       this.tactics.refreshVisuals();
     } else {
@@ -1846,7 +1999,7 @@ export class Game {
     else this.arena?.grass?.updateVersion();
 
     this.pixel.begin();
-    this.pixel.renderer.render(this.scene, this.cameraRig.camera);
+    this.pixel.renderer.render(this.scene, camera);
     this.pixel.end();
   }
 
