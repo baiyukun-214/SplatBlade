@@ -57,6 +57,9 @@ export class HubProps {
   private disposed = false;
   private readonly flameCore: THREE.Mesh;
   private readonly fountainTime = { value: 0 };
+  private readonly fountainLight = new THREE.PointLight(0x65bbef, 0, 4.5, 2);
+  private readonly fountainWater: THREE.MeshPhysicalMaterial;
+  private nightAmount = 0;
   private readonly forgeGlow: THREE.Mesh;
   private readonly portalRingOuter: THREE.Mesh;
   private readonly portalRingInner: THREE.Mesh;
@@ -103,6 +106,9 @@ export class HubProps {
     );
     this.flameCore.position.set(0, 1.88, 0);
     this.group.add(this.flameCore);
+    this.fountainLight.position.set(this.campfirePos.x, 0.95, this.campfirePos.z);
+    this.fountainLight.visible = false;
+    this.group.add(this.fountainLight);
 
     const waterMaterial = new THREE.MeshPhysicalMaterial({
       color: 0x287d98,
@@ -113,6 +119,7 @@ export class HubProps {
       clearcoat: 0.65,
       clearcoatRoughness: 0.14,
     });
+    this.fountainWater = waterMaterial;
     waterMaterial.onBeforeCompile = (shader) => {
       const varying = 'varying vec2 vFountainPoint; varying vec3 vFountainU; varying vec3 vFountainV;\n';
       shader.uniforms.uFountainTime = this.fountainTime;
@@ -238,6 +245,13 @@ export class HubProps {
     const anvilTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.26, 0.48), new THREE.MeshStandardMaterial({ color: 0x9aa2b2, roughness: 0.35, metalness: 0.8 }));
     anvilTop.position.set(this.smithyPos.x - 0.1, 0.65, this.smithyPos.z);
     this.group.add(anvilBase, anvilTop);
+    void this.assets.fitted('smithy-anvil', { w: 1.28, h: 0.90, d: 0.99 }).then((asset) => {
+      if (!asset || this.disposed) return;
+      asset.position.set(this.smithyPos.x - 0.1, 0, this.smithyPos.z);
+      anvilBase.visible = false;
+      anvilTop.visible = false;
+      this.group.add(asset);
+    });
 
     // 6. East Knights' Training Dummy (14.2, 0, -1.5)
     this.dummyPivot.position.copy(this.dummyPos);
@@ -381,6 +395,15 @@ export class HubProps {
       this.dummyWobbleAmp = 0;
       this.dummyPivot.rotation.set(0, 0, 0);
     }
+  }
+
+  setLighting(nightAmount: number, dt = 0): void {
+    const target = THREE.MathUtils.clamp(nightAmount, 0, 1);
+    this.nightAmount = dt > 0 ? THREE.MathUtils.damp(this.nightAmount, target, 6, dt) : target;
+    this.buildings.setLighting(this.nightAmount);
+    this.fountainWater.emissiveIntensity = 0.16 + this.nightAmount * 0.32;
+    this.fountainLight.visible = this.nightAmount > 0.01;
+    this.fountainLight.intensity = this.nightAmount * 6;
   }
 
   update(t: number, dt = 1 / 60): void {

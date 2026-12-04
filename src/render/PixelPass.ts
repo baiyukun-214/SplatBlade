@@ -13,6 +13,7 @@ export class PixelPass {
     source: { value: null as THREE.Texture | null },
     bloomSource: { value: null as THREE.Texture | null },
     bloomOn: { value: false },
+    explorationBloomStrength: { value: 0.22 },
     filmicOn: { value: false },
     lowRes: { value: new THREE.Vector2(1, 1) },
     ss: { value: 2 },
@@ -50,6 +51,7 @@ export class PixelPass {
       uniform sampler2D source;
       uniform sampler2D bloomSource;
       uniform bool bloomOn, filmicOn;
+      uniform float explorationBloomStrength;
       uniform vec2 lowRes;
       uniform float quantise, crisp, ss, outline;
       uniform vec3 palette[${MAX_COLOURS}];
@@ -254,7 +256,7 @@ export class PixelPass {
 
         if (useFilmic()) {
           vec2 uv = (cell + 0.5) / lowRes;
-          if (bloomOn) col += texture(bloomSource, uv).rgb * 0.22;
+          if (bloomOn) col += texture(bloomSource, uv).rgb * explorationBloomStrength;
           vec2 edge = (uv - 0.5) * 2.0;
           float vignette = 1.0 - 0.12 * smoothstep(0.36, 1.8, dot(edge, edge));
           // Resolve HDR before writing the display-encoded art buffer used by the impact pass.
@@ -312,6 +314,9 @@ export class PixelPass {
   setOutline(on: boolean): void { this.uniforms.outline.value = on ? 1 : 0; }
   setQuantise(on: boolean): void { this.uniforms.quantise.value = on ? 1 : 0; }
   setFilmic(on: boolean): void { this.uniforms.filmicOn.value = on; }
+  setExplorationBloomStrength(strength: number): void {
+    this.uniforms.explorationBloomStrength.value = Math.max(0, strength);
+  }
   wantsBloom(combatEffectActive: boolean): boolean {
     return this.uniforms.quantise.value === 0 && (this.uniforms.filmicOn.value || combatEffectActive);
   }

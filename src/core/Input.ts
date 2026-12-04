@@ -19,6 +19,7 @@ const CLAIMED = new Set([
   'KeyC',
   'KeyV',
   'KeyF',
+  'KeyT',
   'Tab',
   'Digit1',
   'Digit2',
@@ -54,6 +55,8 @@ export class Input {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (event.target instanceof HTMLElement && event.target.closest('.world-clock-overlay')
+      && (event.code === 'Tab' || event.code === 'Enter' || event.code === 'Space')) return;
     if (!CLAIMED.has(event.code)) return;
     event.preventDefault();
     if (!event.repeat) {
@@ -224,6 +227,10 @@ export class Input {
 
   consumeInteract(): boolean {
     return this.pressed.has('KeyF');
+  }
+
+  consumeWorldClock(): boolean {
+    return this.pressed.has('KeyT');
   }
 
   consumeLinkBurst(): boolean {

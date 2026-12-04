@@ -99,6 +99,7 @@ export class TacticsEngine {
   private bannerTimer = 0;
 
   private blessings = new Set<BlessingId>();
+  private rainOnBoard = false;
   private actionFocusPos = new THREE.Vector3();
   private actionFocusTimer = 0;
   private hitsTaken = 0;
@@ -144,6 +145,8 @@ export class TacticsEngine {
     this.active = true;
     this.chapterTitle = chapterTitle;
     this.blessings = new Set(opts?.blessings ?? []);
+    this.rainOnBoard = this.deps.progress.data.weather === 'rain';
+    this.hud.setRain(this.rainOnBoard);
     this.round = 1;
     this.sp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
     this.hitsTaken = 0;
@@ -949,6 +952,7 @@ export class TacticsEngine {
 
   private estimateDamage(attacker: TacticsUnit, defender: TacticsUnit, sk: TacticsSkillDef, crit: boolean): number {
     let mult = sk.power;
+    if (this.rainOnBoard && (sk.vfx === 'lightning' || sk.vfx === 'chain_lightning' || sk.id === 'silas_exec')) mult *= 1.15;
     if (crit) mult *= this.blessings.has('flame_crit_burn') && attacker.team === 'player' ? 1.85 : 1.45;
     if (defender.broken) mult *= 1.8;
     if (defender.vulnTurns > 0) mult *= 1.35;

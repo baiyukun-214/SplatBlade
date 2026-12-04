@@ -1,9 +1,26 @@
 // Zero-dependency procedural Web Audio SFX synthesizer for crisp combat feel:
 // dash whoosh, sword slash, critical impact metallic ring, telegraph charge, and ground slam boom.
 
+import type { Weather } from '../world/WorldClock';
+
+const WEATHER_AUDIO: Record<Weather, { frequency: number; q: number; volume: number }> = {
+  clear: { frequency: 315, q: 0.58, volume: 0.035 },
+  rain: { frequency: 1850, q: 0.64, volume: 0.14 },
+  starlight_mist: { frequency: 635, q: 1.1, volume: 0.052 },
+};
+
+interface AmbienceTrack {
+  weather: Weather;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  level: number;
+}
+
 export class AudioSynth {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private ambienceBuffer: AudioBuffer | null = null;
+  private ambience: AmbienceTrack | null = null;
   enabled = true;
 
   private ensureContext(): AudioContext | null {
@@ -24,6 +41,71 @@ export class AudioSynth {
       this.noiseBuffer = buf;
     }
     return this.ctx;
+  }
+
+  /** Allows the outdoor sound bed to start from the same gesture as the score. */
+  unlock(): void {
+    this.ensureContext();
+  }
+
+  setWeatherAmbience(weather: Weather | null, gain = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'closed') return;
+    if (!this.enabled) weather = null;
+    const previous = this.ambience;
+    const level = weather ? WEATHER_AUDIO[weather].volume * Math.min(1, Math.max(0, gain)) : 0;
+    const now = ctx.currentTime;
+
+    if (previous?.weather === weather) {
+      if (Math.abs(level - previous.level) > 0.001) {
+        previous.level = level;
+        previous.gain.gain.setTargetAtTime(level, now, 0.28);
+      }
+      return;
+    }
+    if (previous) {
+      previous.gain.gain.setTargetAtTime(0, now, 0.22);
+      previous.source.stop(now + 1.2);
+      this.ambience = null;
+    }
+    if (!weather || ctx.state !== 'running') return;
+
+    if (!this.ambienceBuffer) {
+      const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * 4), ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      let wind = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const white = Math.random() * 2 - 1;
+        wind = wind * 0.98 + white * 0.02;
+        samples[i] = (white * 0.56 + wind * 2.0) * (0.86 + Math.sin(2 * Math.PI * i / samples.length) * 0.14);
+      }
+      const crossfadeSamples = 128;
+      for (let i = 0; i < crossfadeSamples; i++) {
+        const end = samples.length - crossfadeSamples + i;
+        const blend = i / crossfadeSamples;
+        samples[end] = samples[end] * (1 - blend) + samples[i] * blend;
+      }
+      this.ambienceBuffer = buffer;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = this.ambienceBuffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = WEATHER_AUDIO[weather].frequency;
+    filter.Q.value = WEATHER_AUDIO[weather].q;
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0, now);
+    volume.gain.setTargetAtTime(level, now, 0.34);
+    source.connect(filter).connect(volume).connect(ctx.destination);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      volume.disconnect();
+    };
+    source.start(now);
+    this.ambience = { weather, source, gain: volume, level };
   }
 
   playDash(): void {
@@ -163,6 +245,10 @@ export class AudioSynth {
   }
 
   dispose(): void {
+    this.ambience?.source.stop();
+    this.ambience = null;
+    this.ambienceBuffer = null;
+    this.noiseBuffer = null;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

@@ -700,6 +700,15 @@ export const ENEMY_ROSTER: Record<string, UnitBlueprint> = {
 };
 
 export const CHAPTER_ENCOUNTERS: Partial<Record<ChapterId, ChapterEncounter>> = {
+  rain_memorial: {
+    forcedHeroes: ['ash', 'lyra'],
+    playerSpawns: [{ gx: 0, gz: 3 }, { gx: -1, gz: 3 }, { gx: 1, gz: 3 }, { gx: 0, gz: 4 }],
+    enemies: [
+      { blueprintId: 'boss_warden', gx: 0, gz: -1, hpOverride: 255, atkOverride: 22, nameOverride: '无名守夜人' },
+      { blueprintId: 'caster', gx: 2, gz: -2, hpOverride: 80, atkOverride: 15, nameOverride: '星火传令兵的残影' },
+      { blueprintId: 'grunt', gx: -2, gz: -1, hpOverride: 90, atkOverride: 16, nameOverride: '盾卫的残影' },
+    ],
+  },
   prologue: {
     forcedHeroes: ['ash', 'lyra'],
     playerSpawns: [

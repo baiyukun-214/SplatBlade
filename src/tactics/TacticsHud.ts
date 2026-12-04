@@ -46,6 +46,7 @@ export class TacticsHud {
   private readonly turnStrip: HTMLDivElement;
   private readonly spRow: HTMLDivElement;
   private readonly roundLabel: HTMLSpanElement;
+  private readonly weatherLabel: HTMLSpanElement;
   private readonly unitCard: HTMLDivElement;
   private readonly forecastBox: HTMLDivElement;
   private readonly cmdBar: HTMLDivElement;
@@ -61,6 +62,7 @@ export class TacticsHud {
       <div class="tactics-top-bar">
         <div class="tactics-top-left">
           <span class="tactics-round-badge">ROUND 1</span>
+          <span class="tactics-weather-note hidden">细雨天气 · 雷系技能伤害 +15%</span>
           <div class="tactics-sp-row" title="全队共享战技点 (SP)：普攻 +1，战技消耗 1~3"></div>
         </div>
         <div class="tactics-turn-strip"></div>
@@ -86,6 +88,7 @@ export class TacticsHud {
     this.turnStrip = this.root.querySelector('.tactics-turn-strip')!;
     this.spRow = this.root.querySelector('.tactics-sp-row')!;
     this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
+    this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
     this.unitCard = this.root.querySelector('.tactics-unit-card')!;
     this.forecastBox = this.root.querySelector('.tactics-forecast')!;
     this.cmdBar = this.root.querySelector('.tactics-cmd-bar')!;
@@ -102,6 +105,10 @@ export class TacticsHud {
   setVisible(on: boolean): void {
     this.root.classList.toggle('hidden', !on);
     if (!on) this.clearOverhead();
+  }
+
+  setRain(on: boolean): void {
+    this.weatherLabel.classList.toggle('hidden', !on);
   }
 
   renderState(s: TacticsHudState): void {

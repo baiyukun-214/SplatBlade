@@ -2,14 +2,27 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0a12" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SplatBlade" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/title-bg.jpg" />
     <link rel="icon" href="data:," />
-    <title>SplatBlade</title>
+    <title>SplatBlade · 碎星远征</title>
   </head>
   <body>
     <canvas id="game-canvas" aria-label="SplatBlade game canvas"></canvas>
-    <div id="overlay" class="overlay" aria-live="polite">loading…</div>
+    <div id="overlay" class="overlay" aria-live="polite">
+      <div class="boot-loader">
+        <div class="boot-kicker">DAWNSTAR CHRONICLES</div>
+        <div class="boot-title">SPLATBLADE</div>
+        <div class="boot-bar"><div id="boot-fill" class="boot-fill"></div></div>
+        <div id="boot-status" class="boot-status">正在连接晨星世界… 0%</div>
+      </div>
+    </div>
     <div id="hud-hint" class="hint">WASD 移动 · SPACE 翻滚 · 左键/1 连斩 · 2 破防 · 3 法术 · C 装备/队伍 · V 连携 · ` 调参</div>
     <div id="fps" class="fps" aria-hidden="true"></div>
     <script>

@@ -3,7 +3,15 @@ import { Game } from './game/Game';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
 const overlay = document.querySelector<HTMLElement>('#overlay');
+const bootFill = document.querySelector<HTMLElement>('#boot-fill');
+const bootStatus = document.querySelector<HTMLElement>('#boot-status');
 const fpsLabel = document.querySelector<HTMLElement>('#fps');
+
+function setBootProgress(pct: number, label: string): void {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  if (bootFill) bootFill.style.width = `${clamped}%`;
+  if (bootStatus) bootStatus.textContent = `${label} ${clamped}%`;
+}
 
 function fail(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
@@ -18,14 +26,16 @@ function fail(error: unknown): never {
 async function boot(): Promise<void> {
   if (!canvas) throw new Error('Missing #game-canvas element.');
 
+  setBootProgress(8, '正在初始化 3D 渲染引擎…');
   const game = new Game(canvas);
   try {
-    await game.init();
+    await game.init(setBootProgress);
   } catch (error) {
     game.dispose();
     throw error;
   }
 
+  setBootProgress(100, '进入晨星世界…');
   overlay?.classList.add('hidden');
   game.start();
 

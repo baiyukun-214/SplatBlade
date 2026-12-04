@@ -64,11 +64,12 @@ export class StarVortex {
   }
 }
 
-type ParticleKind = 'snow' | 'fireflies' | 'sparks';
+type ParticleKind = 'snow' | 'fireflies' | 'sparks' | 'starlight';
 const PARTICLES = {
   snow: { count: 192, seed: 654, mode: 0, color: 0xcadfff },
   fireflies: { count: 52, seed: 125, mode: 1, color: 0xffd05c },
   sparks: { count: 34, seed: 831, mode: 2, color: 0xff722a },
+  starlight: { count: 110, seed: 371, mode: 3, color: 0x9dccff },
 } as const;
 
 export class ExplorationParticles {
@@ -80,8 +81,8 @@ export class ExplorationParticles {
     const positions = new Float32Array(count * 3);
     const params = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const polar = 0.03 + random() * (Math.PI - 0.06);
-      const radius = 7 + Math.sqrt(random()) * 28;
+      const polar = kind === 'starlight' ? random() * Math.PI * 2 : 0.03 + random() * (Math.PI - 0.06);
+      const radius = kind === 'starlight' ? Math.sqrt(random()) * 18 : 7 + Math.sqrt(random()) * 28;
       const x = kind === 'sparks' ? (random() - 0.5) * 0.42 : Math.cos(polar) * radius;
       const z = kind === 'sparks' ? (random() - 0.5) * 0.42 : Math.sin(polar) * radius * (kind === 'snow' ? -1 : 1);
       const y = kind === 'sparks' ? 0.36 : floorY(x, z) + 0.45 + random() * (kind === 'snow' ? 0.3 : 2.0);
@@ -98,10 +99,10 @@ export class ExplorationParticles {
     const material = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { uTime: { value: 0 }, uMode: { value: mode }, uColor: { value: linearColor(color) } },
+        { uTime: { value: 0 }, uMode: { value: mode }, uColor: { value: linearColor(color) }, uStrength: { value: 1 } },
       ]),
       transparent: true,
-      blending: kind === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
+      blending: kind === 'snow' || kind === 'starlight' ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
       fog: true,
       vertexShader: /* glsl */ `
@@ -126,11 +127,11 @@ export class ExplorationParticles {
             p.z += cos(uTime * 0.59 + phase) * 0.65;
             vAlpha = min(smoothstep(0.0, 0.12, age), 1.0 - smoothstep(0.86, 1.0, age));
             width = 52.0 + 25.0 * size;
-          } else if (uMode < 1.5) {
+          } else if (uMode < 1.5 || uMode > 2.5) {
             float drift = uTime * (0.51 + rate * 0.23) + phase;
             p += vec3(sin(drift) * 0.83, sin(drift * 1.25 + phase) * 0.42, cos(drift * 1.1) * 0.76);
             vAlpha = 0.14 + 0.85 * pulse * pulse;
-            width = 68.0 + 20.0 * pulse;
+            width = uMode > 2.5 ? 52.0 + 30.0 * size : 68.0 + 20.0 * pulse;
           } else {
             float age = fract(phase * 0.159155 + uTime * (0.53 + rate * 0.21));
             p.y += age * (1.6 + 1.45 * rate);
@@ -150,6 +151,7 @@ export class ExplorationParticles {
         #include <fog_pars_fragment>
         uniform vec3 uColor;
         uniform float uMode;
+        uniform float uStrength;
         varying float vAlpha;
 
         void main() {
@@ -163,6 +165,7 @@ export class ExplorationParticles {
           } else {
             gl_FragColor = vec4(uColor * (1.2 + core * 1.35) + core * vec3(0.24, 0.12, 0.075), shape * vAlpha);
           }
+          gl_FragColor.a *= uStrength;
           #include <fog_fragment>
         }
       `,
@@ -171,7 +174,13 @@ export class ExplorationParticles {
     this.points.name = kind;
   }
 
-  update(time: number): void {
+  update(time: number, strength = 1): void {
     this.points.material.uniforms.uTime.value = time;
+    this.points.material.uniforms.uStrength.value = strength;
+  }
+
+  dispose(): void {
+    this.points.geometry.dispose();
+    this.points.material.dispose();
   }
 }

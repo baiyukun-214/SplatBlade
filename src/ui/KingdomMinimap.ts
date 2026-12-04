@@ -12,6 +12,7 @@ import {
   KINGDOM_LANDMARKS,
   KINGDOM_TREES,
 } from '../authoring/kingdomLayout';
+import { getDistrict, type DistrictId } from '../world/CityDistricts';
 
 export interface MinimapZone {
   id: string;
@@ -60,6 +61,7 @@ export class KingdomMinimap {
 
   private visible = false;
   private currentZoneId = '';
+  private districtId: DistrictId | null = null;
   private bannerTimer = 0;
 
   constructor() {
@@ -217,6 +219,13 @@ export class KingdomMinimap {
     }
   }
 
+  setDistrict(id: DistrictId | null): void {
+    if (id === this.districtId) return;
+    this.districtId = id;
+    this.currentZoneId = '';
+    this.mapBox.querySelector('.km-legend')?.classList.toggle('hidden', id !== null);
+  }
+
   update(
     t: number,
     dt: number,
@@ -228,7 +237,11 @@ export class KingdomMinimap {
     if (!this.visible) return;
 
     // 1. Update district landmark banner when crossing into a new district
-    const zone = resolveKingdomZone(playerPos.x, playerPos.z);
+    const zone = this.districtId === 'hub_market'
+      ? { id: this.districtId, name: '商业与酒馆街', sub: 'WEST MARKET' }
+      : this.districtId === 'hub_observatory'
+        ? { id: this.districtId, name: '观星露台与圣殿高地', sub: 'STAR TERRACE' }
+        : resolveKingdomZone(playerPos.x, playerPos.z);
     if (zone.id !== this.currentZoneId) {
       this.currentZoneId = zone.id;
       this.zoneLabelEl.textContent = zone.name;
@@ -246,11 +259,44 @@ export class KingdomMinimap {
     // 2. Redraw live markers on radar canvas
     const g = this.ctx;
     g.clearRect(0, 0, SIZE, SIZE);
-    g.drawImage(this.bgCanvas, 0, 0);
+    if (this.districtId) {
+      const district = getDistrict(this.districtId);
+      g.fillStyle = '#161b2c';
+      g.fillRect(0, 0, SIZE, SIZE);
+      g.strokeStyle = '#8b7353';
+      g.beginPath();
+      g.arc(SIZE * 0.5, SIZE * 0.5, district.bounds.playRadius * SCALE, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = '#424355';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(toMapX(0), toMapY(14));
+      g.lineTo(toMapX(0), toMapY(-12));
+      g.stroke();
+      g.font = '10px sans-serif';
+      g.textAlign = 'center';
+      const landmarks = [[district.returnGate, '广场'], [district.tavern, '酒馆'], [district.smithy, '分坊'],
+        [district.starView, '观星台'], [district.temple, '圣殿']] as const;
+      for (const [anchor, name] of landmarks) {
+        if (!anchor) continue;
+        const x = toMapX(anchor.x), y = toMapY(anchor.z);
+        g.fillStyle = '#dfc18b';
+        g.fillRect(x - 2, y - 2, 4, 4);
+        g.fillText(name, x, y - 5);
+      }
+    } else {
+      g.drawImage(this.bgCanvas, 0, 0);
+      g.fillStyle = '#dfc18b';
+      g.font = '10px sans-serif';
+      g.textAlign = 'center';
+      g.fillText('商业街', toMapX(-19), toMapY(4.9));
+      g.fillText('观星台', toMapX(17.7), toMapY(-5.6));
+    }
 
     const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
 
     // North Star-Gate marker (diamond)
+    if (!this.districtId) {
     const gx = toMapX(KINGDOM_LANDMARKS.portalPos.x);
     const gy = toMapY(KINGDOM_LANDMARKS.portalPos.z);
     g.fillStyle = '#a9b4c8';
@@ -280,6 +326,7 @@ export class KingdomMinimap {
     g.arc(dx, dy, 4, 0, Math.PI * 2);
     g.fill();
     g.stroke();
+    }
 
     // Lyra position marker (arcane blue dot)
     if (lyraActive && lyraPos) {

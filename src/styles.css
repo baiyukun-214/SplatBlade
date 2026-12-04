@@ -15,8 +15,10 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #0a0a12;
 }
 
@@ -2758,4 +2760,387 @@ body {
   padding-top: 4px;
   border-top: 1px solid #2e313b;
   line-height: 1.4;
+}
+.world-clock-badge {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 6px 13px;
+  border: 1px solid #806847;
+  border-radius: 4px;
+  background: #101525e8;
+  color: #f4d9a2;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.world-clock-badge:hover, .world-clock-badge:focus-visible {
+  border-color: #f4cb78;
+  background: #202842;
+}
+
+.world-clock-badge.hidden, .tactics-weather-note.hidden {
+  display: none;
+}
+
+.world-clock-shell {
+  width: min(540px, calc(100vw - 32px));
+}
+
+.world-clock-shell h2 {
+  margin: 0;
+}
+
+.world-clock-body {
+  padding: 18px 22px 22px;
+}
+
+.world-clock-current {
+  margin: 0 0 6px;
+  color: #f4d9a2;
+}
+
+.world-clock-note {
+  margin: 0 0 16px;
+  color: #bac2d8;
+}
+
+.world-clock-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.world-clock-actions button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.tactics-weather-note {
+  color: #bedcff;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.district-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #07091a;
+}
+
+/* ---- Boot Progress Loader ----------------------------------------------- */
+.boot-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, 84vw);
+}
+
+.boot-kicker {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: #ecc453;
+  opacity: 0.85;
+}
+
+.boot-title {
+  font-size: clamp(24px, 7vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #fff6d1;
+  text-shadow: 0 0 18px rgba(236, 196, 83, 0.35);
+}
+
+.boot-bar {
+  width: 100%;
+  height: 8px;
+  background: #181a24;
+  border: 1px solid #454956;
+  overflow: hidden;
+}
+
+.boot-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #b8323e, #ecc453);
+  transition: width 180ms ease-out;
+}
+
+.boot-status {
+  font-size: 12px;
+  color: #b9bdc4;
+}
+
+/* ---- Responsive Mobile & Tablet Viewport Adaptation --------------------- */
+@media (pointer: coarse), (max-width: 860px) {
+  .hint {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .title-stage {
+    padding:
+      max(18px, env(safe-area-inset-top))
+      max(18px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(18px, env(safe-area-inset-left));
+    justify-content: center;
+    gap: 16px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .title-brand {
+    margin-top: 0;
+    max-width: 100%;
+    width: 100%;
+    gap: 8px;
+  }
+  .title-logo {
+    font-size: clamp(30px, 9.5vw, 44px);
+    letter-spacing: 0.08em;
+  }
+  .title-sub {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+  .title-tagline {
+    font-size: 11px;
+    max-width: 100%;
+    line-height: 1.55;
+  }
+  .title-menu {
+    width: 100%;
+    max-width: 340px;
+    margin-top: 10px;
+  }
+  .title-menu-btn {
+    padding: 11px 16px;
+    font-size: 13px;
+  }
+  .title-footer-tips {
+    display: none;
+  }
+
+  /* Exploration Top HUD: prevent overlap between clock badge, zone banner & dev button */
+  .hub-top-banner {
+    top: max(10px, env(safe-area-inset-top));
+    padding: 4px 12px;
+    font-size: 11px;
+    max-width: 64vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .world-clock-badge {
+    top: max(42px, calc(env(safe-area-inset-top) + 34px));
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+  .quest-tracker {
+    top: max(76px, calc(env(safe-area-inset-top) + 68px));
+    width: min(210px, 52vw);
+    padding: 6px 8px;
+  }
+  .qt-sub {
+    display: none;
+  }
+  .interact-prompt {
+    bottom: max(124px, calc(env(safe-area-inset-bottom) + 114px));
+    max-width: 88vw;
+    font-size: 12px;
+    padding: 7px 14px;
+    text-align: center;
+  }
+  .hero-hud {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .hero-bar-track {
+    width: 120px;
+  }
+  .skill-slot {
+    width: 44px;
+    height: 36px;
+  }
+
+  /* Dialogue & Cutscene */
+  .letterbox {
+    height: 24px;
+  }
+  .dialogue-banner {
+    top: 32px;
+    font-size: 11px;
+    padding: 5px 16px;
+    max-width: 92vw;
+    white-space: normal;
+    text-align: center;
+  }
+  .portrait-stage {
+    bottom: 152px;
+    padding: 0 10px;
+  }
+  .portrait-slot {
+    width: min(128px, 30vw);
+  }
+  .dialogue-box {
+    width: min(94vw, 640px);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    min-height: 118px;
+    max-height: 52dvh;
+    overflow-y: auto;
+    padding: 10px 12px;
+  }
+  .dialogue-text {
+    font-size: 13px;
+    line-height: 1.55;
+    min-height: 36px;
+  }
+
+  /* Modals: Equipment, Deploy, Map, Blessings -> single-column scrollable */
+  .equip-shell,
+  .deploy-shell {
+    width: 96vw;
+    height: 92dvh;
+    max-height: 92dvh;
+  }
+  .equip-header,
+  .deploy-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .party-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .equip-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px;
+    gap: 12px;
+  }
+  .stage-portrait-box {
+    height: 170px;
+  }
+  .deploy-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px;
+  }
+  .deploy-squad-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .deploy-roster-grid {
+    grid-template-columns: 1fr;
+    overflow-y: visible;
+  }
+  .deploy-footer {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+  .blessing-shell {
+    width: 96vw;
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 16px 12px;
+  }
+  .bl-cards {
+    grid-template-columns: 1fr;
+  }
+  .map-grid {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  /* Tactics SRPG HUD */
+  .tactics-top-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tactics-turn-strip {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tactics-bottom-dock {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .tactics-unit-card {
+    display: none;
+  }
+  .tactics-forecast {
+    min-width: 0;
+    width: 100%;
+    padding: 5px 10px;
+  }
+  .tactics-cmd-bar {
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    padding-bottom: 2px;
+  }
+  .tac-cmd-btn {
+    min-width: 68px;
+    padding: 5px 8px;
+    flex-shrink: 0;
+  }
+}
+
+/* Phone landscape (wide but very short viewport) */
+@media (max-height: 520px) and (pointer: coarse) {
+  .title-stage {
+    padding: 12px max(24px, env(safe-area-inset-right)) 12px max(24px, env(safe-area-inset-left));
+    justify-content: center;
+  }
+  .title-brand {
+    margin-top: 0;
+    gap: 4px;
+  }
+  .title-logo {
+    font-size: clamp(26px, 6vw, 38px);
+  }
+  .title-tagline {
+    display: none;
+  }
+  .title-menu {
+    margin-top: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: min(560px, 90vw);
+    gap: 8px;
+  }
+  .title-menu-btn {
+    flex: 1 1 160px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  .portrait-stage {
+    bottom: 112px;
+  }
+  .portrait-slot {
+    width: 96px;
+  }
+  .dialogue-box {
+    min-height: 92px;
+    padding: 8px 12px;
+    bottom: 6px;
+  }
+  .quest-tracker {
+    display: none;
+  }
 }

@@ -8,7 +8,7 @@
 import { BACKGROUND, LIGHT_ONLY, SURFACE } from '../palette';
 import type { DialogueLine } from '../story/StoryData';
 
-export type ChapterId = 'hub' | 'wilderness' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine' | 'wilderness_cave';
+export type ChapterId = 'hub' | 'hub_market' | 'hub_observatory' | 'wilderness' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine' | 'wilderness_cave' | 'rain_memorial';
 
 export interface BiomePalette {
   background: string;
@@ -104,6 +104,24 @@ export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
     isHub: true,
     palette: KINGDOM_PALETTE,
   },
+  hub_market: {
+    id: 'hub_market',
+    code: 'WEST MARKET',
+    name: '晨星王都 · 商业与酒馆街',
+    subtitle: '晨星酒馆 / 铁匠铺分坊 / 夜间暗巷',
+    desc: '从中央广场的西街口进入。酒馆可供旅人休息，市集北侧通往暗巷。',
+    isHub: true,
+    palette: KINGDOM_PALETTE,
+  },
+  hub_observatory: {
+    id: 'hub_observatory',
+    code: 'STAR TERRACE',
+    name: '晨星王都 · 观星露台与圣殿高地',
+    subtitle: '观星台 / 晨星圣殿前庭',
+    desc: '从中央广场的东北支路进入。天色暗下来后，可以从露台看见王都上空的星环。',
+    isHub: true,
+    palette: KINGDOM_PALETTE,
+  },
   prologue: {
     id: 'prologue',
     code: 'PROLOGUE',
@@ -189,6 +207,14 @@ export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
     desc: '藏在边境荒野东北山崖深处的远古星核洞窟，击败盘踞其中的精锐守卫军团！',
     bossName: 'ANCIENT CAVE GUARDIAN · 古窟领主',
     palette: FORGE_PALETTE,
+  },
+  rain_memorial: {
+    id: 'rain_memorial',
+    code: 'RAINWATCH ECHO',
+    name: '雨夜纪念碑的回声',
+    subtitle: '隐藏战棋试炼 · 击败守夜残影',
+    desc: '阵雨浸透了旧石碑。被抹掉的名字重新排列，三年前最后一班守夜人列阵相迎。',
+    palette: FROST_PALETTE,
   },
 };
 

@@ -43,8 +43,9 @@ export class PixelRenderer {
     { cssPixel = 3, supersample = 2, bloom = true } = {},
   ) {
     THREE.ColorManagement.enabled = false;
+    const isMobile = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 820);
     this.cssPixel = cssPixel;
-    this.supersample = supersample >= 2 ? 2 : 1;
+    this.supersample = !isMobile && supersample >= 2 ? 2 : 1;
     this.bloom = bloom ? new BloomPass() : null;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
@@ -75,7 +76,8 @@ export class PixelRenderer {
 
   /** Fits the art grid to the window. Call on start and on resize. */
   resize(): void {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const isMobile = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 820;
+    this.dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 3);
     this.devicePixel = Math.max(1, Math.round(this.cssPixel * this.dpr));
     const cssSize = this.devicePixel / this.dpr;
     this.artWidth = Math.max(1, Math.ceil(window.innerWidth / cssSize));
@@ -104,6 +106,10 @@ export class PixelRenderer {
 
   setExplorationPost(enabled: boolean): void {
     this.pass.setFilmic(enabled);
+  }
+
+  setExplorationBloomStrength(strength: number): void {
+    this.pass.setExplorationBloomStrength(strength);
   }
 
   setCombatBloom(active: boolean): void {

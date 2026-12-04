@@ -1,12 +1,13 @@
 // Single-player save state & derived combat stats calculator (localStorage persisted).
 
 import { CHARACTERS, ITEMS, type CharacterId, type EquipSlot, type GearItem } from './StoryData';
+import { INITIAL_CLOCK, readWorldClock, type WorldClockState } from '../world/WorldClock';
 
 const SAVE_KEY = 'splatblade_save_v1';
 
 export type Loadout = Record<EquipSlot, string | null>;
 
-export interface SaveData {
+export interface SaveData extends WorldClockState {
   version: 1;
   chapter: number;
   introSeen: boolean;
@@ -34,6 +35,9 @@ export interface SaveData {
   bramForgeSidequestDone: boolean;
   hubTourSeen: boolean;
   wildernessTourSeen: boolean;
+  forgeInscriptionDay: number | null;
+  forgeInscriptionClaimed: boolean;
+  rainMemorialCleared: boolean;
 }
 
 export interface ComputedStats {
@@ -53,6 +57,7 @@ export interface ComputedStats {
 
 function defaultSave(): SaveData {
   return {
+    ...INITIAL_CLOCK,
     version: 1,
     chapter: 0,
     introSeen: false,
@@ -100,6 +105,9 @@ function defaultSave(): SaveData {
     bramForgeSidequestDone: false,
     hubTourSeen: false,
     wildernessTourSeen: false,
+    forgeInscriptionDay: null,
+    forgeInscriptionClaimed: false,
+    rainMemorialCleared: false,
   };
 }
 
@@ -121,6 +129,11 @@ export class GameProgress {
       return {
         ...base,
         ...parsed,
+        ...readWorldClock(parsed),
+        forgeInscriptionDay: typeof parsed.forgeInscriptionDay === 'number' && Number.isSafeInteger(parsed.forgeInscriptionDay) && parsed.forgeInscriptionDay > 0
+          ? parsed.forgeInscriptionDay : null,
+        forgeInscriptionClaimed: parsed.forgeInscriptionClaimed === true,
+        rainMemorialCleared: parsed.rainMemorialCleared === true,
         inventory: mergedInv,
         loadouts: { ...base.loadouts, ...(parsed.loadouts ?? {}) },
       };

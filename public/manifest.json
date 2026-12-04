@@ -1,0 +1,19 @@
+{
+  "name": "SplatBlade · 碎星远征",
+  "short_name": "SplatBlade",
+  "description": "3D 战棋 RPG · 晨星王都自由探索与无尽碎星塔",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0a12",
+  "theme_color": "#0a0a12",
+  "icons": [
+    {
+      "src": "/title-bg.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

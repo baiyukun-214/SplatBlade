@@ -126,11 +126,18 @@ export class KingdomBuildings {
   private readonly animatedBanners: Array<{ mesh: THREE.Mesh; phase: number; baseRotX: number }> = [];
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
   private readonly ownedMats: THREE.Material[] = [];
+  private readonly windowLights = new Set<THREE.MeshStandardMaterial>();
+  private readonly streetLights: THREE.PointLight[] = [];
+  private readonly lampGlow = new THREE.MeshBasicMaterial({ color: 0x78573f });
+  private readonly lampPoolPower = { value: 0 };
+  private readonly lampPools = new THREE.Group();
+  private nightAmount = 0;
 
   constructor() {
     const mats = getArchitecturalMaterials();
-    const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe48f });
-    this.ownedMats.push(lampGlowMat);
+    this.ownedMats.push(this.lampGlow);
+    this.windowLights.add(mats.windowGlow);
+    mats.windowGlow.emissiveIntensity = 0.06;
 
     // ---- 1. Nine Detailed Medieval Half-Timber Buildings (with automatic custom .glb override) ----
     for (const b of KINGDOM_BUILDINGS) {
@@ -149,9 +156,18 @@ export class KingdomBuildings {
           (await this.assets.fitted(`building-${b.kind}`, { w: b.w + 0.6, h: b.h + 2.2, d: b.d + 0.6 }));
         if (custom && !this.disposed) {
           procedural.visible = false;
+          custom.traverse((object) => {
+            if (!(object instanceof THREE.Mesh)) return;
+            for (const material of [object.material].flat()) {
+              if (!(material instanceof THREE.MeshStandardMaterial) || !/WindowGlass/i.test(material.name)) continue;
+              material.emissiveIntensity = 0.08 + this.nightAmount * 2.7;
+              this.windowLights.add(material);
+            }
+          });
           holder.add(custom);
         }
       })();
+      if (b.kind === 'tavern') this.addTavernSign(holder, b, mats);
     }
 
     // ---- 2. Citadel Watchtower & Gatehouse Roof Spires (Tiled Cones + Battlement Collars + Gold Finials) ----
@@ -186,7 +202,7 @@ export class KingdomBuildings {
     for (const sx of [-4.3, 4.3]) {
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.68, 0.46, 8), mats.goldMetal);
       bowl.position.set(sx, KINGDOM_LANDMARKS.portalPos.y + 6.75, -18.8);
-      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), lampGlowMat);
+      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), this.lampGlow);
       flame.position.set(sx, KINGDOM_LANDMARKS.portalPos.y + 7.28, -18.8);
       this.group.add(bowl, flame);
     }
@@ -195,14 +211,31 @@ export class KingdomBuildings {
     const lampPoolGeo = new THREE.CircleGeometry(2.45, 18);
     lampPoolGeo.rotateX(-Math.PI / 2);
     this.ownedGeos.push(lampPoolGeo);
-    const lampPoolMat = new THREE.MeshBasicMaterial({
-      color: 0xffb94d,
+    const lampPoolMat = new THREE.ShaderMaterial({
+      uniforms: { power: this.lampPoolPower },
       transparent: true,
-      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      vertexShader: /* glsl */ `
+        varying vec2 lampUv;
+        void main() {
+          lampUv = uv * 2.0 - 1.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float power;
+        varying vec2 lampUv;
+        void main() {
+          float glow = max(1.0 - dot(lampUv, lampUv), 0.0);
+          gl_FragColor = vec4(1.0, 0.46, 0.13, glow * glow * power);
+        }
+      `,
     });
     this.ownedMats.push(lampPoolMat);
+    this.lampPools.name = 'Avenue lamp light pools';
+    this.lampPools.visible = false;
+    this.group.add(this.lampPools);
 
     for (const l of KINGDOM_LAMPS) {
       const lg = new THREE.Group();
@@ -215,7 +248,7 @@ export class KingdomBuildings {
       addBox(lg, 0.56, 0.07, 0.07, mats.iron, 0.22, 2.74, 0);
       addBox(lg, 0.06, 0.38, 0.06, mats.iron, 0.14, 2.54, 0, 0, 0, -0.68);
       // Hanging lantern housing + warm core
-      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.36, 6), lampGlowMat);
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.36, 6), this.lampGlow);
       lantern.position.set(0.42, 2.46, 0);
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.18, 6), mats.iron);
       cap.position.set(0.42, 2.71, 0);
@@ -224,7 +257,16 @@ export class KingdomBuildings {
 
       const pool = new THREE.Mesh(lampPoolGeo, lampPoolMat);
       pool.position.set(l.x + 0.35, l.y + 0.05, l.z);
-      this.group.add(pool);
+      this.lampPools.add(pool);
+
+      // The plaza and market lamps light nearby meshes. The remaining lamps use ground pools.
+      if ((l.x === -4.2 && l.z === 4.2) || (l.x === -9.5 && l.z === 3.4)) {
+        const light = new THREE.PointLight(0xffa956, 0, 6, 2);
+        light.position.copy(lantern.position);
+        light.visible = false;
+        lg.add(light);
+        this.streetLights.push(light);
+      }
     }
 
     // ---- 4. Avenue and countryside trees ----
@@ -549,6 +591,38 @@ export class KingdomBuildings {
     return g;
   }
 
+  private addTavernSign(holder: THREE.Group, building: BuildingSpec, mats: ArchMaterialSet): void {
+    const sign = new THREE.Group();
+    sign.name = 'Tavern hanging sign';
+    sign.position.set(building.w * 0.35, 2.5, building.d * 0.5 + 0.48);
+    const signCrest = new THREE.MeshStandardMaterial({
+      color: 0xc68e48, emissive: 0xffa03e, emissiveIntensity: 0.08, roughness: 0.65, metalness: 0.25,
+    });
+    this.ownedMats.push(signCrest);
+    this.windowLights.add(signCrest);
+    addBox(sign, 0.09, 0.09, 0.72, mats.iron, 0, 0.32, -0.29);
+    addBox(sign, 0.09, 0.58, 0.69, mats.timber, 0, -0.04, 0);
+    for (const side of [-1, 1]) {
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), signCrest);
+      crest.scale.x = 0.14;
+      crest.position.set(side * 0.05, -0.04, 0);
+      sign.add(crest);
+    }
+    holder.add(sign);
+  }
+
+  setLighting(nightAmount: number): void {
+    this.nightAmount = nightAmount;
+    this.lampGlow.color.setRGB(0.27 + nightAmount * 1.32, 0.18 + nightAmount * 0.72, 0.095 + nightAmount * 0.19);
+    this.lampPools.visible = nightAmount > 0.01;
+    this.lampPoolPower.value = nightAmount * 0.23;
+    for (const material of this.windowLights) material.emissiveIntensity = 0.08 + nightAmount * 2.7;
+    for (const light of this.streetLights) {
+      light.visible = this.lampPools.visible;
+      light.intensity = nightAmount * 19;
+    }
+  }
+
   update(t: number): void {
     for (const b of this.animatedBanners) {
       b.mesh.rotation.x = b.baseRotX + Math.sin(t * 2.5 + b.phase) * 0.09;
@@ -558,6 +632,7 @@ export class KingdomBuildings {
   dispose(): void {
     this.disposed = true;
     this.assets.dispose();
+    this.windowLights.clear();
     for (const g of this.ownedGeos) g.dispose();
     for (const m of this.ownedMats) m.dispose();
     this.ownedGeos.length = 0;
