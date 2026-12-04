@@ -56,6 +56,7 @@ import { WeatherSystem } from '../vfx/WeatherSystem';
 import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
 import { wildernessFloorY } from '../authoring/wildernessLayout';
 import { loadArena, type Arena } from '../world/Arena';
+import { BattleStageBuilder, themeForChapter } from '../world/BattleStageBuilder';
 import {
   ACT1_INTRO_SCRIPT,
   ACT1_VICTORY_SCRIPT,
@@ -100,13 +101,13 @@ import { ToastDialogue } from '../ui/ToastDialogue';
 
 const SHADOW_RX = 0.44, SHADOW_RZ = 0.32;
 const HERO_RADIUS = 0.34;
-const PLAZA_EXITS = {
+const PLAZA_EXITS: Partial<Record<DistrictId, THREE.Vector3>> = {
   hub_market: new THREE.Vector3(-19, 0, 4.9),
   hub_observatory: new THREE.Vector3(17.7, 0, -5.6),
-} satisfies Record<DistrictId, THREE.Vector3>;
+};
 
 function isCityDistrict(id: ChapterId): id is DistrictId {
-  return id === 'hub_market' || id === 'hub_observatory';
+  return id === 'hub_market' || id === 'hub_observatory' || id === 'hub_vault' || id === 'hub_outpost';
 }
 
 export class Game {
@@ -180,6 +181,7 @@ export class Game {
   private kingdom: Arena | null = null;
   private wildernessArena: Arena | null = null;
   private readonly battleWorldGroup = new THREE.Group();
+  private readonly battleStage = new BattleStageBuilder();
   private readonly kingdomWorldGroup = new THREE.Group();
   private readonly wildernessWorldGroup = new THREE.Group();
   private readonly wildernessMgr = new WildernessManager();
@@ -221,6 +223,9 @@ export class Game {
     | 'tavern'
     | 'star_view'
     | 'temple'
+    | 'vault_altar'
+    | 'outpost_lookout'
+    | 'outpost_fire'
     | 'sera'
     | 'informant'
     | 'lyra'
@@ -277,6 +282,7 @@ export class Game {
     this.scene.add(this.weather.group);
     this.scene.add(this.islandGroup);
     this.scene.add(this.fx.worldGroup);
+    this.islandGroup.add(this.battleStage.group);
     this.islandGroup.add(this.hubProps.group);
     this.islandGroup.add(this.districts.group);
     this.islandGroup.add(this.wildernessMgr.group);
@@ -855,6 +861,7 @@ export class Game {
     this.districts.setArea(isCityDistrict(id) ? id : null);
     if (isWilderness) {
       this.tactics?.stop();
+      this.battleStage.setVisible(false);
       this.battleHud?.setTacticsMode(false);
       const hasWildDio = !!this.wildernessArena;
       this.battleWorldGroup.visible = false;
@@ -897,6 +904,7 @@ export class Game {
       }
     } else if (district) {
       this.tactics?.stop();
+      this.battleStage.setVisible(false);
       this.battleHud?.setTacticsMode(false);
       this.battleHud?.setMode('playing');
       this.battleWorldGroup.visible = false;
@@ -919,6 +927,7 @@ export class Game {
       this.mode = 'playing';
     } else if (cfg.isHub) {
       this.tactics?.stop();
+      this.battleStage.setVisible(false);
       this.battleHud?.setTacticsMode(false);
       const hasKingdom = !!this.kingdom;
       this.battleWorldGroup.visible = !hasKingdom;
@@ -972,7 +981,10 @@ export class Game {
         this.mode = 'playing';
       }
     } else {
-      this.battleWorldGroup.visible = true;
+      this.battleWorldGroup.visible = false;
+      if (this.arena) {
+        this.battleStage.build(themeForChapter(id, this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
+      }
       this.kingdomWorldGroup.visible = false;
       this.wildernessWorldGroup.visible = false;
       this.hubProps.setVisible(false);
@@ -1057,6 +1069,7 @@ export class Game {
     if (!this.arena || !this.tactics) return;
     const gen = generateSpireEncounter(this.spireFloor);
     const pal = getSpireFloorPalette(this.spireFloor);
+    this.battleStage.build(themeForChapter('spire', this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
     this.pixel.pass.setPalette([pal.background, ...pal.surface], [...pal.lightOnly]);
     this.pixel.pass.setBackground(pal.background);
     this.bgm.setPhase2(gen.isBossFloor);
@@ -1083,8 +1096,9 @@ export class Game {
     this.districtFade.start(() => {
       this.loadChapter(id);
       if (hp !== null && this.player) this.player.hp = Math.min(hp, this.player.maxHp);
-      if (plazaExit && this.player) {
-        this.player.root.position.copy(PLAZA_EXITS[plazaExit]).multiplyScalar(0.85);
+      const exitVec = plazaExit ? PLAZA_EXITS[plazaExit] : undefined;
+      if (exitVec && this.player) {
+        this.player.root.position.copy(exitVec).multiplyScalar(0.85);
         this.player.root.getWorldPosition(this.worldFeet);
         this.cameraRig.snapTo(this.worldFeet);
       }
@@ -1389,7 +1403,10 @@ export class Game {
     this.activePatrol = patrol;
     this.audio.playCrit();
     this.toast.say({ speaker: 'lyra', text: `遭遇「${patrol.name}」！列阵迎敌！`, duration: 3.2 }, true);
-    this.battleWorldGroup.visible = true;
+    this.battleWorldGroup.visible = false;
+    if (this.arena) {
+      this.battleStage.build('ruin', this.arena.meta.playRadius, this.arena.meta.obstacles);
+    }
     this.kingdomWorldGroup.visible = false;
     this.wildernessWorldGroup.visible = false;
     this.wildernessMgr.setVisible(false, false);
@@ -1422,6 +1439,34 @@ export class Game {
         : this.chapterId === 'hub_market' ? SERA_MARKET_DIALOGUE : SERA_OBSERVATORY_DIALOGUE);
     } else if (this.activeInteract === 'informant') {
       this.playCityDialogue(MARKET_INFORMANT_DIALOGUE);
+    } else if (this.activeInteract === 'vault_altar') {
+      const firstLoot = !this.progress.data.openedChests.includes('vault_relic_bonus');
+      if (firstLoot) {
+        this.progress.data.openedChests.push('vault_relic_bonus');
+        this.progress.addStardust(60);
+        this.progress.addIngredient('dawn_spice', 2);
+        this.audio.playCrit();
+      }
+      this.playCutscene([{
+        speaker: 'narrator',
+        name: '王都地下 · 旧星核密库祭坛',
+        side: 'center',
+        text: firstLoot
+          ? '封印箱上的星辉徽记应声而开！密档里夹着三年前的星环校准图，你顺手收起了 ✦60 星尘与 2 份晨星香料。'
+          : '古代星核残片仪在密库中央静静旋转，紫金光纹映照着骑士团封存的历史。',
+        camera: { focus: [0, 2.2, -6.8], distance: 17, pitchDeg: 22, orbitSpeed: 0.12 },
+      }], { onComplete: () => { this.mode = 'playing'; this.checkAndNotifyAchievements(); } });
+    } else if (this.activeInteract === 'outpost_lookout') {
+      this.playCutscene([{
+        speaker: 'narrator',
+        name: '北境 · 霜风瞭望哨所',
+        side: 'center',
+        text: '极北寒风卷着松针掠过冰晶哨塔。远处霜寂星坛的轮廓在雪雾中若隐若现。',
+        camera: { focus: [0, 2.2, -8.6], distance: 20, pitchDeg: 20, orbitSpeed: 0.1 },
+      }], { onComplete: () => { this.mode = 'playing'; } });
+    } else if (this.activeInteract === 'outpost_fire') {
+      if (this.player) this.player.hp = this.player.maxHp;
+      this.openWorldClock('camp');
     } else if (this.activeInteract === 'star_view' || this.activeInteract === 'temple') {
       const atStars = this.activeInteract === 'star_view';
       this.playCutscene([{
@@ -1568,6 +1613,7 @@ export class Game {
     this.atmosphere.dispose();
     this.weather.dispose();
     for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) actor?.dispose();
+    this.battleStage.dispose();
     this.hubProps.dispose();
     this.wildernessMgr.dispose();
     this.fx.dispose();
@@ -2153,6 +2199,7 @@ export class Game {
     this.islandGroup.rotation.x = Math.sin(this.simTime * 0.55) * bob * 0.055;
     this.islandGroup.rotation.z = Math.cos(this.simTime * 0.43) * bob * 0.055;
     this.questTracker.update(this.mode === 'playing' && isHub, this.chapterId, this.progress, this.progress.data);
+    this.battleStage.update(this.simTime);
     this.hubProps.update(this.simTime, simDt);
 
     // Contextual interactions for Dawnstar Citadel & Border Wilderness
@@ -2231,13 +2278,26 @@ export class Game {
       } else if (near(district.temple)) {
         this.activeInteract = 'temple';
         interactText = '按 [F] 或点击 · 晨星圣殿前庭';
+      } else if (near(district.vaultAltar, 3.2)) {
+        this.activeInteract = 'vault_altar';
+        interactText = '按 [F] 或点击 · 检视「旧星核密库祭坛」';
+      } else if (near(district.outpostLookout, 3.2)) {
+        this.activeInteract = 'outpost_lookout';
+        interactText = '按 [F] 或点击 · 极北霜晶瞭望台';
+      } else if (near(district.outpostFire, 2.8)) {
+        this.activeInteract = 'outpost_fire';
+        interactText = '按 [F] 或点击 · 北境哨所篝火（烹饪 / 休整）';
       }
     } else if (this.chapterId === 'hub' && this.mode === 'playing') {
       const pPos = player.root.position;
-      const exit = (Object.keys(PLAZA_EXITS) as DistrictId[]).find((id) => pPos.distanceTo(PLAZA_EXITS[id]) < 3.1);
+      const exit = (Object.keys(PLAZA_EXITS) as DistrictId[]).find((id) => {
+        const v = PLAZA_EXITS[id];
+        return !!v && pPos.distanceTo(v) < 3.1;
+      });
       if (exit) {
+        const exitVec = PLAZA_EXITS[exit]!;
         interactText = `继续向前 · ${CHAPTERS[exit].name}`;
-        if (pPos.distanceTo(PLAZA_EXITS[exit]) < 1.45) this.travelDistrict(exit);
+        if (pPos.distanceTo(exitVec) < 1.45) this.travelDistrict(exit);
       } else if (Math.hypot(pPos.x - this.hubProps.portalPos.x, pPos.z - this.hubProps.portalPos.z) < 3.6) {
         this.activeInteract = 'portal';
         interactText = '按 [F] 或点击 · 王城远征星门（出征讨伐）';

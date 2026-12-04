@@ -8,7 +8,7 @@
 import { BACKGROUND, LIGHT_ONLY, SURFACE } from '../palette';
 import type { DialogueLine } from '../story/StoryData';
 
-export type ChapterId = 'hub' | 'hub_market' | 'hub_observatory' | 'wilderness' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine' | 'wilderness_cave' | 'rain_memorial';
+export type ChapterId = 'hub' | 'hub_market' | 'hub_observatory' | 'hub_vault' | 'hub_outpost' | 'wilderness' | 'prologue' | 'act1' | 'act2' | 'finale' | 'spire' | 'secret_shrine' | 'wilderness_cave' | 'rain_memorial';
 
 export interface BiomePalette {
   background: string;
@@ -121,6 +121,24 @@ export const CHAPTERS: Record<ChapterId, ChapterConfig> = {
     desc: '从中央广场的东北支路进入。天色暗下来后，可以从露台看见王都上空的星环。',
     isHub: true,
     palette: KINGDOM_PALETTE,
+  },
+  hub_vault: {
+    id: 'hub_vault',
+    code: 'ASTRAL VAULT',
+    name: '王都地下 · 旧星核密库',
+    subtitle: '远古星核祭坛 / 骑士团密档库 / 星尘宝藏',
+    desc: '深埋于晨星王都地底的古代星核封印密库，陈列着三年前星辉骑士团封存的秘档与旋转星核残片仪。',
+    isHub: true,
+    palette: VOID_PALETTE,
+  },
+  hub_outpost: {
+    id: 'hub_outpost',
+    code: 'FROSTWIND OUTPOST',
+    name: '北境 · 霜风瞭望哨所',
+    subtitle: '雪松营地篝火烹饪 / 霜晶瞭望台 / 极北雪原',
+    desc: '矗立在极北雪松岭上的王室前哨营地，可在此烹制篝火料理、补给行囊，并远眺霜寂星坛的冰原风雪。',
+    isHub: true,
+    palette: FROST_PALETTE,
   },
   prologue: {
     id: 'prologue',

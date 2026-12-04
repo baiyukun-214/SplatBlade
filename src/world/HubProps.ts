@@ -68,6 +68,10 @@ export class HubProps {
   private readonly secretRing: THREE.Mesh;
   private readonly bannerCloths: THREE.Mesh[] = [];
   private readonly southFlames: THREE.Mesh[] = [];
+  private readonly skyRingOuter: THREE.Mesh;
+  private readonly skyRingInner: THREE.Mesh;
+  private readonly streetLamps: THREE.PointLight[] = [];
+  private readonly lampBulbs: THREE.MeshBasicMaterial[] = [];
   private readonly motesMesh: THREE.InstancedMesh;
   private readonly dropletsMesh: THREE.InstancedMesh;
   private readonly moteSeeds: Array<{ x: number; y: number; z: number; phase: number; speed: number; radius: number }> = [];
@@ -205,23 +209,26 @@ export class HubProps {
     this.portalVortex.mesh.position.z += 0.035;
     this.group.add(this.portalVortex.mesh);
 
-    // 4. Grand South Gate Archway (0, 0, 21.8) leading to Border Wilderness!
+    // 4. Grand South Gate Triumphal Archway (GLB Stone Arch + Flanking Pillars + Twin Braziers)
     const southGate = new THREE.Group();
     southGate.position.set(0, 0, 21.8);
-    for (const side of [-3.1, 3.1]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.25, 3.8, 1.25), stoneMat);
-      pier.position.set(side, 1.9, 0);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 1.5), goldMat);
-      cap.position.set(side, 3.9, 0);
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.32, 0.45, 8), ironMat);
-      bowl.position.set(side, 4.3, 0);
+    void this.assets.populate(southGate, [
+      { asset: 'castle-arch', x: 0, z: 0, targetHeight: 5.2, yaw: Math.PI },
+      { asset: 'castle-pillar', x: -3.2, z: 0.2, targetHeight: 3.9 },
+      { asset: 'castle-pillar', x: 3.2, z: 0.2, targetHeight: 3.9 },
+      { asset: 'shrub-flowers', x: -4.4, z: -0.6, targetHeight: 0.95 },
+      { asset: 'shrub-flowers', x: 4.4, z: -0.6, targetHeight: 0.95 },
+    ]);
+    for (const side of [-3.2, 3.2]) {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.3, 0.42, 8), ironMat);
+      bowl.position.set(side, 4.05, 0.2);
       const flame = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.36, 0),
         new THREE.MeshBasicMaterial({ color: flameColor }),
       );
-      flame.position.set(side, 4.78, 0);
+      flame.position.set(side, 4.55, 0.2);
       this.southFlames.push(flame);
-      southGate.add(pier, cap, bowl, flame);
+      southGate.add(bowl, flame);
     }
     const southRoadCrest = new THREE.Mesh(
       new THREE.RingGeometry(1.4, 1.75, 24),
@@ -231,6 +238,57 @@ export class HubProps {
     southRoadCrest.position.set(0, 0.05, 0);
     southGate.add(southRoadCrest);
     this.group.add(southGate);
+
+    // 4b. Grand Dawnstar Celestial Ring high above the citadel plaza (iconic skyline landmark)
+    this.skyRingOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(11.2, 0.26, 10, 64),
+      goldMat,
+    );
+    this.skyRingOuter.position.set(0, 14.8, -6.5);
+    this.skyRingOuter.rotation.x = Math.PI * 0.42;
+    this.group.add(this.skyRingOuter);
+
+    this.skyRingInner = new THREE.Mesh(
+      new THREE.TorusGeometry(7.8, 0.16, 8, 48),
+      new THREE.MeshBasicMaterial({ color: palColor('#8ee6ff'), transparent: true, opacity: 0.72 }),
+    );
+    this.skyRingInner.position.set(0, 14.8, -6.5);
+    this.skyRingInner.rotation.x = Math.PI * 0.48;
+    this.group.add(this.skyRingInner);
+
+    // 4c. Royal Avenue Wrought-Iron Streetlamps + Plaza Flowerbeds & Benches
+    const lampCoords: Array<[number, number]> = [
+      [-5.8, 6.2], [5.8, 6.2],
+      [-5.8, 13.5], [5.8, 13.5],
+      [-8.2, -2.5], [8.2, -2.5],
+      [-6.5, -12.5], [6.5, -12.5],
+    ];
+    for (const [lx, lz] of lampCoords) {
+      const lamp = new THREE.Group();
+      lamp.position.set(lx, 0, lz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.25, 8), ironMat);
+      post.position.y = 1.62;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.25, 6), goldMat);
+      cap.position.y = 3.42;
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+      this.lampBulbs.push(bulbMat);
+      const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), bulbMat);
+      bulb.position.y = 3.16;
+      const pt = new THREE.PointLight(0xffb55c, 0, 9.5, 2);
+      pt.position.set(0, 3.05, 0);
+      pt.visible = false;
+      this.streetLamps.push(pt);
+      lamp.add(post, cap, bulb, pt);
+      this.group.add(lamp);
+    }
+    void this.assets.populate(this.group, [
+      { asset: 'shrub-flowers', x: -3.8, z: 3.8, targetHeight: 0.85, yaw: 0.5 },
+      { asset: 'shrub-flowers', x: 3.8, z: 3.8, targetHeight: 0.85, yaw: 1.4 },
+      { asset: 'shrub-flowers', x: -3.8, z: -3.8, targetHeight: 0.85, yaw: 2.2 },
+      { asset: 'shrub-flowers', x: 3.8, z: -3.8, targetHeight: 0.85, yaw: 0.9 },
+      { asset: 'village-bench', x: -6.4, z: 2.2, targetHeight: 0.72, yaw: Math.PI / 2 },
+      { asset: 'village-bench', x: 6.4, z: 2.2, targetHeight: 0.72, yaw: -Math.PI / 2 },
+    ]);
 
     // 5. West Royal Smithy Anvil & Glowing Forge Core
     this.forgeGlow = new THREE.Mesh(
@@ -404,6 +462,10 @@ export class HubProps {
     this.fountainWater.emissiveIntensity = 0.16 + this.nightAmount * 0.32;
     this.fountainLight.visible = this.nightAmount > 0.01;
     this.fountainLight.intensity = this.nightAmount * 6;
+    for (const light of this.streetLamps) {
+      light.visible = this.nightAmount > 0.04;
+      light.intensity = this.nightAmount * 9.5;
+    }
   }
 
   update(t: number, dt = 1 / 60): void {
@@ -434,6 +496,9 @@ export class HubProps {
     this.forgeGlow.scale.set(forgeFlicker, forgeFlicker * 1.2, forgeFlicker);
     this.forgeGlow.rotation.y = -t * 3.1;
 
+    this.skyRingOuter.rotation.z = t * 0.12;
+    this.skyRingInner.rotation.z = -t * 0.22;
+    this.skyRingInner.rotation.y = Math.sin(t * 0.25) * 0.18;
     this.portalRingOuter.rotation.z = t * 0.55;
     this.portalRingInner.rotation.z = -t * 0.95;
     this.portalRingInner.rotation.y = Math.sin(t * 0.75) * 0.42;

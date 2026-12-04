@@ -241,7 +241,11 @@ export class KingdomMinimap {
       ? { id: this.districtId, name: '商业与酒馆街', sub: 'WEST MARKET' }
       : this.districtId === 'hub_observatory'
         ? { id: this.districtId, name: '观星露台与圣殿高地', sub: 'STAR TERRACE' }
-        : resolveKingdomZone(playerPos.x, playerPos.z);
+        : this.districtId === 'hub_vault'
+          ? { id: this.districtId, name: '王都地下 · 旧星核密库', sub: 'ASTRAL VAULT' }
+          : this.districtId === 'hub_outpost'
+            ? { id: this.districtId, name: '北境 · 霜风瞭望哨所', sub: 'FROSTWIND OUTPOST' }
+            : resolveKingdomZone(playerPos.x, playerPos.z);
     if (zone.id !== this.currentZoneId) {
       this.currentZoneId = zone.id;
       this.zoneLabelEl.textContent = zone.name;
@@ -276,7 +280,8 @@ export class KingdomMinimap {
       g.font = '10px sans-serif';
       g.textAlign = 'center';
       const landmarks = [[district.returnGate, '广场'], [district.tavern, '酒馆'], [district.smithy, '分坊'],
-        [district.starView, '观星台'], [district.temple, '圣殿']] as const;
+        [district.starView, '观星台'], [district.temple, '圣殿'], [district.vaultAltar, '星核祭坛'],
+        [district.outpostLookout, '霜晶哨台'], [district.outpostFire, '营地篝火']] as const;
       for (const [anchor, name] of landmarks) {
         if (!anchor) continue;
         const x = toMapX(anchor.x), y = toMapY(anchor.z);

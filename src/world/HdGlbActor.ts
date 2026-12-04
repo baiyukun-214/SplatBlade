@@ -134,6 +134,23 @@ function bindEquipment(model: THREE.Group, name: string, asset: ActorAsset | und
     ?? addWeaponTip(weapon, asset?.weapon.axis);
   const offhandTip = findNode(model, ['OffhandTrailTip', 'OffhandTip'])
     ?? (asset?.offhand?.trail === false ? undefined : addWeaponTip(offhand, asset?.offhand?.axis));
+  // Subtle starlight enchantment glint on hero/party weapons for sharper silhouette & fantasy craft
+  if (weaponTip && (name === 'ash' || name === 'lyra' || name === 'bram' || name === 'silas' || name === 'kael' || name === 'sera')) {
+    const tintMap: Record<string, number> = {
+      ash: 0xffd86b,
+      lyra: 0x7fd4ff,
+      bram: 0xff8a3d,
+      silas: 0x9ce8ff,
+      kael: 0x7ae89a,
+      sera: 0xffe484,
+    };
+    const glint = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.065, 0),
+      new THREE.MeshBasicMaterial({ color: tintMap[name] ?? 0xffd86b, transparent: true, opacity: 0.78 }),
+    );
+    glint.name = 'WeaponStarGlint';
+    weaponTip.add(glint);
+  }
   return {
     sockets: {
       weaponBase: findNode(model, ['WeaponTrailBase', 'WeaponBase', 'BladeBase']) ?? weapon ?? rightHand,

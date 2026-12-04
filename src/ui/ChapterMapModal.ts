@@ -42,7 +42,7 @@ export class ChapterMapModal {
     const clearedAct2 = this.progress.data.act2Cleared;
     const ending = this.progress.data.endingTag;
     const bestSpire = this.progress.data.bestSpireFloor ?? 0;
-    const order: ChapterId[] = ['hub', 'hub_market', 'hub_observatory', 'wilderness', 'spire', 'prologue', 'act1', 'act2', 'finale'];
+    const order: ChapterId[] = ['hub', 'hub_market', 'hub_observatory', 'hub_vault', 'hub_outpost', 'wilderness', 'spire', 'prologue', 'act1', 'act2', 'finale'];
     if (this.progress.data.secretShrineUnlocked) order.push('secret_shrine');
 
     const cards = order

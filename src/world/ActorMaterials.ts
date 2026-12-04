@@ -15,14 +15,18 @@ export function applyActorMaterial(material: THREE.Material, flash: FlashUniform
       '#include <opaque_fragment>',
       `
         ${standard ? `
-          // Normal comes from Three's normal-map path in view space.
+          // Enhanced stylized cel-shading + dual warm-gold & astral-blue Fresnel rim light
           vec3 actorView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
-          float fresnel = pow(1.0 - clamp(dot(normal, actorView), 0.0, 1.0), 3.0);
+          float ndv = clamp(dot(normal, actorView), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndv, 2.6);
+          float upRim = smoothstep(-0.15, 0.75, normal.y);
           float tone = dot(totalDiffuse, vec3(0.2126, 0.7152, 0.0722));
-          float shade = 0.87 + 0.08 * smoothstep(0.12, 0.17, tone)
-                             + 0.08 * smoothstep(0.32, 0.39, tone);
+          float shade = 0.86 + 0.09 * smoothstep(0.11, 0.16, tone)
+                             + 0.10 * smoothstep(0.30, 0.38, tone)
+                             + 0.06 * smoothstep(0.58, 0.68, tone);
           outgoingLight += totalDiffuse * (shade - 1.0);
-          outgoingLight += vec3(0.22, 0.43, 0.70) * fresnel * 0.24;
+          vec3 rimTint = mix(vec3(0.32, 0.60, 0.95), vec3(1.0, 0.86, 0.52), upRim);
+          outgoingLight += rimTint * fresnel * 0.42;
         ` : ''}
         outgoingLight = mix(outgoingLight, vec3(1.0, 0.94, 0.75), clamp(uActorFlash, 0.0, 1.0));
         #include <opaque_fragment>

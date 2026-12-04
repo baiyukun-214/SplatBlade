@@ -5,7 +5,7 @@ import { StarVortex } from '../vfx/ExplorationFx';
 import { getArchitecturalMaterials } from './ArchitecturalTextures';
 import { EnvironmentAssets, type EnvPlacement } from './EnvAssetKit';
 
-export type DistrictId = 'hub_market' | 'hub_observatory';
+export type DistrictId = 'hub_market' | 'hub_observatory' | 'hub_vault' | 'hub_outpost';
 
 interface DistrictPoint {
   x: number;
@@ -22,6 +22,9 @@ export interface CityDistrictConfig {
   alley?: DistrictPoint;
   starView?: DistrictPoint;
   temple?: DistrictPoint;
+  vaultAltar?: DistrictPoint;
+  outpostLookout?: DistrictPoint;
+  outpostFire?: DistrictPoint;
   bounds: { playRadius: number; obstacles: readonly Obstacle[] };
   floorY(x: number, z: number): number;
 }
@@ -76,6 +79,38 @@ export const CITY_DISTRICTS = {
     spawn: SPAWN, returnGate: RETURN_GATE,
     starView: { x: 0, y: 0, z: -3.2 }, temple: { x: -7.5, y: 0, z: -8.4 },
     bounds: { playRadius: 18.5, obstacles: OBSERVATORY_BOUNDS }, floorY: (_x: number, _z: number) => 0,
+  },
+  hub_vault: {
+    id: 'hub_vault',
+    spawn: SPAWN, returnGate: RETURN_GATE,
+    vaultAltar: { x: 0, y: 0, z: -4.8 },
+    bounds: {
+      playRadius: 17.5,
+      obstacles: [
+        { x: 0, z: -6.8, r: 1.55 },
+        { x: -6.5, z: -6.5, r: 1.1 }, { x: 6.5, z: -6.5, r: 1.1 },
+        { x: -7.5, z: 2.2, r: 1.1 }, { x: 7.5, z: 2.2, r: 1.1 },
+        { x: -10.5, z: -2.0, r: 2.4 }, { x: 10.5, z: -2.0, r: 2.4 },
+      ],
+    },
+    floorY: (_x: number, _z: number) => 0,
+  },
+  hub_outpost: {
+    id: 'hub_outpost',
+    spawn: SPAWN, returnGate: RETURN_GATE,
+    outpostLookout: { x: 0, y: 0, z: -6.4 },
+    outpostFire: { x: -4.4, y: 0, z: 1.6 },
+    bounds: {
+      playRadius: 18.0,
+      obstacles: [
+        { x: 0, z: -8.6, r: 1.4 },
+        { x: -4.4, z: 1.6, r: 0.95 },
+        { x: 8.8, z: -3.4, r: 2.6 },
+        { x: -9.5, z: -4.5, r: 1.6 }, { x: -8.8, z: 5.5, r: 1.5 },
+        { x: 8.5, z: 5.2, r: 1.6 },
+      ],
+    },
+    floorY: (_x: number, _z: number) => 0,
   },
 } as const satisfies Readonly<Record<DistrictId, CityDistrictConfig>>;
 
@@ -141,6 +176,8 @@ export class CityDistricts {
   private readonly assets = new EnvironmentAssets();
   private readonly views: Record<DistrictId, DistrictView>;
   private readonly armillary = new THREE.Group();
+  private readonly vaultCore = new THREE.Group();
+  private readonly outpostCrystal = new THREE.Group();
   private readonly blueGlass = new THREE.MeshBasicMaterial({ color: 0x6ba5b3 });
   private readonly brass = new THREE.MeshStandardMaterial({
     color: 0x9a7546, roughness: 0.43, metalness: 0.7, emissive: 0x96521f, emissiveIntensity: 0.03,
@@ -168,6 +205,8 @@ export class CityDistricts {
     this.views = {
       hub_market: this.createArea('Market lanes', 0x988079, 0xf69349),
       hub_observatory: this.createArea('Observatory terrace', 0x818da2, 0x63b4ee),
+      hub_vault: this.createArea('Astral Vault', 0x3a2e52, 0xb87dff),
+      hub_outpost: this.createArea('Frostwind Outpost', 0x8faac2, 0x7ad4ff),
     };
     this.addBuildings(this.views.hub_market, MARKET_BUILDINGS);
     void this.assets.populate(this.views.hub_market.root, SHOPS);
@@ -175,6 +214,8 @@ export class CityDistricts {
     void this.assets.populate(this.views.hub_observatory.root, TERRACE);
     this.makeMarket(this.views.hub_market);
     this.makeObservatory(this.views.hub_observatory);
+    this.makeVault(this.views.hub_vault);
+    this.makeOutpost(this.views.hub_outpost);
     this.setArea(null);
   }
 
@@ -472,11 +513,80 @@ export class CityDistricts {
     root.add(grass);
   }
 
+  private makeVault(view: DistrictView): void {
+    this.addBuildings(view, [
+      { asset: 'building-ne_archive', x: -10.8, z: -2.2, yaw: Math.PI / 2, w: 5.8, h: 6.2, d: 5.4 },
+      { asset: 'building-ne_archive', x: 10.8, z: -2.2, yaw: -Math.PI / 2, w: 5.8, h: 6.2, d: 5.4 },
+    ]);
+    void this.assets.populate(view.root, [
+      { asset: 'castle-arch', x: 0, z: -11.5, targetHeight: 5.6, tint: 0x7c62a8 },
+      { asset: 'castle-pillar', x: -6.5, z: -6.5, targetHeight: 4.2, tint: 0x7c62a8 },
+      { asset: 'castle-pillar', x: 6.5, z: -6.5, targetHeight: 4.2, tint: 0x7c62a8 },
+      { asset: 'castle-pillar', x: -7.5, z: 2.2, targetHeight: 3.8, tint: 0x7c62a8 },
+      { asset: 'castle-pillar', x: 7.5, z: 2.2, targetHeight: 3.8, tint: 0x7c62a8 },
+      { asset: 'dungeon-chest', x: -3.2, z: -7.6, targetHeight: 1.05, yaw: 0.35 },
+      { asset: 'dungeon-chest', x: 3.2, z: -7.6, targetHeight: 1.05, yaw: -0.35 },
+      { asset: 'village-crate', x: -6.2, z: 5.5, targetHeight: 0.72, yaw: 0.4 },
+    ]);
+    const runeMat = new THREE.MeshBasicMaterial({ color: 0xb87dff, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffda66 });
+    this.ownedMaterials.push(runeMat, coreMat);
+    for (const r of [2.1, 3.8, 6.2]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.08, 48).rotateX(-Math.PI / 2), runeMat);
+      ring.position.set(0, 0.02, -6.8);
+      view.root.add(ring);
+    }
+    this.vaultCore.position.set(0, 2.4, -6.8);
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.09, 8, 32), this.brass);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.07, 8, 24), runeMat);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), coreMat);
+    this.vaultCore.add(outer, inner, gem);
+    view.root.add(this.vaultCore);
+    const light = new THREE.PointLight(0xb87dff, 14, 22, 1.6);
+    light.position.set(0, 4.2, -6.8);
+    view.root.add(light);
+  }
+
+  private makeOutpost(view: DistrictView): void {
+    this.addBuildings(view, [
+      { asset: 'building-east_barracks', x: 9.2, z: -3.6, yaw: -Math.PI / 2, w: 6.2, h: 5.8, d: 5.2 },
+    ]);
+    void this.assets.populate(view.root, [
+      { asset: 'castle-arch', x: 0, z: -12.2, targetHeight: 5.0, tint: 0xb8dcff },
+      { asset: 'pine-highland', x: -9.5, z: -4.5, targetHeight: 6.2, tint: 0xbde4ff },
+      { asset: 'pine-slender', x: -8.8, z: 5.5, targetHeight: 5.4, tint: 0xcceeff },
+      { asset: 'pine-highland', x: 8.5, z: 5.2, targetHeight: 5.8, tint: 0xbde4ff },
+      { asset: 'pine-slender', x: -4.8, z: -11.4, targetHeight: 5.2, tint: 0xcceeff },
+      { asset: 'pine-highland', x: 5.6, z: -11.2, targetHeight: 5.6, tint: 0xbde4ff },
+      { asset: 'village-bonfire', x: -4.4, z: 1.6, targetHeight: 1.15 },
+      { asset: 'village-wagon', x: 4.5, z: 4.4, targetHeight: 1.05, yaw: -0.4 },
+      { asset: 'village-barrel', x: 6.2, z: 1.2, targetHeight: 0.82 },
+      { asset: 'village-crate', x: 5.5, z: 0.4, targetHeight: 0.65, yaw: 0.3 },
+      { asset: 'village-bench', x: -2.4, z: 2.2, targetHeight: 0.68, yaw: -0.8 },
+    ]);
+    const iceMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8be2ff, emissive: 0x2268a8, emissiveIntensity: 0.48, roughness: 0.15, transparent: true, opacity: 0.88,
+    });
+    this.ownedMaterials.push(iceMat);
+    this.outpostCrystal.position.set(0, 2.2, -8.6);
+    const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), iceMat);
+    spire.scale.set(0.65, 2.2, 0.65);
+    this.outpostCrystal.add(spire);
+    view.root.add(this.outpostCrystal);
+    const fireLight = new THREE.PointLight(0xff8c3a, 12, 16, 1.8);
+    fireLight.position.set(-4.4, 1.8, 1.6);
+    const frostLight = new THREE.PointLight(0x78d2ff, 11, 18, 1.7);
+    frostLight.position.set(0, 3.8, -8.6);
+    view.root.add(fireLight, frostLight);
+  }
+
   setArea(id: DistrictId | null): void {
     this.active = id;
     this.group.visible = id !== null;
     this.views.hub_market.root.visible = id === 'hub_market';
     this.views.hub_observatory.root.visible = id === 'hub_observatory';
+    this.views.hub_vault.root.visible = id === 'hub_vault';
+    this.views.hub_outpost.root.visible = id === 'hub_outpost';
   }
 
   update(time: number, nightAmount = 0): void {
@@ -492,11 +602,17 @@ export class CityDistricts {
     }
     if (active === 'hub_market') {
       for (let i = 0; i < this.flags.length; i++) this.flags[i].rotation.x = 0.23 + Math.sin(time * 1.9 + i * 0.52) * 0.24;
-    } else {
+    } else if (active === 'hub_observatory') {
       this.armillary.rotation.y = time * 0.14;
       this.brass.emissiveIntensity = 0.03 + this.nightAmount * 0.28;
       this.inlay.emissiveIntensity = 0.03 + this.nightAmount * 0.82;
       this.blueGlass.color.setRGB(0.19 + this.nightAmount * 0.22, 0.39 + this.nightAmount * 0.63, 0.55 + this.nightAmount * 0.98);
+    } else if (active === 'hub_vault') {
+      this.vaultCore.rotation.y = time * 0.65;
+      this.vaultCore.position.y = 2.4 + Math.sin(time * 2.2) * 0.22;
+    } else if (active === 'hub_outpost') {
+      this.outpostCrystal.rotation.y = time * 0.5;
+      this.outpostCrystal.position.y = 2.2 + Math.sin(time * 1.8) * 0.18;
     }
   }
 
