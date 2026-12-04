@@ -417,7 +417,7 @@ export type CutsceneCue = { at?: number } & (
 );
 
 export interface DialogueLine {
-  speaker: CharacterId | 'warden' | 'narrator';
+  speaker: CharacterId | 'kael' | 'sera' | 'warden' | 'narrator';
   name: string;
   side: 'left' | 'right' | 'center';
   text: string;

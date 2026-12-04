@@ -20,6 +20,7 @@ const CLAIMED = new Set([
   'KeyV',
   'KeyF',
   'KeyT',
+  'KeyJ',
   'Tab',
   'Digit1',
   'Digit2',
@@ -231,6 +232,10 @@ export class Input {
 
   consumeWorldClock(): boolean {
     return this.pressed.has('KeyT');
+  }
+
+  consumeJournal(): boolean {
+    return this.pressed.has('KeyJ');
   }
 
   consumeLinkBurst(): boolean {

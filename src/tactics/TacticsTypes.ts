@@ -165,6 +165,15 @@ export interface EncounterSpawn {
   nameOverride?: string;
 }
 
+export type TileTrapKind = 'lava' | 'frost_rune' | 'star_pad';
+
+export interface TileTrap {
+  gx: number;
+  gz: number;
+  kind: TileTrapKind;
+  used?: boolean;
+}
+
 export interface ChapterEncounter {
   playerSpawns: GridCoord[];
   enemies: EncounterSpawn[];

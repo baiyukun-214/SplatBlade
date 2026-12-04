@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import type { Obstacle } from '../authoring/arena';
-import type { GridCoord } from './TacticsTypes';
+import type { GridCoord, TileTrap } from './TacticsTypes';
 
 export const TILE_SIZE = 1.9;
 export const GRID_HALF = 5; // [-5..5] -> 11x11 clipped to circular arena
@@ -99,6 +99,7 @@ export class TacticsGrid {
   private readonly hazardTex: THREE.CanvasTexture;
   private readonly activeRing: THREE.Mesh;
   private readonly pathGroup = new THREE.Group();
+  private readonly trapGroup = new THREE.Group();
   private readonly dotGeo: THREE.OctahedronGeometry;
   private readonly dotMat: THREE.MeshBasicMaterial;
   private readonly raycaster = new THREE.Raycaster();
@@ -138,6 +139,7 @@ export class TacticsGrid {
     this.dotGeo = new THREE.OctahedronGeometry(0.18, 0);
     this.dotMat = new THREE.MeshBasicMaterial({ color: 0x8ad8ff });
     this.group.add(this.pathGroup);
+    this.group.add(this.trapGroup);
   }
 
   /** Builds the circular tactical board from arena radius & pillar obstacles. */
@@ -207,6 +209,56 @@ export class TacticsGrid {
 
   gridToWorld(gx: number, gz: number, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(gx * TILE_SIZE, 0, gz * TILE_SIZE);
+  }
+
+  /** Renders glowing 3D terrain trap markers (lava fissure, frost rune, starlight pad). */
+  setTraps(traps: readonly TileTrap[]): void {
+    this.clearTraps();
+    for (const trap of traps) {
+      const holder = new THREE.Group();
+      holder.position.set(trap.gx * TILE_SIZE, 0.09, trap.gz * TILE_SIZE);
+      const color =
+        trap.kind === 'lava' ? 0xff521b : trap.kind === 'frost_rune' ? 0x5ee0ff : 0xecc453;
+      const opacity = trap.used ? 0.16 : 0.85;
+
+      const ringGeo = new THREE.RingGeometry(0.42, 0.66, trap.kind === 'frost_rune' ? 6 : 8);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      holder.add(ring);
+
+      if (!trap.used) {
+        const gemGeo =
+          trap.kind === 'lava'
+            ? new THREE.ConeGeometry(0.16, 0.36, 5)
+            : new THREE.OctahedronGeometry(0.17, 0);
+        const gemMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
+        const gem = new THREE.Mesh(gemGeo, gemMat);
+        gem.position.y = 0.28;
+        gem.name = 'trapGem';
+        holder.add(gem);
+      }
+      this.trapGroup.add(holder);
+    }
+  }
+
+  private clearTraps(): void {
+    while (this.trapGroup.children.length > 0) {
+      const child = this.trapGroup.children[0];
+      this.trapGroup.remove(child);
+      child.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose();
+      });
+    }
   }
 
   /** Renders glowing 3D stepping diamonds along the hovered BFS move path. */
@@ -370,6 +422,15 @@ export class TacticsGrid {
       m.rotation.y = t * 3.5 + i * 0.6;
     }
 
+    for (let i = 0; i < this.trapGroup.children.length; i++) {
+      const holder = this.trapGroup.children[i];
+      const gem = holder.getObjectByName('trapGem');
+      if (gem) {
+        gem.rotation.y = t * 2.4 + i;
+        gem.position.y = 0.26 + Math.sin(t * 4.2 + i) * 0.08;
+      }
+    }
+
     for (const [key, cell] of this.cells) {
       if (cell.isPillar) {
         cell.mat.color.setHex(0x6b4a3a);
@@ -407,6 +468,7 @@ export class TacticsGrid {
 
   dispose(): void {
     this.clearMeshes();
+    this.clearTraps();
     this.setPreviewPath([]);
     this.tileGeo.dispose();
     this.normalTex.dispose();

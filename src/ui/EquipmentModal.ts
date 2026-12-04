@@ -26,6 +26,7 @@ export class EquipmentModal {
     private readonly progress: GameProgress,
     private readonly onChanged: () => void,
     private readonly onClose: () => void,
+    private readonly onOpenForge?: () => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'modal-overlay equip-modal hidden';
@@ -65,12 +66,13 @@ export class EquipmentModal {
       const item = this.progress.getEquippedItem(charId, slot);
       const active = slot === this.selectedSlot ? 'active' : '';
       const rarity = item ? item.rarity : 'empty';
+      const enh = item && slot === 'weapon' ? this.progress.getWeaponLevel(item.id) : 0;
       return `
         <button type="button" class="equip-slot ${active} rarity-${rarity}" data-slot="${slot}">
           <span class="es-icon">${item ? item.icon : '＋'}</span>
           <span class="es-info">
             <span class="es-label">${label}</span>
-            <span class="es-name">${item ? item.name : '未装备'}</span>
+            <span class="es-name">${item ? `${item.name}${enh > 0 ? ` +${enh}` : ''}` : '未装备'}</span>
           </span>
         </button>
       `;
@@ -137,9 +139,10 @@ export class EquipmentModal {
           <div class="equip-center">
             <div class="col-title">当前配装槽位</div>
             <div class="slot-list">${slotsHtml}</div>
+            ${this.onOpenForge ? `<button type="button" class="equip-forge-btn">⚒ 星铁打铁升阶 · 持有星尘 ✦${this.progress.data.stardust}</button>` : ''}
             <div class="story-badge">
-              <span>已通关序章：${this.progress.data.prologueCleared ? '是（莉拉已入队）' : '否'}</span>
-              <span>战果：击败守卫 ${this.progress.data.victories} 次</span>
+              <span>持有星尘：✦ ${this.progress.data.stardust}</span>
+              <span>战果：击败强敌 ${this.progress.data.victories} 次</span>
             </div>
           </div>
 
@@ -155,6 +158,10 @@ export class EquipmentModal {
     this.root.querySelector('.equip-close')?.addEventListener('click', () => {
       this.toggle(false);
       this.onClose();
+    });
+    this.root.querySelector('.equip-forge-btn')?.addEventListener('click', () => {
+      this.toggle(false);
+      this.onOpenForge?.();
     });
     this.root.querySelectorAll<HTMLButtonElement>('.party-tab').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -3144,3 +3144,745 @@ body {
     display: none;
   }
 }
+
+/* ---- Milestone 3: Mini-Games Trio & Quest Journal / Achievements -------- */
+.equip-forge-btn {
+  appearance: none;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: linear-gradient(90deg, #5e2918, #9c4a1a);
+  border: 2px solid #ecc453;
+  color: #fff6d6;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 3px 0 #0a0a12;
+}
+
+.equip-forge-btn:hover {
+  background: #ecc453;
+  color: #0a0a12;
+}
+
+.world-clock-extras {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #2e313b;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.journal-hud-badge {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  z-index: 16;
+  padding: 6px 12px;
+  border: 1px solid #806847;
+  border-radius: 4px;
+  background: #101525e8;
+  color: #f4d9a2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.journal-hud-badge:hover {
+  border-color: #ecc453;
+  background: #202842;
+}
+
+.journal-hud-badge.hidden {
+  display: none;
+}
+
+.ach-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d8484e;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ach-toast {
+  position: fixed;
+  top: max(56px, calc(env(safe-area-inset-top) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: rgba(16, 18, 28, 0.96);
+  border: 2px solid #ecc453;
+  box-shadow: 0 6px 0 #0a0a12, 0 0 22px rgba(236, 196, 83, 0.35);
+  pointer-events: none;
+}
+
+.ach-toast.hidden {
+  display: none;
+}
+
+.ach-toast-ico {
+  font-size: 24px;
+}
+
+.ach-toast-kicker {
+  font-size: 10px;
+  color: #ecc453;
+  letter-spacing: 0.08em;
+}
+
+.ach-toast-title {
+  font-size: 14px;
+  color: #fff6d6;
+  font-weight: 700;
+}
+
+.minigame-modal {
+  z-index: 38;
+}
+
+.minigame-shell {
+  width: min(860px, 95vw);
+  height: auto;
+  max-height: 90dvh;
+}
+
+.mg-body {
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mg-buff-pill {
+  background: rgba(236, 196, 83, 0.12);
+  border: 1px solid rgba(236, 196, 83, 0.45);
+  color: #f4d9a2;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.mg-hint {
+  font-size: 12px;
+  color: #b9bdc4;
+  line-height: 1.5;
+}
+
+.mg-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mg-result {
+  text-align: center;
+  padding: 16px 14px;
+  background: #141620;
+  border: 2px solid #ecc453;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.mg-result.bad {
+  border-color: #d8484e;
+}
+
+.mg-res-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff6d6;
+}
+
+.mg-res-sub {
+  font-size: 12px;
+  color: #b9bdc4;
+  line-height: 1.55;
+  max-width: 520px;
+}
+
+/* Campfire Cooking */
+.mg-ing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.mg-ing-btn {
+  appearance: none;
+  background: #1a1d28;
+  border: 2px solid #454956;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: #e6e8ee;
+  cursor: pointer;
+}
+
+.mg-ing-btn.selected {
+  border-color: #ecc453;
+  background: #2b2640;
+}
+
+.mg-ing-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mg-ing-ico {
+  font-size: 24px;
+}
+
+.mg-ing-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mg-ing-qty {
+  font-size: 11px;
+  color: #ecc453;
+}
+
+.mg-recipe-preview {
+  background: #141620;
+  border: 1px solid #454956;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.mg-recipe-preview.good {
+  border-color: #6ae89c;
+  color: #d6fbe5;
+}
+
+.mg-recipe-preview.warn {
+  border-color: #d8484e;
+  color: #f4b2b6;
+}
+
+.mg-recipe-book {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #2e313b;
+}
+
+.mg-recipe-chip {
+  font-size: 10px;
+  color: #9ba2b2;
+  background: #141620;
+  border: 1px solid #2e313b;
+  padding: 3px 7px;
+}
+
+.cook-arena {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.cook-sweet-pct {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ecc453;
+}
+
+.cook-gauge {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  height: 30px;
+  background: #1a1519;
+  border: 2px solid #636877;
+  overflow: hidden;
+}
+
+.cook-sweet-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 48%;
+  width: 26%;
+  background: rgba(106, 232, 156, 0.3);
+  border-left: 2px solid #6ae89c;
+  border-right: 2px solid #6ae89c;
+}
+
+.cook-pointer {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 18px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px #ecc453);
+}
+
+.cook-pointer.hot {
+  transform: translate(-50%, -50%) scale(1.25);
+}
+
+.cook-timer-track {
+  width: 100%;
+  max-width: 440px;
+  height: 6px;
+  background: #141620;
+  border: 1px solid #454956;
+}
+
+.cook-timer-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ecc453, #d8484e);
+}
+
+.cook-fan-btn {
+  min-width: 230px;
+  padding: 13px 22px;
+  font-size: 14px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Royal Smithy Forging QTE */
+.forge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #141620;
+  border: 1px solid #2e313b;
+  padding: 14px;
+}
+
+.forge-item-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.forge-ico {
+  font-size: 32px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #1c1e26;
+  border: 2px solid #ecc453;
+}
+
+.forge-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff6d6;
+}
+
+.forge-lv {
+  color: #ecc453;
+}
+
+.forge-sub {
+  font-size: 12px;
+  color: #9ba2b2;
+  margin-top: 2px;
+}
+
+.forge-dust-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #f4d9a2;
+  padding: 8px 10px;
+  background: #1a1d28;
+  border: 1px solid #353947;
+}
+
+.forge-qte-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.forge-progress {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ecc453;
+}
+
+.forge-ring-arena {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.forge-target-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100px;
+  height: 100px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 4px solid #ecc453;
+  box-shadow: 0 0 18px rgba(236, 196, 83, 0.45);
+}
+
+.forge-shrink-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100px;
+  height: 100px;
+  transform: translate(-50%, -50%) scale(1.95);
+  border-radius: 50%;
+  border: 4px solid #64c8ff;
+  pointer-events: none;
+}
+
+.forge-anvil-core {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #c93b42, #7a1822);
+  border: 2px solid #ecc453;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+}
+
+.forge-feedback {
+  font-size: 13px;
+  color: #fff6d6;
+  text-align: center;
+}
+
+/* Tavern 3x3 Starlight Card Game */
+.tavern-opp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.tc-scorebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 10px;
+  background: #141620;
+  border: 1px solid #2e313b;
+}
+
+.tc-sc.player { color: #5fa8e8; }
+.tc-sc.ai { color: #e86b70; }
+.tc-turn { color: #ecc453; font-size: 12px; }
+
+.tc-quip {
+  font-size: 12px;
+  color: #f4d9a2;
+  background: #181b26;
+  border-left: 3px solid #ecc453;
+  padding: 6px 10px;
+}
+
+.tc-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(80px, 96px));
+  gap: 6px;
+  margin: 0 auto;
+}
+
+.tc-cell {
+  aspect-ratio: 1 / 1;
+  background: #141620;
+  border: 2px solid #454956;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  color: #636877;
+  font-size: 20px;
+}
+
+.tc-cell.empty {
+  border-style: dashed;
+  border-color: #806847;
+  cursor: pointer;
+}
+
+.tc-cell.empty:hover:not(:disabled) {
+  border-color: #ecc453;
+  background: rgba(236, 196, 83, 0.14);
+  color: #ecc453;
+}
+
+.tc-hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tc-hand-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.tc-hand-btn.selected {
+  transform: translateY(-6px);
+}
+
+.tc-hand-btn.selected .tc-card {
+  border-color: #ecc453;
+  box-shadow: 0 0 14px rgba(236, 196, 83, 0.6);
+}
+
+.tc-card {
+  position: relative;
+  width: 78px;
+  height: 82px;
+  background: #1e2230;
+  border: 2px solid var(--tc-accent, #636877);
+  color: #e6e8ee;
+  font: inherit;
+  display: grid;
+  place-items: center;
+}
+
+.tc-cell .tc-card {
+  width: 100%;
+  height: 100%;
+}
+
+.tc-card.player {
+  background: linear-gradient(160deg, #1b3452, #122036);
+  border-color: #5fa8e8;
+}
+
+.tc-card.ai {
+  background: linear-gradient(160deg, #4f1d24, #2c1016);
+  border-color: #d8484e;
+}
+
+.tc-n, .tc-s, .tc-w, .tc-e {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff6d6;
+  text-shadow: 1px 1px 0 #0a0a12;
+}
+
+.tc-n { top: 2px; left: 50%; transform: translateX(-50%); }
+.tc-s { bottom: 13px; left: 50%; transform: translateX(-50%); }
+.tc-w { left: 4px; top: 44%; transform: translateY(-50%); }
+.tc-e { right: 4px; top: 44%; transform: translateY(-50%); }
+
+.tc-mid {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.tc-label {
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 9px;
+  color: #dce1ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quest Journal & Achievement List */
+.ach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #181b26;
+  border: 2px solid #353947;
+  padding: 10px 12px;
+}
+
+.ach-card.unlocked,
+.ach-card.done {
+  border-color: #ecc453;
+  background: #202234;
+}
+
+.ach-card.locked {
+  opacity: 0.65;
+}
+
+.ach-ico {
+  font-size: 24px;
+  width: 34px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ach-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ach-head {
+  font-size: 13px;
+  color: #fff6d6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ach-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  background: #2c2a4a;
+  border: 1px solid #ecc453;
+  color: #ecc453;
+}
+
+.ach-reward {
+  font-size: 11px;
+  color: #ecc453;
+}
+
+.ach-desc {
+  font-size: 11px;
+  color: #9ba2b2;
+  line-height: 1.45;
+}
+
+.ach-status {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6ae89c;
+  white-space: nowrap;
+}
+
+.ach-status.muted {
+  color: #636877;
+}
+
+.ach-claim-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .journal-hud-badge {
+    top: max(42px, calc(env(safe-area-inset-top) + 34px));
+    left: max(8px, env(safe-area-inset-left));
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .tc-board {
+    grid-template-columns: repeat(3, minmax(68px, 84px));
+  }
+  .tc-card {
+    width: 68px;
+    height: 76px;
+  }
+}
+
+/* ---- Milestone 4: Tactics Link Gauge & Starfall Link Burst -------------- */
+.tactics-link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 16, 24, 0.92);
+  border: 2px solid #454956;
+  padding: 3px 9px;
+  font-size: 11px;
+  box-shadow: 0 2px 0 #0a0a12;
+}
+
+.tactics-link-row.ready {
+  border-color: #ecc453;
+  box-shadow: 0 2px 0 #0a0a12, 0 0 12px rgba(236, 196, 83, 0.45);
+}
+
+.link-lbl {
+  color: #ecc453;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.link-track {
+  width: 64px;
+  height: 7px;
+  background: #1a1519;
+  border: 1px solid #454956;
+  overflow: hidden;
+}
+
+.link-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #5fa8e8, #ecc453);
+  transition: width 180ms ease;
+}
+
+.link-num {
+  color: #fff6d6;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tac-cmd-btn.link-burst-btn {
+  border-color: #ecc453;
+  background: linear-gradient(180deg, #5c2630, #2c1428);
+  box-shadow: 0 3px 0 #0a0a12, 0 0 16px rgba(236, 196, 83, 0.45);
+}
+
+.tac-cmd-btn.link-burst-btn:hover {
+  background: #ecc453;
+  color: #0a0a12;
+}

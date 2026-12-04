@@ -212,11 +212,26 @@ export class DialogueOverlay {
     // Update portraits
     this.leftWrap.classList.remove('speaking');
     this.rightWrap.classList.remove('speaking');
-    if (line.speaker === 'ash' || line.speaker === 'lyra' || line.speaker === 'bram' || line.speaker === 'silas') {
-      const prof = CHARACTERS[line.speaker as CharacterId];
+    const EXTRA_SPEAKERS: Record<'kael' | 'sera', { name: string; title: string; portrait: string }> = {
+      kael: { name: '凯尔', title: '苍风游侠 · 荒野斥候', portrait: '/portraits/kael.jpg' },
+      sera: { name: '塞拉', title: '晨星圣骑士 · 王城护卫长', portrait: '/portraits/sera.jpg' },
+    };
+    if (
+      line.speaker === 'ash' ||
+      line.speaker === 'lyra' ||
+      line.speaker === 'bram' ||
+      line.speaker === 'silas' ||
+      line.speaker === 'kael' ||
+      line.speaker === 'sera'
+    ) {
+      const prof =
+        line.speaker === 'kael' || line.speaker === 'sera'
+          ? EXTRA_SPEAKERS[line.speaker]
+          : CHARACTERS[line.speaker as CharacterId];
       const wrap = line.side === 'left' ? this.leftWrap : this.rightWrap;
       const img = line.side === 'left' ? this.leftImg : this.rightImg;
       const fb = wrap.querySelector('.portrait-fallback') as HTMLDivElement;
+      img.classList.remove('broken');
       if (img.getAttribute('src') !== prof.portrait) {
         img.src = prof.portrait;
       }

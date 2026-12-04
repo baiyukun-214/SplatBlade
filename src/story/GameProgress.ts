@@ -1,5 +1,6 @@
 // Single-player save state & derived combat stats calculator (localStorage persisted).
 
+import { ACHIEVEMENTS, STARTER_CARDS, type AchievementDef, type IngredientId, type MealBuff } from './AchievementData';
 import { CHARACTERS, ITEMS, type CharacterId, type EquipSlot, type GearItem } from './StoryData';
 import { INITIAL_CLOCK, readWorldClock, type WorldClockState } from '../world/WorldClock';
 
@@ -38,6 +39,17 @@ export interface SaveData extends WorldClockState {
   forgeInscriptionDay: number | null;
   forgeInscriptionClaimed: boolean;
   rainMemorialCleared: boolean;
+  stardust: number;
+  ingredients: Record<IngredientId, number>;
+  activeMealBuff: MealBuff | null;
+  weaponEnhanceLevel: Record<string, number>;
+  ownedCards: string[];
+  tavernWins: number;
+  perfectMeals: number;
+  darkMeals: number;
+  perfectForges: number;
+  unlockedAchievements: string[];
+  claimedAchievements: string[];
 }
 
 export interface ComputedStats {
@@ -108,6 +120,17 @@ function defaultSave(): SaveData {
     forgeInscriptionDay: null,
     forgeInscriptionClaimed: false,
     rainMemorialCleared: false,
+    stardust: 60,
+    ingredients: { starberry: 2, frost_shroom: 2, wild_meat: 2, dawn_spice: 2 },
+    activeMealBuff: null,
+    weaponEnhanceLevel: {},
+    ownedCards: [...STARTER_CARDS],
+    tavernWins: 0,
+    perfectMeals: 0,
+    darkMeals: 0,
+    perfectForges: 0,
+    unlockedAchievements: [],
+    claimedAchievements: [],
   };
 }
 
@@ -134,6 +157,17 @@ export class GameProgress {
           ? parsed.forgeInscriptionDay : null,
         forgeInscriptionClaimed: parsed.forgeInscriptionClaimed === true,
         rainMemorialCleared: parsed.rainMemorialCleared === true,
+        stardust: typeof parsed.stardust === 'number' && Number.isFinite(parsed.stardust) ? Math.max(0, Math.floor(parsed.stardust)) : base.stardust,
+        ingredients: { ...base.ingredients, ...(parsed.ingredients ?? {}) },
+        activeMealBuff: parsed.activeMealBuff ?? null,
+        weaponEnhanceLevel: { ...(parsed.weaponEnhanceLevel ?? {}) },
+        ownedCards: Array.from(new Set([...STARTER_CARDS, ...(parsed.ownedCards ?? [])])),
+        tavernWins: typeof parsed.tavernWins === 'number' ? parsed.tavernWins : 0,
+        perfectMeals: typeof parsed.perfectMeals === 'number' ? parsed.perfectMeals : 0,
+        darkMeals: typeof parsed.darkMeals === 'number' ? parsed.darkMeals : 0,
+        perfectForges: typeof parsed.perfectForges === 'number' ? parsed.perfectForges : 0,
+        unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? [...parsed.unlockedAchievements] : [],
+        claimedAchievements: Array.isArray(parsed.claimedAchievements) ? [...parsed.claimedAchievements] : [],
         inventory: mergedInv,
         loadouts: { ...base.loadouts, ...(parsed.loadouts ?? {}) },
       };
@@ -247,6 +281,81 @@ export class GameProgress {
     return true;
   }
 
+  addStardust(delta: number): void {
+    this.data.stardust = Math.max(0, Math.floor(this.data.stardust + delta));
+    this.save();
+  }
+
+  addIngredient(id: IngredientId, delta = 1): void {
+    const cur = this.data.ingredients[id] ?? 0;
+    this.data.ingredients[id] = Math.max(0, cur + delta);
+    this.save();
+  }
+
+  getWeaponLevel(weaponId: string): number {
+    return Math.max(0, Math.min(5, this.data.weaponEnhanceLevel[weaponId] ?? 0));
+  }
+
+  enhanceWeapon(weaponId: string, cost: number, masterwork: boolean): number {
+    const cur = this.getWeaponLevel(weaponId);
+    if (cur >= 5) return cur;
+    const actualCost = masterwork ? Math.ceil(cost * 0.5) : cost;
+    if (this.data.stardust < actualCost) return cur;
+    this.data.stardust -= actualCost;
+    const next = cur + 1;
+    this.data.weaponEnhanceLevel[weaponId] = next;
+    if (masterwork) this.data.perfectForges++;
+    this.save();
+    return next;
+  }
+
+  setMealBuff(buff: MealBuff): void {
+    this.data.activeMealBuff = { ...buff };
+    this.save();
+  }
+
+  consumeMealBattle(): void {
+    const buff = this.data.activeMealBuff;
+    if (!buff) return;
+    buff.remainingBattles--;
+    if (buff.remainingBattles <= 0) this.data.activeMealBuff = null;
+    this.save();
+  }
+
+  unlockCard(cardId: string): boolean {
+    if (this.data.ownedCards.includes(cardId)) return false;
+    this.data.ownedCards.push(cardId);
+    this.save();
+    return true;
+  }
+
+  checkAchievements(): AchievementDef[] {
+    const newlyUnlocked: AchievementDef[] = [];
+    for (const ach of ACHIEVEMENTS) {
+      if (!this.data.unlockedAchievements.includes(ach.id) && ach.check(this.data)) {
+        this.data.unlockedAchievements.push(ach.id);
+        newlyUnlocked.push(ach);
+      }
+    }
+    if (newlyUnlocked.length > 0) this.save();
+    return newlyUnlocked;
+  }
+
+  claimAchievement(id: string): boolean {
+    if (!this.data.unlockedAchievements.includes(id) || this.data.claimedAchievements.includes(id)) return false;
+    const ach = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!ach) return false;
+    this.data.claimedAchievements.push(id);
+    this.data.stardust += ach.rewardStardust;
+    if (ach.rewardCardId) this.unlockCard(ach.rewardCardId);
+    this.save();
+    return true;
+  }
+
+  getUnclaimedAchievementCount(): number {
+    return this.data.unlockedAchievements.filter((id) => !this.data.claimedAchievements.includes(id)).length;
+  }
+
   computeStats(charId: CharacterId): ComputedStats {
     const prof = CHARACTERS[charId];
     const loadout = this.data.loadouts[charId];
@@ -269,6 +378,11 @@ export class GameProgress {
       maxHp += item.stats.hp ?? 0;
       atk += item.stats.atk ?? 0;
       crit += item.stats.crit ?? 0;
+      if (slot === 'weapon' && id) {
+        const enh = this.getWeaponLevel(id);
+        atk += enh * 4;
+        crit += enh * 2;
+      }
       speedPct += item.stats.speed ?? 0;
       cdReduce += item.stats.cdReduce ?? 0;
       dmgReduce += item.stats.dmgReduce ?? 0;

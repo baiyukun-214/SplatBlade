@@ -17,6 +17,7 @@ import { ExplorationAtmosphere } from '../render/ExplorationAtmosphere';
 import { PixelRenderer } from '../render/PixelRenderer';
 import { shadeUniforms } from '../render/SplatShade';
 import { settings } from '../settings';
+import { INGREDIENTS, type IngredientId } from '../story/AchievementData';
 import { GameProgress, type ComputedStats } from '../story/GameProgress';
 import { CutsceneDirector } from '../story/CutsceneDirector';
 import {
@@ -36,13 +37,17 @@ import {
   type BlessingId,
 } from '../tactics/RogueliteSpire';
 import { TacticsEngine } from '../tactics/TacticsEngine';
+import { AchievementModal } from '../ui/AchievementModal';
 import { BattleHud } from '../ui/BattleHud';
+import { CampCookingModal } from '../ui/CampCookingModal';
+import { ForgeQteModal } from '../ui/ForgeQteModal';
 import { QuestTracker } from '../ui/QuestTracker';
 import { ScreenFade } from '../ui/ScreenFade';
 import { ChapterMapModal } from '../ui/ChapterMapModal';
 import { DevPanel } from '../ui/DevPanel';
 import { DialogueOverlay, type DialogueCallbacks } from '../ui/DialogueOverlay';
 import { EquipmentModal } from '../ui/EquipmentModal';
+import { TavernCardModal } from '../ui/TavernCardModal';
 import { TouchControls } from '../ui/TouchControls';
 import { WorldClockHud } from '../ui/WorldClockHud';
 import { AmbientAndHeroFx } from '../vfx/AmbientAndHeroFx';
@@ -139,6 +144,10 @@ export class Game {
       this.clockHud.close();
     },
     () => this.clockHud.close(),
+    {
+      onCook: () => this.openCooking(),
+      onTavernCard: () => this.openTavernCards(),
+    },
   );
   private readonly dialogue = new DialogueOverlay();
   private readonly cutsceneDirector = new CutsceneDirector(
@@ -188,6 +197,10 @@ export class Game {
   private battleHud: BattleHud | null = null;
   private equipModal: EquipmentModal | null = null;
   private mapModal: ChapterMapModal | null = null;
+  private campCookingModal: CampCookingModal | null = null;
+  private forgeModal: ForgeQteModal | null = null;
+  private tavernCardModal: TavernCardModal | null = null;
+  private achievementModal: AchievementModal | null = null;
   private touchControls: TouchControls | null = null;
   private minimap: KingdomMinimap | null = null;
   private tactics: TacticsEngine | null = null;
@@ -374,6 +387,66 @@ export class Game {
       () => {
         if (this.mode === 'paused') this.setPaused(false);
       },
+      () => this.openForge(),
+    );
+
+    this.campCookingModal = new CampCookingModal(
+      this.progress,
+      (kind) => {
+        if (kind === 'good') this.audio.playCrit();
+        else if (kind === 'bad') this.audio.playSlam();
+        else this.audio.playSlash();
+      },
+      (speaker, text) => this.toast.say({ speaker, text, duration: 4.5 }, true),
+      () => {
+        this.checkAndNotifyAchievements();
+      },
+      () => {
+        if (this.mode === 'paused') this.setPaused(false);
+      },
+    );
+
+    this.forgeModal = new ForgeQteModal(
+      this.progress,
+      (kind) => {
+        if (kind === 'perfect' || kind === 'finish') this.audio.playCrit();
+        else this.audio.playSlash();
+      },
+      (speaker, text) => this.toast.say({ speaker, text, duration: 4.5 }, true),
+      () => {
+        this.applyHeroStats(false);
+        this.checkAndNotifyAchievements();
+      },
+      () => {
+        if (this.mode === 'paused') this.setPaused(false);
+      },
+    );
+
+    this.tavernCardModal = new TavernCardModal(
+      this.progress,
+      (kind) => {
+        if (kind === 'win' || kind === 'flip') this.audio.playCrit();
+        else if (kind === 'lose') this.audio.playSlam();
+        else this.audio.playSlash();
+      },
+      () => {
+        this.checkAndNotifyAchievements();
+      },
+      () => {
+        if (this.mode === 'paused') this.setPaused(false);
+      },
+    );
+
+    this.achievementModal = new AchievementModal(
+      this.progress,
+      () => this.toggleJournal(),
+      () => {
+        this.audio.playCrit();
+        this.achievementModal?.refreshBadge(true);
+      },
+      () => {
+        if (this.mode === 'paused') this.setPaused(false);
+      },
     );
 
     this.mapModal = new ChapterMapModal(
@@ -476,6 +549,10 @@ export class Game {
       onBattleEnd: (victory, stats) => {
         this.hitsTaken = stats.hitsTaken;
         this.maxCombo = stats.maxCombo;
+        if (victory) {
+          this.progress.consumeMealBattle();
+          this.grantBattleLoot(this.chapterId !== 'wilderness' && !this.activePatrol);
+        }
         if (this.activePatrol) {
           const patrol = this.activePatrol;
           this.activePatrol = null;
@@ -484,7 +561,8 @@ export class Game {
             this.progress.data.victories++;
             this.progress.save();
             this.loadChapter('wilderness');
-            this.toast.say({ speaker: 'lyra', text: `击败「${patrol.name}」！继续探索边境荒野吧！`, duration: 4.0 }, true);
+            this.toast.say({ speaker: 'lyra', text: `击败「${patrol.name}」！获得星尘与食材，继续探索边境荒野吧！`, duration: 4.0 }, true);
+            this.checkAndNotifyAchievements();
           } else {
             this.finishRun(false);
           }
@@ -497,13 +575,18 @@ export class Game {
             this.mode = 'paused';
             const choices = rollBlessingChoices(new Set(this.spireBlessings));
             this.blessingModal?.show(this.spireFloor, choices, this.spireBlessings);
+            this.checkAndNotifyAchievements();
           } else {
             this.finishRun(false);
           }
           return;
         }
-        if (victory) this.onBossDefeated();
-        else this.finishRun(false);
+        if (victory) {
+          this.onBossDefeated();
+          this.checkAndNotifyAchievements();
+        } else {
+          this.finishRun(false);
+        }
       },
       onToggleMap: () => this.toggleMap(),
       onToggleEquip: () => this.toggleEquipment(),
@@ -1109,11 +1192,72 @@ export class Game {
     this.battleHud?.setMuted(!this.audio.enabled);
   }
 
-  private openWorldClock(atCamp = false): void {
+  private get isAnySubModalOpen(): boolean {
+    return !!(this.campCookingModal?.isOpen || this.forgeModal?.isOpen || this.tavernCardModal?.isOpen || this.achievementModal?.isOpen);
+  }
+
+  private closeAllSubModals(): void {
+    if (this.campCookingModal?.isOpen) this.campCookingModal.close();
+    if (this.forgeModal?.isOpen) this.forgeModal.close();
+    if (this.tavernCardModal?.isOpen) this.tavernCardModal.close();
+    if (this.achievementModal?.isOpen) this.achievementModal.close();
+  }
+
+  private openCooking(): void {
+    if (!this.campCookingModal) return;
+    this.clockHud.close();
+    if (this.mode === 'playing') this.mode = 'paused';
+    this.campCookingModal.show();
+  }
+
+  private openForge(): void {
+    if (!this.forgeModal) return;
+    this.clockHud.close();
+    if (this.mode === 'playing') this.mode = 'paused';
+    this.forgeModal.show();
+  }
+
+  private openTavernCards(): void {
+    if (!this.tavernCardModal) return;
+    this.clockHud.close();
+    if (this.mode === 'playing') this.mode = 'paused';
+    this.tavernCardModal.show();
+  }
+
+  toggleJournal(): void {
+    if (!this.achievementModal || this.mode === 'cutscene' || this.mode === 'title') return;
+    if (this.equipModal?.isOpen) this.equipModal.toggle(false);
+    if (this.mapModal?.isOpen) this.mapModal.toggle(false);
+    this.clockHud.close();
+    if (this.achievementModal.isOpen) {
+      this.achievementModal.close();
+      if (this.mode === 'paused') this.setPaused(false);
+    } else {
+      if (this.mode === 'playing') this.mode = 'paused';
+      this.achievementModal.show();
+    }
+  }
+
+  private checkAndNotifyAchievements(): void {
+    const unlocked = this.progress.checkAchievements();
+    if (unlocked.length > 0) {
+      this.audio.playCrit();
+      this.achievementModal?.showUnlockToast(unlocked[0]);
+    }
+  }
+
+  private grantBattleLoot(isBoss: boolean): void {
+    this.progress.addStardust(isBoss ? 45 : 25);
+    const ids = Object.keys(INGREDIENTS) as IngredientId[];
+    const pick = ids[Math.floor(Math.random() * ids.length)];
+    this.progress.addIngredient(pick, 1);
+  }
+
+  private openWorldClock(mode: 'default' | 'camp' | 'tavern' = 'default'): void {
     if (this.mode !== 'playing' || !CHAPTERS[this.chapterId].isHub || this.tactics?.active
-      || this.equipModal?.isOpen || this.mapModal?.isOpen) return;
+      || this.equipModal?.isOpen || this.mapModal?.isOpen || this.isAnySubModalOpen) return;
     this.input.clearDashBuffer();
-    this.clockHud.open(this.progress.data, atCamp);
+    this.clockHud.open(this.progress.data, mode);
   }
 
   restartRun(): void {
@@ -1200,7 +1344,12 @@ export class Game {
       onLineChange: (line, index) => {
         const cam = line.camera;
         this.cutsceneDepthOfField = cam?.fov !== undefined && cam.fov <= 34;
-        const speakerFocus = line.speaker === 'narrator' ? 'ash' : line.speaker === 'warden' ? 'boss' : line.speaker;
+        const speakerFocus: CutsceneFocus =
+          line.speaker === 'narrator' || line.speaker === 'kael' || line.speaker === 'sera'
+            ? 'ash'
+            : line.speaker === 'warden'
+              ? 'boss'
+              : line.speaker;
         this.cutsceneFocus = cam?.focus ?? speakerFocus;
         this.cutsceneDirector.playLine(line.cues);
         this.cameraRig.setCutsceneShot({
@@ -1267,7 +1416,7 @@ export class Game {
     } else if (this.activeInteract === 'smithy') {
       this.toggleEquipment();
     } else if (this.activeInteract === 'tavern') {
-      this.openWorldClock();
+      this.openWorldClock('tavern');
     } else if (this.activeInteract === 'sera') {
       this.playCityDialogue(this.chapterId === 'hub' ? SERA_GATE_DIALOGUE
         : this.chapterId === 'hub_market' ? SERA_MARKET_DIALOGUE : SERA_OBSERVATORY_DIALOGUE);
@@ -1292,7 +1441,7 @@ export class Game {
       this.playCutscene(WILDERNESS_CAMP_DIALOGUE, {
         onComplete: () => {
           this.mode = 'playing';
-          this.openWorldClock(true);
+          this.openWorldClock('camp');
         },
       });
     } else if (this.activeInteract === 'wild_cave') {
@@ -1306,6 +1455,7 @@ export class Game {
         const itemName = ITEMS[chest.itemId]?.name ?? chest.itemId;
         this.spawnPlayerFloat(`获得「${itemName}」!`, 'crit');
         this.toast.say({ speaker: 'lyra', text: `开启${chest.label}！获得了传说装备「${itemName}」（按 E 装备）！`, duration: 4.5 }, true);
+        this.checkAndNotifyAchievements();
       }
     } else if (this.activeInteract === 'lyra') {
       if (this.chapterId === 'hub_observatory') {
@@ -1339,6 +1489,7 @@ export class Game {
           progress.forgeInscriptionClaimed = true;
           this.progress.grantItem('dawnforge_clasp');
           this.progress.save();
+          this.checkAndNotifyAchievements();
         });
       } else if (this.progress.data.act1Cleared && !this.progress.data.bramForgeSidequestDone) {
         this.progress.data.bramForgeSidequestDone = true;
@@ -1393,6 +1544,10 @@ export class Game {
     this.battleHud?.dispose();
     this.equipModal?.dispose();
     this.mapModal?.dispose();
+    this.campCookingModal?.dispose();
+    this.forgeModal?.dispose();
+    this.tavernCardModal?.dispose();
+    this.achievementModal?.dispose();
     this.minimap?.dispose();
     this.tactics?.dispose();
     this.deployModal?.dispose();
@@ -1862,13 +2017,14 @@ export class Game {
       return;
     }
     const exploring = isHub && this.mode === 'playing' && !this.tactics?.active;
-    if (exploring && !this.clockHud.isOpen) this.worldClock.update(dt);
+    if (exploring && !this.clockHud.isOpen && !this.isAnySubModalOpen) this.worldClock.update(dt);
     this.districts.setNightAccess(this.progress.data.timeOfDay === 'night');
     if (this.mode !== 'cutscene') this.updateCitySchedule();
     for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) {
       if (actor?.root.visible) actor.update(dt);
     }
     this.clockHud.refresh(this.progress.data, exploring);
+    this.achievementModal?.refreshBadge(exploring);
     if (this.clockHud.isOpen) {
       if (this.input.consumeWorldClock() || this.input.consumePause()) this.clockHud.close();
       if (this.input.consumeMute()) this.toggleMute();
@@ -1888,6 +2044,7 @@ export class Game {
     }
     if (this.input.consumeTogglePanel()) this.devPanel?.toggle();
     if (this.input.consumeMute()) this.toggleMute();
+    if (this.input.consumeJournal()) this.toggleJournal();
     if (this.input.consumeEquipment()) this.toggleEquipment();
     if (this.input.consumeMap()) this.toggleMap();
 
@@ -1912,7 +2069,8 @@ export class Game {
     }
 
     if (this.input.consumePause()) {
-      if (this.equipModal?.isOpen) this.toggleEquipment();
+      if (this.isAnySubModalOpen) this.closeAllSubModals();
+      else if (this.equipModal?.isOpen) this.toggleEquipment();
       else if (this.mapModal?.isOpen) this.toggleMap();
       else if (this.mode === 'playing') this.setPaused(true);
       else if (this.mode === 'paused') this.setPaused(false);

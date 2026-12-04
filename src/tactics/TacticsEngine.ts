@@ -34,8 +34,26 @@ import type {
   TacticsActorVisual,
   TacticsSkillDef,
   TacticsUnit,
+  TileTrap,
+  TileTrapKind,
   UnitBlueprint,
 } from './TacticsTypes';
+
+const LINK_BURST_SKILL: TacticsSkillDef = {
+  id: 'starfall_link_burst',
+  name: '星陨连携奥义',
+  icon: '☄',
+  desc: '消耗 100% 连携条，降下覆盖超大菱形范围的星陨风暴（高额破防且不消耗本回合行动！）。',
+  spCost: 0,
+  minRange: 1,
+  maxRange: 5,
+  targetType: 'tile',
+  shape: 'diamond',
+  aoeSize: 2,
+  power: 1.9,
+  staggerDmg: 45,
+  vfx: 'meteor',
+};
 
 
 
@@ -80,10 +98,13 @@ export class TacticsEngine {
   private chapterTitle = '';
   private units: TacticsUnit[] = [];
   private hazards: HazardZone[] = [];
+  private traps: TileTrap[] = [];
   private currentUnit: TacticsUnit | null = null;
   private round = 1;
   private sp = 3;
   private readonly maxSp = 5;
+  private linkGauge = 0;
+  private linkBurstMode = false;
 
   private phase: 'idle' | 'player_turn' | 'animating' | 'enemy_turn' | 'ended' = 'idle';
   private hasMoved = false;
@@ -115,6 +136,7 @@ export class TacticsEngine {
       onSelectMove: () => this.selectMoveMode(),
       onUndoMove: () => this.undoMove(),
       onSelectSkill: (idx) => this.selectSkill(idx),
+      onSelectLinkBurst: () => this.selectLinkBurst(),
       onWait: () => this.endCurrentUnitTurn(),
       onToggleMap: () => this.deps.onToggleMap(),
       onToggleEquip: () => this.deps.onToggleEquip(),
@@ -147,8 +169,12 @@ export class TacticsEngine {
     this.blessings = new Set(opts?.blessings ?? []);
     this.rainOnBoard = this.deps.progress.data.weather === 'rain';
     this.hud.setRain(this.rainOnBoard);
+    const meal = this.deps.progress.data.activeMealBuff;
     this.round = 1;
-    this.sp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
+    const baseSp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
+    this.sp = Math.min(this.maxSp, baseSp + (meal?.startSp ?? 0));
+    this.linkGauge = 0;
+    this.linkBurstMode = false;
     this.hitsTaken = 0;
     this.comboCounter = 0;
     this.maxCombo = 0;
@@ -196,9 +222,10 @@ export class TacticsEngine {
       if (unit) this.units.push(unit);
     }
 
+    this.spawnChapterTraps(chapterId);
     this.hud.setVisible(true);
     this.showBanner(`TACTICS BATTLE · ${chapterTitle}`, 1.6);
-    this.deps.onToast('lyra', '战棋战斗开始！点蓝格走位，按 [1~4] 选技释放——站敌人背面可触发「夹击追击」，布拉姆击退撞石柱伤害翻倍！');
+    this.deps.onToast('lyra', '战棋开始！善用地形机关（熔岩/寒霜/星辉阵）与夹击连携——连携满 100% 按 [V] 释放不耗回合的「星陨连携」！');
     this.advanceToNextTurn();
   }
 
@@ -216,6 +243,9 @@ export class TacticsEngine {
     this.waitCallback = null;
     this.waitTimer = 0;
     this.hazards = [];
+    this.traps = [];
+    this.grid.setTraps([]);
+    this.linkBurstMode = false;
     this.currentUnit = null;
     this.hoveredTile = null;
     this.phase = 'idle';
@@ -554,6 +584,7 @@ export class TacticsEngine {
 
   private selectMoveMode(): void {
     if (this.phase !== 'player_turn' || !this.currentUnit || this.hasMoved) return;
+    this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
     this.recomputeHighlights();
     this.syncHud();
@@ -565,6 +596,7 @@ export class TacticsEngine {
     this.currentUnit.gz = this.moveOrigin.gz;
     this.grid.gridToWorld(this.currentUnit.gx, this.currentUnit.gz, this.currentUnit.visual.root.position);
     this.hasMoved = false;
+    this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
     this.recomputeHighlights();
     this.syncHud();
@@ -574,14 +606,93 @@ export class TacticsEngine {
     if (this.phase !== 'player_turn' || !this.currentUnit) return;
     const sk = this.currentUnit.skills[idx];
     if (!sk || sk.spCost > this.sp) return;
+    this.linkBurstMode = false;
     this.selectedSkillIdx = idx;
     this.recomputeHighlights();
     this.syncHud();
   }
 
+  private selectLinkBurst(): void {
+    if (this.phase !== 'player_turn' || !this.currentUnit || this.linkGauge < 100) return;
+    this.linkBurstMode = !this.linkBurstMode;
+    this.recomputeHighlights();
+    this.syncHud();
+  }
+
+  private getActiveSkill(): TacticsSkillDef | null {
+    if (!this.currentUnit) return null;
+    if (this.linkBurstMode) return LINK_BURST_SKILL;
+    return this.selectedSkillIdx >= 0 ? (this.currentUnit.skills[this.selectedSkillIdx] ?? null) : null;
+  }
+
+  private addLinkGauge(delta: number): void {
+    const prev = this.linkGauge;
+    this.linkGauge = Math.min(100, this.linkGauge + delta);
+    if (prev < 100 && this.linkGauge >= 100 && this.currentUnit) {
+      this.deps.audio.playCrit();
+      this.deps.onFloatText('连携满蓄! [V] 星陨奥义', this.currentUnit.visual.root.position.clone().setY(2.9), 'crit');
+    }
+  }
+
+  private getTrapAt(gx: number, gz: number): TileTrap | null {
+    for (const t of this.traps) {
+      if (t.gx === gx && t.gz === gz) return t;
+    }
+    return null;
+  }
+
+  private spawnChapterTraps(chapterId: ChapterId): void {
+    const kinds: TileTrapKind[] =
+      chapterId === 'act1' || chapterId === 'spire'
+        ? ['lava', 'lava', 'frost_rune', 'star_pad', 'star_pad']
+        : chapterId === 'act2'
+          ? ['frost_rune', 'frost_rune', 'lava', 'star_pad', 'star_pad']
+          : ['lava', 'frost_rune', 'star_pad', 'star_pad'];
+    const candidates: GridCoord[] = [
+      { gx: -2, gz: -1 }, { gx: 2, gz: -1 }, { gx: 0, gz: -2 },
+      { gx: -2, gz: 1 }, { gx: 2, gz: 1 }, { gx: 0, gz: 1 },
+      { gx: -3, gz: 0 }, { gx: 3, gz: 0 }, { gx: 1, gz: -2 }, { gx: -1, gz: 2 },
+    ];
+    this.traps = [];
+    for (const kind of kinds) {
+      const pick = candidates.find(
+        (c) => this.grid.isWalkable(c.gx, c.gz) && !this.getUnitAt(c.gx, c.gz) && !this.getTrapAt(c.gx, c.gz),
+      );
+      if (pick) this.traps.push({ gx: pick.gx, gz: pick.gz, kind });
+    }
+    this.grid.setTraps(this.traps);
+  }
+
+  private triggerTileTrap(unit: TacticsUnit): void {
+    if (unit.dead) return;
+    const trap = this.getTrapAt(unit.gx, unit.gz);
+    if (!trap) return;
+    const pos = unit.visual.root.position;
+    if (trap.kind === 'lava') {
+      this.deps.combatVfx.spawnGroundSlamBurst(pos, 0.7);
+      this.applyDamage(unit, 38, 18, true, '熔岩灼烧! ');
+      if (unit.team === 'enemy') this.addLinkGauge(25);
+    } else if (trap.kind === 'frost_rune') {
+      this.deps.combatVfx.triggerFrostBurst(pos, new THREE.Vector3(0, 0, 1), this.deps.camera, false);
+      unit.ct = Math.max(0, unit.ct - 35);
+      unit.vulnTurns = Math.max(unit.vulnTurns, 2);
+      this.deps.onFloatText('寒霜符阵! 行动推迟+易伤', pos.clone().setY(2.5), 'crit');
+      if (unit.team === 'enemy') this.addLinkGauge(25);
+    } else if (trap.kind === 'star_pad' && !trap.used && unit.team === 'player') {
+      trap.used = true;
+      this.sp = Math.min(this.maxSp, this.sp + 1);
+      unit.shield += 20;
+      this.addLinkGauge(15);
+      this.deps.combatVfx.triggerHealAura([pos], true);
+      this.deps.onFloatText('星辉阵 +1SP +20盾', pos.clone().setY(2.4), 'info');
+      this.grid.setTraps(this.traps);
+    }
+  }
+
   private endCurrentUnitTurn(): void {
     if (this.phase !== 'player_turn') return;
     this.phase = 'animating';
+    this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
     this.hoveredTile = null;
     this.recomputeHighlights();
@@ -606,7 +717,8 @@ export class TacticsEngine {
     }
 
     const activeKey = tileKey(u.gx, u.gz);
-    if (this.selectedSkillIdx === -1) {
+    const sk = this.getActiveSkill();
+    if (!sk) {
       this.validTargetKeys.clear();
       if (!this.hasMoved) {
         this.reachablePaths = this.grid.getReachable({ gx: u.gx, gz: u.gz }, u.move, this.getBlockedKeys(u.uid));
@@ -629,7 +741,6 @@ export class TacticsEngine {
 
     // Skill targeting mode
     this.reachablePaths.clear();
-    const sk = u.skills[this.selectedSkillIdx];
     const inRange = this.grid.getTilesInRange({ gx: u.gx, gz: u.gz }, sk.minRange, sk.maxRange);
     this.validTargetKeys.clear();
     for (const t of inRange) {
@@ -666,7 +777,8 @@ export class TacticsEngine {
     const tile = this.hoveredTile;
     if (!u || !tile || this.phase !== 'player_turn') return null;
 
-    if (this.selectedSkillIdx === -1) {
+    const sk = this.getActiveSkill();
+    if (!sk) {
       const occ = this.getUnitAt(tile.gx, tile.gz);
       if (occ) {
         return {
@@ -678,6 +790,16 @@ export class TacticsEngine {
           accent: occ.team === 'enemy' ? 'warn' : 'normal',
         };
       }
+      const trap = this.getTrapAt(tile.gx, tile.gz);
+      if (trap) {
+        const trapMeta =
+          trap.kind === 'lava'
+            ? { title: '🔥 熔岩裂隙（地形机关）', line: '踏入或被击退撞入：38 灼烧伤害 + 18 削韧！', accent: 'warn' as const }
+            : trap.kind === 'frost_rune'
+              ? { title: '❄ 寒霜符阵（地形机关）', line: '踏入或被击退撞入：推迟行动条 -35 CT + 2 回合易伤！', accent: 'crit' as const }
+              : { title: '✦ 星辉充能阵（我方增益）', line: trap.used ? '星辉能量已耗尽。' : '我方踏入：立即回复 +1 SP 与 +20 护盾！', accent: 'heal' as const };
+        return { title: trapMeta.title, lines: [trapMeta.line], accent: trapMeta.accent };
+      }
       if (this.reachablePaths.has(tileKey(tile.gx, tile.gz))) {
         const danger = this.getHazardKeys().has(tileKey(tile.gx, tile.gz));
         return {
@@ -688,8 +810,6 @@ export class TacticsEngine {
       }
       return null;
     }
-
-    const sk = u.skills[this.selectedSkillIdx];
     const key = tileKey(tile.gx, tile.gz);
     if (!this.validTargetKeys.has(key)) {
       return {
@@ -816,6 +936,9 @@ export class TacticsEngine {
         const dmg = this.estimateDamage(caster, target, sk, crit);
         const label = isBack && sk.backstabCrit ? '背刺必暴 ' : '';
         this.applyDamage(target, dmg, sk.staggerDmg, crit, label);
+        if (caster.team === 'player' && sk.id !== LINK_BURST_SKILL.id) {
+          this.addLinkGauge(isBack && sk.backstabCrit ? 20 : 10);
+        }
 
         if (sk.applyVuln && !target.dead) {
           target.vulnTurns = Math.max(target.vulnTurns, sk.applyVuln);
@@ -858,6 +981,7 @@ export class TacticsEngine {
           );
           const fDmg = Math.round(ally.atk * 0.72 * (victim.broken ? 1.8 : 1.0));
           this.applyDamage(victim, fDmg, 18, true, `夹击(${ally.name}) `);
+          if (ally.team === 'player') this.addLinkGauge(30);
           this.scheduleAfter(0.42, onComplete);
         });
       } else {
@@ -932,6 +1056,15 @@ export class TacticsEngine {
   }
 
   private applyBlessingsToHero(unit: TacticsUnit): void {
+    const meal = this.deps.progress.data.activeMealBuff;
+    if (meal) {
+      if (meal.atkPct) unit.atk = Math.round(unit.atk * (1 + meal.atkPct / 100));
+      if (meal.hpBonus) {
+        unit.maxHp += meal.hpBonus;
+        unit.hp += meal.hpBonus;
+      }
+      if (meal.moveBonus) unit.move += meal.moveBonus;
+    }
     if (this.blessings.has('thunder_haste')) {
       unit.move += 1;
       unit.spd += 12;
@@ -1002,6 +1135,7 @@ export class TacticsEngine {
         this.deps.onZoomPunch?.(-3.6, 0.5);
         this.deps.combatVfx.triggerDramaticBurst(target.visual.root.position, 0, true);
         this.deps.onFloatText('BREAK! 破防 1.8x', target.visual.root.position.clone().setY(2.85), 'crit');
+        this.addLinkGauge(25);
         if (this.currentUnit?.blueprintId === 'ash') {
           this.sp = Math.min(this.maxSp, this.sp + 1);
           this.deps.onFloatText('星辉剑意 +1 SP', this.currentUnit.visual.root.position.clone().setY(2.35), 'info');
@@ -1078,6 +1212,7 @@ export class TacticsEngine {
       if (!this.grid.isWalkable(nx, nz) || blocker) {
         this.deps.combatVfx.spawnGroundSlamBurst(target.visual.root.position, boosted ? 1.15 : 0.85);
         this.applyDamage(target, boosted ? 90 : 45, boosted ? 60 : 40, true, this.grid.isPillar(nx, nz) ? '撞柱重创! ' : '撞击重创! ');
+        if (attacker.team === 'player') this.addLinkGauge(25);
         if (blocker && !blocker.dead) {
           this.applyDamage(blocker, boosted ? 55 : 32, boosted ? 35 : 25, true, '连锁碰撞! ');
         }
@@ -1086,6 +1221,8 @@ export class TacticsEngine {
       target.gx = nx;
       target.gz = nz;
       this.grid.gridToWorld(nx, nz, target.visual.root.position);
+      this.triggerTileTrap(target);
+      if (target.dead) break;
     }
   }
 
@@ -1098,6 +1235,7 @@ export class TacticsEngine {
       target.gx = nx;
       target.gz = nz;
       this.grid.gridToWorld(nx, nz, target.visual.root.position);
+      this.triggerTileTrap(target);
     }
   }
 
@@ -1246,6 +1384,8 @@ export class TacticsEngine {
       round: this.round,
       sp: this.sp,
       maxSp: this.maxSp,
+      linkGauge: this.linkGauge,
+      linkBurstMode: this.linkBurstMode,
       turnQueue: this.computeTurnQueue(8),
       currentUnit: this.currentUnit,
       isPlayerTurn: this.phase === 'player_turn',
@@ -1292,9 +1432,11 @@ export class TacticsEngine {
           w.segT = 0;
           if (w.segIdx >= w.path.length - 1) {
             w.unit.visual.anim?.pose('idle');
+            const landed = w.unit;
             const cb = w.onDone;
             this.walkAnim = null;
-            cb();
+            this.triggerTileTrap(landed);
+            if (!this.checkVictoryOrDefeat()) cb();
           }
         } else {
           w.unit.visual.root.position.lerpVectors(a, b, w.segT);
@@ -1394,12 +1536,17 @@ export class TacticsEngine {
     const key = tileKey(tile.gx, tile.gz);
     const u = this.currentUnit;
 
-    if (this.selectedSkillIdx === -1) {
+    const activeSkill = this.getActiveSkill();
+    if (!activeSkill) {
       const path = this.reachablePaths.get(key);
       if (path && path.length > 1) {
         this.deps.audio.playDash();
         this.grid.setPreviewPath([]);
         this.startWalk(u, path, () => {
+          if (u.dead) {
+            this.advanceToNextTurn();
+            return;
+          }
           this.hasMoved = true;
           this.phase = 'player_turn';
           this.selectedSkillIdx = 0;
@@ -1422,9 +1569,19 @@ export class TacticsEngine {
     }
 
     if (this.validTargetKeys.has(key)) {
-      const sk = u.skills[this.selectedSkillIdx];
-      this.executeSkill(u, sk, tile, () => {
-        if (!this.checkVictoryOrDefeat()) {
+      const wasLinkBurst = this.linkBurstMode;
+      if (wasLinkBurst) {
+        this.linkGauge = 0;
+        this.linkBurstMode = false;
+        this.deps.onZoomPunch?.(-5.2, 0.75);
+      }
+      this.executeSkill(u, activeSkill, tile, () => {
+        if (this.checkVictoryOrDefeat()) return;
+        if (wasLinkBurst) {
+          this.phase = 'player_turn';
+          this.recomputeHighlights();
+          this.syncHud();
+        } else {
           this.advanceToNextTurn();
         }
       });
@@ -1437,6 +1594,7 @@ export class TacticsEngine {
     else if (e.key === '2') this.selectSkill(1);
     else if (e.key === '3') this.selectSkill(2);
     else if (e.key === '4') this.selectSkill(3);
+    else if (e.key === 'v' || e.key === 'V') this.selectLinkBurst();
     else if (e.key === 'm' || e.key === 'M') this.selectMoveMode();
     else if (e.key === 'z' || e.key === 'Z') this.undoMove();
     else if (e.code === 'Space') {

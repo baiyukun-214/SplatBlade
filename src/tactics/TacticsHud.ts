@@ -19,6 +19,8 @@ export interface TacticsHudState {
   round: number;
   sp: number;
   maxSp: number;
+  linkGauge: number;
+  linkBurstMode: boolean;
   turnQueue: TacticsUnit[];
   currentUnit: TacticsUnit | null;
   isPlayerTurn: boolean;
@@ -33,6 +35,7 @@ export interface TacticsHudCallbacks {
   onSelectMove: () => void;
   onUndoMove: () => void;
   onSelectSkill: (idx: number) => void;
+  onSelectLinkBurst: () => void;
   onWait: () => void;
   onToggleMap: () => void;
   onToggleEquip: () => void;
@@ -45,6 +48,7 @@ export class TacticsHud {
   private readonly root: HTMLDivElement;
   private readonly turnStrip: HTMLDivElement;
   private readonly spRow: HTMLDivElement;
+  private readonly linkRow: HTMLDivElement;
   private readonly roundLabel: HTMLSpanElement;
   private readonly weatherLabel: HTMLSpanElement;
   private readonly unitCard: HTMLDivElement;
@@ -64,6 +68,7 @@ export class TacticsHud {
           <span class="tactics-round-badge">ROUND 1</span>
           <span class="tactics-weather-note hidden">细雨天气 · 雷系技能伤害 +15%</span>
           <div class="tactics-sp-row" title="全队共享战技点 (SP)：普攻 +1，战技消耗 1~3"></div>
+          <div class="tactics-link-row" title="连携奥义条：夹击/背刺/地形机关/破防快速充能，满 100% 可释放不耗回合的「星陨连携」[V]"></div>
         </div>
         <div class="tactics-turn-strip"></div>
         <div class="tactics-top-right">
@@ -87,6 +92,7 @@ export class TacticsHud {
 
     this.turnStrip = this.root.querySelector('.tactics-turn-strip')!;
     this.spRow = this.root.querySelector('.tactics-sp-row')!;
+    this.linkRow = this.root.querySelector('.tactics-link-row')!;
     this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
     this.unitCard = this.root.querySelector('.tactics-unit-card')!;
@@ -124,6 +130,15 @@ export class TacticsHud {
     }
     spHtml += `<span class="sp-num">${s.sp}/${s.maxSp}</span>`;
     this.spRow.innerHTML = spHtml;
+
+    const linkPct = Math.max(0, Math.min(100, Math.round(s.linkGauge)));
+    const linkReady = linkPct >= 100;
+    this.linkRow.classList.toggle('ready', linkReady);
+    this.linkRow.innerHTML = `
+      <span class="link-lbl">连携</span>
+      <div class="link-track"><div class="link-fill" style="width:${linkPct}%"></div></div>
+      <span class="link-num">${linkReady ? 'MAX [V]' : `${linkPct}%`}</span>
+    `;
 
     // CTB Turn Queue
     this.turnStrip.innerHTML = s.turnQueue
@@ -185,7 +200,7 @@ export class TacticsHud {
 
     // Command Bar (rebuild only when state changes to keep clicks rock-solid)
     const cmdKey = u
-      ? `${u.uid}|${s.isPlayerTurn}|${s.hasMoved}|${s.canUndoMove}|${s.selectedSkillIdx}|${s.sp}|${u.skills.map((k) => k.id).join(',')}`
+      ? `${u.uid}|${s.isPlayerTurn}|${s.hasMoved}|${s.canUndoMove}|${s.selectedSkillIdx}|${s.sp}|${s.linkGauge >= 100}|${s.linkBurstMode}|${u.skills.map((k) => k.id).join(',')}`
       : 'none';
     if (cmdKey !== this.lastCmdKey) {
       this.lastCmdKey = cmdKey;
@@ -200,7 +215,7 @@ export class TacticsHud {
       return;
     }
 
-    const moveActive = s.selectedSkillIdx === -1;
+    const moveActive = s.selectedSkillIdx === -1 && !s.linkBurstMode;
     const moveBtn = s.canUndoMove
       ? `<button type="button" class="tac-cmd-btn undo-btn" data-act="undo"><span class="tac-key">Z</span><span class="tac-ico">↩</span><span class="tac-lbl">撤销移动</span></button>`
       : `<button type="button" class="tac-cmd-btn ${moveActive ? 'active' : ''}" data-act="move" ${s.hasMoved ? 'disabled' : ''}>
@@ -210,7 +225,7 @@ export class TacticsHud {
     const skillBtns = u.skills
       .map((sk: TacticsSkillDef, idx: number) => {
         const cantAfford = sk.spCost > s.sp;
-        const active = s.selectedSkillIdx === idx;
+        const active = !s.linkBurstMode && s.selectedSkillIdx === idx;
         const costTag = sk.spCost === 0 ? '+1 SP' : `${sk.spCost} SP`;
         return `
           <button type="button" class="tac-cmd-btn skill-btn ${active ? 'active' : ''} ${sk.spCost >= 3 ? 'ult' : ''}"
@@ -224,19 +239,28 @@ export class TacticsHud {
       })
       .join('');
 
+    const linkBtn = s.linkGauge >= 100
+      ? `<button type="button" class="tac-cmd-btn link-burst-btn ${s.linkBurstMode ? 'active' : ''}" data-act="link" title="消耗 100% 连携值，降下不消耗本回合的超大范围星陨奥义！">
+           <span class="tac-key">V</span><span class="tac-cost gain">FREE</span><span class="tac-ico">☄</span><span class="tac-lbl">星陨连携</span>
+         </button>`
+      : '';
+
     const waitBtn = `
       <button type="button" class="tac-cmd-btn wait-btn" data-act="wait" title="结束当前角色回合 [SPACE]">
         <span class="tac-key">SPC</span><span class="tac-ico">⏭</span><span class="tac-lbl">待机</span>
       </button>
     `;
 
-    this.cmdBar.innerHTML = `${moveBtn}${skillBtns}${waitBtn}`;
+    this.cmdBar.innerHTML = `${moveBtn}${skillBtns}${linkBtn}${waitBtn}`;
 
     this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="move"]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onSelectMove()),
     );
     this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="undo"]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onUndoMove()),
+    );
+    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="link"]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onSelectLinkBurst()),
     );
     this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="wait"]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onWait()),
