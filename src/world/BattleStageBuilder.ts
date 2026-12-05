@@ -92,14 +92,27 @@ function makeProceduralFloorTexture(theme: BattleTheme): THREE.CanvasTexture {
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += 48) {
       for (let x = 0; x < 512; x += 48) {
-        ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#373d4c' : '#2f3542';
+        ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#3a4152' : '#2f3542';
         ctx.fillRect(x + 2, y + 2, 44, 44);
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        ctx.fillRect(x + 4, y + 4, 40, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x + 4, y + 40, 40, 4);
       }
     }
-    ctx.strokeStyle = 'rgba(236, 196, 83, 0.25)';
+    // Moss freckles + gold ritual ring
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(78, 110, 72, 0.22)' : 'rgba(40, 48, 38, 0.18)';
+      ctx.fillRect((i * 73) % 512, (i * 97) % 512, 6 + (i % 5), 4);
+    }
+    ctx.strokeStyle = 'rgba(236, 196, 83, 0.32)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(256, 256, 195, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(236, 196, 83, 0.14)';
+    ctx.beginPath();
+    ctx.arc(256, 256, 148, 0, Math.PI * 2);
     ctx.stroke();
   }
 

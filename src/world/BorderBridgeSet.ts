@@ -109,7 +109,16 @@ function buildCanvasTent(width: number, depth: number, height: number, mats: Ret
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, height * 1.05, 6), mats.pole);
   pole.position.y = height * 0.52;
   tent.add(pole);
-  // Guy-line pegs
+  // Open doorway flap + groundsheet so the silhouette feels authored.
+  const flap = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.42, height * 0.55), mats.canvas);
+  flap.position.set(0, height * 0.28, width * 0.42);
+  flap.castShadow = true;
+  tent.add(flap);
+  const sheet = new THREE.Mesh(new THREE.CircleGeometry(width * 0.48, 10), mats.canvas);
+  sheet.rotation.x = -Math.PI / 2;
+  sheet.position.y = 0.02;
+  sheet.receiveShadow = true;
+  tent.add(sheet);
   for (const [x, z] of [[-width * 0.45, -depth * 0.2], [width * 0.45, -depth * 0.2], [-width * 0.4, depth * 0.25], [width * 0.4, depth * 0.25]]) {
     const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.28, 5), mats.pole);
     peg.position.set(x, 0.12, z);

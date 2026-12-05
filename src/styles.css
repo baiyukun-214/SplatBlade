@@ -779,6 +779,21 @@ body {
   height: clamp(44px, 8vh, 62px);
   background: #100d19;
 }
+.dialogue-overlay[data-mood="tense"] .letterbox {
+  height: clamp(44px, 7vh, 56px);
+  background: #140c10;
+  border-color: #5a2430;
+}
+.dialogue-overlay[data-mood="tense"] .dialogue-box {
+  box-shadow: 0 0 0 1px rgba(180, 60, 70, 0.18), 0 12px 32px #0a0a1480;
+}
+.dialogue-overlay[data-mood="epic"] .letterbox {
+  height: clamp(48px, 9vh, 68px);
+  background: #0b1020;
+}
+.dialogue-overlay[data-mood="epic"] .dialogue-banner {
+  letter-spacing: 0.16em;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .letterbox { transition: none; }

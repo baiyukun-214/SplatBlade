@@ -160,6 +160,25 @@ export class CameraRig {
     if (opts.shake) this.addShake(opts.shake, 0.35);
   }
 
+  /** Instantly applies the current cutscene targets (hard cut). */
+  snapCutsceneValues(): void {
+    this.yaw = this.targetYaw;
+    this.pitchDeg = this.targetPitchDeg;
+    this.distance = this.targetDistance;
+    this.cutsceneLift = this.targetCutsceneLift;
+    this.recomputeOffset();
+    this.lookPoint(this.cutsceneFocus, ZERO, this.focus);
+    this.wanted.copy(this.focus);
+    this.wanted.y += this.cutsceneLift;
+    this.focus.copy(this.wanted);
+    if (this.cutsceneFov !== null) {
+      this.fovOffset = this.cutsceneFov - this.baseFov;
+      this.camera.fov = this.baseFov + this.fovOffset;
+      this.camera.updateProjectionMatrix();
+    }
+    this.place();
+  }
+
   setCutsceneFocus(focus: THREE.Vector3): void {
     this.cutsceneFocus.copy(focus);
   }
