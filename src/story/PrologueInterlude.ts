@@ -112,14 +112,16 @@ export class PrologueInterlude {
   }
 
   private makeBridgeGate(root: THREE.Group): void {
-    const timber = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xe4c8a4 });
-    const upright = new THREE.MeshBasicMaterial({ map: this.postMap, color: 0xc8b79b });
+    const timber = new THREE.MeshStandardMaterial({ map: this.grainMap, color: 0xe4c8a4, roughness: 0.86, metalness: 0.04 });
+    const upright = new THREE.MeshStandardMaterial({ map: this.postMap, color: 0xc8b79b, roughness: 0.84, metalness: 0.05 });
     const post = new RoundedBoxGeometry(.17,2.08,.19,2,.017);
     const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.0,.18,.24,2,.022),timber);
     lintel.position.set(0,2,-.40);
+    lintel.castShadow = lintel.receiveShadow = true;
     root.add(lintel);
     for (const side of [-1,1]) {
       const pillar = new THREE.Mesh(post,upright);
+      pillar.castShadow = pillar.receiveShadow = true;
       pillar.position.set(side*.81,1,-.4);
       const brace = new THREE.Mesh(new RoundedBoxGeometry(.095,.61,.12,2,.012),upright);
       brace.rotation.z = side*.74;
@@ -133,7 +135,7 @@ export class PrologueInterlude {
       plankCount,
     );
     planks.name = 'Bridge deck';
-    planks.receiveShadow = true;
+    planks.castShadow = planks.receiveShadow = true;
     const transform = new THREE.Object3D();
     const grain = new THREE.Color();
     for (let i = 0; i < plankCount; i++) {
@@ -147,7 +149,7 @@ export class PrologueInterlude {
     root.add(planks);
 
     const nails = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.041,.009,12),
-      new THREE.MeshBasicMaterial({color: 0xe7dcc6}), plankCount);
+      new THREE.MeshStandardMaterial({ color: 0xe7dcc6, roughness: 0.55, metalness: 0.35 }), plankCount);
     for (let i = 0; i < plankCount; i++) {
       transform.position.set(i % 2 ? -.17 : .17, .145, -.20 - i*.257);
       transform.rotation.set(0,0,0);
@@ -156,7 +158,7 @@ export class PrologueInterlude {
     }
     root.add(nails);
 
-    const ropeMaterial = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xe6c598 });
+    const ropeMaterial = new THREE.MeshStandardMaterial({ map: this.grainMap, color: 0xe6c598, roughness: 0.9, metalness: 0.02 });
     const postGeometry = new RoundedBoxGeometry(.095, .63, .107, 2, .018);
     const postDepths = [-.37, -1.28, -2.19, -3.14];
     for (const x of [-0.68, 0.68]) {
@@ -180,7 +182,7 @@ export class PrologueInterlude {
     const plate = new THREE.Group();
     plate.position.set(0, 0.76, -0.11);
     plate.rotation.x = -0.94;
-    const oak = new THREE.MeshBasicMaterial({ color: 0xb09b85, map: this.grainMap });
+    const oak = new THREE.MeshStandardMaterial({ color: 0xb09b85, map: this.grainMap, roughness: 0.88, metalness: 0.04 });
     const board = new THREE.Mesh(new RoundedBoxGeometry(.79,.59,.06, 2,.016), oak);
     board.position.z = -.04;
     board.castShadow = true;
@@ -203,7 +205,7 @@ export class PrologueInterlude {
       new THREE.MeshStandardMaterial({ color: 0x9d252b, emissive: 0xb23228, emissiveIntensity: 0.35, roughness: 0.48 }),
     );
     seal.position.set(0.11, -0.065, 0.034);
-    const lines = new THREE.MeshBasicMaterial({ color: 0x755146 });
+    const lines = new THREE.MeshStandardMaterial({ color: 0x755146, roughness: 0.9, metalness: 0.02 });
     const lineGeometry = new THREE.PlaneGeometry(0.30, 0.018);
     for (const y of [0.105, 0.035, -0.035]) {
       const line = new THREE.Mesh(lineGeometry, lines);

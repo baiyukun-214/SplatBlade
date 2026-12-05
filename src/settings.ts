@@ -1,8 +1,8 @@
 // Look-development switches in the page address, for tuning the pixel look:
-//   ?px=4        art pixel size in CSS pixels (default 3)
+//   ?px=4        art pixel size in CSS pixels (default 1 = HD-2.5D)
 //   ?ss=1        one sample per pixel instead of 2×2 supersampling
 //   ?outline=0   no darker silhouette pixels
-//   ?quant=0     no palette snapping
+//   ?quant=1     enable palette snapping (off by default for HD-2.5D)
 //   ?crisp=0     classic soft, blended Gaussians
 //   ?shadow=0    no hero contact or exploration directional shadows
 //   ?bloom=0     no exploration bloom
@@ -23,6 +23,6 @@ export const settings = {
   crisp: flag('crisp', true),
   shadow: flag('shadow', true),
   bloom: flag('bloom', true),
-  /** Share of each converted model's surfels the game draws; 1.0 = full density for crisp 3D silhouettes. */
+  /** Share of each converted model's surfels the game draws; default 1.0 for HD-2.5D silhouettes. */
   modelDetail: Math.min(1, num('detail', 1.0)),
 };

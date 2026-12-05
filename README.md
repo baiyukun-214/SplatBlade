@@ -89,10 +89,11 @@ npm run dev        # 启动开发服务器（默认 http://127.0.0.1:5173/）
 | `?px=<n>` | `1` | 像素块对应的 CSS 像素大小（如 `?px=3` 获得更粗犷的复古像素颗粒） |
 | `?ss=<1\|2>` | `2` | 超采样倍率（`1` 为单采样，`2` 为 2×2 超采样） |
 | `?outline=<0\|1>` | `1` | 是否开启像素轮廓描边 |
-| `?quant=<0\|1>` | `1` | 是否启用调色板色阶量化 |
+| `?quant=<0\|1>` | `0` | 是否启用调色板色阶量化（HD-2.5D 默认关闭；`?quant=1` 可开复古色阶） |
 | `?crisp=<0\|1>` | `1` | `1` 为锐利像素化 Splat，`0` 为经典柔和混合高斯 |
-| `?shadow=<0\|1>` | `1` | 是否渲染角色脚底接触阴影 |
-| `?detail=<0~1>` | `0.33` | 模型 surfel 绘制比例（`1` 绘制全量点数） |
+| `?shadow=<0\|1>` | `1` | 是否渲染角色脚底接触阴影 / 探索方向光阴影 |
+| `?detail=<0~1>` | `1.0` | 模型 surfel 绘制比例（默认全量；`?detail=0.33` 可降密度提帧率） |
+| `?bloom=<0\|1>` | `1` | 是否开启探索场景 bloom |
 | `?touch=1` | 自动检测 | 强制在桌面端显示移动端横屏虚拟摇杆与触控按钮 |
 
 ---
@@ -118,7 +119,7 @@ npm run convert -- path/to/model.glb lyra --count 55000     # 替换伙伴莱拉
 - `--count N`：指定名义 surfel 数量；小三角形会按 1.35× 过采样以保证覆盖率。
 - `--keep <regex>`：筛选刚体部件（KayKit 模型默认同时挂载多把武器/盾牌，未指定时按预设筛选；如不希望法师戴大帽，可使用 `--keep '^(Mage_(Arm|Body|Head|Leg).*|Mage_Cape|2H_Staff)$'`）。
 - **朝向与动画映射**：KayKit 模型默认朝向 `+Z`，加载时自动旋转 `π` 对齐游戏 `-Z` 前向；`src/world/Rig.ts` 与 `src/world/AnimSet.ts` 通过正则优先级匹配实体状态到动画片段，未命中时自动回退至程序化动作。
-- **性能优化**：由于蒙皮角色每帧都需要重建并排序可见 Splat，默认以 `?detail=0.33` 抽样绘制并按 $\sqrt{1/\text{detail}}$ 放大单个 surfel 半径以保覆盖率，兼顾画质与高刷帧率表现。
+- **性能优化**：HD-2.5D 默认以 `?detail=1.0` 全量绘制角色 Splat；若需要更高帧率，可改用 `?detail=0.33` 抽样并按 $\sqrt{1/\text{detail}}$ 放大 surfel 半径保覆盖率。
 - **立绘与调试**：`public/portraits/` 存放剧情与队伍页面立绘（`ash.jpg`、`lyra.jpg`、`bram.jpg`、`silas.jpg`）；开发环境下可通过 `window.__SPLATBLADE_DEBUG__` 与 `window.__SPLATBLADE__` 检查实时状态。
 
 ---
@@ -137,7 +138,7 @@ src/
   ui/                 BattleHud、ChapterMapModal、DialogueOverlay、EquipmentModal、TouchControls、DevPanel
   vendor/pixelfx/     本地抽离的零依赖 pixelfx 运行时与斩击/暴击/砸地特效（MIT）
   vfx/                PixelFxBillboard、GroundTelegraph、CombatVfxManager、AmbientAndHeroFx、VfxTimeline
-  world/              Arena、HubProps、ChapterData、Model（.psf 加载）、Rig、AnimSet、Surfels、format
+  world/              Arena、HubProps、BorderBridgeSet、KingdomBuildings、BattleStageBuilder、EnvAssetKit、ChapterData、Model（.psf 加载）、Rig、AnimSet、Surfels、format
 public/
   models/             烘焙完成的场景（arena.dio、kingdom.dio）与角色 Splat/骨架资产
   portraits/          角色立绘（ash.jpg、lyra.jpg、bram.jpg、silas.jpg）
