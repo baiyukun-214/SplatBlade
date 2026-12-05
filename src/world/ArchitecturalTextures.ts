@@ -34,13 +34,13 @@ function makeCanvas(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, 
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
 
 function createStoneTexture(): THREE.CanvasTexture {
-  return makeCanvas(256, 256, (ctx, w, h) => {
+  return makeCanvas(512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#4e5466';
     ctx.fillRect(0, 0, w, h);
     const rows = 8;
@@ -74,7 +74,7 @@ function createStoneTexture(): THREE.CanvasTexture {
 }
 
 function createPlasterTexture(): THREE.CanvasTexture {
-  return makeCanvas(256, 256, (ctx, w, h) => {
+  return makeCanvas(512, 512, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, '#eee2cd');
     grad.addColorStop(0.6, '#dfd0b8');
@@ -114,7 +114,7 @@ function createPlasterTexture(): THREE.CanvasTexture {
 }
 
 function createTimberTexture(): THREE.CanvasTexture {
-  return makeCanvas(128, 128, (ctx, w, h) => {
+  return makeCanvas(512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#523626';
     ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 6) {
@@ -129,7 +129,7 @@ function createTimberTexture(): THREE.CanvasTexture {
 }
 
 function createRoofTileTexture(base: string, light: string, dark: string): THREE.CanvasTexture {
-  return makeCanvas(256, 256, (ctx, w, h) => {
+  return makeCanvas(512, 512, (ctx, w, h) => {
     ctx.fillStyle = dark;
     ctx.fillRect(0, 0, w, h);
     const rows = 8;
@@ -165,7 +165,7 @@ function createRoofTileTexture(base: string, light: string, dark: string): THREE
 }
 
 function createOakDoorTexture(): THREE.CanvasTexture {
-  return makeCanvas(128, 192, (ctx, w, h) => {
+  return makeCanvas(256, 384, (ctx, w, h) => {
     ctx.fillStyle = '#3d2518';
     ctx.fillRect(0, 0, w, h);
     // Vertical oak planks
@@ -193,7 +193,7 @@ function createOakDoorTexture(): THREE.CanvasTexture {
 }
 
 function createWindowGlowTexture(): THREE.CanvasTexture {
-  return makeCanvas(128, 128, (ctx, w, h) => {
+  return makeCanvas(256, 256, (ctx, w, h) => {
     const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 8, w * 0.5, h * 0.5, w * 0.65);
     grad.addColorStop(0, '#fff7cc');
     grad.addColorStop(0.55, '#ffcf66');
@@ -227,7 +227,7 @@ function createWindowGlowTexture(): THREE.CanvasTexture {
 }
 
 function createAwningStripeTexture(): THREE.CanvasTexture {
-  return makeCanvas(128, 128, (ctx, w, h) => {
+  return makeCanvas(256, 256, (ctx, w, h) => {
     const stripes = 6;
     const sw = w / stripes;
     for (let i = 0; i < stripes; i++) {

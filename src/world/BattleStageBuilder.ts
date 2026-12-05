@@ -92,14 +92,27 @@ function makeProceduralFloorTexture(theme: BattleTheme): THREE.CanvasTexture {
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += 48) {
       for (let x = 0; x < 512; x += 48) {
-        ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#373d4c' : '#2f3542';
+        ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#3a4152' : '#2f3542';
         ctx.fillRect(x + 2, y + 2, 44, 44);
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        ctx.fillRect(x + 4, y + 4, 40, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x + 4, y + 40, 40, 4);
       }
     }
-    ctx.strokeStyle = 'rgba(236, 196, 83, 0.25)';
+    // Moss freckles + gold ritual ring
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(78, 110, 72, 0.22)' : 'rgba(40, 48, 38, 0.18)';
+      ctx.fillRect((i * 73) % 512, (i * 97) % 512, 6 + (i % 5), 4);
+    }
+    ctx.strokeStyle = 'rgba(236, 196, 83, 0.32)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(256, 256, 195, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(236, 196, 83, 0.14)';
+    ctx.beginPath();
+    ctx.arc(256, 256, 148, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -229,6 +242,15 @@ export class BattleStageBuilder {
     for (let i = 0; i < obstacles.length; i++) {
       const ob = obstacles[i];
       if (theme === 'frost') {
+        // Kit stone pillars with icy tint + a translucent crystal crown (keeps readable collision height).
+        placements.push({
+          asset: i % 2 === 0 ? 'pillar-stone' : 'castle-pillar',
+          x: ob.x,
+          z: ob.z,
+          targetHeight: 2.85 + (i % 2) * 0.25,
+          yaw: i * 0.9,
+          tint: 0xa8d8f5,
+        });
         const iceMat = new THREE.MeshPhysicalMaterial({
           color: 0x7fd8ff,
           emissive: 0x1c5c8a,
@@ -236,42 +258,71 @@ export class BattleStageBuilder {
           roughness: 0.16,
           metalness: 0.1,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.78,
         });
         this.ownedMats.push(iceMat);
-        const geo = new THREE.CylinderGeometry(ob.r * 0.45, ob.r * 0.95, 3.4 + (i % 2) * 0.7, 6);
-        this.ownedGeos.push(geo);
-        const spire = new THREE.Mesh(geo, iceMat);
-        spire.position.set(ob.x, 1.7, ob.z);
-        this.stageRoot.add(spire);
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(ob.r * 0.55, 0), iceMat);
+        crown.position.set(ob.x, 3.15, ob.z);
+        this.ownedGeos.push(crown.geometry);
+        this.stageRoot.add(crown);
       } else if (theme === 'forge') {
-        const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c2024, roughness: 0.55, metalness: 0.65 });
-        const glowMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b });
-        this.ownedMats.push(ironMat, glowMat);
-        const colGeo = new THREE.CylinderGeometry(ob.r * 0.78, ob.r * 0.95, 2.7, 8);
+        placements.push({
+          asset: 'castle-pillar',
+          x: ob.x,
+          z: ob.z,
+          targetHeight: 2.7,
+          yaw: i * 0.9,
+          tint: 0x5a3834,
+        });
+        const glowMat = new THREE.MeshStandardMaterial({
+          color: 0xff6b2b,
+          emissive: 0xff6b2b,
+          emissiveIntensity: 1.35,
+          roughness: 0.4,
+          metalness: 0.2,
+        });
+        this.ownedMats.push(glowMat);
         const flameGeo = new THREE.OctahedronGeometry(0.42, 0);
-        this.ownedGeos.push(colGeo, flameGeo);
-        const col = new THREE.Mesh(colGeo, ironMat);
-        col.position.set(ob.x, 1.35, ob.z);
+        this.ownedGeos.push(flameGeo);
         const flame = new THREE.Mesh(flameGeo, glowMat);
         flame.position.set(ob.x, 3.05, ob.z);
         this.animatedParts.push({ obj: flame, mode: 'flicker', speed: 12, phase: i * 1.4, baseY: 3.05 });
-        this.stageRoot.add(col, flame);
+        this.stageRoot.add(flame);
       } else if (theme === 'void') {
-        const brassMat = new THREE.MeshStandardMaterial({ color: 0xb88b3a, roughness: 0.35, metalness: 0.78 });
-        const crystalMat = new THREE.MeshBasicMaterial({ color: 0xb47aff });
-        this.ownedMats.push(brassMat, crystalMat);
-        const colGeo = new THREE.CylinderGeometry(ob.r * 0.62, ob.r * 0.85, 3.1, 8);
+        placements.push({
+          asset: 'castle-pillar',
+          x: ob.x,
+          z: ob.z,
+          targetHeight: 2.95,
+          yaw: i * 0.9,
+          tint: 0xb88b3a,
+        });
+        const crystalMat = new THREE.MeshStandardMaterial({
+          color: 0xb47aff,
+          emissive: 0x7a3fd0,
+          emissiveIntensity: 0.95,
+          roughness: 0.28,
+          metalness: 0.35,
+        });
+        this.ownedMats.push(crystalMat);
         const ringGeo = new THREE.TorusGeometry(ob.r * 0.85, 0.08, 6, 18);
-        this.ownedGeos.push(colGeo, ringGeo);
-        const col = new THREE.Mesh(colGeo, brassMat);
-        col.position.set(ob.x, 1.55, ob.z);
+        this.ownedGeos.push(ringGeo);
         const halo = new THREE.Mesh(ringGeo, crystalMat);
         halo.position.set(ob.x, 3.3, ob.z);
         this.animatedParts.push({ obj: halo, mode: 'spinY', speed: 1.5, phase: i, baseY: 3.3 });
-        this.stageRoot.add(col, halo);
+        this.stageRoot.add(halo);
       } else {
         placements.push({ asset: 'castle-pillar', x: ob.x, z: ob.z, targetHeight: 2.9, yaw: i * 0.9 });
+        if (i % 2 === 0) {
+          placements.push({
+            asset: 'boulder-slab',
+            x: ob.x + 0.85,
+            z: ob.z - 0.55,
+            targetHeight: 1.05,
+            yaw: i * 0.4,
+            castShadow: false,
+          });
+        }
       }
     }
     if (placements.length > 0) void this.assets.populate(this.stageRoot, placements);
@@ -283,12 +334,19 @@ export class BattleStageBuilder {
       { asset: 'castle-arch', x: 0, z: -ring, targetHeight: 5.2, yaw: 0 },
       { asset: 'castle-arch', x: -ring * 0.86, z: -ring * 0.5, targetHeight: 4.4, yaw: Math.PI / 3 },
       { asset: 'castle-arch', x: ring * 0.86, z: -ring * 0.5, targetHeight: 4.4, yaw: -Math.PI / 3 },
+      { asset: 'pillar-stone', x: -ring * 0.55, z: ring * 0.35, targetHeight: 3.4, yaw: 0.2 },
+      { asset: 'pillar-stone', x: ring * 0.55, z: ring * 0.35, targetHeight: 3.4, yaw: -0.2 },
       { asset: 'oak-canopy', x: -ring * 0.95, z: 3.5, targetHeight: 6.0, yaw: 0.4, castShadow: false },
       { asset: 'twisted-oak', x: ring * 0.95, z: 2.8, targetHeight: 5.4, yaw: -0.6, castShadow: false },
       { asset: 'boulder-moss', x: -6.5, z: -ring * 0.92, targetHeight: 2.8, yaw: 0.8, castShadow: false },
       { asset: 'boulder-slab', x: 6.5, z: -ring * 0.92, targetHeight: 3.1, yaw: -0.4, castShadow: false },
+      { asset: 'rock-large', x: -3.2, z: ring * 0.72, targetHeight: 1.55, yaw: 0.7, castShadow: false },
+      { asset: 'rock-large', x: 3.4, z: ring * 0.7, targetHeight: 1.45, yaw: -0.5, castShadow: false },
+      { asset: 'fern-verge', x: -5.2, z: -ring + 1.4, targetHeight: 0.85, castShadow: false },
+      { asset: 'shrub-flowers', x: 5.0, z: -ring + 1.5, targetHeight: 0.9, castShadow: false },
       { asset: 'village-bonfire', x: -4.2, z: -ring + 0.5, targetHeight: 1.15, castShadow: false },
       { asset: 'village-bonfire', x: 4.2, z: -ring + 0.5, targetHeight: 1.15, castShadow: false },
+      { asset: 'dungeon-chest', x: 0.2, z: -ring + 1.8, targetHeight: 0.85, yaw: 0.15, castShadow: false },
     ];
     void this.assets.populate(this.stageRoot, placements);
   }
@@ -307,7 +365,7 @@ export class BattleStageBuilder {
     void this.assets.populate(this.stageRoot, placements);
 
     // Towering molten forge furnace ring behind north edge + warm point lights
-    const furnaceMat = new THREE.MeshBasicMaterial({ color: 0xff6e2b, transparent: true, opacity: 0.82 });
+    const furnaceMat = new THREE.MeshStandardMaterial({ color: 0xff6e2b, emissive: 0xff6e2b, emissiveIntensity: 1.1, transparent: true, opacity: 0.82, roughness: 0.4, metalness: 0.2 });
     const chainMat = new THREE.MeshStandardMaterial({ color: 0x3a2a2c, roughness: 0.6, metalness: 0.8 });
     this.ownedMats.push(furnaceMat, chainMat);
     const haloGeo = new THREE.TorusGeometry(3.8, 0.24, 10, 32);
@@ -376,7 +434,7 @@ export class BattleStageBuilder {
 
     // Giant rotating brass clocktower gears & suspended Prime Star Ring!
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xecc453, roughness: 0.3, metalness: 0.82, emissive: 0x7a4e10, emissiveIntensity: 0.25 });
-    const voidGlowMat = new THREE.MeshBasicMaterial({ color: 0xb87dff, transparent: true, opacity: 0.82 });
+    const voidGlowMat = new THREE.MeshStandardMaterial({ color: 0xb87dff, emissive: 0x7a3fd0, emissiveIntensity: 1.0, transparent: true, opacity: 0.82, roughness: 0.35, metalness: 0.25 });
     this.ownedMats.push(brassMat, voidGlowMat);
 
     const bigRingGeo = new THREE.TorusGeometry(6.8, 0.22, 10, 48);

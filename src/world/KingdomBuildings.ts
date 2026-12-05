@@ -147,6 +147,8 @@ export class KingdomBuildings {
       this.group.add(holder);
 
       const procedural = this.buildDetailedBuilding(b, mats);
+      // Prefer authored Quaternius GLBs; keep the procedural facade hidden until a load fails.
+      procedural.visible = false;
       holder.add(procedural);
 
       // The original footprint and yaw still drive each authored GLB.
@@ -154,8 +156,8 @@ export class KingdomBuildings {
         const custom =
           (await this.assets.fitted(`building-${b.id}`, { w: b.w + 0.6, h: b.h + 2.2, d: b.d + 0.6 })) ??
           (await this.assets.fitted(`building-${b.kind}`, { w: b.w + 0.6, h: b.h + 2.2, d: b.d + 0.6 }));
-        if (custom && !this.disposed) {
-          procedural.visible = false;
+        if (this.disposed) return;
+        if (custom) {
           custom.traverse((object) => {
             if (!(object instanceof THREE.Mesh)) return;
             for (const material of [object.material].flat()) {
@@ -165,6 +167,8 @@ export class KingdomBuildings {
             }
           });
           holder.add(custom);
+        } else {
+          procedural.visible = true;
         }
       })();
       if (b.kind === 'tavern') this.addTavernSign(holder, b, mats);
