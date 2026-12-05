@@ -82,6 +82,7 @@ export class OpeningCgOverlay {
     this.root.className = 'cg-overlay hidden';
     this.root.innerHTML = `
       <div class="cg-painting" aria-hidden="true"></div>
+      <div class="cg-mist-layer" aria-hidden="true"></div>
       <canvas class="cg-canvas"></canvas>
       <div class="cg-scarf" aria-hidden="true"></div>
       <div class="cg-writ" aria-hidden="true">

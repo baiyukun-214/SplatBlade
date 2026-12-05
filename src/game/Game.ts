@@ -1254,6 +1254,7 @@ export class Game {
     this.prologueEstablishing.play(PROLOGUE_ESTABLISHING_SHOTS, {
       setShot: (shot, hard) => {
         this.cutsceneFocus = shot.focus;
+        this.cutsceneDepthOfField = true;
         this.cameraRig.setCutsceneShot({
           focus: this.resolveCutsceneFocus(shot.focus),
           distance: shot.distance,
@@ -2724,10 +2725,23 @@ export class Game {
     this.atmosphere.setClock(this.progress.data);
     this.pixel.setExplorationPost(area !== null);
     this.pixel.setCombatBloom(this.combatVfx.meshEffectsActive);
-    const focusDistance = this.cutsceneDepthOfField
+    const cineActive = this.prologueEstablishing.isActive
+      || (this.mode === 'cutscene' && this.chapterId === 'prologue');
+    // Establishing always wants DOF; dialogue keeps the existing fov<=34 rule and boosts it in prologue.
+    const wantDof = cineActive || this.cutsceneDepthOfField;
+    const focusDistance = wantDof
       ? Math.max(camera.near, -this.resolveCutsceneFocus(this.cutsceneFocus).applyMatrix4(camera.matrixWorldInverse).z)
       : 0;
     this.pixel.impact.setFocus(focusDistance, camera, this.pixel.target.depthTexture, this.pixel.artWidth, this.pixel.artHeight);
+    this.pixel.impact.setCinematicGrade(cineActive ? (this.prologueEstablishing.isActive ? 0.85 : 0.62) : 0, this.simTime);
+    // Morning mist fog only while the border bridge is the stage.
+    if (cineActive && this.borderBridge?.group.visible) {
+      if (!this.scene.fog) this.scene.fog = new THREE.FogExp2(0xb7c4d6, 0.018);
+      (this.scene.fog as THREE.FogExp2).color.setHex(0xb7c4d6);
+      (this.scene.fog as THREE.FogExp2).density = this.prologueEstablishing.isActive ? 0.022 : 0.016;
+    } else if (this.scene.fog && !area) {
+      this.scene.fog = null;
+    }
     if (this.player && area) this.player.root.getWorldPosition(this.worldFeet);
     this.atmosphere.update(camera, this.worldFeet, this.simTime, this.shadowEnabled, this.frameDelta);
     this.pixel.setExplorationBloomStrength(this.atmosphere.bloomStrength);

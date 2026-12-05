@@ -155,10 +155,10 @@ export class BorderBridgeSet {
       const meadowSrc = meadowUniform.value;
       if (!earthSrc?.image || !meadowSrc?.image || !soilHolder.soil) return;
       groundPainted = true;
-      const paintedEarth = stylizeGroundMap(earthSrc, 0.58);
-      paintedEarth.repeat.set(7.5, 7.5);
-      const paintedMeadow = stylizeGroundMap(meadowSrc, 0.5);
-      paintedMeadow.repeat.set(6.2, 6.2);
+      const paintedEarth = stylizeGroundMap(earthSrc, 0.7);
+      paintedEarth.repeat.set(1, 1); // world-xz sampling in shader; UV repeat unused
+      const paintedMeadow = stylizeGroundMap(meadowSrc, 0.62);
+      paintedMeadow.repeat.set(1, 1);
       this.textures.push(paintedEarth, paintedMeadow);
       soilHolder.soil.map = paintedEarth;
       meadowUniform.value = paintedMeadow;
@@ -175,7 +175,6 @@ export class BorderBridgeSet {
     // ---- Lit, stylized banks (photo maps softened for HD-2.5D) ----
     const earthRaw = loadBridge('woodland', () => finishGroundPaint());
     earthRaw.wrapS = earthRaw.wrapT = THREE.RepeatWrapping;
-    earthRaw.repeat.set(7.5, 7.5);
     earthRaw.anisotropy = 8;
     const meadowRaw = loadBridge('meadow', (map) => {
       meadowUniform.value = map;
@@ -185,48 +184,81 @@ export class BorderBridgeSet {
     meadowRaw.anisotropy = 8;
     meadowUniform.value = meadowRaw;
 
-    const banks = new THREE.PlaneGeometry(70, 70, 180, 180).rotateX(-Math.PI / 2);
+    const banks = new THREE.PlaneGeometry(70, 70, 220, 220).rotateX(-Math.PI / 2);
     const positions = banks.getAttribute('position');
     const colors: number[] = [];
     const grassCover: number[] = [];
-    const nearWater = new THREE.Color(0x5c655f);
-    const dry = new THREE.Color(0xe6d4ab);
+    const pathMask: number[] = [];
+    const wetMask: number[] = [];
+    const nearWater = new THREE.Color(0x4a5852);
+    const dry = new THREE.Color(0xd8c49a);
     const shade = new THREE.Color();
     for (let i = 0; i < positions.count; i++) {
       const x = positions.getX(i);
       const z = positions.getZ(i);
-      const shore = THREE.MathUtils.smoothstep(Math.abs(z - streamCentre(x)), 0.86, 1.6);
+      const distWater = Math.abs(z - streamCentre(x));
+      const shore = THREE.MathUtils.smoothstep(distWater, 0.86, 1.85);
+      const wet = 1 - THREE.MathUtils.smoothstep(distWater, 0.55, 1.45);
+      // Worn path toward the ford / bridge approach (Ash's approach from +Z).
+      const pathLine = Math.abs(x + 0.15 + 0.18 * Math.sin(z * 0.55) - Math.max(z - 1.2, 0) * 0.08);
+      const path = (1 - THREE.MathUtils.smoothstep(pathLine, 0.55, 1.55)) * THREE.MathUtils.smoothstep(distWater, 1.05, 1.7);
       const track = Math.abs(x + 3.5 - Math.max(z - 2, 0) * 0.39 - 0.34 * Math.sin(z));
       const cover = THREE.MathUtils.smoothstep(track + 0.38 * Math.sin(x * 2.1 + z * 1.3), 0.65, 2.25);
-      grassCover.push(shore * cover);
-      positions.setY(i, -0.61 + shore * 0.56 + Math.cos(x * 1.7 + z) * 0.025);
+      grassCover.push(shore * cover * (1 - path * 0.85));
+      pathMask.push(path);
+      wetMask.push(wet * shore);
+      const micro = 0.018 * Math.sin(x * 3.1 + z * 2.4) + 0.012 * Math.cos(x * 1.3 - z * 2.7);
+      positions.setY(i, -0.61 + shore * 0.56 + micro - wet * 0.04 - path * 0.03);
       shade.copy(nearWater).lerp(dry, shore);
+      shade.offsetHSL(0, -0.04 * path, -0.05 * wet + 0.03 * path);
       colors.push(shade.r, shade.g, shade.b);
     }
     banks.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     banks.setAttribute('grassCover', new THREE.Float32BufferAttribute(grassCover, 1));
+    banks.setAttribute('pathMask', new THREE.Float32BufferAttribute(pathMask, 1));
+    banks.setAttribute('wetMask', new THREE.Float32BufferAttribute(wetMask, 1));
     banks.computeVertexNormals();
 
     const soil = new THREE.MeshStandardMaterial({
       map: earthRaw,
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.94,
       metalness: 0.02,
+      fog: true,
     });
     soilHolder.soil = soil;
     soil.onBeforeCompile = (shader) => {
       shader.uniforms.meadowMap = meadowUniform;
       shader.vertexShader =
-        'attribute float grassCover; varying float meadowWeight;\n' +
+        'attribute float grassCover; attribute float pathMask; attribute float wetMask;\n' +
+        'varying float meadowWeight; varying float pathWeight; varying float wetWeight; varying vec2 vWorldXZ;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\n meadowWeight = grassCover;',
+          '#include <begin_vertex>\n meadowWeight = grassCover; pathWeight = pathMask; wetWeight = wetMask; vWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;',
         );
       shader.fragmentShader =
-        'uniform sampler2D meadowMap; varying float meadowWeight;\n' +
+        'uniform sampler2D meadowMap; varying float meadowWeight; varying float pathWeight; varying float wetWeight; varying vec2 vWorldXZ;\n' +
         shader.fragmentShader.replace(
           '#include <map_fragment>',
-          'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(meadowMap, vMapUv * .71), meadowWeight);',
+          `float n = fract(sin(dot(vWorldXZ, vec2(12.9898, 78.233))) * 43758.5453);
+           float n2 = fract(sin(dot(vWorldXZ.yx, vec2(39.346, 11.135))) * 24634.6345);
+           // Multi-scale world sampling kills stamped UV tiling.
+           vec3 dirtA = texture2D(map, vWorldXZ * 0.038).rgb;
+           vec3 dirtB = texture2D(map, vWorldXZ.yx * 0.021 + 0.41).rgb;
+           vec3 dirtC = texture2D(map, vWorldXZ * 0.011 + vec2(n2 * 0.02)).rgb;
+           vec3 grass = texture2D(meadowMap, vWorldXZ * 0.033 + 0.17).rgb;
+           vec3 grassB = texture2D(meadowMap, vWorldXZ.yx * 0.019).rgb;
+           vec3 soilCol = mix(dirtA, dirtB, 0.35 + 0.3 * n);
+           soilCol = mix(soilCol, dirtC, 0.22);
+           vec3 meadowCol = mix(grass, grassB, 0.4 + 0.25 * n2);
+           soilCol = mix(soilCol, meadowCol, clamp(meadowWeight * (0.62 + 0.2 * n), 0.0, 1.0));
+           // Wet river margin
+           soilCol = mix(soilCol, soilCol * vec3(0.42, 0.5, 0.48) + vec3(0.02, 0.03, 0.035), clamp(wetWeight, 0.0, 1.0));
+           // Worn path
+           soilCol = mix(soilCol, soilCol * vec3(1.12, 1.05, 0.9) + vec3(0.05, 0.035, 0.015), clamp(pathWeight, 0.0, 1.0));
+           // Large-scale value break so the plane doesn't read as one stamp
+           soilCol *= 0.9 + 0.14 * n + 0.08 * sin(vWorldXZ.x * 0.17 + vWorldXZ.y * 0.11);
+           diffuseColor.rgb *= soilCol;`,
         );
     };
 
@@ -279,11 +311,25 @@ export class BorderBridgeSet {
     hills.name = 'Valley panorama';
     this.group.add(hills);
 
-    // Local fill so MeshStandard props read well even if exploration atmosphere is idle.
-    const hemi = new THREE.HemisphereLight(0xd7e6f4, 0x4a3f55, 0.55);
-    const key = new THREE.DirectionalLight(0xffefd2, 0.85);
-    key.position.set(12, 18, 8);
-    this.group.add(hemi, key);
+    // Morning-mist cinematic key: cool fill, low warm sun, soft rim.
+    const hemi = new THREE.HemisphereLight(0xb9cbe0, 0x3a3348, 0.72);
+    const key = new THREE.DirectionalLight(0xffd2a8, 1.35);
+    key.position.set(10, 14, 16);
+    key.castShadow = false;
+    const rim = new THREE.DirectionalLight(0x9eb6ff, 0.45);
+    rim.position.set(-14, 10, -8);
+    this.group.add(hemi, key, rim);
+    // Soft ground mist cards toward camera approaches.
+    const mistMat = new THREE.MeshBasicMaterial({
+      color: 0xc9d6e8, transparent: true, opacity: 0.14, depthWrite: false, fog: true,
+    });
+    this.surfaces.push(mistMat);
+    for (const [x, z, w, d] of [[-2, 8, 18, 6], [4, 5, 12, 5], [-6, -7, 14, 5]] as const) {
+      const mist = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mistMat);
+      mist.rotation.x = -Math.PI / 2;
+      mist.position.set(x, 0.35, z);
+      this.group.add(mist);
+    }
 
     // ---- Stylized camp tents (no Wesnoth sprites) ----
     const tentMats = makeCanvasTentMaterials();
@@ -387,7 +433,41 @@ export class BorderBridgeSet {
       { asset: 'shrub-verge', x: 2.8, z: 7.2, yaw: -0.5, targetHeight: 0.9, castShadow: false },
     );
 
+    // Foreground dressing for establishing camera (south / +Z approaches) — kills empty dirt.
+    const nearDress: EnvPlacement[] = [
+      { asset: 'fern-verge', x: -1.8, z: 5.4, targetHeight: 0.7, yaw: 0.4, castShadow: false },
+      { asset: 'shrub-flowers', x: 1.6, z: 5.1, targetHeight: 0.75, yaw: -0.6, castShadow: false },
+      { asset: 'boulder-slab', x: -3.4, z: 4.6, y: -0.05, targetHeight: 0.85, yaw: 1.1, castShadow: true },
+      { asset: 'boulder-moss', x: 3.1, z: 4.2, y: -0.05, targetHeight: 0.7, yaw: -0.8, castShadow: true },
+      { asset: 'shrub-verge', x: -5.2, z: 3.6, targetHeight: 0.95, yaw: 0.2, castShadow: false },
+      { asset: 'fern-verge', x: 4.8, z: 3.3, targetHeight: 0.8, yaw: -1.2, castShadow: false },
+      { asset: 'oak-spread', x: -7.5, z: 7.8, targetHeight: 4.8, yaw: 0.7, tint: 0xc8d6b8, castShadow: true },
+      { asset: 'pine-slender', x: 7.2, z: 8.1, targetHeight: 5.4, yaw: -0.4, tint: 0xb5c8b0, castShadow: true },
+      { asset: 'shrub-flowers', x: -0.6, z: 6.6, targetHeight: 0.65, yaw: 0.9, castShadow: false },
+      { asset: 'fern-verge', x: 0.9, z: 6.3, targetHeight: 0.7, yaw: -0.3, castShadow: false },
+      { asset: 'rock-large', x: -4.6, z: 8.4, targetHeight: 1.4, yaw: 0.5, castShadow: true },
+      { asset: 'boulder-slab', x: 5.0, z: 7.6, targetHeight: 1.15, yaw: -1.0, castShadow: true },
+    ];
+    placements.push(...nearDress);
+
     await this.assets.populate(this.group, placements);
+    if (this.disposed) return;
+
+    // Soft contact patches so props feel planted into the dirt.
+    const patchGeo = new THREE.CircleGeometry(1, 14);
+    patchGeo.rotateX(-Math.PI / 2);
+    this.geometry.push(patchGeo);
+    const patchMat = new THREE.MeshBasicMaterial({
+      color: 0x1a1814, transparent: true, opacity: 0.22, depthWrite: false,
+    });
+    this.surfaces.push(patchMat);
+    for (const place of [...nearDress, ...placements.filter((p) => p.asset.startsWith('village') || p.asset.includes('boulder') || p.asset.includes('rock'))].slice(0, 28)) {
+      const patch = new THREE.Mesh(patchGeo, patchMat);
+      const s = (place.targetHeight ?? 1) * 0.38;
+      patch.scale.setScalar(Math.min(1.8, Math.max(0.45, s)));
+      patch.position.set(place.x, 0.04, place.z);
+      this.group.add(patch);
+    }
   }
 
   update(dt: number): void {

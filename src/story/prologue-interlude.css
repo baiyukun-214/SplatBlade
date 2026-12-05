@@ -151,9 +151,17 @@ body:has(.prologue-interlude:not([hidden]), .dialogue-overlay:not(.hidden)) :is(
 /* Painting, speaker and subtitle share the same margins in the opening. */
 body .cg-painting {
   position: absolute;
-  inset: 0;
+  inset: -2%;
   background: #141722 center 49% / cover no-repeat;
-  transform: scale(1.035);
+  transform: scale(1.06);
+  filter: contrast(1.06) saturate(0.92);
+}
+.cg-mist-layer {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(ellipse at 30% 70%, rgba(180,200,230,0.18), transparent 55%),
+    linear-gradient(180deg, rgba(8,10,18,0.15), transparent 40%, rgba(10,14,22,0.55));
+  mix-blend-mode: soft-light;
 }
 .cg-overlay[data-scene="gate"] .cg-painting {
   background-image: linear-gradient(90deg, #1214205e, transparent 72%), url('/art/prologue/south-gate.webp');
@@ -164,8 +172,8 @@ body .cg-painting {
   background-position: center 58%;
   animation: archive-room 9s ease-out both;
 }
-@keyframes south-road { from { transform: scale(1.1) translateX(1.6%); } to { transform: scale(1.015); } }
-@keyframes archive-room { from { transform: scale(1.03); } to { transform: scale(1.12); } }
+@keyframes south-road { from { transform: scale(1.14) translate(2.2%, 1%); } to { transform: scale(1.04) translate(-0.6%, 0); } }
+@keyframes archive-room { from { transform: scale(1.02) translateY(1%); } to { transform: scale(1.14) translateY(-1.5%); } }
 body .cg-stage {
   align-items: flex-start;
   justify-content: flex-end;
