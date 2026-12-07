@@ -538,6 +538,7 @@ export class Game {
       progress: this.progress,
       combatVfx: this.combatVfx,
       audio: this.audio,
+      onOrbit: deltaX => this.cameraRig.orbitDrag(deltaX),
       getPreloadedVisual: (modelId) => {
         if (modelId === 'hero' && this.player) {
           return {

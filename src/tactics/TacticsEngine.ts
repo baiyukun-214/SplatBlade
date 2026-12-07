@@ -21,7 +21,7 @@ import { tryLoadHdGlbActor } from '../world/HdGlbActor';
 import { fetchModel } from '../world/Model';
 import { loadRig } from '../world/Rig';
 import type { BlessingId } from './RogueliteSpire';
-import { manhattan, TacticsGrid, tileKey, type EscortCue } from './TacticsGrid';
+import { GRID_HALF, TILE_SIZE, manhattan, TacticsGrid, tileKey, type EscortCue } from './TacticsGrid';
 import { TacticsHud, type EscortObjective, type TacticsForecast } from './TacticsHud';
 import {
   ASH_SKILL_CHAIN_LIGHTNING,
@@ -79,6 +79,7 @@ export interface TacticsEngineDeps {
   progress: GameProgress;
   combatVfx: CombatVfxManager;
   audio: AudioSynth;
+  onOrbit: (deltaX: number) => void;
   /** Preloaded 3D actor visuals keyed by modelId ('hero', 'lyra', 'bram', 'silas', 'boss', 'silas_boss'). */
   getPreloadedVisual: (modelId: string) => TacticsActorVisual | null;
   onFloatText: (text: string, localPos: THREE.Vector3, kind: 'normal' | 'crit' | 'hurt' | 'info') => void;
@@ -144,8 +145,13 @@ export class TacticsEngine {
   private comboCounter = 0;
   private maxCombo = 0;
   private pointerDownPos = { x: 0, y: 0 };
+  private boardPointer: number | null = null;
+  private dragPreview = false;
+  private readonly touchXs = new Map<number, number>();
+  private orbitGesture = false;
 
   private readonly boardFrameObserver: ResizeObserver;
+  private readonly landscapeTouchView = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (min-width: 550px) and (max-height: 520px)');
 
   constructor(private readonly deps: TacticsEngineDeps) {
     this.deps.islandGroup.add(this.grid.group);
@@ -157,6 +163,12 @@ export class TacticsEngine {
       onSelectSkill: (idx) => this.selectSkill(idx),
       onSelectLinkBurst: () => this.selectLinkBurst(),
       onWait: () => this.endCurrentUnitTurn(),
+      onConfirmTouch: () => {
+        if (this.active && !this.boardInputPaused && this.phase === 'player_turn' && this.currentUnit &&
+            this.hoveredTile && this.touchChoice === tileKey(this.hoveredTile.gx, this.hoveredTile.gz)) {
+          this.confirmTile(this.currentUnit, this.hoveredTile);
+        }
+      },
       onToggleMap: () => this.deps.onToggleMap(),
       onToggleEquip: () => this.deps.onToggleEquip(),
       onToggleMute: () => this.deps.onToggleMute(),
@@ -172,8 +184,11 @@ export class TacticsEngine {
     this.deps.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.addEventListener('pointerup', this.onPointerUp);
     this.deps.canvas.addEventListener('pointercancel', this.onPointerCancel);
+    this.deps.canvas.addEventListener('lostpointercapture', this.onLostCapture);
     this.deps.canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('blur', this.cancelTouchInput);
+    window.addEventListener('resize', this.cancelTouchInput);
   }
 
   /** Starts a full HD-2D Pixel Tactics battle (Story chapter or Roguelite Spire floor). */
@@ -300,9 +315,11 @@ export class TacticsEngine {
     this.grid.setTraps([]);
     this.escort?.onCue?.(null);
     this.escort = null;
-    this.touchChoice = null;
+    this.touchXs.clear();
+    this.orbitGesture = false;
+    this.clearTargetPreview();
     this.boardInputPaused = false;
-    this.previewInput = 'mouse';
+    this.previewInput = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
     this.escortFailed = false;
     this.grid.setEscortRoute([]);
     this.linkBurstMode = false;
@@ -871,8 +888,13 @@ export class TacticsEngine {
     }
 
     const aoeKeys: string[] = [];
+    let lineDirection: number | undefined;
     if (this.hoveredTile && this.validTargetKeys.has(tileKey(this.hoveredTile.gx, this.hoveredTile.gz))) {
       for (const a of this.grid.getSkillAoe({ gx: u.gx, gz: u.gz }, this.hoveredTile, sk.shape, sk.aoeSize)) {
+        if (sk.shape === 'line' && lineDirection === undefined) {
+          if (a.gx !== u.gx) lineDirection = a.gx > u.gx ? 0 : 2;
+          else lineDirection = a.gz > u.gz ? 1 : 3;
+        }
         aoeKeys.push(tileKey(a.gx, a.gz));
       }
     }
@@ -881,6 +903,7 @@ export class TacticsEngine {
       move: [],
       range: inRange.map((t) => tileKey(t.gx, t.gz)),
       aoe: aoeKeys,
+      lineDirection,
       hazard: hazardKeys,
       active: activeKey,
       hover: this.hoveredTile ? tileKey(this.hoveredTile.gx, this.hoveredTile.gz) : null,
@@ -924,8 +947,8 @@ export class TacticsEngine {
       if (this.reachablePaths.has(tileKey(tile.gx, tile.gz))) {
         const danger = this.getHazardKeys().has(tileKey(tile.gx, tile.gz));
         return {
-          title: danger ? '危险落点 · 敌方轰炸' : this.previewInput === 'keyboard' ? 'Enter 移动至此' : this.previewInput === 'touch' ? '再点此格移动' : '点击蓝格移动至此',
-          lines: [danger ? '下回合 Boss 行动时该格将引爆！' : '移动后仍可释放技能，施法前可随时 [Z] 撤销移动'],
+          title: danger ? '危险落点 · 敌方轰炸' : this.previewInput === 'keyboard' ? 'Enter 移动至此' : this.previewInput === 'touch' ? '移动落点' : '点击蓝格移动至此',
+          lines: [danger ? '下回合 Boss 行动时该格将引爆！' : this.previewInput === 'touch' ? '移至此格后仍可施放技能或撤销移动' : '移动后仍可释放技能，施法前可随时 [Z] 撤销移动'],
           accent: danger ? 'warn' : 'normal',
         };
       }
@@ -942,7 +965,7 @@ export class TacticsEngine {
 
     const aoe = this.grid.getSkillAoe(u, tile, sk.shape, sk.aoeSize);
     const victims = this.skillTargets(u, sk, aoe);
-    const hint = this.previewInput === 'touch' ? ' · 再点此格施放' : this.previewInput === 'keyboard' ? ' · Enter 施放' : '';
+    const hint = this.previewInput === 'keyboard' ? ' · Enter 施放' : '';
     if (sk.isHeal) {
       const recovery = victims.reduce((sum, target) => sum + Math.min(sk.power, target.maxHp - target.hp), 0);
       const lines = [
@@ -1621,7 +1644,9 @@ export class TacticsEngine {
       objective.control = this.previewInput === 'touch' ? '再点此格移动' : this.previewInput === 'keyboard' ? '方向键选格 · Enter 移动' : '点击此格移动';
       return objective;
     }
-    if (this.phase === 'player_turn' && !this.hasMoved && !this.getActiveSkill()) objective.control = '指向或轻点蓝格预览 · 方向键选格';
+    if (this.phase === 'player_turn' && !this.hasMoved && !this.getActiveSkill()) {
+      objective.control = this.previewInput === 'touch' ? '单指选格 · 双指横拖转视角' : '指向蓝格预览 · 方向键选格';
+    }
     if (escort.moving) objective.detail = `米娅正走向${ESCORT_LANDMARKS[escort.step]}。`;
     else if (threatened) objective.detail = escort.warned
       ? '即将被俘！本轮内靠近米娅两格，或击退贴身敌人。'
@@ -1730,6 +1755,9 @@ export class TacticsEngine {
       hasMoved: this.hasMoved,
       canUndoMove: this.hasMoved && !!this.moveOrigin,
       selectedSkillIdx: this.selectedSkillIdx,
+      touchAction: this.touchChoice && this.previewInput === 'touch' && this.phase === 'player_turn' && !this.boardInputPaused
+        ? this.getActiveSkill() ? '确认施放' : '确认移动'
+        : null,
       forecast: this.buildForecast(),
       bannerText: this.bannerText,
       escort: this.escortObjective(),
@@ -1741,10 +1769,14 @@ export class TacticsEngine {
   update(dt: number, t: number, paused: boolean): void {
     if (!this.active) return;
 
-    if (paused && !this.boardInputPaused && this.phase === 'player_turn') {
-      this.clearTargetPreview();
-      this.recomputeHighlights();
-      this.syncHud();
+    if (paused && !this.boardInputPaused) {
+      this.touchXs.clear();
+      this.orbitGesture = false;
+      if (this.phase === 'player_turn') {
+        this.clearTargetPreview();
+        this.recomputeHighlights();
+        this.syncHud();
+      }
     }
     this.boardInputPaused = paused;
     this.grid.updateVisuals(t);
@@ -1838,7 +1870,52 @@ export class TacticsEngine {
     const header = hud?.querySelector('.tactics-top-bar')?.getBoundingClientRect();
     if (!commands?.height || !header) return;
 
-    const { width, height, top } = this.deps.canvas.getBoundingClientRect();
+    const { width, height, top, left } = this.deps.canvas.getBoundingClientRect();
+    if (this.landscapeTouchView.matches) {
+      // Project the board's enclosing circle once per layout, so every orbit angle fits
+      // and looking at a different unit or opening a forecast leaves touch targets still.
+      let radius = 0;
+      for (let x = -GRID_HALF; x <= GRID_HALF; x++) {
+        for (let z = -GRID_HALF; z <= GRID_HALF; z++) {
+          if (this.grid.hasTile(x, z)) radius = Math.max(radius, Math.hypot(x, z) * TILE_SIZE);
+        }
+      }
+      if (!radius) return;
+      const camera = this.deps.camera.clone();
+      camera.aspect = width / height;
+      camera.clearViewOffset();
+      const away = camera.getWorldDirection(new THREE.Vector3()).negate();
+      const center = this.grid.group.getWorldPosition(new THREE.Vector3());
+      // CameraRig follows 0.9 world units above the focus, including after an orientation change.
+      const focus = center.clone();
+      focus.y += .9;
+      const distance = (camera.position.y - focus.y) / away.y;
+      camera.position.copy(focus).addScaledVector(away, distance);
+      camera.updateMatrixWorld();
+      const point = new THREE.Vector3();
+      let upper = Infinity, lower = -Infinity, halfWidth = 0;
+      for (let i = 0; i < 64; i++) {
+        const angle = i * Math.PI / 32;
+        point.set(Math.cos(angle) * radius, .06, Math.sin(angle) * radius).add(center).project(camera);
+        const y = -point.y * height / 2;
+        upper = Math.min(upper, y);
+        lower = Math.max(lower, y);
+        halfWidth = Math.max(halfWidth, Math.abs(point.x) * width / 2);
+      }
+      // The distant row also needs room for the facing unit's name and health bars.
+      const overhead = hud?.querySelector<HTMLElement>('.tac-unit-bar')?.offsetHeight || 26;
+      const fieldTop = header.bottom - top + overhead + 13;
+      const fieldBottom = commands.top - top - 5;
+      const preview = hud?.querySelector<HTMLElement>('.order-preview');
+      const panelWidth = preview ? parseFloat(getComputedStyle(preview).width) || 0 : 0;
+      const fieldRight = commands.right - left - panelWidth - 6;
+      const scale = Math.min(Math.max(1, fieldBottom - fieldTop) / (lower - upper), (fieldRight - 8) / (halfWidth * 2));
+      const centerX = Math.min(width / 2, fieldRight - halfWidth * scale);
+      const centerY = (fieldTop + fieldBottom - (upper + lower) * scale) / 2;
+      this.deps.camera.setViewOffset(width * scale, height * scale,
+        width * scale / 2 - centerX, height * scale / 2 - centerY, width, height);
+      return;
+    }
     // Leave room for the targeting readout even when it is hidden. Changing a
     // forecast under the pointer must never move the square being inspected.
     const readout = height <= 520 ? 50 : 70;
@@ -1853,6 +1930,7 @@ export class TacticsEngine {
   }
 
   getCameraFocus(out = new THREE.Vector3()): THREE.Vector3 {
+    if (this.landscapeTouchView.matches) return this.grid.group.getWorldPosition(out);
     if (this.actionFocusTimer > 0) {
       out.copy(this.actionFocusPos).multiplyScalar(0.62);
     } else if (this.currentUnit && !this.currentUnit.dead) {
@@ -1877,13 +1955,35 @@ export class TacticsEngine {
   private clearTargetPreview(): void {
     this.hoveredTile = null;
     this.touchChoice = null;
+    this.boardPointer = null;
+    this.dragPreview = false;
   }
 
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || e.pointerType === 'touch') return;
+    if (!this.active || this.boardInputPaused) return;
+    const touch = e.pointerType === 'touch';
+    if (touch && this.touchXs.has(e.pointerId)) {
+      const previous = this.touchXs.get(e.pointerId)!;
+      this.touchXs.set(e.pointerId, e.clientX);
+      if (this.orbitGesture) {
+        // Averaging the two deltas follows the midpoint without treating a pinch as a turn.
+        if (this.touchXs.size === 2) this.deps.onOrbit((e.clientX - previous) / 2);
+        return;
+      }
+    }
+    if (this.phase !== 'player_turn') return;
+    if (touch) {
+      if (e.pointerId !== this.boardPointer || !e.isPrimary) return;
+      if (!this.dragPreview && Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) <= 8) return;
+      this.dragPreview = true;
+    }
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
-    if (this.previewInput === 'mouse' && tile?.gx === this.hoveredTile?.gx && tile?.gz === this.hoveredTile?.gz) return;
+    if (!touch && this.previewInput === 'mouse' && tile?.gx === this.hoveredTile?.gx && tile?.gz === this.hoveredTile?.gz) return;
+    if (touch) {
+      this.previewTouchTile(tile);
+      return;
+    }
     this.touchChoice = null;
     this.previewInput = 'mouse';
     this.pointAt(tile);
@@ -1900,18 +2000,52 @@ export class TacticsEngine {
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (e.isPrimary) this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    if (!this.active || this.boardInputPaused || this.phase === 'ended') return;
+    if (e.pointerType === 'touch') {
+      this.touchXs.set(e.pointerId, e.clientX);
+      this.deps.canvas.setPointerCapture(e.pointerId);
+      if (this.touchXs.size === 2) {
+        this.orbitGesture = true;
+        this.clearTargetPreview();
+        if (this.phase === 'player_turn') this.pointAt(null);
+      }
+      if (this.orbitGesture) return;
+    }
+    if (!e.isPrimary || this.phase !== 'player_turn') return;
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    this.boardPointer = e.pointerId;
+    this.dragPreview = false;
+  };
+
+  private previewTouchTile(tile: GridCoord | null): void {
+    this.previewInput = 'touch';
+    const key = tile && tileKey(tile.gx, tile.gz);
+    const armed = key && (this.validTargetKeys.has(key) || (this.reachablePaths.get(key)?.length ?? 0) > 1) ? key : null;
+    if (armed === this.touchChoice && this.hoveredTile?.gx === tile?.gx && this.hoveredTile?.gz === tile?.gz) return;
+    this.touchChoice = armed;
+    this.pointAt(tile);
+  }
+
+  private readonly cancelTouchInput = (): void => {
+    this.touchXs.clear();
+    this.orbitGesture = false;
+    if (this.boardPointer === null && !this.touchChoice) return;
+    this.clearTargetPreview();
+    if (this.active && this.phase === 'player_turn') this.pointAt(null);
   };
 
   private readonly onPointerCancel = (e: PointerEvent): void => {
-    if (!this.active || this.phase !== 'player_turn' || !e.isPrimary || !this.touchChoice) return;
-    this.touchChoice = null;
-    this.pointAt(null);
+    if (this.touchXs.has(e.pointerId) || e.pointerId === this.boardPointer) this.cancelTouchInput();
+  };
+
+  private readonly onLostCapture = (e: PointerEvent): void => {
+    if (this.touchXs.has(e.pointerId)) this.cancelTouchInput();
   };
 
   private readonly onContextMenu = (e: MouseEvent): void => {
     if (!this.active || this.boardInputPaused || this.phase !== 'player_turn') return;
     e.preventDefault();
+    if (this.touchXs.size || (e instanceof PointerEvent && e.pointerType === 'touch')) return;
     if (this.getActiveSkill() && !this.hasMoved) {
       this.selectMoveMode();
     } else if (this.hasMoved) {
@@ -1920,15 +2054,25 @@ export class TacticsEngine {
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {
-    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit) return;
-    if (!e.isPrimary || e.button !== 0) return;
-    if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8) {
-      this.onPointerCancel(e);
-      return;
+    if (e.pointerType === 'touch') {
+      const wasOrbiting = this.orbitGesture;
+      this.touchXs.delete(e.pointerId);
+      if (!this.touchXs.size) this.orbitGesture = false;
+      // Both fingers belong to the orbit until the last one is lifted.
+      if (wasOrbiting) return;
     }
+    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit) return;
+    if (!e.isPrimary || e.button !== 0 || this.boardPointer !== e.pointerId) return;
+    this.boardPointer = null;
+    const dragged = this.dragPreview || Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8;
+    this.dragPreview = false;
     this.previewInput = e.pointerType === 'touch' ? 'touch' : 'mouse';
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
+    if (dragged) {
+      if (e.pointerType === 'touch') this.previewTouchTile(tile);
+      return;
+    }
     if (tile) this.confirmTile(this.currentUnit, tile);
     else {
       this.touchChoice = null;
@@ -2061,8 +2205,11 @@ export class TacticsEngine {
     this.deps.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.deps.canvas.removeEventListener('pointercancel', this.onPointerCancel);
+    this.deps.canvas.removeEventListener('lostpointercapture', this.onLostCapture);
     this.deps.canvas.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('blur', this.cancelTouchInput);
+    window.removeEventListener('resize', this.cancelTouchInput);
     this.clearBattle();
     this.grid.dispose();
     this.hud.dispose();

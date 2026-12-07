@@ -66,6 +66,7 @@ export class TacticsCommands {
   private resourcesHtml = '';
   private readonly cards: HTMLDivElement;
   private readonly detail: HTMLDivElement;
+  private readonly confirmTouch: HTMLButtonElement;
   private readonly actor: HTMLDivElement;
   private readonly resources: HTMLDivElement;
   private readonly move: HTMLButtonElement;
@@ -76,7 +77,10 @@ export class TacticsCommands {
   constructor(private readonly dock: HTMLDivElement, private readonly cb: TacticsHudCallbacks) {
     dock.classList.add('orders-dock');
     dock.innerHTML = `
-      <div class="order-details" id="order-detail" aria-live="polite" aria-atomic="true"></div>
+      <div class="order-preview">
+        <div class="order-details" id="order-detail" aria-live="polite" aria-atomic="true"></div>
+        <button type="button" class="touch-confirm" hidden></button>
+      </div>
       <div class="order-panel">
         <div class="order-actor"></div>
         <div class="order-resources"></div>
@@ -88,6 +92,8 @@ export class TacticsCommands {
       </div>`;
     this.cards = dock.querySelector('.order-skills')!;
     this.detail = dock.querySelector('.order-details')!;
+    this.confirmTouch = dock.querySelector('.touch-confirm')!;
+    this.confirmTouch.onclick = cb.onConfirmTouch;
     this.actor = dock.querySelector('.order-actor')!;
     this.resources = dock.querySelector('.order-resources')!;
     this.move = dock.querySelector('.order-move')!;
@@ -119,6 +125,8 @@ export class TacticsCommands {
       this.inspecting = null;
     }
     this.state = s;
+    this.confirmTouch.hidden = !s.touchAction;
+    if (s.touchAction) this.confirmTouch.textContent = s.touchAction;
     this.dock.hidden = false;
     const u = s.currentUnit;
     const live = !!u && s.isPlayerTurn;

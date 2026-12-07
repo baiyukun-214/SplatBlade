@@ -51,9 +51,9 @@ interface TileCell {
 }
 
 const STATE_COLORS: Record<TileState, { color: number; opacity: number }> = {
-  none: { color: 0x8eb4db, opacity: 0.16 },
+  none: { color: 0xa8b4a8, opacity: 0.10 },
   move: { color: 0x4cb8ff, opacity: 0.56 },
-  range: { color: 0xe8484e, opacity: 0.44 },
+  range: { color: 0xf5ae80, opacity: 0.50 },
   aoe: { color: 0xffcf4d, opacity: 0.78 },
   hazard: { color: 0xff4518, opacity: 0.74 },
   active: { color: 0x6ae89c, opacity: 0.72 },
@@ -77,7 +77,7 @@ function makePixelTileTexture(striped: boolean): THREE.CanvasTexture {
   ctx.clearRect(0, 0, 32, 32);
 
   // Inner soft fill
-  ctx.fillStyle = striped ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.36)';
+  ctx.fillStyle = striped ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.16)';
   ctx.fillRect(2, 2, 28, 28);
 
   if (striped) {
@@ -116,6 +116,33 @@ function makePixelTileTexture(striped: boolean): THREE.CanvasTexture {
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
+  return tex;
+}
+
+/** Pixel chevrons follow the actual affected cells of a line skill. */
+function makeLineStamp(direction: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(16, 16);
+  ctx.rotate(direction * Math.PI / 2);
+  ctx.fillStyle = '#152332';
+  ctx.fillRect(-16, -3, 32, 6);
+  ctx.fillRect(-1, -6, 5, 12);
+  ctx.fillStyle = '#9edfff';
+  ctx.fillRect(-16, -1, 32, 2);
+  ctx.fillStyle = '#fff3cc';
+  ctx.fillRect(-2, -6, 3, 3);
+  ctx.fillRect(1, -4, 3, 3);
+  ctx.fillRect(4, -2, 3, 4);
+  ctx.fillRect(1, 1, 3, 3);
+  ctx.fillRect(-2, 3, 3, 3);
+  ctx.strokeStyle = '#f9ddb3';
+  ctx.strokeRect(-15.5, -15.5, 31, 31);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -182,6 +209,8 @@ export class TacticsGrid {
   private pickHeights = [0];
   private readonly tileGeo: THREE.PlaneGeometry;
   private readonly normalTex: THREE.CanvasTexture;
+  private readonly lineTextures = [0, 1, 2, 3].map(makeLineStamp);
+  private lineDirection: number | null = null;
   private readonly wardenMarks = new THREE.Group();
   private wardenStamp: THREE.MeshBasicMaterial | null = null;
   private readonly hazardTex: THREE.CanvasTexture;
@@ -351,7 +380,7 @@ export class TacticsGrid {
       prints.scale.setScalar(i === 0 ? 0.84 : 0.63);
       prints.renderOrder = 2;
       this.escortGroup.add(prints);
-      if (i === remaining.length - 1) {
+      if (i === remaining.length - 1 && !this.borderCrossing) {
         const flag = new THREE.Sprite(this.flagMat);
         flag.position.copy(prints.position);
         flag.position.x += TILE_SIZE * 0.33;
@@ -574,7 +603,9 @@ export class TacticsGrid {
     hazard?: Iterable<string>;
     active?: string | null;
     hover?: string | null;
+    lineDirection?: number;
   }): void {
+    if (opts.aoe !== undefined) this.lineDirection = opts.lineDirection ?? null;
     if (opts.move !== undefined) this.moveKeys = new Set(opts.move);
     if (opts.range !== undefined) this.rangeKeys = new Set(opts.range);
     if (opts.aoe !== undefined) this.aoeKeys = new Set(opts.aoe);
@@ -631,15 +662,20 @@ export class TacticsGrid {
       else if (this.moveKeys.has(key)) st = 'move';
       else if (key === this.activeKey) st = 'active';
 
-      const wantTex = isHazard ? this.hazardTex : this.normalTex;
+      const line = this.lineDirection !== null && this.aoeKeys.has(key) && !isHazard
+        ? this.lineTextures[this.lineDirection] : null;
+      const wantTex = isHazard ? this.hazardTex : line ?? this.normalTex;
       if (cell.mat.map !== wantTex) {
         cell.mat.map = wantTex;
         cell.mat.needsUpdate = true;
       }
 
       const cfg = STATE_COLORS[st];
-      cell.mat.color.setHex(cfg.color);
-      cell.mat.opacity = st === 'hazard' ? cfg.opacity * (this.wardenMarks.children.length ? 1 : hazardPulse) : st === 'none' ? cfg.opacity : cfg.opacity * pulse;
+      cell.mat.color.setHex(line ? 0xffffff : cfg.color);
+      let intensity = pulse;
+      if (st === 'none') intensity = 1;
+      if (st === 'hazard') intensity = this.wardenMarks.children.length ? 1 : hazardPulse;
+      cell.mat.opacity = line ? .95 : cfg.opacity * intensity;
     }
   }
 
@@ -657,6 +693,7 @@ export class TacticsGrid {
     this.setPreviewPath([]);
     this.tileGeo.dispose();
     this.normalTex.dispose();
+    for (const texture of this.lineTextures) texture.dispose();
     this.hazardTex.dispose();
     this.wardenStamp?.map?.dispose();
     this.wardenStamp?.dispose();
