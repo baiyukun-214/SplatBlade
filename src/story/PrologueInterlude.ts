@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { BRIDGE_X, RIVER_Z, TACTICAL_TILE_SIZE, ESCORT_STEP_SECONDS } from '../world/BorderCrossing';
 import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import './prologue-interlude.css';
+import type { EscortCue } from '../tactics/TacticsGrid';
 
 export type PrologueRoute = 'rescue' | 'orders';
 
@@ -41,6 +42,9 @@ export class PrologueInterlude {
   private readonly stepFrom = new THREE.Vector3();
   private readonly stepTo = new THREE.Vector3();
   private stepProgress = 1;
+  private escortCue: EscortCue | null = null;
+  private cueTime = 0;
+  private readonly cuePivot = new THREE.Group();
   private active: PrologueRoute | null = null;
   private playable = false;
   private dressingVisible = false;
@@ -226,6 +230,7 @@ export class PrologueInterlude {
     this.mia.name = '米娅';
     this.mia.position.copy(MIA_START);
     this.mia.rotation.y = Math.PI;
+    this.mia.add(this.cuePivot);
     this.group.add(this.mia);
     this.loadMia();
   }
@@ -239,7 +244,7 @@ export class PrologueInterlude {
         actor.dispose();
         return;
       }
-      this.mia.add(actor.root);
+      this.cuePivot.add(actor.root);
       this.miaActor = actor;
       if (this.stepProgress < 1) actor.playPose('walk');
     });
@@ -275,6 +280,7 @@ export class PrologueInterlude {
   }
 
   resetMia(): void {
+    this.setEscortCue(null);
     this.escorting = false;
     this.stepProgress = 1;
     this.mia.visible = !this.battleVisible;
@@ -287,7 +293,16 @@ export class PrologueInterlude {
     return this.mia.getWorldPosition(out);
   }
 
+  setEscortCue(cue: EscortCue | null): void {
+    if (this.escortCue === cue) return;
+    this.escortCue = cue;
+    this.cueTime = 0;
+    this.cuePivot.position.set(0, 0, 0);
+    this.cuePivot.rotation.set(0, 0, 0);
+  }
+
   setEscortPosition(gx: number, gz: number, moving: boolean): void {
+    this.setEscortCue(null);
     this.escorting = true;
     this.mia.visible = true;
     this.stepFrom.copy(this.mia.position);
@@ -303,6 +318,7 @@ export class PrologueInterlude {
   }
 
   finishMiaCrossing(): void {
+    this.setEscortCue(null);
     this.stepProgress = 1;
     this.mia.position.set(BRIDGE_X, 0, MIA_LANDING_Z);
     this.mia.rotation.y = Math.PI * 0.78;
@@ -312,6 +328,20 @@ export class PrologueInterlude {
   updateDressing(dt: number): void {
     if (!this.group.visible || !this.mia.visible || this.disposed) return;
     this.miaActor?.update(dt);
+    if (this.escortCue && !this.reducedMotion.matches) {
+      this.cueTime = Math.min(.4, this.cueTime + dt);
+      const beat = Math.sin(Math.PI * this.cueTime / .4);
+      if (this.escortCue === 'danger' || this.escortCue === 'blocked') {
+        this.cuePivot.rotation.y = -.75 * Math.sin(.5 * Math.PI * this.cueTime / .4);
+        this.cuePivot.rotation.z = -.07 * beat;
+      } else {
+        this.cuePivot.position.set(0, .08 * beat, -.09 * beat);
+        this.cuePivot.rotation.x = .11 * beat;
+      }
+    } else if (this.escortCue) {
+      this.cuePivot.position.set(0, 0, 0);
+      this.cuePivot.rotation.set(0, 0, 0);
+    }
     if (this.stepProgress >= 1) return;
     this.stepProgress = this.reducedMotion.matches ? 1 : Math.min(1, this.stepProgress + dt / ESCORT_STEP_SECONDS);
     this.mia.position.lerpVectors(this.stepFrom, this.stepTo, this.stepProgress);

@@ -21,7 +21,7 @@ import { tryLoadHdGlbActor } from '../world/HdGlbActor';
 import { fetchModel } from '../world/Model';
 import { loadRig } from '../world/Rig';
 import type { BlessingId } from './RogueliteSpire';
-import { manhattan, TacticsGrid, tileKey } from './TacticsGrid';
+import { manhattan, TacticsGrid, tileKey, type EscortCue } from './TacticsGrid';
 import { TacticsHud, type EscortObjective, type TacticsForecast } from './TacticsHud';
 import {
   ASH_SKILL_CHAIN_LIGHTNING,
@@ -69,6 +69,7 @@ const ESCORT_ROUTE: readonly GridCoord[] = [
   { gx: -2, gz: 0 }, { gx: -2, gz: 1 }, { gx: -2, gz: 2 }, { gx: -2, gz: 3 },
 ];
 const ESCORT_LANDMARKS = ['北桥头', '木桥', '南桥头', '南岸白旗'];
+type EscortCueCallback = (cue: EscortCue | null) => void;
 type EscortPositionCallback = (gx: number, gz: number, moving: boolean) => void;
 
 export interface TacticsEngineDeps {
@@ -110,7 +111,7 @@ export class TacticsEngine {
   private currentUnit: TacticsUnit | null = null;
   private leaderTurns = 0;
   private get round(): number { return Math.max(1, this.leaderTurns); }
-  private escort: { step: number; warned: boolean; moving: boolean; onPosition?: EscortPositionCallback } | null = null;
+  private escort: { step: number; warned: boolean; moving: boolean; onPosition?: EscortPositionCallback; onCue?: EscortCueCallback } | null = null;
   escortFailed = false;
   private sp = 3;
   private readonly maxSp = 5;
@@ -123,6 +124,9 @@ export class TacticsEngine {
   private selectedSkillIdx = -1; // -1 = move mode, 0..3 = skill index
   private reachablePaths = new Map<string, GridCoord[]>();
   private validTargetKeys = new Set<string>();
+  private previewInput: 'mouse' | 'touch' | 'keyboard' = 'mouse';
+  private touchChoice: string | null = null;
+  private boardInputPaused = false;
   private hoveredTile: GridCoord | null = null;
   private walkAnim: ActiveWalk | null = null;
   private waitTimer = 0;
@@ -155,6 +159,7 @@ export class TacticsEngine {
     });
 
     this.deps.canvas.addEventListener('pointermove', this.onPointerMove);
+    this.deps.canvas.addEventListener('pointerleave', this.onPointerLeave);
     this.deps.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.addEventListener('pointerup', this.onPointerUp);
     this.deps.canvas.addEventListener('contextmenu', this.onContextMenu);
@@ -174,6 +179,7 @@ export class TacticsEngine {
       carryHp?: Record<string, number>;
       openingRoute?: 'rescue' | 'orders';
       onEscortPosition?: EscortPositionCallback;
+      onEscortCue?: EscortCueCallback;
     },
   ): Promise<void> {
     this.clearBattle();
@@ -199,7 +205,7 @@ export class TacticsEngine {
     this.grid.setVisible(true);
     this.unitGroup.visible = true;
     if (openingRoute === 'rescue') {
-      this.escort = { step: 0, warned: false, moving: false, onPosition: opts?.onEscortPosition };
+      this.escort = { step: 0, warned: false, moving: false, onPosition: opts?.onEscortPosition, onCue: opts?.onEscortCue };
       const start = ESCORT_ROUTE[0];
       this.escort.onPosition?.(start.gx, start.gz, false);
       this.grid.setEscortRoute(ESCORT_ROUTE.slice(1));
@@ -278,7 +284,11 @@ export class TacticsEngine {
     this.hazards = [];
     this.traps = [];
     this.grid.setTraps([]);
+    this.escort?.onCue?.(null);
     this.escort = null;
+    this.touchChoice = null;
+    this.boardInputPaused = false;
+    this.previewInput = 'mouse';
     this.escortFailed = false;
     this.grid.setEscortRoute([]);
     this.linkBurstMode = false;
@@ -559,6 +569,10 @@ export class TacticsEngine {
     }
     nextUnit.ct = Math.max(0, nextUnit.ct - 100);
     this.currentUnit = nextUnit;
+    if (this.escort) {
+      this.hoveredTile = null;
+      this.touchChoice = null;
+    }
 
     if (nextUnit.team === 'player') {
       const leader = alive.find(u => u.team === 'player' && u.blueprintId === 'ash') ?? alive.find(u => u.team === 'player');
@@ -762,6 +776,7 @@ export class TacticsEngine {
     this.selectedSkillIdx = -1;
     this.hoveredTile = null;
     this.recomputeHighlights();
+    if (this.escort) this.syncHud();
     this.scheduleAfter(0.22, () => this.advanceToNextTurn());
   }
 
@@ -805,6 +820,7 @@ export class TacticsEngine {
     }
     this.grid.setPreviewPath([]);
 
+    this.touchChoice = null;
     // Skill targeting mode
     this.reachablePaths.clear();
     const inRange = this.grid.getTilesInRange({ gx: u.gx, gz: u.gz }, sk.minRange, sk.maxRange);
@@ -1435,7 +1451,7 @@ export class TacticsEngine {
     };
 
     // A pursuer already next to an unguarded refugee keeps the interception.
-    if (this.escort && manhattan(enemy, ESCORT_ROUTE[this.escort.step]) === 1 && this.isEscortThreatened()) {
+    if (this.escort && manhattan(enemy, ESCORT_ROUTE[this.escort.step]) === 1 && this.readEscortBoard().threatened) {
       afterMove();
     } else if (bestPath.length > 1) {
       this.startWalk(enemy, bestPath, afterMove);
@@ -1446,6 +1462,7 @@ export class TacticsEngine {
 
   private startWalk(unit: TacticsUnit, path: GridCoord[], onDone: () => void): void {
     this.phase = 'animating';
+    if (this.escort) this.syncHud();
     this.walkAnim = { unit, path, segIdx: 0, segT: 0, onDone };
   }
 
@@ -1457,24 +1474,53 @@ export class TacticsEngine {
     return map;
   }
 
-  private isEscortThreatened(): boolean {
-    if (!this.escort) return false;
-    const pos = ESCORT_ROUTE[this.escort.step];
-    const guarded = this.units.some(u => !u.dead && u.team === 'player' && manhattan(u, pos) <= 2);
-    return !guarded && this.units.some(u => !u.dead && u.team === 'enemy' && manhattan(u, pos) === 1);
+  private readEscortBoard(destination?: GridCoord) {
+    const step = this.escort!.step;
+    const pos = ESCORT_ROUTE[step];
+    const next = ESCORT_ROUTE[step + 1];
+    let guarded = false;
+    let enemyAdjacent = false;
+    let blocker: TacticsUnit | null = null;
+    for (const unit of this.units) {
+      if (unit.dead) continue;
+      const tile = destination && unit === this.currentUnit ? destination : unit;
+      const distance = manhattan(tile, pos);
+      if (unit.team === 'player' && distance <= 2) guarded = true;
+      if (unit.team === 'enemy' && distance === 1) enemyAdjacent = true;
+      if (next && tile.gx === next.gx && tile.gz === next.gz) blocker = unit;
+    }
+    return { pos, next, guarded, blocker, threatened: enemyAdjacent && !guarded };
   }
 
   private escortObjective(): EscortObjective | null {
     const escort = this.escort;
     if (!escort) return null;
-    const next = ESCORT_ROUTE[escort.step + 1];
-    const blocker = next && this.getUnitAt(next.gx, next.gz);
-    const threatened = !escort.moving && this.isEscortThreatened();
+    const tile = this.hoveredTile;
+    const candidate = tile && this.phase === 'player_turn' && !this.hasMoved && !this.getActiveSkill()
+      && this.reachablePaths.has(tileKey(tile.gx, tile.gz)) ? tile : undefined;
+    const { guarded, blocker, threatened, next } = this.readEscortBoard(candidate);
+    let cue: EscortCue | null = null;
+    if (candidate && next) {
+      cue = threatened ? 'danger' : blocker ? 'blocked' : guarded ? 'guarded' : 'clear';
+    }
+    this.grid.setEscortCue(cue, ESCORT_ROUTE[escort.step], next);
+    escort.onCue?.(cue);
     const objective = {
       progress: `${escort.step}/${ESCORT_ROUTE.length - 1} · ${ESCORT_LANDMARKS[escort.step]}`,
       detail: `下轮前往${ESCORT_LANDMARKS[escort.step + 1]}，请留出脚印格。`,
-      danger: threatened,
+      danger: threatened && !escort.moving,
+      cue,
+      control: '',
     };
+    if (cue) {
+      const guard = guarded ? '两格内有我方护卫' : '两格内无人护卫';
+      const route = threatened ? (escort.warned ? '仍有敌人贴身，下轮会被俘' : '敌人贴身，下轮会被截住')
+        : blocker ? `${blocker.name}挡住脚印，下轮等候` : '下轮可向前一步';
+      objective.detail = `${guard}，${route}。`;
+      objective.control = this.previewInput === 'touch' ? '再点此格移动' : this.previewInput === 'keyboard' ? '方向键选格 · Enter 移动' : '点击此格移动';
+      return objective;
+    }
+    if (this.phase === 'player_turn' && !this.hasMoved && !this.getActiveSkill()) objective.control = '指向或轻点蓝格预览 · 方向键选格';
     if (escort.moving) objective.detail = `米娅正走向${ESCORT_LANDMARKS[escort.step]}。`;
     else if (threatened) objective.detail = escort.warned
       ? '即将被俘！本轮内靠近米娅两格，或击退贴身敌人。'
@@ -1488,7 +1534,8 @@ export class TacticsEngine {
   /** Returns true when the selected unit must wait for a walk or the battle has ended. */
   private advanceEscort(onDone: () => void): boolean {
     const escort = this.escort!;
-    if (this.isEscortThreatened()) {
+    const board = this.readEscortBoard();
+    if (board.threatened) {
       if (escort.warned) {
         this.escortFailed = true;
         this.finishBattle(false);
@@ -1499,8 +1546,8 @@ export class TacticsEngine {
       return false;
     }
     escort.warned = false;
-    const next = ESCORT_ROUTE[escort.step + 1];
-    if (!this.isFreeTile(next.gx, next.gz)) return false;
+    const next = board.next;
+    if (!next || board.blocker || !this.grid.isWalkable(next.gx, next.gz)) return false;
     this.phase = 'animating';
     escort.step++;
     escort.moving = true;
@@ -1518,6 +1565,7 @@ export class TacticsEngine {
 
   private finishBattle(victory: boolean): void {
     this.phase = 'ended';
+    this.escort?.onCue?.(null);
     this.waitCallback = null;
     this.hud.setVisible(false);
     this.deps.onBattleEnd(victory, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
@@ -1574,6 +1622,7 @@ export class TacticsEngine {
   update(dt: number, t: number, paused: boolean): void {
     if (!this.active) return;
 
+    this.boardInputPaused = paused;
     this.grid.updateVisuals(t);
 
     if (!paused) {
@@ -1682,11 +1731,21 @@ export class TacticsEngine {
     if (!this.active || this.phase !== 'player_turn') return;
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
-    const prev = this.hoveredTile;
-    if (tile?.gx === prev?.gx && tile?.gz === prev?.gz) return;
+    if (e.pointerType === 'touch' && this.escort) return;
+    if (this.previewInput === 'mouse' && tile?.gx === this.hoveredTile?.gx && tile?.gz === this.hoveredTile?.gz) return;
+    this.touchChoice = null;
+    this.previewInput = 'mouse';
+    this.pointAt(tile);
+  };
+
+  private pointAt(tile: GridCoord | null): void {
     this.hoveredTile = tile;
     this.recomputeHighlights();
     this.syncHud();
+  }
+
+  private readonly onPointerLeave = (e: PointerEvent): void => {
+    if (this.escort && this.phase === 'player_turn' && this.previewInput === 'mouse' && e.pointerType !== 'touch') this.pointAt(null);
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -1710,7 +1769,13 @@ export class TacticsEngine {
 
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
-    if (!tile) return;
+    if (!tile) {
+      if (this.escort && e.pointerType === 'touch') {
+        this.touchChoice = null;
+        this.pointAt(null);
+      }
+      return;
+    }
 
     const key = tileKey(tile.gx, tile.gz);
     const u = this.currentUnit;
@@ -1719,21 +1784,17 @@ export class TacticsEngine {
     if (!activeSkill) {
       const path = this.reachablePaths.get(key);
       if (path && path.length > 1) {
-        this.deps.audio.playDash();
-        this.grid.setPreviewPath([]);
-        this.startWalk(u, path, () => {
-          if (u.dead) {
-            this.advanceToNextTurn();
-            return;
-          }
-          this.hasMoved = true;
-          this.phase = 'player_turn';
-          this.selectedSkillIdx = 0;
-          this.recomputeHighlights();
-          this.syncHud();
-        });
+        if (this.escort && e.pointerType === 'touch' && this.touchChoice !== key) {
+          this.previewInput = 'touch';
+          this.touchChoice = key;
+          this.pointAt(tile);
+          return;
+        }
+        this.movePlayer(u, path);
         return;
       }
+      this.touchChoice = null;
+      if (this.escort && e.pointerType === 'touch') this.pointAt(tile);
       const clickedEnemy = this.getUnitAt(tile.gx, tile.gz);
       const basic = u.skills[0];
       if (clickedEnemy && clickedEnemy.team !== u.team && basic) {
@@ -1767,8 +1828,54 @@ export class TacticsEngine {
     }
   };
 
+  private movePlayer(u: TacticsUnit, path: GridCoord[]): void {
+    this.touchChoice = null;
+    if (this.escort) this.hoveredTile = null;
+    this.deps.audio.playDash();
+    this.grid.setPreviewPath([]);
+    this.startWalk(u, path, () => {
+      if (u.dead) {
+        this.advanceToNextTurn();
+        return;
+      }
+      this.hasMoved = true;
+      this.phase = 'player_turn';
+      this.selectedSkillIdx = 0;
+      this.recomputeHighlights();
+      this.syncHud();
+    });
+  }
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!this.active || this.phase !== 'player_turn') return;
+    if (this.escort && !this.boardInputPaused && !this.hasMoved && !this.getActiveSkill() && this.currentUnit) {
+      const directions: Record<string, [number, number]> = {
+        ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+      };
+      const delta = directions[e.key];
+      if (delta) {
+        e.preventDefault();
+        // Once a grid cursor is active, Enter belongs to the chosen square.
+        this.deps.canvas.tabIndex = -1;
+        this.deps.canvas.focus({ preventScroll: true });
+        const from = this.previewInput === 'keyboard' && this.hoveredTile ? this.hoveredTile : this.currentUnit;
+        const tile = { gx: from.gx + delta[0], gz: from.gz + delta[1] };
+        if (this.grid.hasTile(tile.gx, tile.gz)) {
+          this.touchChoice = null;
+          this.previewInput = 'keyboard';
+          this.pointAt(tile);
+        }
+        return;
+      }
+      if (e.key === 'Enter' && this.previewInput === 'keyboard' && this.hoveredTile && !(e.target instanceof Element && e.target.closest('button, input, select, textarea'))) {
+        const path = this.reachablePaths.get(tileKey(this.hoveredTile.gx, this.hoveredTile.gz));
+        if (path) {
+          e.preventDefault();
+          this.movePlayer(this.currentUnit, path);
+        }
+        return;
+      }
+    }
     if (e.key === '1') this.selectSkill(0);
     else if (e.key === '2') this.selectSkill(1);
     else if (e.key === '3') this.selectSkill(2);
@@ -1784,6 +1891,7 @@ export class TacticsEngine {
 
   dispose(): void {
     this.deps.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.deps.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.deps.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.deps.canvas.removeEventListener('contextmenu', this.onContextMenu);

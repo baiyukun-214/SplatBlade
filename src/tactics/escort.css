@@ -21,3 +21,9 @@
 .tac-escort-detail { grid-column: 1 / -1; font-size: 12px; color: #dcdbe0; }
 .tac-escort-card.in-danger { border-color: #fc997a; }
 .tac-escort-card.in-danger .tac-escort-detail { color: #ffc3ac; }
+
+.tac-escort-control { grid-column: 1 / -1; color: #acaeb5; font-size: 11px; }
+.tac-escort-control:empty { display: none; }
+.tac-escort-card[data-cue="guarded"] { border-color: #86e6b3; }
+.tac-escort-card[data-cue="guarded"] .tac-escort-detail { color: #b6f5d0; }
+.tac-escort-card[data-cue="blocked"] .tac-escort-detail { color: #ffd27e; }

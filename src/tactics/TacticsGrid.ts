@@ -10,6 +10,33 @@ import type { GridCoord, TileTrap } from './TacticsTypes';
 export const TILE_SIZE = TACTICAL_TILE_SIZE;
 export const GRID_HALF = 5; // [-5..5] -> 11x11 clipped to circular arena
 
+export type EscortCue = 'guarded' | 'blocked' | 'danger' | 'clear';
+
+function makeCueMaterial(cue: EscortCue): THREE.SpriteMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext('2d')!;
+  const palette = { guarded: '#86e6b3', blocked: '#ffd27e', danger: '#ffa28a', clear: '#b7e3eb' };
+  const patterns: Record<EscortCue, string[]> = {
+    guarded: ['1111111','1100011','1100011','1100011','0110110','0011100','0001000'],
+    blocked: ['0000000','1010101','1111111','1010101','1111111','1010101','0000000'],
+    danger:  ['0001000','0011100','0010100','0110110','0111110','1110111','1111111'],
+    clear:   ['0001000','0011100','0111110','1101011','0001000','0001000','0001000'],
+  };
+  ctx.fillStyle = '#17242b';
+  ctx.fillRect(0, 1, 16, 14);
+  ctx.fillRect(1, 0, 14, 16);
+  ctx.fillStyle = palette[cue];
+  patterns[cue].forEach((row, y) => [...row].forEach((bit, x) => {
+    if (bit === '1') ctx.fillRect(1 + x * 2, 1 + y * 2, 2, 2);
+  }));
+  const map = new THREE.CanvasTexture(canvas);
+  map.magFilter = map.minFilter = THREE.NearestFilter;
+  map.generateMipmaps = false;
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false });
+}
+
 export type TileState = 'none' | 'move' | 'range' | 'aoe' | 'hazard' | 'active' | 'hover';
 
 interface TileCell {
@@ -134,6 +161,8 @@ export class TacticsGrid {
   private readonly pathGroup = new THREE.Group();
   private readonly trapGroup = new THREE.Group();
   private readonly escortGroup = new THREE.Group();
+  private readonly cueMaterials = new Map<EscortCue, THREE.SpriteMaterial>();
+  private readonly cueSprite = new THREE.Sprite();
   private readonly footprintTex = makeEscortMark(false);
   private readonly footprintMat = new THREE.MeshBasicMaterial({ map: this.footprintTex, transparent: true, depthWrite: false });
   private readonly flagTex = makeEscortMark(true);
@@ -178,7 +207,11 @@ export class TacticsGrid {
     this.dotMat = new THREE.MeshBasicMaterial({ color: 0x8ad8ff });
     this.group.add(this.pathGroup);
     this.group.add(this.trapGroup);
-    this.group.add(this.escortGroup);
+    this.group.add(this.escortGroup, this.cueSprite);
+    this.cueSprite.visible = false;
+    this.cueSprite.scale.setScalar(.79);
+    this.cueSprite.renderOrder = 8;
+    this.cueSprite.material.dispose();
   }
 
   /** Builds the circular tactical board from arena radius & pillar obstacles. */
@@ -282,6 +315,7 @@ export class TacticsGrid {
 
   setEscortRoute(remaining: readonly GridCoord[]): void {
     this.escortGroup.clear();
+    this.cueSprite.visible = false;
     for (const [i, tile] of remaining.entries()) {
       const prints = new THREE.Mesh(this.tileGeo, this.footprintMat);
       this.gridToWorld(tile.gx, tile.gz, prints.position);
@@ -298,6 +332,20 @@ export class TacticsGrid {
         this.escortGroup.add(flag);
       }
     }
+  }
+
+  setEscortCue(cue: EscortCue | null, mia: GridCoord, next?: GridCoord): void {
+    this.cueSprite.visible = cue !== null;
+    if (!cue) return;
+    let material = this.cueMaterials.get(cue);
+    if (!material) {
+      material = makeCueMaterial(cue);
+      this.cueMaterials.set(cue, material);
+    }
+    this.cueSprite.material = material;
+    const tile = cue === 'blocked' && next ? next : mia;
+    this.gridToWorld(tile.gx, tile.gz, this.cueSprite.position);
+    this.cueSprite.position.y += cue === 'blocked' ? .6 : 1.85;
   }
 
   /** Renders glowing 3D terrain trap markers (lava fissure, frost rune, starlight pad). */
@@ -572,6 +620,10 @@ export class TacticsGrid {
     this.dotGeo.dispose();
     this.dotMat.dispose();
     this.escortGroup.clear();
+    for (const material of this.cueMaterials.values()) {
+      material.map?.dispose();
+      material.dispose();
+    }
     this.footprintTex.dispose();
     this.footprintMat.dispose();
     this.flagTex.dispose();

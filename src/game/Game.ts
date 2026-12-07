@@ -1289,6 +1289,7 @@ export class Game {
       this.arena.meta.playRadius, this.arena.meta.obstacles, heroIds, {
         openingRoute: route,
         onEscortPosition: (gx, gz, moving) => this.prologueInterlude.setEscortPosition(gx, gz, moving),
+        onEscortCue: cue => this.prologueInterlude.setEscortCue(cue),
       });
   }
 

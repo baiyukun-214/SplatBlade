@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import './escort.css';
+import type { EscortCue } from './TacticsGrid';
 import type { TacticsSkillDef, TacticsUnit } from './TacticsTypes';
 
 export interface TacticsForecast {
@@ -15,6 +16,8 @@ export interface TacticsForecast {
 }
 
 export interface EscortObjective {
+  cue: EscortCue | null;
+  control: string;
   progress: string;
   detail: string;
   danger: boolean;
@@ -61,6 +64,7 @@ export class TacticsHud {
   private readonly weatherLabel: HTMLSpanElement;
   private readonly escortCard: HTMLDivElement;
   private readonly escortProgress: HTMLSpanElement;
+  private readonly escortControl: HTMLSpanElement;
   private readonly escortDetail: HTMLSpanElement;
   private readonly unitCard: HTMLDivElement;
   private readonly forecastBox: HTMLDivElement;
@@ -89,7 +93,8 @@ export class TacticsHud {
         </div>
         <div class="tac-escort-card" hidden>
           <strong>护送米娅至南岸</strong><span class="tac-escort-progress"></span>
-          <span class="tac-escort-detail"></span>
+          <span class="tac-escort-detail" aria-live="polite"></span>
+          <span class="tac-escort-control"></span>
         </div>
       </div>
 
@@ -112,6 +117,7 @@ export class TacticsHud {
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
     this.escortCard = this.root.querySelector('.tac-escort-card')!;
     this.escortProgress = this.root.querySelector('.tac-escort-progress')!;
+    this.escortControl = this.root.querySelector('.tac-escort-control')!;
     this.escortDetail = this.root.querySelector('.tac-escort-detail')!;
     this.unitCard = this.root.querySelector('.tactics-unit-card')!;
     this.forecastBox = this.root.querySelector('.tactics-forecast')!;
@@ -144,7 +150,10 @@ export class TacticsHud {
     if (s.escort) {
       this.escortCard.classList.toggle('in-danger', s.escort.danger);
       this.escortProgress.textContent = s.escort.progress;
-      this.escortDetail.textContent = s.escort.detail;
+      this.escortCard.dataset.cue = s.escort.cue ?? '';
+      const detail = (s.escort.cue ? '落点预览 · ' : '') + s.escort.detail;
+      if (this.escortDetail.textContent !== detail) this.escortDetail.textContent = detail;
+      this.escortControl.textContent = s.escort.control;
     }
 
     // SP Crystals
