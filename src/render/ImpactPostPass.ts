@@ -28,6 +28,9 @@ export class ImpactPostPass {
     uShockwaveProgress: { value: 0 },
     uShockwaveStrength: { value: 0 },
     uHeatHaze: { value: 0 },
+    uCineGrade: { value: 0 },
+    uVignette: { value: 0.42 },
+    uGrain: { value: 0.045 },
   };
 
   private readonly material = new THREE.ShaderMaterial({
@@ -62,6 +65,9 @@ export class ImpactPostPass {
       uniform float uShockwaveProgress;
       uniform float uShockwaveStrength;
       uniform float uHeatHaze;
+      uniform float uCineGrade;
+      uniform float uVignette;
+      uniform float uGrain;
       varying vec2 vUv;
 
       float sq(float x) { return x * x; }
@@ -95,20 +101,25 @@ export class ImpactPostPass {
         if (uFocus <= 0.0) return color;
         float depth = texture2D(tDepth, uv).x;
         float distance = uClip.x * uClip.y / mix(uClip.y, uClip.x, depth);
-        float blur = smoothstep(1.8, 7.5, abs(distance - uFocus));
+        float nearSoft = smoothstep(0.35, 1.35, uFocus - distance);
+        float farSoft = smoothstep(1.4, 6.5, abs(distance - uFocus));
+        float blur = max(nearSoft * 0.75, farSoft);
         if (blur <= 0.0) return color;
-        vec2 span = uArtPixel * (1.0 + 3.0 * blur);
+        float spanScale = 1.0 + (3.0 + 2.5 * uCineGrade) * blur;
+        vec2 span = uArtPixel * spanScale;
         vec3 surrounding = texture2D(tDiffuse, uv + vec2(span.x, 0.0)).rgb +
                            texture2D(tDiffuse, uv - vec2(span.x, 0.0)).rgb +
                            texture2D(tDiffuse, uv + vec2(0.0, span.y)).rgb +
-                           texture2D(tDiffuse, uv - vec2(0.0, span.y)).rgb;
-        return mix(color, surrounding * 0.25, blur * 0.54);
+                           texture2D(tDiffuse, uv - vec2(0.0, span.y)).rgb +
+                           texture2D(tDiffuse, uv + span).rgb +
+                           texture2D(tDiffuse, uv - span).rgb;
+        return mix(color, surrounding / 6.0, blur * (0.5 + 0.22 * uCineGrade));
       }
 
       void main() {
-        float activeSum = uImpactFrame + uColorWash + uChroma + uFlash + uShockwaveStrength + uHeatHaze;
+        float activeSum = uImpactFrame + uColorWash + uChroma + uFlash + uShockwaveStrength + uHeatHaze + uCineGrade + uFocus;
         if (activeSum <= 0.001) {
-          gl_FragColor = vec4(sceneColor(vUv), 1.0);
+          gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
           return;
         }
 
@@ -188,6 +199,19 @@ export class ImpactPostPass {
           col = mix(col, impactCol, clamp(uImpactFrame, 0.0, 1.0));
         }
 
+        // Cinematic morning-mist grade: cool shadows, soft gold mids, vignette, grain.
+        if (uCineGrade > 0.001) {
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          vec3 cool = mix(col, vec3(0.55, 0.64, 0.78) * luma, 0.28);
+          vec3 warm = mix(cool, cool * vec3(1.08, 1.02, 0.92), smoothstep(0.22, 0.7, luma));
+          col = mix(col, warm, uCineGrade);
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.08 * uCineGrade);
+          float vig = smoothstep(0.95, 0.15, length((vUv - 0.5) * vec2(uAspect, 1.0)));
+          col *= mix(1.0, vig, uVignette * uCineGrade);
+          float g = hash11(dot(vUv * 1100.0, vec2(12.7, 45.1)) + uTime * 0.7);
+          col += (g - 0.5) * uGrain * uCineGrade;
+        }
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -204,7 +228,7 @@ export class ImpactPostPass {
 
   get active(): boolean {
     const u = this.uniforms;
-    if (u.uFocus.value > 0) return true;
+    if (u.uFocus.value > 0 || u.uCineGrade.value > 0.001) return true;
     return (
       u.uImpactFrame.value +
         u.uColorWash.value +
@@ -227,6 +251,12 @@ export class ImpactPostPass {
     this.uniforms.tDepth.value = depth;
   }
 
+  /** 0..1 prologue / cutscene film look (vignette, grade, grain). Fades with gameplay. */
+  setCinematicGrade(amount: number, time = 0): void {
+    this.uniforms.uCineGrade.value = Math.max(0, Math.min(1, amount));
+    this.uniforms.uTime.value = time;
+  }
+
   setTargetWorldPos(worldPos: THREE.Vector3, camera: THREE.Camera): boolean {
     _projTmp.copy(worldPos).project(camera);
     if (_projTmp.z > 1.0) return false;
@@ -243,6 +273,7 @@ export class ImpactPostPass {
     u.uShockwaveProgress.value = 0;
     u.uShockwaveStrength.value = 0;
     u.uHeatHaze.value = 0;
+    u.uCineGrade.value = 0;
   }
 
   render(renderer: THREE.WebGLRenderer, texture: THREE.Texture): void {

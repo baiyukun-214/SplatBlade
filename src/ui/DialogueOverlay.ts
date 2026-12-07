@@ -212,11 +212,13 @@ export class DialogueOverlay {
     // Update portraits
     this.leftWrap.classList.remove('speaking');
     this.rightWrap.classList.remove('speaking');
-    if (line.speaker === 'narrator') {
+    // Center speakers (遗迹守卫 etc.) are framed in-world — hiding the duplicate side portrait
+    // stops the "two identical wardens" look from the last screenshot pass.
+    if (line.speaker === 'narrator' || line.side === 'center' || line.speaker === 'warden') {
       this.leftWrap.classList.add('hidden');
       this.rightWrap.classList.add('hidden');
     } else {
-      const id = line.speaker === 'warden' ? 'boss' : line.speaker;
+      const id = line.speaker;
       const prof = { name: line.name, portrait: '/art/speakers/' + id + '.webp' };
       const wrap = line.side === 'left' ? this.leftWrap : this.rightWrap;
       const img = line.side === 'left' ? this.leftImg : this.rightImg;
@@ -228,6 +230,8 @@ export class DialogueOverlay {
       fb.textContent = prof.name;
       wrap.classList.remove('hidden');
       wrap.classList.add('speaking');
+      // Hide the opposite portrait so only one face shares the frame with the 3D subject.
+      (line.side === 'left' ? this.rightWrap : this.leftWrap).classList.add('hidden');
     }
   }
 

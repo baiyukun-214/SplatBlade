@@ -151,9 +151,17 @@ body:has(.prologue-interlude:not([hidden]), .dialogue-overlay:not(.hidden)) :is(
 /* Painting, speaker and subtitle share the same margins in the opening. */
 body .cg-painting {
   position: absolute;
-  inset: 0;
+  inset: -2%;
   background: #141722 center 49% / cover no-repeat;
-  transform: scale(1.035);
+  transform: scale(1.06);
+  filter: contrast(1.06) saturate(0.92);
+}
+.cg-mist-layer {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(ellipse at 30% 70%, rgba(180,200,230,0.18), transparent 55%),
+    linear-gradient(180deg, rgba(8,10,18,0.15), transparent 40%, rgba(10,14,22,0.55));
+  mix-blend-mode: soft-light;
 }
 .cg-overlay[data-scene="gate"] .cg-painting {
   background-image: linear-gradient(90deg, #1214205e, transparent 72%), url('/art/prologue/south-gate.webp');
@@ -164,8 +172,8 @@ body .cg-painting {
   background-position: center 58%;
   animation: archive-room 9s ease-out both;
 }
-@keyframes south-road { from { transform: scale(1.1) translateX(1.6%); } to { transform: scale(1.015); } }
-@keyframes archive-room { from { transform: scale(1.03); } to { transform: scale(1.12); } }
+@keyframes south-road { from { transform: scale(1.14) translate(2.2%, 1%); } to { transform: scale(1.04) translate(-0.6%, 0); } }
+@keyframes archive-room { from { transform: scale(1.02) translateY(1%); } to { transform: scale(1.14) translateY(-1.5%); } }
 body .cg-stage {
   align-items: flex-start;
   justify-content: flex-end;
@@ -232,6 +240,120 @@ body:has(.title-modal:not(.hidden), .cg-overlay:not(.hidden)) :is(#fps,#hud-hint
   .cg-writ { right: 14vw; top: 10vh; width: 50vw; }
   body .cg-text { max-width: 90vw; }
 }
+
+.cg-overlay[data-scene="scarf"] .cg-painting {
+  background-image: linear-gradient(105deg, #141828cc, #2a243655 48%, #0d1018aa), url('/art/prologue/south-gate.webp');
+  background-position: 42% 62%;
+  animation: scarf-drift 7.5s ease-in-out both;
+}
+@keyframes scarf-drift {
+  from { transform: scale(1.08) translate(1.2%, 0.6%); filter: saturate(0.7) brightness(0.86); }
+  to { transform: scale(1.02) translate(-0.4%, 0); filter: saturate(0.78) brightness(0.92); }
+}
+.cg-scarf {
+  display: none;
+  position: absolute;
+  left: 38%;
+  top: 54%;
+  width: min(34vw, 420px);
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #f7f1e6 12%, #efe6d6 55%, #d9cfc0 86%, transparent);
+  box-shadow: 0 8px 24px #0008, 0 0 30px #fff3;
+  transform: rotate(-18deg);
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 2;
+}
+.cg-overlay[data-scene="scarf"] .cg-scarf { display: block; animation: scarf-wave 3.6s ease-in-out infinite alternate; }
+@keyframes scarf-wave {
+  from { transform: rotate(-20deg) translateX(-1%); }
+  to { transform: rotate(-14deg) translateX(2%); }
+}
+.cg-overlay.cg-crossfade .cg-painting,
+.cg-overlay.cg-crossfade .cg-stage,
+.cg-overlay.cg-crossfade .cg-writ,
+.cg-overlay.cg-crossfade .cg-scarf {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.cg-paint-in { animation: paint-in 700ms ease both; }
+@keyframes paint-in {
+  from { opacity: 0.35; filter: brightness(0.7); }
+  to { opacity: 1; filter: none; }
+}
+.cg-writ.cg-writ--show { display: block; animation: writ-in 900ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes writ-in {
+  from { opacity: 0; transform: rotate(8deg) translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: rotate(5deg) translateY(0) scale(1); }
+}
+
+/* Prologue in-engine establishing reel */
+.prologue-establishing {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+}
+.prologue-establishing.hidden { display: none; }
+.pe-fade {
+  position: absolute;
+  inset: 0;
+  background: #05060c;
+  opacity: 1;
+  transition: none;
+}
+.pe-letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 48px;
+  background: #05050a;
+  border-color: rgba(236, 196, 83, 0.28);
+  transition: height 380ms ease;
+}
+.pe-letterbox.top { top: 0; border-bottom: 1px solid rgba(236, 196, 83, 0.28); }
+.pe-letterbox.bottom { bottom: 0; border-top: 1px solid rgba(236, 196, 83, 0.28); }
+.pe-card {
+  position: absolute;
+  left: 8vw;
+  bottom: max(10vh, 72px);
+  z-index: 3;
+  color: #f3e6c8;
+  font: 500 13px/1.4 'Songti SC','Noto Serif CJK SC',serif;
+  letter-spacing: 0.28em;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(236, 196, 83, 0.45);
+  text-shadow: 0 2px 16px #000c;
+  animation: pe-card-in 700ms ease both;
+}
+.pe-card.hidden { display: none; }
+@keyframes pe-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pe-skip {
+  pointer-events: auto;
+  position: absolute;
+  right: 6vw;
+  bottom: 3vh;
+  z-index: 4;
+  appearance: none;
+  border: 1px solid #b89e735e;
+  background: #16171dc9;
+  color: #f3e3c4;
+  font: 700 11px/1 inherit;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-overlay[data-scene="scarf"] .cg-painting,
+  .cg-scarf,
+  .cg-paint-in,
+  .cg-writ.cg-writ--show,
+  .pe-card { animation: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cg-overlay .cg-painting,.cg-stage.anim { animation: none !important; transform: none; }
 }

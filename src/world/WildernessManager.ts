@@ -93,7 +93,7 @@ export class WildernessManager {
     this.fallbackGround = new THREE.Group();
     const disk = new THREE.Mesh(
       new THREE.CylinderGeometry(44, 46, 0.8, 32),
-      new THREE.MeshBasicMaterial({ color: palColor('#2e4526') }),
+      new THREE.MeshStandardMaterial({ color: palColor('#2e4526'), roughness: 0.94, metalness: 0.02 }),
     );
     disk.position.y = -0.4;
     this.fallbackGround.add(disk);
@@ -121,12 +121,12 @@ export class WildernessManager {
     this.fitProp(campGroup, 'village-bonfire', { w: 2.25, h: 0.55, d: 2.25 }, [firewood]);
     this.campFlameOuter = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.46, 0),
-      new THREE.MeshBasicMaterial({ color: palColor('#ff6e24') }),
+      new THREE.MeshStandardMaterial({ color: palColor('#ff6e24'), emissive: palColor('#ff6e24'), emissiveIntensity: 1.4, roughness: 0.45 }),
     );
     this.campFlameOuter.position.y = 0.72;
     this.campFlameInner = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.26, 0),
-      new THREE.MeshBasicMaterial({ color: palColor('#ffe36e') }),
+      new THREE.MeshStandardMaterial({ color: palColor('#ffe36e'), emissive: palColor('#ffe36e'), emissiveIntensity: 1.6, roughness: 0.4 }),
     );
     this.campFlameInner.position.y = 0.68;
     this.campLight.position.y = 0.85;

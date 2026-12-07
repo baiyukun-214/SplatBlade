@@ -27,6 +27,7 @@ import {
   SERA_GATE_DIALOGUE, SERA_MARKET_DIALOGUE, SERA_OBSERVATORY_DIALOGUE,
 } from '../story/CityEvents';
 import { OpeningCgOverlay } from '../story/OpeningCgOverlay';
+import { PrologueEstablishing, PROLOGUE_ESTABLISHING_SHOTS } from '../story/PrologueEstablishing';
 import { PrologueInterlude, type PrologueRoute } from '../story/PrologueInterlude';
 import { ITEMS, PROLOGUE_CORE_CHOICE, PROLOGUE_INTRO_SCRIPT, PROLOGUE_VICTORY_SCRIPT, type CutsceneFocus, type DialogueLine } from '../story/StoryData';
 import { CameraRig } from '../systems/CameraRig';
@@ -117,29 +118,33 @@ const PROLOGUE_RESPONSES: Record<PrologueRoute, DialogueLine[]> = {
   rescue: [
     {
       speaker: 'lyra', name: '莱拉', side: 'right',
-      text: '米娅，看南岸的白旗。等我把前面那块桥板让出来，你再走。艾什，替她守住桥头。',
-      camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 23, lift: -0.2, orbitSpeed: 0 },
-      hold: 1.75,
+      text: '别回头，米娅，看南岸的白旗——踩稳桥板过去！艾什，我们替她守住桥头！',
+      camera: { focus: 'mia', distance: 9.6, pitchDeg: 14, yaw: 0.1, fov: 22, lift: -0.22, orbitSpeed: 0, mood: 'tense' },
+      cues: [{ at: 0.2, kind: 'sound', sound: 'strike' }],
+      hold: 1.85,
     },
     {
       speaker: 'warden', name: '遗迹守卫', side: 'center',
       text: '桥门未闭。执行官艾什，您的名字将被列入违令名单。',
-      cues: [{ kind: 'sound', sound: 'rumble' }],
-      camera: { focus: 'boss', distance: 11, pitchDeg: 19, fov: 31, shake: 0.12, orbitSpeed: 0 },
+      cues: [{ kind: 'sound', sound: 'rumble' }, { kind: 'flash', intensity: 0.2 }],
+      camera: { focus: 'boss', distance: 11.5, pitchDeg: 15, yaw: 0.3, fov: 28, lift: 0.7, shake: 0.16, orbitSpeed: 0, mood: 'tense' },
+      hold: 0.7,
     },
   ],
   orders: [
     {
       speaker: 'ash', name: '艾什', side: 'left',
       text: '撤回也要我的签名。守卫每念完一道命令，胸前的锁就会松一下。',
-      camera: { focus: 'ash', distance: 9.5, pitchDeg: 22, yaw: 0.28, fov: 26, orbitSpeed: 0 },
+      camera: { focus: [3.5, 1.05, 3.2], distance: 9.2, pitchDeg: 18, yaw: 0.5, fov: 22, lift: 0.3, orbitSpeed: 0, mood: 'tense' },
+      cues: [{ at: 0.15, kind: 'sound', sound: 'chime' }],
+      hold: 0.65,
     },
     {
       speaker: 'lyra', name: '莱拉', side: 'right',
-      text: '米娅，先躲到桥台后面！艾什，等它低头念令，就打那道锁。',
-      cues: [{ kind: 'pose', actor: 'lyra', pose: 'cast' }],
-      camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 24, lift: -0.2, orbitSpeed: 0 },
-      hold: 1.45,
+      text: '米娅，先躲到桥台后面！……就是现在，艾什——打那道锁。',
+      cues: [{ kind: 'pose', actor: 'lyra', pose: 'cast' }, { at: 0.25, kind: 'sound', sound: 'strike' }],
+      camera: { focus: 'mia', distance: 9.8, pitchDeg: 14, yaw: 0.12, fov: 23, lift: -0.2, orbitSpeed: 0, mood: 'tense' },
+      hold: 1.5,
     },
   ],
 };
@@ -263,6 +268,7 @@ export class Game {
   private deployModal: DeployModal | null = null;
   private blessingModal: BlessingModal | null = null;
   private readonly openingCg = new OpeningCgOverlay();
+  private readonly prologueEstablishing = new PrologueEstablishing();
   private borderBridge: BorderBridgeSet | null = null;
   private readonly prologueInterlude = new PrologueInterlude((route) => this.choosePrologueRoute(route));
   private openingWalkActive = false;
@@ -1122,13 +1128,7 @@ export class Game {
           ? () => this.startPrologueEncounter(route)
           : this.progress.data.introSeen
             ? () => this.beginPrologueWalk()
-            : () => this.playCutscene(PROLOGUE_INTRO_SCRIPT, {
-              onComplete: () => {
-                this.progress.data.introSeen = true;
-                this.progress.save();
-                this.beginPrologueWalk();
-              },
-            });
+            : () => this.playPrologueCinematic();
       } else if (id === 'act1' && !this.progress.data.act1IntroSeen) {
         this.progress.unlockPartyMember('bram');
         this.progress.grantItem('bram_warhammer');
@@ -1284,6 +1284,62 @@ export class Game {
     } else {
       this.loadChapter('prologue');
     }
+  }
+
+  /** Opening CG handoff → in-engine establishing reel → prologue dialogue. */
+  private playPrologueCinematic(): void {
+    this.mode = 'cutscene';
+    this.battleHud?.setNarrativeMode(true);
+    this.touchControls?.setMode('hidden');
+    this.prologueInterlude.setDressingVisible(true);
+    const cast = {
+      ash: this.player,
+      lyra: this.companion,
+      bram: this.bram,
+      silas: this.silasAlly,
+      boss: this.golemBoss,
+    };
+    this.cutsceneDirector.begin(cast, {
+      ash: [-0.8, 2.7],
+      lyra: [1.1, 3.6],
+      boss: [0, -4.6],
+    });
+    // Leave cutsceneTheme null so playCutscene() does not endCutscene() mid-reel.
+    this.bgm.setTheme('none');
+    this.cameraRig.setPreset(26, 24, true);
+    this.cameraRig.snapTo(this.resolveCutsceneFocus([0, 1.1, 0]));
+    this.prologueEstablishing.play(PROLOGUE_ESTABLISHING_SHOTS, {
+      setShot: (shot, hard) => {
+        this.cutsceneFocus = shot.focus;
+        this.cutsceneDepthOfField = true;
+        this.cameraRig.setCutsceneShot({
+          focus: this.resolveCutsceneFocus(shot.focus),
+          distance: shot.distance,
+          pitchDeg: shot.pitchDeg,
+          yaw: shot.yaw,
+          fov: shot.fov,
+          lift: shot.lift,
+          shake: shot.shake,
+          orbitSpeed: shot.orbitSpeed ?? 0,
+        });
+        if (hard) this.cameraRig.snapCutsceneValues();
+      },
+      playSound: (sound) => {
+        if (sound === 'bell') this.audio.playBell();
+        else if (sound === 'rumble') this.audio.playSlam();
+        else if (sound === 'chime') this.audio.playCrit();
+        else this.audio.playSlash();
+      },
+      onComplete: () => {
+        this.playCutscene(PROLOGUE_INTRO_SCRIPT, {
+          onComplete: () => {
+            this.progress.data.introSeen = true;
+            this.progress.save();
+            this.beginPrologueWalk();
+          },
+        });
+      },
+    });
   }
 
   private beginPrologueWalk(): void {
@@ -1983,6 +2039,7 @@ export class Game {
     this.deployModal?.dispose();
     this.blessingModal?.dispose();
     this.openingCg.dispose();
+    this.prologueEstablishing.dispose();
     this.prologueInterlude.dispose();
     this.borderBridge?.dispose();
     this.questTracker.dispose();
@@ -2517,19 +2574,29 @@ export class Game {
 
     if (this.mode === 'cutscene') {
       this.minimap?.setVisible(false);
-      this.dialogue.update(dt);
-      if (this.input.consumeStartOrRestart()) this.dialogue.advance();
-      else if (this.input.consumePause()) this.dialogue.skip();
+      if (this.prologueEstablishing.isActive) {
+        this.prologueEstablishing.update(dt);
+        if (this.input.consumePause()) {
+          // Escape-equivalent: skip establishing via Space/Enter already handled inside; Pause skips.
+        }
+      } else {
+        this.dialogue.update(dt);
+        if (this.input.consumeStartOrRestart()) this.dialogue.advance();
+        else if (this.input.consumePause()) this.dialogue.skip();
+      }
       this.input.endFrame();
-      if (this.cutsceneTheme !== null) {
+      if (this.cutsceneTheme !== null || this.prologueEstablishing.isActive) {
         this.cutsceneDirector.update(dt);
         if (this.chapterId === 'prologue') this.prologueInterlude.updateDressing(dt);
-        this.cameraRig.setCutsceneFocus(this.resolveCutsceneFocus(this.cutsceneFocus));
+        if (this.cutsceneFocus !== undefined) {
+          this.cameraRig.setCutsceneFocus(this.resolveCutsceneFocus(this.cutsceneFocus));
+        }
       }
       this.bgm.update(dt);
       this.fx.update(dt, t, player.root.position, player.facing, false, false);
       this.hubProps.update(t);
       this.wildernessMgr.update(t, 0, player.root.position);
+      this.borderBridge?.update(dt);
       this.cameraRig.update(dt, this.camFocus, new THREE.Vector3(), false);
       this.pixel.pass.setSkyState(t, this.cameraRig.yaw);
       this.publish();
@@ -2984,10 +3051,23 @@ export class Game {
     this.atmosphere.setClock(this.progress.data);
     this.pixel.setExplorationPost(area !== null);
     this.pixel.setCombatBloom(this.combatVfx.meshEffectsActive);
-    const focusDistance = this.cutsceneDepthOfField
+    const cineActive = this.prologueEstablishing.isActive
+      || (this.mode === 'cutscene' && this.chapterId === 'prologue');
+    // Establishing always wants DOF; dialogue keeps the existing fov<=34 rule and boosts it in prologue.
+    const wantDof = cineActive || this.cutsceneDepthOfField;
+    const focusDistance = wantDof
       ? Math.max(camera.near, -this.resolveCutsceneFocus(this.cutsceneFocus).applyMatrix4(camera.matrixWorldInverse).z)
       : 0;
     this.pixel.impact.setFocus(focusDistance, camera, this.pixel.target.depthTexture, this.pixel.artWidth, this.pixel.artHeight);
+    this.pixel.impact.setCinematicGrade(cineActive ? (this.prologueEstablishing.isActive ? 0.85 : 0.62) : 0, this.simTime);
+    // Morning mist fog only while the border bridge is the stage.
+    if (cineActive && this.borderBridge?.group.visible) {
+      if (!this.scene.fog) this.scene.fog = new THREE.FogExp2(0xb7c4d6, 0.018);
+      (this.scene.fog as THREE.FogExp2).color.setHex(0xb7c4d6);
+      (this.scene.fog as THREE.FogExp2).density = this.prologueEstablishing.isActive ? 0.022 : 0.016;
+    } else if (this.scene.fog && !area) {
+      this.scene.fog = null;
+    }
     if (this.player && area) this.player.root.getWorldPosition(this.worldFeet);
     this.atmosphere.update(camera, this.worldFeet, this.simTime, this.shadowEnabled, this.frameDelta);
     this.pixel.setExplorationBloomStrength(this.atmosphere.bloomStrength);
