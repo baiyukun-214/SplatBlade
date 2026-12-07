@@ -547,10 +547,8 @@ export class TacticsEngine {
       for (const entry of sim) {
         entry.ct += entry.u.spd * minTicks;
       }
-      best.ct -= 100;
-      if (out.length === 0 || out[out.length - 1] !== best.u || alive.length === 1) {
-        out.push(best.u);
-      }
+      best.ct = Math.max(0, best.ct - 100);
+      out.push(best.u);
     }
     return out;
   }
@@ -1694,6 +1692,7 @@ export class TacticsEngine {
       maxSp: this.maxSp,
       linkGauge: this.linkGauge,
       linkBurstMode: this.linkBurstMode,
+      units: this.units,
       turnQueue: this.computeTurnQueue(8),
       currentUnit: this.currentUnit,
       isPlayerTurn: this.phase === 'player_turn',

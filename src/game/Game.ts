@@ -2295,7 +2295,7 @@ export class Game {
       return;
     }
     if (this.touchControls) {
-      this.touchControls.setVisible(this.mode === 'playing');
+      this.touchControls.setVisible(this.mode === 'playing' && !this.tactics?.active);
       this.touchControls.setLinkAvailable(!isHub && !!this.companion?.active);
       this.input.setVirtualMove(this.touchControls.moveVec);
     }

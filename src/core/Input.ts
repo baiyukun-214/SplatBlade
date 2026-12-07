@@ -59,6 +59,23 @@ export class Input {
     if (event.target instanceof HTMLElement && event.target.closest('.world-clock-overlay')
       && (event.code === 'Tab' || event.code === 'Enter' || event.code === 'Space')) return;
     if (!CLAIMED.has(event.code)) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('.tactics-hud') && ['Tab', 'Space', 'Enter'].includes(event.code)) return;
+    if (target === document.body || target === this.targetEl) {
+      const battle = document.querySelector<HTMLElement>('.tactics-hud:not(.hidden)');
+      if (battle && !document.querySelector('.modal-overlay:not(.hidden)')) {
+        // Tab opens the star map from the board. Shift+Tab enters its action ribbon.
+        if (event.shiftKey && event.code === 'Tab') {
+          const first = battle.querySelector<HTMLButtonElement>('.tactics-turn-strip button');
+          if (first) {
+            event.preventDefault();
+            first.focus();
+            return;
+          }
+        }
+        if (event.code === 'KeyM') return;
+      }
+    }
     event.preventDefault();
     if (!event.repeat) {
       this.pressed.add(event.code);

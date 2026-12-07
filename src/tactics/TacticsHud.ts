@@ -6,6 +6,8 @@
 
 import * as THREE from 'three';
 import './escort.css';
+import { TurnOrder } from './TurnOrder';
+import './battle-header.css';
 import type { EscortCue } from './TacticsGrid';
 import type { TacticsSkillDef, TacticsUnit } from './TacticsTypes';
 
@@ -32,6 +34,7 @@ export interface TacticsHudState {
   linkGauge: number;
   linkBurstMode: boolean;
   turnQueue: TacticsUnit[];
+  units: TacticsUnit[];
   currentUnit: TacticsUnit | null;
   isPlayerTurn: boolean;
   hasMoved: boolean;
@@ -59,10 +62,12 @@ const _proj = new THREE.Vector3();
 
 export class TacticsHud {
   private readonly root: HTMLDivElement;
-  private readonly turnStrip: HTMLDivElement;
+  private readonly turnOrder: TurnOrder;
+  private readonly unitRing: HTMLDivElement;
   private readonly spRow: HTMLDivElement;
   private readonly linkRow: HTMLDivElement;
   private readonly roundLabel: HTMLSpanElement;
+  private readonly chapterName: HTMLElement;
   private readonly weatherLabel: HTMLSpanElement;
   private readonly wardenWarning: HTMLDivElement;
   private readonly escortCard: HTMLDivElement;
@@ -83,16 +88,19 @@ export class TacticsHud {
     this.root.innerHTML = `
       <div class="tactics-top-bar">
         <div class="tactics-top-left">
-          <span class="tactics-round-badge">ROUND 1</span>
+          <div class="battle-chapter">
+            <span class="battle-round"></span>
+            <strong class="battle-chapter-name"></strong>
+          </div>
           <span class="tactics-weather-note hidden">细雨天气 · 雷系技能伤害 +15%</span>
           <div class="tactics-sp-row" title="全队共享战技点 (SP)：普攻 +1，战技消耗 1~3"></div>
           <div class="tactics-link-row" title="连携奥义条：夹击/背刺/地形机关/破防快速充能，满 100% 可释放不耗回合的「星陨连携」[V]"></div>
         </div>
-        <div class="tactics-turn-strip"></div>
+        <div class="tactics-turn-strip" role="group" aria-label="预计行动顺序"></div>
         <div class="tactics-top-right">
-          <button type="button" class="mute-badge hud-btn tac-map-btn">星图 [TAB]</button>
-          <button type="button" class="mute-badge hud-btn tac-equip-btn">装备 [C]</button>
-          <button type="button" class="mute-badge hud-btn tac-mute-btn">SFX</button>
+          <button type="button" class="mute-badge hud-btn tac-map-btn" title="星图 [Tab]">星图</button>
+          <button type="button" class="mute-badge hud-btn tac-equip-btn" title="装备 [C]">装备</button>
+          <button type="button" class="mute-badge hud-btn tac-mute-btn" title="切换音效">音效</button>
         </div>
         <div class="tac-warden-warning" role="status" hidden></div>
         <div class="tac-escort-card" hidden>
@@ -103,7 +111,7 @@ export class TacticsHud {
       </div>
 
       <div class="tactics-phase-banner hidden"></div>
-      <div class="tactics-overhead-layer"></div>
+      <div class="tactics-overhead-layer"><div class="tactics-unit-ring" aria-hidden="true" hidden></div></div>
 
       <div class="tactics-bottom-dock">
         <div class="tactics-unit-card"></div>
@@ -114,10 +122,12 @@ export class TacticsHud {
       </div>
     `;
 
-    this.turnStrip = this.root.querySelector('.tactics-turn-strip')!;
+    this.turnOrder = new TurnOrder(this.root.querySelector('.tactics-turn-strip')!);
+    this.unitRing = this.root.querySelector('.tactics-unit-ring')!;
     this.spRow = this.root.querySelector('.tactics-sp-row')!;
     this.linkRow = this.root.querySelector('.tactics-link-row')!;
-    this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
+    this.roundLabel = this.root.querySelector('.battle-round')!;
+    this.chapterName = this.root.querySelector('.battle-chapter-name')!;
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
     this.wardenWarning = this.root.querySelector('.tac-warden-warning')!;
     this.escortCard = this.root.querySelector('.tac-escort-card')!;
@@ -150,7 +160,11 @@ export class TacticsHud {
     this.root.classList.toggle('hidden', !s.active);
     if (!s.active) return;
 
-    this.roundLabel.textContent = `${s.chapterTitle} · R${s.round}`;
+    const parts = s.chapterTitle.split(' · ');
+    const name = parts.pop() ?? s.chapterTitle;
+    const round = [...parts, `第 ${s.round} 轮`].join(' · ');
+    if (this.roundLabel.textContent !== round) this.roundLabel.textContent = round;
+    if (this.chapterName.textContent !== name) this.chapterName.textContent = name;
     this.wardenWarning.hidden = !s.chargingWardenUid;
     if (s.chargingWardenUid) {
       const text = s.releasingWarden ? '守卫重击落下' : '守卫已举剑 · 下次行动击中斜纹格';
@@ -183,23 +197,7 @@ export class TacticsHud {
       <span class="link-num">${linkReady ? 'MAX [V]' : `${linkPct}%`}</span>
     `;
 
-    // CTB Turn Queue
-    this.turnStrip.innerHTML = s.turnQueue
-      .slice(0, 8)
-      .map((u, idx) => {
-        const isNow = idx === 0;
-        const charged = s.chargingWardenUid === u.uid && s.turnQueue.findIndex(unit => unit.uid === u.uid) === idx;
-        const avatar = u.portrait
-          ? `<img src="${u.portrait}" alt="${u.name}" />`
-          : `<span class="turn-glyph" style="background:${u.accentColor}">${u.name.slice(0, 1)}</span>`;
-        return `
-          <div class="turn-chip ${u.team} ${isNow ? 'now' : ''} ${u.broken ? 'broken' : ''}" title="${u.name} (HP ${Math.ceil(u.hp)}/${u.maxHp})">
-            <div class="turn-avatar">${avatar}</div>
-            <div class="turn-name">${charged ? '重击' : u.name}</div>
-          </div>
-        `;
-      })
-      .join('');
+    this.turnOrder.render(s.turnQueue, s.units, s.chargingWardenUid, s.releasingWarden);
 
     // Banner
     if (s.bannerText) {
@@ -317,6 +315,8 @@ export class TacticsHud {
   /** Projects miniature HP / Shield / Stagger bars above every live unit on the 3D board. */
   updateOverhead(units: TacticsUnit[], activeUid: string | null, camera: THREE.Camera, worldMatrix: THREE.Matrix4): void {
     const aliveIds = new Set<string>();
+    const inspectedUid = this.turnOrder.inspectedUid;
+    let ringVisible = false;
     for (const u of units) {
       if (u.dead) continue;
       aliveIds.add(u.uid);
@@ -333,6 +333,14 @@ export class TacticsHud {
         this.unitBars.set(u.uid, el);
       }
 
+      const inspected = inspectedUid === u.uid;
+      el.classList.toggle('is-inspected', inspected);
+      if (inspected) {
+        _proj.copy(u.visual.root.position).applyMatrix4(worldMatrix).project(camera);
+        ringVisible = Math.abs(_proj.z) <= 1;
+        this.unitRing.style.left = `${(_proj.x + 1) * 50}%`;
+        this.unitRing.style.top = `${(1 - _proj.y) * 50}%`;
+      }
       const headY = u.isBoss ? 3.5 : 2.15;
       _proj.copy(u.visual.root.position).setY(headY).applyMatrix4(worldMatrix).project(camera);
       if (_proj.z > 1) {
@@ -345,7 +353,8 @@ export class TacticsHud {
       el.classList.toggle('active', u.uid === activeUid);
 
       const nameEl = el.querySelector('.tub-name')!;
-      nameEl.textContent = u.name;
+      const suffix = this.turnOrder.suffix(u.uid);
+      nameEl.textContent = suffix ? `${u.name} · ${suffix}` : u.name;
       const tagsEl = el.querySelector('.tub-tags')!;
       const tags: string[] = [];
       if (u.broken) tags.push('BREAK');
@@ -368,6 +377,7 @@ export class TacticsHud {
       }
     }
 
+    this.unitRing.hidden = !ringVisible;
     for (const [uid, el] of this.unitBars) {
       if (!aliveIds.has(uid)) {
         el.remove();
@@ -377,6 +387,8 @@ export class TacticsHud {
   }
 
   clearOverhead(): void {
+    this.turnOrder.clear();
+    this.unitRing.hidden = true;
     for (const el of this.unitBars.values()) el.remove();
     this.unitBars.clear();
   }

@@ -1,0 +1,75 @@
+.battle-chapter {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 5px 12px 6px;
+  border-left: 2px solid #d3b079;
+  background: linear-gradient(90deg, #161b29f2 40%, #171c29c7);
+  white-space: nowrap;
+}
+
+.battle-round, .tac-escort-progress {
+  color: #e6c997;
+  font: 600 10px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .08em;
+}
+
+.battle-chapter-name {
+  color: #f7edda;
+  font: 700 17px/1.3 "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: .06em;
+}
+
+.tactics-top-right {
+  margin-inline-end: 52px;
+}
+
+.tactics-top-right .hud-btn, body:has(.tactics-hud:not(.hidden)) .dev-toggle {
+  min-height: 28px;
+  border: 1px solid #7e7465;
+  background: #151c27ec;
+  color: #f1e7d6;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  padding: 3px 7px;
+}
+
+body:has(.tactics-hud:not(.hidden)) .dev-panel {
+  top: max(12px, env(safe-area-inset-top));
+}
+
+body:has(.tactics-hud:not(.hidden)) .dev-toggle {
+  font-size: 10px;
+  padding-inline: 4px;
+}
+
+body:has(.tactics-hud:not(.hidden)):not(:has(.dev-toggle.active)) #fps {
+  display: none;
+}
+
+.tactics-top-right .hud-btn:is(:hover, :focus-visible) {
+  color: #fff6d5;
+  outline: 1px solid #e5c488;
+}
+
+.tactics-top-bar .tac-escort-card, .tactics-top-bar .tac-warden-warning {
+  font-family: system-ui, sans-serif;
+  box-shadow: 0 2px 9px #10121a44;
+}
+
+.tactics-top-bar .tac-escort-card {
+  background: linear-gradient(110deg, #161c29f5, #202737ec);
+  padding: 7px 11px 8px;
+  border-left-width: 2px;
+}
+
+.tac-escort-card strong { font-size: 13px; }
+
+@media (max-width: 620px), (max-height: 520px) {
+  .battle-chapter { padding: 3px 7px; gap: 0; }
+  .battle-chapter-name { font-size: 14px; }
+  .tactics-top-right { margin-inline-end: 43px; }
+  .tactics-top-right .hud-btn { padding-inline: 5px; }
+  .tactics-top-bar .tac-escort-card { padding: 4px 8px; gap: 1px 8px; }
+  .tactics-top-bar .tac-escort-control { font-size: 10px; }
+}
