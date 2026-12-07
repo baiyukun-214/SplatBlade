@@ -278,6 +278,7 @@ export class TacticsEngine {
   }
 
   private clearBattle(): void {
+    this.deps.combatVfx.cancelTacticsBolt();
     this.walkAnim = null;
     this.waitCallback = null;
     this.waitTimer = 0;
@@ -956,9 +957,10 @@ export class TacticsEngine {
 
   private executeSkill(caster: TacticsUnit, sk: TacticsSkillDef, targetTile: GridCoord, onComplete: () => void): void {
     this.phase = 'animating';
+    const boltTarget = sk.vfx === 'arcane_bolt' ? this.getUnitAt(targetTile.gx, targetTile.gz) : null;
     if (caster.team === 'player') {
-      if (sk.spCost === 0) this.sp = Math.min(this.maxSp, this.sp + 1);
-      else this.sp = Math.max(0, this.sp - sk.spCost);
+      if (sk.spCost > 0) this.sp = Math.max(0, this.sp - sk.spCost);
+      else if (sk.vfx !== 'arcane_bolt') this.sp = Math.min(this.maxSp, this.sp + 1);
     }
 
     // Face target
@@ -1018,7 +1020,7 @@ export class TacticsEngine {
         const crit = (isBack && !!sk.backstabCrit) || Math.random() * 100 < caster.critChance;
         const dmg = this.estimateDamage(caster, target, sk, crit);
         const label = isBack && sk.backstabCrit ? '背刺必暴 ' : '';
-        const hitFrom = sk.vfx === 'slash' || sk.vfx === 'frost_burst'
+        const hitFrom = sk.vfx === 'slash' || sk.vfx === 'frost_burst' || sk.vfx === 'arcane_bolt'
           ? caster.visual.root.getWorldPosition(new THREE.Vector3()) : undefined;
         this.applyDamage(target, dmg, sk.staggerDmg, crit, label, hitFrom);
         if (caster.team === 'player' && sk.id !== LINK_BURST_SKILL.id) {
@@ -1124,6 +1126,33 @@ export class TacticsEngine {
           this.deps.combatVfx.spawnGroundSlamBurst(castWorldPos, 1.05);
           applyEffects();
           break;
+        case 'arcane_bolt': {
+          if (!boltTarget || caster.dead || this.getUnitAt(targetTile.gx, targetTile.gz) !== boltTarget) {
+            onComplete();
+            break;
+          }
+          const vfx = this.deps.combatVfx;
+          const casterRoot = caster.visual.root;
+          const victimRoot = boltTarget.visual.root;
+          const socket = caster.visual.hdGlb?.sockets.cast;
+          const head = boltTarget.visual.hdGlb?.sockets.head;
+          const origin = socket ? socket.getWorldPosition(new THREE.Vector3()) : casterRoot.localToWorld(new THREE.Vector3(0, 1.2, 0));
+          const impact = head
+            ? victimRoot.getWorldPosition(new THREE.Vector3()).lerp(head.getWorldPosition(new THREE.Vector3()), .76)
+            : victimRoot.localToWorld(new THREE.Vector3(0, 1.1, 0));
+          vfx.triggerTacticsBolt(vfx.group.worldToLocal(origin), vfx.group.worldToLocal(impact), sk.accentColor ?? '#7be0ff', () => {
+            if (!this.active || this.phase !== 'animating' || this.currentUnit !== caster) return false;
+            if (caster.dead || this.getUnitAt(targetTile.gx, targetTile.gz) !== boltTarget) {
+              onComplete();
+              return false;
+            }
+            if (caster.team === 'player' && sk.spCost === 0) this.sp = Math.min(this.maxSp, this.sp + 1);
+            applyEffects();
+            this.syncHud();
+            return true;
+          });
+          break;
+        }
         case 'heal':
           this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [castWorldPos], false);
           applyEffects();
@@ -1686,6 +1715,7 @@ export class TacticsEngine {
       }
 
       // The release samples the sockets of the drawing displayed on this tick.
+      this.deps.combatVfx.advanceTacticsBolt(dt);
       if (pending && pending === this.waitCallback) {
         this.waitTimer -= dt;
         if (this.waitTimer <= Number.EPSILON) {

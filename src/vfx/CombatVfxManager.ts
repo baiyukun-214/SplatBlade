@@ -65,6 +65,11 @@ export class CombatVfxManager {
   readonly group = new THREE.Group();
 
   private readonly meshEffects = new CombatMeshEffects(this.group);
+  private tacticsBolt: {
+    elapsed: number; duration: number;
+    visual: ReturnType<CombatMeshEffects['bolt']>;
+    arrive: () => void;
+  } | null = null;
   private readonly billboards: PixelFxBillboard[] = [];
   private readonly telegraphs: TelegraphLike[] = [];
   private readonly tornadoes: ActiveTornado[] = [];
@@ -80,7 +85,7 @@ export class CombatVfxManager {
   ) {}
 
   get meshEffectsActive(): boolean {
-    return this.meshEffects.active;
+    return this.tacticsBolt !== null || this.meshEffects.active;
   }
 
   /** Hero sword slash (combo 1/2/3), centered accurately in front of the knight. */
@@ -493,6 +498,39 @@ export class CombatVfxManager {
 
   // ---- Pinpoint Per-Tile Tactical SRPG VFX Choreography -------------------
 
+  triggerTacticsBolt(origin: THREE.Vector3, target: THREE.Vector3, color: string, onImpact: () => boolean): void {
+    this.cancelTacticsBolt();
+    this.tacticsBolt = {
+      elapsed: 0,
+      duration: THREE.MathUtils.clamp(origin.distanceTo(target) / 14, .17, .5),
+      visual: this.meshEffects.bolt(origin, target, color),
+      arrive: () => {
+        if (!onImpact()) return;
+        this.meshEffects.hit(target, color, false);
+        this.audio.playCrit();
+        this.cb.onHitstop(.032);
+        this.cb.onShake(.18, .12);
+      },
+    };
+  }
+
+  advanceTacticsBolt(dt: number): void {
+    const bolt = this.tacticsBolt;
+    if (!bolt || dt <= 0) return;
+    bolt.elapsed += dt;
+    const progress = Math.min(1, (bolt.elapsed + Number.EPSILON) / bolt.duration);
+    bolt.visual.draw(progress);
+    if (progress === 1) {
+      this.cancelTacticsBolt();
+      bolt.arrive();
+    }
+  }
+
+  cancelTacticsBolt(): void {
+    this.tacticsBolt?.visual.dispose();
+    this.tacticsBolt = null;
+  }
+
   /** Exact-tile melee slash centered right on the target tile (zero drift). */
   triggerTacticsSlash(
     targetTilePos: THREE.Vector3,
@@ -854,6 +892,7 @@ export class CombatVfxManager {
   }
 
   clear(): void {
+    this.cancelTacticsBolt();
     this.meshEffects.clear();
     this.scheduled.length = 0;
     for (const bb of this.billboards) {

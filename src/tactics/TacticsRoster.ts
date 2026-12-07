@@ -149,7 +149,7 @@ export const HERO_ROSTER: Record<string, UnitBlueprint> = {
         aoeSize: 0,
         power: 0.95,
         staggerDmg: 16,
-        vfx: 'parry',
+        vfx: 'arcane_bolt',
         accentColor: '#7be0ff',
       },
       {

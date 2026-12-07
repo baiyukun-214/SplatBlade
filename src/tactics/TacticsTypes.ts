@@ -28,6 +28,7 @@ export type SkillVfxKind =
   | 'meteor'
   | 'slam'
   | 'parry'
+  | 'arcane_bolt'
   | 'heal'
   | 'shield'
   | 'frost_burst'

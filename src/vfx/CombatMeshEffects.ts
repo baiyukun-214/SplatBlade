@@ -143,6 +143,44 @@ export class CombatMeshEffects {
     this.add(spark, strong ? 0.48 : 0.34, (progress) => { spark.material.uniforms.uProgress.value = progress; });
   }
 
+  bolt(from: THREE.Vector3, to: THREE.Vector3, color: string) {
+    const root = new THREE.Group();
+    const direction = to.clone().sub(from);
+    const distance = direction.length();
+    const crest = Math.min(.44, distance * .09);
+    const tangent = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    // Each diamond follows the same low arc. The tail grows out of the staff.
+    for (let i = 0; i < 3; i++) {
+      const shard = new THREE.Mesh(
+        new THREE.OctahedronGeometry(.14 - i * .032),
+        new THREE.MeshBasicMaterial({ color: i === 0 ? '#f3ffff' : color, toneMapped: false }),
+      );
+      shard.scale.y = i === 0 ? 1.5 : 1.9;
+      root.add(shard);
+    }
+    this.group.add(root);
+    const draw = (progress: number) => {
+      root.children.forEach((shard, i) => {
+        const t = Math.max(0, progress - i * .25 / Math.max(.3, distance));
+        shard.visible = i === 0 || t > 0;
+        shard.position.lerpVectors(from, to, t);
+        shard.position.y += 4 * crest * t * (1 - t);
+        tangent.copy(direction);
+        tangent.y += 4 * crest * (1 - 2 * t);
+        if (tangent.lengthSq() > 0) shard.quaternion.setFromUnitVectors(up, tangent.normalize());
+      });
+    };
+    draw(0);
+    return { draw, dispose: () => {
+      root.removeFromParent();
+      for (const shard of root.children as THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial>[]) {
+        shard.geometry.dispose();
+        shard.material.dispose();
+      }
+    } };
+  }
+
   rune(position: THREE.Vector3, element: Element, duration: number, scale = 1): void {
     const shape = this.makeRune(ELEMENTS[element].color, ELEMENTS[element].radius * scale, true);
     shape.position.copy(position);
