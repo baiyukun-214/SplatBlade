@@ -102,7 +102,7 @@ export class CombatVfxManager {
 
     const palette = customPalette ?? SLASH_PALETTE;
     const color = palette.at(-2) ?? '#ecc453';
-    this.meshEffects.slash(pos, facing, color, comboStep === 3, comboStep === 2, sockets);
+    if (!sockets?.drawnBladeArc) this.meshEffects.slash(pos, facing, color, comboStep === 3, comboStep === 2, sockets);
     if (hitPos) {
       const impact = hitPos.clone();
       impact.y += 1.2;
@@ -508,8 +508,20 @@ export class CombatVfxManager {
     const flip = facing.dot(camRight) < 0;
 
     const color = (palette ?? SLASH_PALETTE).at(-2) ?? '#ecc453';
+    const impact = targetTilePos.clone().setY(targetTilePos.y + 1.17);
+    if (sockets?.drawnBladeArc && sockets.weaponTip) {
+      // The pixel blade carries its own sweep. Side-on strikes spark at the
+      // edge of the blade; depth-facing strikes still land on the victim.
+      const tip = this.group.worldToLocal(sockets.weaponTip.getWorldPosition(new THREE.Vector3()));
+      impact.add(tip.sub(impact).clampLength(0, .46));
+      this.meshEffects.hit(impact, color, strong);
+      this.audio.playSlash();
+      this.cb.onHitstop(strong ? .06 : .043);
+      this.cb.onShake(strong ? .52 : .21, .15);
+      return;
+    }
     this.meshEffects.slash(pos, facing, color, strong, false, sockets);
-    this.meshEffects.hit(targetTilePos.clone().setY(targetTilePos.y + 1.17), color, strong);
+    this.meshEffects.hit(impact, color, strong);
 
     const spark = new PixelFxBillboard(critHitMod, targetTilePos.clone().setY(1.35), {
       worldPerPixel: strong ? 0.034 : 0.026,

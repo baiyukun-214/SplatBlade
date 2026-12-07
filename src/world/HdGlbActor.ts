@@ -102,6 +102,7 @@ function addWeaponTip(weapon: THREE.Object3D | undefined, axis: 'y' | 'z' = 'y')
 }
 
 export interface ActorSockets {
+  readonly drawnBladeArc?: boolean;
   readonly weaponBase?: THREE.Object3D;
   readonly weaponTip?: THREE.Object3D;
   readonly offhandBase?: THREE.Object3D;
@@ -189,7 +190,7 @@ export interface HdGlbActor {
   readonly sockets: ActorSockets;
   readonly assetSource: 'override' | 'bundled' | 'rig' | 'illustration';
   readonly isExternalOverride: boolean;
-  playPose(pose: ActorPose, forceRestart?: boolean): void;
+  playPose(pose: ActorPose, forceRestart?: boolean, hitFromWorld?: THREE.Vector3): void;
   setGaze(worldTarget: THREE.Vector3 | null): void;
   update(dt: number): void;
   dispose(): void;

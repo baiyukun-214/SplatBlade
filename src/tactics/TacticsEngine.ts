@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { AudioSynth } from '../core/AudioSynth';
 import { settings } from '../settings';
+import { TACTICS_CAST_RELEASE_SECONDS, TACTICS_MELEE_CONTACT_SECONDS } from '../render/Hd2dSpriteActor';
 import type { GameProgress } from '../story/GameProgress';
 import type { CharacterId } from '../story/StoryData';
 import type { CombatVfxManager } from '../vfx/CombatVfxManager';
@@ -964,7 +965,8 @@ export class TacticsEngine {
     }
 
     caster.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
-    caster.visual.hdGlb?.playPose('attack', true);
+    const isSpellcaster = caster.blueprintId === 'lyra' || caster.blueprintId === 'caster';
+    caster.visual.hdGlb?.playPose(isSpellcaster ? 'cast' : 'attack', true);
     const aoeTiles = this.grid.getSkillAoe({ gx: caster.gx, gz: caster.gz }, targetTile, sk.shape, sk.aoeSize);
     const castWorldPos = this.grid.gridToWorld(targetTile.gx, targetTile.gz);
     this.actionFocusPos.copy(castWorldPos);
@@ -1000,7 +1002,9 @@ export class TacticsEngine {
         const crit = (isBack && !!sk.backstabCrit) || Math.random() * 100 < caster.critChance;
         const dmg = this.estimateDamage(caster, target, sk, crit);
         const label = isBack && sk.backstabCrit ? '背刺必暴 ' : '';
-        this.applyDamage(target, dmg, sk.staggerDmg, crit, label);
+        const hitFrom = sk.vfx === 'slash' || sk.vfx === 'frost_burst'
+          ? caster.visual.root.getWorldPosition(new THREE.Vector3()) : undefined;
+        this.applyDamage(target, dmg, sk.staggerDmg, crit, label, hitFrom);
         if (caster.team === 'player' && sk.id !== LINK_BURST_SKILL.id) {
           this.addLinkGauge(isBack && sk.backstabCrit ? 20 : 10);
         }
@@ -1040,14 +1044,16 @@ export class TacticsEngine {
           this.faceTowards(ally, victim.gx, victim.gz);
           ally.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
           ally.visual.hdGlb?.playPose('attack', true);
-          const fDir = victim.visual.root.position.clone().sub(ally.visual.root.position).setY(0).normalize();
-          this.deps.combatVfx.triggerSlash(
-            ally.visual.root.position, fDir, this.deps.camera, 3, victim.visual.root.position, ally.slashPalette, ally.visual.hdGlb?.sockets,
-          );
-          const fDmg = Math.round(ally.atk * 0.72 * (victim.broken ? 1.8 : 1.0));
-          this.applyDamage(victim, fDmg, 18, true, `夹击(${ally.name}) `);
-          if (ally.team === 'player') this.addLinkGauge(30);
-          this.scheduleAfter(0.42, onComplete);
+          this.scheduleAfter(TACTICS_MELEE_CONTACT_SECONDS, () => {
+            const fDir = victim.visual.root.position.clone().sub(ally.visual.root.position).setY(0).normalize();
+            this.deps.combatVfx.triggerSlash(
+              ally.visual.root.position, fDir, this.deps.camera, 3, victim.visual.root.position, ally.slashPalette, ally.visual.hdGlb?.sockets,
+            );
+            const fDmg = Math.round(ally.atk * 0.72 * (victim.broken ? 1.8 : 1.0));
+            this.applyDamage(victim, fDmg, 18, true, `夹击(${ally.name}) `, ally.visual.root.getWorldPosition(new THREE.Vector3()));
+            if (ally.team === 'player') this.addLinkGauge(30);
+            this.scheduleAfter(0.42, onComplete);
+          });
         });
       } else {
         this.scheduleAfter(0.45, onComplete);
@@ -1062,56 +1068,66 @@ export class TacticsEngine {
       })
       .map((t) => this.grid.gridToWorld(t.gx, t.gz));
 
-    switch (sk.vfx) {
-      case 'slash':
-        this.deps.combatVfx.triggerTacticsSlash(castWorldPos, dir, this.deps.camera, caster.slashPalette, sk.spCost > 0, caster.visual.hdGlb?.sockets);
-        applyEffects();
-        break;
-      case 'frost_burst':
-        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, false, caster.visual.hdGlb?.sockets);
-        applyEffects();
-        break;
-      case 'frost_exec':
-        this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, true, caster.visual.hdGlb?.sockets);
-        this.scheduleAfter(0.45, applyEffects);
-        break;
-      case 'lightning':
-        this.deps.combatVfx.triggerTileLightningLine(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
-        break;
-      case 'chain_lightning':
-        this.deps.combatVfx.triggerTileChainLightning(hitTilePositions.length ? hitTilePositions : aoeWorldPositions.slice(0, 4), applyEffects);
-        break;
-      case 'fire_tornado':
-        this.deps.combatVfx.triggerTacticsTornado(castWorldPos, applyEffects);
-        break;
-      case 'flame_pillar':
-        this.deps.combatVfx.triggerTileFlamePillars(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
-        break;
-      case 'quake_pillars': {
-        const ringPositions = aoeWorldPositions.filter((p) => p.distanceToSquared(casterWorldPos) > 0.25);
-        this.deps.combatVfx.spawnGroundSlamBurst(casterWorldPos, 1.15);
-        this.deps.combatVfx.triggerTileFlamePillars(ringPositions.length ? ringPositions : [casterWorldPos], applyEffects);
-        break;
+    const release = () => {
+      switch (sk.vfx) {
+        case 'slash':
+        case 'frost_burst':
+          if (sk.vfx === 'frost_burst') {
+            this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, false, caster.visual.hdGlb?.sockets);
+          } else {
+            this.deps.combatVfx.triggerTacticsSlash(castWorldPos, dir, this.deps.camera, caster.slashPalette, sk.spCost > 0, caster.visual.hdGlb?.sockets);
+          }
+          applyEffects();
+          break;
+        case 'frost_exec':
+          this.deps.combatVfx.triggerFrostBurst(castWorldPos, dir, this.deps.camera, true, caster.visual.hdGlb?.sockets);
+          this.scheduleAfter(0.45, applyEffects);
+          break;
+        case 'lightning':
+          this.deps.combatVfx.triggerTileLightningLine(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
+          break;
+        case 'chain_lightning':
+          this.deps.combatVfx.triggerTileChainLightning(hitTilePositions.length ? hitTilePositions : aoeWorldPositions.slice(0, 4), applyEffects);
+          break;
+        case 'fire_tornado':
+          this.deps.combatVfx.triggerTacticsTornado(castWorldPos, applyEffects);
+          break;
+        case 'flame_pillar':
+          this.deps.combatVfx.triggerTileFlamePillars(aoeWorldPositions.length ? aoeWorldPositions : [castWorldPos], applyEffects);
+          break;
+        case 'quake_pillars': {
+          const ringPositions = aoeWorldPositions.filter((p) => p.distanceToSquared(casterWorldPos) > 0.25);
+          this.deps.combatVfx.spawnGroundSlamBurst(casterWorldPos, 1.15);
+          this.deps.combatVfx.triggerTileFlamePillars(ringPositions.length ? ringPositions : [casterWorldPos], applyEffects);
+          break;
+        }
+        case 'meteor':
+          this.deps.combatVfx.triggerStarfallMeteor(castWorldPos, applyEffects);
+          break;
+        case 'slam':
+          this.deps.combatVfx.spawnGroundSlamBurst(castWorldPos, 1.05);
+          applyEffects();
+          break;
+        case 'heal':
+          this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [castWorldPos], false);
+          applyEffects();
+          break;
+        case 'shield':
+          this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [casterWorldPos], true);
+          applyEffects();
+          break;
+        default:
+          this.deps.combatVfx.triggerParry(castWorldPos);
+          applyEffects();
+          break;
       }
-      case 'meteor':
-        this.deps.combatVfx.triggerStarfallMeteor(castWorldPos, applyEffects);
-        break;
-      case 'slam':
-        this.deps.combatVfx.spawnGroundSlamBurst(castWorldPos, 1.05);
-        applyEffects();
-        break;
-      case 'heal':
-        this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [castWorldPos], false);
-        applyEffects();
-        break;
-      case 'shield':
-        this.deps.combatVfx.triggerHealAura(hitTilePositions.length ? hitTilePositions : [casterWorldPos], true);
-        applyEffects();
-        break;
-      default:
-        this.deps.combatVfx.triggerParry(castWorldPos);
-        applyEffects();
-        break;
+    };
+    if (isSpellcaster) {
+      this.scheduleAfter(TACTICS_CAST_RELEASE_SECONDS, release);
+    } else if (sk.vfx === 'slash' || sk.vfx === 'frost_burst' || sk.vfx === 'slam') {
+      this.scheduleAfter(TACTICS_MELEE_CONTACT_SECONDS, release);
+    } else {
+      release();
     }
   }
 
@@ -1167,7 +1183,7 @@ export class TacticsEngine {
     return Math.max(1, Math.round(raw));
   }
 
-  private applyDamage(target: TacticsUnit, amount: number, staggerDmg: number, isCrit: boolean, prefix = ''): void {
+  private applyDamage(target: TacticsUnit, amount: number, staggerDmg: number, isCrit: boolean, prefix = '', hitFrom?: THREE.Vector3): void {
     if (target.dead) return;
     let rem = amount;
     if (target.shield > 0) {
@@ -1177,6 +1193,13 @@ export class TacticsEngine {
     }
     target.hp = Math.max(0, target.hp - rem);
     target.hitFlash = 0.25;
+    if (target.hp > 0 && rem > 0) {
+      const actor = target.visual.hdGlb;
+      if (actor) {
+        actor.flashUniform.value = 1;
+        actor.playPose('react', true, hitFrom);
+      }
+    }
 
     if (target.team === 'player') {
       this.hitsTaken++;
@@ -1565,6 +1588,7 @@ export class TacticsEngine {
         }
       }
 
+      const pending = this.walkAnim ? null : this.waitCallback;
       if (this.walkAnim) {
         const w = this.walkAnim;
         w.segT += dt * 4.8;
@@ -1593,13 +1617,6 @@ export class TacticsEngine {
         } else {
           w.unit.visual.root.position.lerpVectors(a, b, w.segT);
         }
-      } else if (this.waitCallback) {
-        this.waitTimer -= dt;
-        if (this.waitTimer <= 0) {
-          const cb = this.waitCallback;
-          this.waitCallback = null;
-          cb();
-        }
       }
 
       for (const u of this.units) {
@@ -1616,6 +1633,15 @@ export class TacticsEngine {
           }
           u.visual.rig?.update(t);
           u.visual.updateProcedural?.(t, moving, u.hitFlash);
+        }
+      }
+
+      // The release samples the sockets of the drawing displayed on this tick.
+      if (pending && pending === this.waitCallback) {
+        this.waitTimer -= dt;
+        if (this.waitTimer <= Number.EPSILON) {
+          this.waitCallback = null;
+          pending();
         }
       }
     }

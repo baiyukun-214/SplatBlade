@@ -2,6 +2,7 @@
 
 人物绘制
 六名同伴及遗迹守卫取自本项目已有的角色原画。场景用图经过抠图、去边和脚底定位。对白用图经过裁切与背景分离。米娅沿用了莱拉原画的造型笔触，重新处理了身形、配色和腕巾。
+艾什、莱拉和遗迹守卫的战斗图集沿用角色原画，分层调整姿势、补绘遮挡并对齐每帧的脚底和武器位置。
 
 Border woodland and timbers
 Forest Floor, Leafy Grass and Weathered Planks, Poly Haven. CC0. Cropped, graded and converted to WebP.
@@ -26,5 +27,6 @@ bridge/registrar.png — data/core/images/units/human-magi/mage+female.png, reco
 cast/grunt.webp — data/core/images/units/undead-skeletal/revenant/revenant.png
 cast/caster.webp — data/core/images/units/undead-necromancers/lich.png
 cast/brute.webp — data/core/images/units/undead-skeletal/draug.png
+motion/grunt.png — data/core/images/units/undead-skeletal/revenant/ (revenant.png, revenant-attack-1.png through revenant-attack-10.png, revenant-defend-1.png and revenant-defend-2.png)
 
 Adaptations for SplatBlade include cropping, removal of baked shadows, resampling, conversion to WebP and in-game grading. These adaptations of Wesnoth art carry the same GPL-2.0-or-later license.

@@ -18,12 +18,44 @@ const DRAWINGS: Record<string, Drawing> = {
   mia:   { grip: [.6,.48], tip: [.65,.50], head: [.5,.83] },
 };
 const ALIASES: Record<string, string> = { patrol: 'grunt', boss_warden: 'boss', boss_silas: 'silas' };
+// Frame marks are pixel coordinates from the top left. All strips use the same
+// ground pivot and pixels per standing height so extending a blade never moves a foot.
+const CELL_WIDTH = 160, CELL_HEIGHT = 112, GROUND_Y = 101, STANDING_HEIGHT = 80;
+interface MotionSheet {
+  drawnBladeArc?: boolean;
+  frames: Drawing[];
+  clips: Partial<Record<ActorPose, [frameIndex: number, untilSeconds: number][]>>;
+}
+const sheets = import.meta.glob<MotionSheet>('./motion/*.json', { eager: true, import: 'default' });
 const loader = new THREE.TextureLoader();
-const textures = new Map<string, { pending: Promise<THREE.Texture>; users: number }>();
+interface Artwork { texture: THREE.Texture; sheet?: MotionSheet }
+const textures = new Map<string, { pending: Promise<Artwork>; users: number }>();
 const actors = new Set<Hd2dSpriteActor>();
 const world = new THREE.Vector3(), right = new THREE.Vector3(), forward = new THREE.Vector3();
 const parentRotation = new THREE.Quaternion(), view = new THREE.Euler(0, 0, 0, 'YXZ');
 const durations: Partial<Record<ActorPose, number>> = { attack: .57, cast: .88, draw: .64, react: .42, dash: .45 };
+
+export const TACTICS_MELEE_CONTACT_SECONDS = .15;
+export const TACTICS_CAST_RELEASE_SECONDS = .28;
+
+// Held poses in illustration space. The contact drawing starts on the damage beat.
+interface CombatFrame { until: number; reach: number; lift: number; angle: number }
+const combatFrames: Partial<Record<ActorPose, CombatFrame[]>> = {
+  attack: [
+    { until: .06, reach: -.035, lift: -.012, angle: .045 },
+    { until: TACTICS_MELEE_CONTACT_SECONDS, reach: -.08, lift: -.03, angle: .11 },
+    { until: .23, reach: .13, lift: -.018, angle: -.16 },
+    { until: .32, reach: .09, lift: -.025, angle: -.12 },
+    { until: .42, reach: .045, lift: -.013, angle: -.06 },
+    { until: .51, reach: .014, lift: -.005, angle: -.02 },
+  ],
+  react: [
+    { until: .085, reach: -.095, lift: .01, angle: .15 },
+    { until: .18, reach: -.06, lift: -.014, angle: .09 },
+    { until: .29, reach: -.025, lift: -.015, angle: .035 },
+    { until: .37, reach: -.008, lift: -.005, angle: .012 },
+  ],
+};
 
 export function frameIllustratedActors(camera: THREE.PerspectiveCamera, night: number, wet: boolean): void {
   right.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -34,27 +66,42 @@ export function frameIllustratedActors(camera: THREE.PerspectiveCamera, night: n
   }
 }
 
+async function loadArtwork(id: string): Promise<Artwork> {
+  const sheet = sheets['./motion/' + id + '.json'];
+  if (sheet) {
+    try {
+      const texture = await loader.loadAsync('/art/motion/' + id + '.png');
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.magFilter = texture.minFilter = THREE.NearestFilter;
+      texture.generateMipmaps = false;
+      return { texture, sheet };
+    } catch {
+      // Older/offline asset caches can still display the original illustration.
+    }
+  }
+  const texture = await loader.loadAsync('/art/cast/' + id + '.webp');
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return { texture };
+}
+
 export async function loadIllustratedActor(name: string, height: number): Promise<HdGlbActor | null> {
   const id = ALIASES[name] ?? name;
   const drawing = DRAWINGS[id];
   if (!drawing) return null;
   let entry = textures.get(id);
   if (!entry) {
-    const pending = loader.loadAsync('/art/cast/' + id + '.webp').then(texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 4;
-      return texture;
-    });
-    textures.set(id, entry = { pending, users: 0 });
+    textures.set(id, entry = { pending: loadArtwork(id), users: 0 });
   }
   entry.users++;
   const release = () => {
     if (--entry.users !== 0) return;
     textures.delete(id);
-    void entry.pending.then(texture => texture.dispose(), () => {});
+    void entry.pending.then(art => art.texture.dispose(), () => {});
   };
   try {
-    return new Hd2dSpriteActor(id, await entry.pending, height, drawing, release);
+    const { texture, sheet } = await entry.pending;
+    return new Hd2dSpriteActor(id, texture, height, drawing, release, sheet);
   } catch {
     release();
     return null;
@@ -72,21 +119,24 @@ class Hd2dSpriteActor implements HdGlbActor {
   private readonly artwork: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly contact: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private readonly base: THREE.BufferAttribute;
-  private readonly uvMarks: [THREE.Object3D, Mark][] = [];
+  private readonly uvMarks: [THREE.Object3D, Mark, keyof Drawing | undefined][] = [];
   private readonly gaze = new THREE.Vector3();
+  private readonly recoil = new THREE.Vector3();
   private watching = false;
   private pose: ActorPose = 'idle';
   private elapsed = 0;
   private time = 0;
   private facing = 1;
   private readonly width: number;
+  private frameIndex = -1;
 
-  constructor(id: string, texture: THREE.Texture, private readonly height: number, drawing: Drawing, private readonly release: () => void) {
+  constructor(id: string, texture: THREE.Texture, private readonly height: number, drawing: Drawing, private readonly release: () => void, private readonly sheet?: MotionSheet) {
     this.root.name = 'Illustrated ' + id;
     const image = texture.image as HTMLImageElement;
-    this.width = height * image.naturalWidth / image.naturalHeight;
-    const geometry = new THREE.PlaneGeometry(this.width, height, 16, 18);
-    geometry.translate(0, height / 2, 0);
+    this.width = sheet ? height * CELL_WIDTH / STANDING_HEIGHT : height * image.naturalWidth / image.naturalHeight;
+    const planeHeight = sheet ? height * CELL_HEIGHT / STANDING_HEIGHT : height;
+    const geometry = new THREE.PlaneGeometry(this.width, planeHeight, 16, 18);
+    geometry.translate(0, sheet ? height * (GROUND_Y - CELL_HEIGHT / 2) / STANDING_HEIGHT : height / 2, 0);
     this.base = geometry.getAttribute('position').clone() as THREE.BufferAttribute;
     const material = new THREE.MeshBasicMaterial({ map: texture, alphaTest: .44, side: THREE.DoubleSide });
     material.onBeforeCompile = shader => {
@@ -108,23 +158,32 @@ class Hd2dSpriteActor implements HdGlbActor {
     this.root.add(this.contact);
     this.frame.add(this.artwork);
     this.root.add(this.frame);
-    const mark = (uv: Mark) => {
+    const mark = (uv: Mark, key?: keyof Drawing) => {
       const anchor = new THREE.Object3D();
       this.frame.add(anchor);
-      this.uvMarks.push([anchor, uv]);
+      this.uvMarks.push([anchor, uv, key]);
       return anchor;
     };
-    const weaponBase = mark(drawing.grip), weaponTip = mark(drawing.tip);
-    this.sockets = { head: mark(drawing.head), weaponBase, weaponTip, cast: weaponTip,
+    const weaponBase = mark(drawing.grip, 'grip'), weaponTip = mark(drawing.tip, 'tip');
+    this.sockets = { drawnBladeArc: sheet?.drawnBladeArc, head: mark(drawing.head, 'head'), weaponBase, weaponTip, cast: weaponTip,
       offhandBase: drawing.offhand && mark(drawing.offhand), offhandTip: drawing.offhand && mark([drawing.offhand[0]+.12,drawing.offhand[1]-.1]) };
     this.update(0);
     actors.add(this);
   }
 
-  playPose(next: ActorPose, restart = false): void {
+  playPose(next: ActorPose, restart = false, hitFromWorld?: THREE.Vector3): void {
     if (this.pose === next && !restart) return;
     this.pose = next;
     this.elapsed = 0;
+    this.recoil.set(0, 0, 0);
+    this.frame.position.set(0, 0, 0);
+    if (next === 'react' && hitFromWorld) {
+      // Recoil only the picture. Its owning unit keeps its grid cell and guard facing.
+      this.root.worldToLocal(this.recoil.copy(hitFromWorld));
+      this.recoil.y = 0;
+      this.recoil.normalize().multiplyScalar(-this.height * .13);
+    }
+    if (this.sheet?.clips[next]) this.update(0);
   }
 
   setGaze(target: THREE.Vector3 | null): void {
@@ -150,16 +209,44 @@ class Hd2dSpriteActor implements HdGlbActor {
   update(dt: number): void {
     this.time += dt;
     this.elapsed += dt;
+    if (this.pose === 'react') {
+      this.frame.position.copy(this.recoil).multiplyScalar(Math.max(0, 1 - this.elapsed / .24) ** 2);
+    }
     const duration = durations[this.pose];
     if (duration && this.elapsed >= duration) this.playPose('idle');
+    const clip = this.sheet?.clips[this.pose];
+    const frameIndex = clip?.find(([, until]) => this.elapsed + Number.EPSILON < until)?.[0] ?? 0;
+    const frameChanged = this.frameIndex !== frameIndex;
+    if (this.sheet && frameChanged) {
+      const uv = this.artwork.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) {
+        const cellU = this.base.getX(i) / this.width + .5;
+        uv.setX(i, (frameIndex + cellU) / this.sheet.frames.length);
+      }
+      uv.needsUpdate = true;
+      this.frameIndex = frameIndex;
+    }
+    // Authored frames have their own footing, weight shift and weapon silhouette.
+    if (clip && this.sheet) {
+      if (frameChanged || this.geometryDeformed) {
+        const coords = this.artwork.geometry.getAttribute('position') as THREE.BufferAttribute;
+        coords.copyArray(this.base.array);
+        coords.needsUpdate = true;
+        this.geometryDeformed = false;
+      }
+      this.placeDrawnSockets(this.sheet.frames[frameIndex]);
+      return;
+    }
     const moving = this.pose === 'run' || this.pose === 'walk' || this.pose === 'backstep';
     const stride = moving ? Math.sin(this.time * (this.pose === 'run' ? 13 : 8)) : 0;
     const beat = duration ? Math.sin(Math.PI * Math.min(1,this.elapsed / duration)) : 0;
-    const swing = this.pose === 'attack' ? -Math.sin(2*Math.PI*this.elapsed/.57)*beat*.23
-      : this.pose === 'react' ? -.13*beat : this.pose === 'dash' ? .18*beat : this.pose === 'draw' ? -.07*beat : 0;
+    const swing = this.pose === 'dash' ? .18*beat : this.pose === 'draw' ? -.07*beat : 0;
     const lift = this.pose === 'cast' ? .07*beat : 0;
     const breath = Math.sin(this.time*2.6)*.007;
     const fall = this.pose === 'dead' ? Math.min(1,this.elapsed/.5) : 0;
+    const frame = combatFrames[this.pose]?.find(frame => this.elapsed < frame.until);
+    const sin = frame ? Math.sin(frame.angle) : 0;
+    const cos = frame ? Math.cos(frame.angle) : 1;
     const coords = this.artwork.geometry.getAttribute('position') as THREE.BufferAttribute;
     const place = (x: number, y: number, out: THREE.Vector3) => {
       const leg = 1 - THREE.MathUtils.smoothstep(y, .03,.46);
@@ -167,14 +254,37 @@ class Hd2dSpriteActor implements HdGlbActor {
       const step = leg * stride * side;
       const nx = x + swing*y*y + step*.052 + fall*y*.40;
       const ny = y*(1 + breath + lift - fall*.75) + Math.max(0,step)*.063 + Math.abs(stride)*.018;
-      return out.set(nx*this.width, ny*this.height, 0);
+      out.set(nx*this.width, ny*this.height, 0);
+      if (frame) {
+        const upperBody = 1 - leg;
+        const localX = x * this.width;
+        const localY = (y - .46) * this.height;
+        out.x += upperBody * ((cos - 1) * localX - sin * localY + frame.reach * this.height);
+        out.y += upperBody * (sin * localX + (cos - 1) * localY + frame.lift * this.height);
+      }
+      return out;
     };
     for (let i=0; i<coords.count; i++) {
       place(this.base.getX(i)/this.width, this.base.getY(i)/this.height, world);
       coords.setXYZ(i,world.x,world.y,0);
     }
     coords.needsUpdate = true;
-    for (const [anchor, uv] of this.uvMarks) place(uv[0]-.5, uv[1], anchor.position);
+    this.geometryDeformed = true;
+    for (const [anchor, uv, key] of this.uvMarks) {
+      const pixel = key && this.sheet?.frames[0][key];
+      if (pixel) place(pixel[0]/CELL_WIDTH-.5, (GROUND_Y-pixel[1])/STANDING_HEIGHT, anchor.position);
+      else place(uv[0]-.5, uv[1], anchor.position);
+    }
+  }
+
+  private geometryDeformed = false;
+
+  private placeDrawnSockets(frame: Drawing): void {
+    const scale = this.height / STANDING_HEIGHT;
+    for (const [anchor, , key] of this.uvMarks) {
+      const pixel = key && frame[key];
+      if (pixel) anchor.position.set((pixel[0] - CELL_WIDTH/2)*scale, (GROUND_Y - pixel[1])*scale, 0);
+    }
   }
 
   dispose(): void {
