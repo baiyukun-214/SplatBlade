@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BRIDGE_X, FORD_X, RIVER_HALF_WIDTH, RIVER_Z, riverCenterZ } from './BorderCrossing';
 
 /** The same riverbanks carry the interactive scene and its subsequent tactical board. */
@@ -30,12 +31,17 @@ export class BorderBridgeSet {
     const positions = banks.getAttribute('position');
     const colors: number[] = [];
     const grassCover: number[] = [];
-    const nearWater = new THREE.Color(0x5c655f), dry = new THREE.Color(0xe6d4ab);
+    const nearWater = new THREE.Color(0x889da2), dry = new THREE.Color(0xd6d0bd);
+    const morningShade = new THREE.Color(0x8296a6);
     const shade = new THREE.Color();
     for (let i=0; i<positions.count; i++) {
       const x = positions.getX(i), z = positions.getZ(i);
       const fromRiver = z - riverCenterZ(x);
-      const shore = THREE.MathUtils.smoothstep(Math.abs(fromRiver), RIVER_HALF_WIDTH - .38, RIVER_HALF_WIDTH + .29);
+      // Small gravel spits scallop the shoreline between the two established crossings.
+      const shoreNoise = .25 * Math.sin(x * .87) + .12 * Math.sin(x * 2.12 + Math.sign(fromRiver));
+      const awayFromCrossing = THREE.MathUtils.smoothstep(Math.min(Math.abs(x - BRIDGE_X), Math.abs(x - FORD_X)), .9, 2.2);
+      const shoreDist = Math.abs(fromRiver) + shoreNoise * awayFromCrossing;
+      const shore = THREE.MathUtils.smoothstep(shoreDist, RIVER_HALF_WIDTH - .38, RIVER_HALF_WIDTH + .29);
       const bridgeTrack = Math.abs(x - BRIDGE_X - Math.max(fromRiver - 1.4, 0) * .39 - .19 * Math.sin(z));
       const fordTrack = Math.abs(x - FORD_X - Math.sin(fromRiver * .55) * .34);
       const track = Math.min(bridgeTrack, fordTrack * 1.65 + Math.max(0, Math.abs(fromRiver) - 4.6) * .65);
@@ -43,6 +49,9 @@ export class BorderBridgeSet {
       grassCover.push(shore * cover);
       positions.setY(i, -.61 + shore*.56 + Math.cos(x*1.7+z)*.025);
       shade.copy(nearWater).lerp(dry, shore);
+      const sun = x * .76 + z * .48 + Math.sin(z * .7) * .45;
+      const shadow = THREE.MathUtils.smoothstep(Math.sin(sun * .55) + .42 * Math.sin(sun * 1.1 + z * .13), -.3, 1);
+      shade.lerp(morningShade, .10 + .47 * shadow + .14 * THREE.MathUtils.smoothstep(-z, 3, 9));
       colors.push(shade.r,shade.g,shade.b);
     }
     banks.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
@@ -55,7 +64,9 @@ export class BorderBridgeSet {
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n meadowWeight = grassCover;');
       shader.fragmentShader = 'uniform sampler2D meadowMap; varying float meadowWeight;\n' +
         shader.fragmentShader.replace('#include <map_fragment>',
-          'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(meadowMap, vMapUv * .71), meadowWeight);');
+          `vec3 turf = mix(texture2D(map, vMapUv).rgb, texture2D(meadowMap, vMapUv * .71).rgb, meadowWeight);
+           float value = dot(turf, vec3(.25,.58,.17));
+           diffuseColor.rgb *= mix(vec3(value * .61, value * .90, value * .89), turf, .68) + vec3(.028,.047,.044);`);
     };
     const ground = new THREE.Mesh(banks,soil);
     ground.receiveShadow = true;
@@ -69,7 +80,7 @@ export class BorderBridgeSet {
     const water = new THREE.ShaderMaterial({
       uniforms: {
         t: this.flow, bed: { value: earth }, bank: { value: texture('valley') },
-        fordX: { value: FORD_X },
+        fordX: { value: FORD_X }, bridgeX: { value: BRIDGE_X },
       },
       vertexShader: `
         varying vec2 p;
@@ -82,7 +93,7 @@ export class BorderBridgeSet {
       fragmentShader: `
         varying vec2 p;
         varying float across;
-        uniform float t, fordX;
+        uniform float t, fordX, bridgeX;
         uniform sampler2D bed, bank;
         void main(){
           vec2 drift = vec2(sin(p.x*.93+p.y*1.7-t*.55), cos(p.x*1.37-p.y*1.8-t*.8));
@@ -90,12 +101,17 @@ export class BorderBridgeSet {
           float edge = smoothstep(.38, .78, abs(across));
           vec3 gravel = texture2D(bed,p*.36+drift*.012).rgb;
           vec3 reflection = texture2D(bank,vec2(fract(p.x*.023+.38+drift.x*.009),.46+drift.y*.065)).rgb;
-          vec3 deep = vec3(.026,.074,.091) + reflection*.19;
-          vec3 shallows = vec3(.047,.103,.099) + gravel*vec3(.46,.44,.33);
+          vec3 deep = vec3(.022,.094,.105) + reflection*.13;
+          vec3 shallows = vec3(.087,.165,.145) + gravel*vec3(.38,.37,.30);
           vec3 c = mix(deep, shallows, max(ford*.92, edge*.72));
           float ripple = sin(p.y*21. + p.x*2.2 + drift.x*2.6 + t*1.65);
           float broken = smoothstep(.13,.34,gravel.g);
-          c += vec3(.070,.107,.105) * smoothstep(.90,1.,ripple) * broken * (.15 + ford*.55 + edge*.18);
+          c += vec3(.100,.145,.125) * smoothstep(.84,1.,ripple) * (.16 + broken*.7) * (.40 + ford*.55 + edge*.20);
+          // Broken crests travel around the two submerged timber piers.
+          vec2 wake = vec2((abs(p.x - bridgeX) - .76) * .82, p.y - 1.9);
+          float wakeRadius = length(wake);
+          float crest = smoothstep(.74,.97,cos(wakeRadius * 27. - t * 2.6));
+          c += vec3(.13,.18,.16) * crest * (1. - smoothstep(.22,.94,wakeRadius)) * smoothstep(.40,.67,abs(p.x - bridgeX));
           gl_FragColor = vec4(c,1.);
         }`,
     });
@@ -103,6 +119,8 @@ export class BorderBridgeSet {
     river.position.y = -.23;
     this.group.add(river);
     this.makeFord(earth);
+    this.makeGateRuins(earth);
+    this.makeShingle();
     const panorama = texture('valley');
     panorama.wrapS = THREE.MirroredRepeatWrapping;
     panorama.repeat.x = 6;
@@ -111,7 +129,7 @@ export class BorderBridgeSet {
     const hills = new THREE.Mesh(backdrop,paint);
     hills.position.y = 9.5;
     this.group.add(hills);
-    const woods = ['oak','rowan','snag'].map(name => new THREE.SpriteMaterial({ map: texture(name), color: 0xa0afb2, alphaTest: .44, transparent: false }));
+    const woods = ['oak','rowan','snag'].map(name => new THREE.SpriteMaterial({ map: texture(name), color: 0x95a3b7, alphaTest: .44, transparent: false }));
     const landmark = (material: THREE.SpriteMaterial, x: number, z: number, width: number, height: number) => {
       const sprite = new THREE.Sprite(material);
       sprite.center.set(.5, .04);
@@ -165,6 +183,92 @@ export class BorderBridgeSet {
     }
     this.geometry.push(banks, waterGeo, backdrop);
     this.surfaces.push(soil, water, paint, ...woods);
+  }
+
+  private makeGateRuins(rockMap: THREE.Texture): void {
+    const masonry = new RoundedBoxGeometry(1, 1, 1, 1, .065);
+    const normals = masonry.getAttribute('normal');
+    const tones: number[] = [];
+    for (let i = 0; i < normals.count; i++) {
+      const light = .56 + .30 * normals.getY(i) - .17 * normals.getX(i) + .06 * normals.getZ(i);
+      tones.push(light, light, light);
+    }
+    masonry.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.rockMap = { value: rockMap };
+      shader.vertexShader = 'varying vec3 blockPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nblockPos = (instanceMatrix * vec4(position, 1.)).xyz;');
+      shader.fragmentShader = 'uniform sampler2D rockMap; varying vec3 blockPos;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float grain = texture2D(rockMap, blockPos.xy * .037 + blockPos.zy * .068).g;
+        diffuseColor.rgb *= .74 + min(.60, grain * 1.7);
+        float moss = (1. - smoothstep(.08, .88, blockPos.y)) * smoothstep(.12, .26, grain);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.65,.89,.59), moss);`);
+    };
+    const blocks = new THREE.InstancedMesh(masonry, material, 64);
+    const pose = new THREE.Object3D(), tint = new THREE.Color();
+    let count = 0;
+    const stone = (x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0, tilt = 0) => {
+      pose.position.set(x, y + h / 2, z);
+      pose.scale.set(w, h, d);
+      pose.rotation.set(0, yaw, tilt);
+      pose.updateMatrix();
+      blocks.setMatrixAt(count, pose.matrix);
+      const value = .72 + (count % 5) * .055;
+      blocks.setColorAt(count++, tint.setRGB(value * .24, value * .28, value * .26));
+    };
+    // Fragments of the old border gate stand beyond the playable north bank.
+    for (const side of [-1, 1]) {
+      const x = side * 3.85, z = -11.3 + (side === -1 ? .2 : -.35);
+      stone(x, -.07, z, 1.58, .30, 1.33);
+      stone(x, .23, z, 1.24, .19, 1.09);
+      const courses = side < 0 ? 5 : 3;
+      for (let i = 0; i < courses; i++) {
+        const seam = i % 2 ? .16 : -.09;
+        stone(x - .31 + seam / 2, .42 + i * .36, z, .57 + seam, .33, .97, .012 * Math.sin(i));
+        stone(x + .30 + seam / 2, .42 + i * .36, z, .55 - seam, .335, 1.0, -.018 * Math.cos(i));
+      }
+      stone(x - side * .12, .42 + courses * .36, z, 1.12, .20, 1.17, side * .08);
+      if (side === -1) {
+        stone(x + .39, 2.42, z, .66, .42, .88, .06, -.21);
+        stone(x + .63, 2.78, z, .62, .43, .82, -.08, -.49);
+      }
+      stone(x + side * .91, 0, z - .2, .83, .48, .89, side * .10);
+      stone(x + side * 1.73, 0, z - .35, .86, .39, .80, side * .13);
+      stone(x + side * .96, .47, z - .19, .79, .32, .80, side * .18);
+    }
+    blocks.name = 'Broken border gate';
+    blocks.count = count;
+    this.group.add(blocks);
+    this.geometry.push(masonry);
+    this.surfaces.push(material);
+  }
+
+  private makeShingle(): void {
+    const geometry = new THREE.DodecahedronGeometry(1);
+    const material = new THREE.MeshLambertMaterial({ color: 0x68716c, flatShading: true });
+    const stones = new THREE.InstancedMesh(geometry, material, 160);
+    const pose = new THREE.Object3D(), tint = new THREE.Color();
+    let count = 0;
+    for (let i = 0; i < 160; i++) {
+      // Leave openings where the feet actually reach the bridge and ford.
+      const x = ((i * 43) % 163 - 81) * .19;
+      if (Math.min(Math.abs(x - BRIDGE_X), Math.abs(x - FORD_X)) < 1.05) continue;
+      const side = i % 2 ? 1 : -1;
+      const z = riverCenterZ(x) + side * (.83 + ((i * 7) % 11) * .044);
+      const size = .09 + (i % 9) * .027;
+      pose.position.set(x, -.25 + (size - .1) * .14, z);
+      pose.rotation.set(.13 * i, i * 2.24, .27);
+      pose.scale.set(size * 1.55, size * .61, size);
+      pose.updateMatrix();
+      stones.setMatrixAt(count, pose.matrix);
+      const shade = .56 + (i % 7) * .065;
+      stones.setColorAt(count++, tint.setRGB(shade * .91, shade, shade * .98));
+    }
+    stones.count = count;
+    stones.name = 'Shingle along the waterline';
+    this.group.add(stones);
+    this.geometry.push(geometry);
+    this.surfaces.push(material);
   }
 
   private makeFord(riverbed: THREE.Texture): void {

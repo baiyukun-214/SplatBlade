@@ -16,6 +16,7 @@ const BRIDGE_LENGTH = TACTICAL_TILE_SIZE * 2;
 const INTERACT_RADIUS = 2.15;
 const MIA_START = new THREE.Vector3(BRIDGE_X, .14, CHOICE_Z - BRIDGE_LENGTH);
 const MIA_LANDING_Z = CHOICE_Z + TACTICAL_TILE_SIZE;
+const MIA_RAIL_OFFSET = -.53;
 
 interface Site {
   route: PrologueRoute;
@@ -45,6 +46,8 @@ export class PrologueInterlude {
   private escortCue: EscortCue | null = null;
   private cueTime = 0;
   private readonly cuePivot = new THREE.Group();
+  private readonly pennant = new THREE.Group();
+  private breeze = 0;
   private active: PrologueRoute | null = null;
   private playable = false;
   private dressingVisible = false;
@@ -119,7 +122,7 @@ export class PrologueInterlude {
   }
 
   private makeBridgeGate(root: THREE.Group): void {
-    const timber = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xffe5bc });
+    const timber = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xd5bb9d });
     const upright = new THREE.MeshBasicMaterial({ map: this.postMap, color: 0xe5c19a });
     const post = new RoundedBoxGeometry(.17,2.08,.19,2,.017);
     const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.24,.18,.24,2,.022),timber);
@@ -136,7 +139,7 @@ export class PrologueInterlude {
     const plankCount = 16;
     const spacing = BRIDGE_LENGTH / plankCount;
     const planks = new THREE.InstancedMesh(
-      new RoundedBoxGeometry(1.78, .09, spacing - .018, 1, .012),
+      new RoundedBoxGeometry(1.78, .14, spacing - .020, 1, .012),
       timber,
       plankCount,
     );
@@ -145,47 +148,83 @@ export class PrologueInterlude {
     const transform = new THREE.Object3D();
     const grain = new THREE.Color();
     for (let i = 0; i < plankCount; i++) {
-      transform.position.set(Math.sin(i * 2.7) * .02, .095, -(i + .5) * spacing);
+      transform.position.set(Math.sin(i * 2.7) * .025, .07, -(i + .5) * spacing);
       transform.rotation.y = Math.sin(i * 2.1) * 0.019;
       transform.updateMatrix();
       planks.setMatrixAt(i, transform.matrix);
-      const finish = .87 + ((i * 7) % 12) * .027;
-      planks.setColorAt(i, grain.setRGB(finish, finish * .96, finish * .89));
+      const wet = Math.sin(Math.PI * (i + .5) / plankCount);
+      const finish = .87 + ((i * 7) % 12) * .027 - wet * .22;
+      planks.setColorAt(i, grain.setRGB(finish, finish * (.95 + wet*.08), finish * (.89 + wet*.22)));
     }
     root.add(planks);
 
-    const nails = new THREE.InstancedMesh(new THREE.CylinderGeometry(.055,.066,.015,6),
+    const nails = new THREE.InstancedMesh(new THREE.CylinderGeometry(.070,.076,.022,6),
       new THREE.MeshBasicMaterial({color: 0xf4e9ca}), plankCount);
     for (let i = 0; i < plankCount; i++) {
-      transform.position.set(i % 2 ? -.21 : .21, .145, -(i + .5) * spacing);
+      transform.position.set(i % 2 ? .21 : .35, .15, -(i + .5) * spacing);
       transform.rotation.set(0,0,0);
       transform.updateMatrix();
       nails.setMatrixAt(i, transform.matrix);
     }
     root.add(nails);
 
-    const ropeMaterial = new THREE.MeshBasicMaterial({ color: 0xbea17c });
-    const postGeometry = new RoundedBoxGeometry(.095, .63, .107, 2, .018);
+    const ropeMaterial = new THREE.MeshBasicMaterial({ color: 0xc6aa80 });
+    const postGeometry = new RoundedBoxGeometry(.13, 1.27, .14, 2, .018);
     const postDepths = [-.12, -1.28, -2.52, -BRIDGE_LENGTH + .12];
-    const joist = new THREE.BoxGeometry(.16,.22,BRIDGE_LENGTH + .12);
+    const joist = new THREE.BoxGeometry(.18,.35,BRIDGE_LENGTH + .12);
     for (const x of [-.91, .91]) {
       const beam = new THREE.Mesh(joist, upright);
-      beam.position.set(x * .80, -.04, -BRIDGE_LENGTH / 2);
+      beam.position.set(x * .88, -.11, -BRIDGE_LENGTH / 2);
       root.add(beam);
       const knots: THREE.Vector3[] = [];
       for (const z of postDepths) {
         if (knots.length) {
           const previous = knots[knots.length - 1];
-          knots.push(new THREE.Vector3(x, .48, (z + previous.z) / 2));
+          knots.push(new THREE.Vector3(x, .66, (z + previous.z) / 2));
         }
-        knots.push(new THREE.Vector3(x, .60, z));
+        knots.push(new THREE.Vector3(x, .82, z));
         const post = new THREE.Mesh(postGeometry, upright);
-        post.position.set(x, 0.33, z);
+        post.position.set(x, .25, z);
         root.add(post);
       }
       const line = new THREE.CatmullRomCurve3(knots);
-      root.add(new THREE.Mesh(new THREE.TubeGeometry(line, 36, .033, 6, false), ropeMaterial));
+      root.add(new THREE.Mesh(new THREE.TubeGeometry(line, 36, .043, 6, false), ropeMaterial));
     }
+    this.makeLandingMarker(root, upright);
+  }
+
+  private makeLandingMarker(root: THREE.Group, wood: THREE.Material): void {
+    const marker = new THREE.Group();
+    marker.name = 'South bank pennant and ferry lamp';
+    marker.position.set(1.02, 0, MIA_LANDING_Z - CHOICE_Z);
+    root.add(marker);
+    const iron = new THREE.MeshBasicMaterial({ color: 0x423d44 });
+    const oak = new THREE.Mesh(new RoundedBoxGeometry(.14, 1.84, .14, 1, .018), wood);
+    oak.position.y = .90;
+    marker.add(oak);
+    this.pennant.position.set(.06, 1.76, 0);
+    // The free edge is cut into two uneven points. Fold bands remain legible at battle scale.
+    const cloth = new THREE.BufferGeometry();
+    const folds = [
+      [0,0,0, 0,-.48,.015, .37,-.43,.11,  0,0,0, .37,-.43,.11, .37,-.06,.11],
+      [.37,-.06,.11, .37,-.43,.11, .65,-.45,.041,  .37,-.06,.11, .65,-.45,.041, .60,-.08,.045],
+      [.60,-.08,.045, .65,-.45,.041, .86,-.49,-.045, .60,-.08,.045, .68,-.26,.015, .93,-.12,-.06],
+    ];
+    cloth.setAttribute('position',new THREE.Float32BufferAttribute(folds.flat(2),3));
+    const shades = [0xece5ce,0xc7bea8,0xded5be].map(hex => new THREE.Color(hex));
+    cloth.setAttribute('color',new THREE.Float32BufferAttribute(shades.flatMap(c => Array.from({ length: 6 }, () => c.toArray()).flat()),3));
+    this.pennant.add(new THREE.Mesh(cloth, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    marker.add(this.pennant);
+
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(.47,.065,.075), iron);
+    bracket.position.set(-.18, 1.19, 0);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(.115,.145,.28,6), new THREE.MeshBasicMaterial({ color: 0xffce79 }));
+    lamp.position.set(-.37,.96,0);
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(.20,.17,6), iron);
+    hood.position.set(-.37,1.14,0);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(.157,.11,.07,6), iron);
+    foot.position.set(-.37,.80,0);
+    marker.add(bracket, lamp, hood, foot);
   }
 
   private makeOrders(root: THREE.Group): void {
@@ -238,13 +277,15 @@ export class PrologueInterlude {
   private loadMia(): void {
     if (this.miaLoadStarted) return;
     this.miaLoadStarted = true;
-    void tryLoadHdGlbActor('mia', 1.23).then((actor) => {
+    void tryLoadHdGlbActor('mia', 1.58).then((actor) => {
       if (!actor) return;
       if (this.disposed) {
         actor.dispose();
         return;
       }
       this.cuePivot.add(actor.root);
+      // Her painted hand is on the right. The parent faces south, toward the white flag.
+      actor.root.position.x = MIA_RAIL_OFFSET;
       this.miaActor = actor;
       if (this.stepProgress < 1) actor.playPose('walk');
     });
@@ -286,6 +327,7 @@ export class PrologueInterlude {
     this.mia.visible = !this.battleVisible;
     this.mia.position.copy(MIA_START);
     this.mia.rotation.y = Math.PI;
+    this.miaActor?.root.position.set(MIA_RAIL_OFFSET, 0, 0);
     this.miaActor?.playPose('idle');
   }
 
@@ -309,7 +351,10 @@ export class PrologueInterlude {
     const z = gz * TACTICAL_TILE_SIZE;
     this.stepTo.set(gx * TACTICAL_TILE_SIZE, this.bridgeHeight(z), z);
     this.stepProgress = moving && !this.reducedMotion.matches ? 0 : 1;
-    if (this.stepProgress === 1) this.mia.position.copy(this.stepTo);
+    if (this.stepProgress === 1) {
+      this.mia.position.copy(this.stepTo);
+      this.miaActor?.root.position.set(MIA_RAIL_OFFSET, 0, 0);
+    }
     this.miaActor?.playPose(this.stepProgress < 1 ? 'walk' : 'idle');
   }
 
@@ -322,11 +367,18 @@ export class PrologueInterlude {
     this.stepProgress = 1;
     this.mia.position.set(BRIDGE_X, 0, MIA_LANDING_Z);
     this.mia.rotation.y = Math.PI * 0.78;
+    this.miaActor?.root.position.set(MIA_RAIL_OFFSET, 0, 0);
     this.miaActor?.playPose('idle');
   }
 
   updateDressing(dt: number): void {
-    if (!this.group.visible || !this.mia.visible || this.disposed) return;
+    if (!this.group.visible || this.disposed) return;
+    if (!this.reducedMotion.matches) {
+      this.breeze += dt;
+      this.pennant.rotation.y = -.27 + .17 * Math.sin(this.breeze * 2.7);
+      this.pennant.rotation.z = .035 * Math.sin(this.breeze * 1.8);
+    }
+    if (!this.mia.visible) return;
     this.miaActor?.update(dt);
     if (this.escortCue && !this.reducedMotion.matches) {
       this.cueTime = Math.min(.4, this.cueTime + dt);
@@ -346,6 +398,12 @@ export class PrologueInterlude {
     this.stepProgress = this.reducedMotion.matches ? 1 : Math.min(1, this.stepProgress + dt / ESCORT_STEP_SECONDS);
     this.mia.position.lerpVectors(this.stepFrom, this.stepTo, this.stepProgress);
     this.mia.position.y = this.bridgeHeight(this.mia.position.z);
+    if (this.miaActor) {
+      // A careful step away from the line of posts, a small dip, then recover a grip.
+      const shift = Math.sin(Math.PI * this.stepProgress);
+      this.miaActor.root.position.x = MIA_RAIL_OFFSET + shift * .12;
+      this.miaActor.root.position.y = -shift * .04;
+    }
     if (this.stepProgress === 1) this.miaActor?.playPose('idle');
   }
 
