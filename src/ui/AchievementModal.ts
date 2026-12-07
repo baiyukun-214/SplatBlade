@@ -11,6 +11,7 @@ const ACH_PIXEL_ICONS: Readonly<Record<string, string>> = {
   ach_act2: 'silas_frostblade',
   ach_finale: 'ach_finale',
   ach_memorial: 'starlight_oath_ring',
+  ach_rain_memorial: 'starlight_oath_ring',
   ach_forge_commission: 'ach_perfect_forge',
   ach_wild_treasure: 'ach_wild_treasure',
   ach_perfect_meal: 'frost_soup',

@@ -73,17 +73,22 @@ export class InteriorManager {
     id: InteriorId,
     timeOfDay: TimeOfDay,
     openedChests: readonly string[],
-  ): Promise<InteriorSpec> {
+  ): Promise<InteriorSpec | null> {
     const token = ++this.loadToken;
     this.leave();
+    this.loadToken = token;
 
     const spec = INTERIOR_SPECS[id];
     let arena = this.dioCache.get(id);
     if (!arena) {
-      arena = await loadArena(`/models/interiors/${id}.dio`);
-      this.dioCache.set(id, arena);
+      try {
+        arena = await loadArena(`/models/interiors/${id}.dio`);
+        this.dioCache.set(id, arena);
+      } catch {
+        return null;
+      }
     }
-    if (token !== this.loadToken) return spec;
+    if (token !== this.loadToken) return null;
 
     this.activeId = id;
     this.activeArena = arena;
@@ -92,10 +97,12 @@ export class InteriorManager {
 
     this.buildMarkers(spec, openedChests);
     await this.spawnNpcs(spec, timeOfDay, token);
+    if (token !== this.loadToken) return null;
     return spec;
   }
 
   leave(): void {
+    this.loadToken++;
     if (this.activeArena) {
       this.group.remove(this.activeArena.mesh);
       this.activeArena = null;
@@ -104,6 +111,7 @@ export class InteriorManager {
       entry.actor.dispose();
     }
     this.activeNpcs = [];
+    this.npcGroup.clear();
     this.clearMarkers();
     this.activeId = null;
     this.group.visible = false;
@@ -182,36 +190,54 @@ export class InteriorManager {
       return { kind: 'exit', prompt: `按 [F] 或点击 · 离开「${spec.name}」返回晨星王都` };
     }
 
+    let nearestNpc: { entry: ActiveNpcEntry; d: number } | null = null;
     for (const entry of this.activeNpcs) {
       if (!entry.actor.root.visible) continue;
-      if (Math.hypot(playerPos.x - entry.spec.x, playerPos.z - entry.spec.z) < 2.2) {
-        return {
-          kind: 'npc',
-          npc: entry.spec,
-          prompt: `按 [F] 或点击 · 与「${entry.spec.name}（${entry.spec.role}）」交谈`,
-        };
+      const d = Math.hypot(playerPos.x - entry.spec.x, playerPos.z - entry.spec.z);
+      if (d < 2.2 && (!nearestNpc || d < nearestNpc.d)) {
+        nearestNpc = { entry, d };
       }
     }
+    if (nearestNpc) {
+      const npc = nearestNpc.entry.spec;
+      return {
+        kind: 'npc',
+        npc,
+        prompt: `按 [F] 或点击 · 与「${npc.name}（${npc.role}）」交谈`,
+      };
+    }
 
+    let nearestChest: { chest: InteriorChestSpec; d: number } | null = null;
     for (const chest of spec.chests) {
       if (openedChests.includes(chest.id)) continue;
-      if (Math.hypot(playerPos.x - chest.x, playerPos.z - chest.z) < 2.15) {
-        return {
-          kind: 'chest',
-          chest,
-          prompt: `按 [F] 或点击 · 开启「${chest.name}」`,
-        };
+      const d = Math.hypot(playerPos.x - chest.x, playerPos.z - chest.z);
+      if (d < 2.15 && (!nearestChest || d < nearestChest.d)) {
+        nearestChest = { chest, d };
       }
     }
+    if (nearestChest) {
+      const chest = nearestChest.chest;
+      return {
+        kind: 'chest',
+        chest,
+        prompt: `按 [F] 或点击 · 开启「${chest.name}」`,
+      };
+    }
 
+    let nearestEgg: { egg: InteriorEasterEggSpec; d: number } | null = null;
     for (const egg of spec.easterEggs) {
-      if (Math.hypot(playerPos.x - egg.x, playerPos.z - egg.z) < 2.05) {
-        return {
-          kind: 'easter_egg',
-          egg,
-          prompt: `按 [F] 或点击 · 调查「${egg.name}」`,
-        };
+      const d = Math.hypot(playerPos.x - egg.x, playerPos.z - egg.z);
+      if (d < 2.05 && (!nearestEgg || d < nearestEgg.d)) {
+        nearestEgg = { egg, d };
       }
+    }
+    if (nearestEgg) {
+      const egg = nearestEgg.egg;
+      return {
+        kind: 'easter_egg',
+        egg,
+        prompt: `按 [F] 或点击 · 调查「${egg.name}」`,
+      };
     }
 
     return null;

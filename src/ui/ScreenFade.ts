@@ -2,9 +2,11 @@ const HALF_DURATION = 0.19;
 
 export class ScreenFade {
   private readonly layer = document.createElement('div');
-  private changeScene: (() => void) | null = null;
+  private changeScene: (() => void | Promise<void>) | null = null;
   private elapsed = 0;
   private running = false;
+  private waiting = false;
+  private disposed = false;
 
   constructor() {
     this.layer.className = 'district-fade';
@@ -17,9 +19,10 @@ export class ScreenFade {
     return this.running;
   }
 
-  start(changeScene: () => void): void {
-    if (this.running) return;
+  start(changeScene: () => void | Promise<void>): void {
+    if (this.running || this.disposed) return;
     this.running = true;
+    this.waiting = false;
     this.elapsed = 0;
     this.changeScene = changeScene;
     this.layer.style.opacity = '0';
@@ -27,12 +30,29 @@ export class ScreenFade {
   }
 
   update(dt: number): void {
+    if (!this.running) return;
+    if (this.waiting) {
+      this.layer.style.opacity = '1';
+      return;
+    }
     this.elapsed += dt;
     if (this.changeScene && this.elapsed >= HALF_DURATION) {
       const changeScene = this.changeScene;
       this.changeScene = null;
       this.elapsed = HALF_DURATION;
-      changeScene();
+      try {
+        const result = changeScene();
+        if (result && typeof (result as Promise<void>).then === 'function') {
+          this.waiting = true;
+          this.layer.style.opacity = '1';
+          void Promise.resolve(result).finally(() => {
+            if (!this.disposed) this.waiting = false;
+          });
+          return;
+        }
+      } catch (err) {
+        console.error(err);
+      }
     }
     const opacity = this.elapsed <= HALF_DURATION
       ? this.elapsed / HALF_DURATION
@@ -45,6 +65,10 @@ export class ScreenFade {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.waiting = false;
+    this.running = false;
+    this.changeScene = null;
     this.layer.remove();
   }
 }

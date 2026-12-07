@@ -889,7 +889,7 @@ export class Game {
 
   /** Transitions to Hub Sanctum, Prologue, or Act I (swapping 28-color biome palette & Boss config). */
   loadChapter(id: ChapterId): void {
-    if (this.interiors.active) this.interiors.leave();
+    this.interiors.leave();
     this.pendingInteriorDoor = null;
     this.activeInteriorTarget = null;
     this.setExteriorStage(null);
@@ -1076,10 +1076,18 @@ export class Game {
     } else {
       this.battleWorldGroup.visible = false;
       const extId: ExteriorId | null =
-        id === 'act1' ? 'red_forge' : id === 'act2' ? 'frost_lake' : id === 'finale' || id === 'spire' ? 'astral_rift' : null;
-      this.setExteriorStage(extId);
+        id === 'act1'
+          ? 'red_forge'
+          : id === 'act2'
+            ? 'frost_lake'
+            : id === 'secret_shrine'
+              ? 'ashen_coast'
+              : id === 'finale' || id === 'spire'
+                ? 'astral_rift'
+                : null;
+      const exteriorReady = this.setExteriorStage(extId);
       if (this.arena) {
-        if (id === 'prologue') this.battleStage.setVisible(false);
+        if (id === 'prologue' || exteriorReady) this.battleStage.setVisible(false);
         else this.battleStage.build(themeForChapter(id, this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
       }
       this.kingdomWorldGroup.visible = false;
@@ -1611,49 +1619,61 @@ export class Game {
     this.bridgeCity?.setChoices(this.progress.data.bridgeQuests);
   }
 
-  private setExteriorStage(id: ExteriorId | null): void {
+  private attachExteriorArena(loaded: Arena): void {
+    this.exteriorWorldGroup.clear();
+    this.exteriorWorldGroup.add(loaded.mesh);
+    if (loaded.grass) this.exteriorWorldGroup.add(loaded.grass);
+    if (loaded.still) this.exteriorWorldGroup.add(loaded.still);
+  }
+
+  private setExteriorStage(id: ExteriorId | null): boolean {
     this.activeExteriorId = id;
     this.exteriorWorldGroup.clear();
     this.exteriorWorldGroup.visible = id !== null;
-    if (!id) return;
+    if (!id) return false;
     const cached = this.exteriorCache.get(id);
     if (cached) {
-      this.exteriorWorldGroup.add(cached.mesh);
-      return;
+      this.attachExteriorArena(cached);
+      return true;
     }
     void loadArena(`/models/exteriors/${id}.dio`).then((loaded) => {
+      this.atmosphere.applySplatFog(loaded.mesh, loaded.grass, loaded.still);
       this.exteriorCache.set(id, loaded);
       if (this.activeExteriorId === id) {
-        this.exteriorWorldGroup.clear();
-        this.exteriorWorldGroup.add(loaded.mesh);
+        this.attachExteriorArena(loaded);
+        this.battleStage.setVisible(false);
       }
     }).catch(() => {});
+    return false;
   }
 
   private enterInteriorRoom(id: InteriorId): void {
     if (this.districtFade.active) return;
     this.input.clearDashBuffer();
-    this.districtFade.start(() => {
-      void this.interiors.enter(id, this.progress.data.timeOfDay, this.progress.data.openedChests).then((spec) => {
-        this.kingdomWorldGroup.visible = false;
-        this.hubProps.setVisible(false);
-        this.districts.setArea(null);
-        this.bridgeCity?.setDistrict('prologue');
-        this.companion?.setActive(false);
-        this.bram?.setActive(false);
-        this.silasAlly?.setActive(false);
-        for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) {
-          if (actor) actor.root.visible = false;
-        }
-        if (this.player) {
-          this.player.root.position.set(spec.spawnPos.x, 0, spec.spawnPos.z);
-          this.player.root.rotation.y = Math.PI;
-          this.player.root.getWorldPosition(this.worldFeet);
-          this.cameraRig.setPreset(17, 36, true);
-          this.cameraRig.snapTo(this.worldFeet);
-        }
-        this.toast.say({ speaker: 'lyra', text: `进入「${spec.name}」· ${spec.subtitle}`, duration: 3.2 });
-      });
+    this.districtFade.start(async () => {
+      const spec = await this.interiors.enter(id, this.progress.data.timeOfDay, this.progress.data.openedChests);
+      if (!spec || this.chapterId !== 'hub') {
+        if (this.interiors.active && this.chapterId !== 'hub') this.interiors.leave();
+        return;
+      }
+      this.kingdomWorldGroup.visible = false;
+      this.hubProps.setVisible(false);
+      this.districts.setArea(null);
+      this.bridgeCity?.setDistrict('prologue');
+      this.companion?.setActive(false);
+      this.bram?.setActive(false);
+      this.silasAlly?.setActive(false);
+      for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) {
+        if (actor) actor.root.visible = false;
+      }
+      if (this.player) {
+        this.player.root.position.set(spec.spawnPos.x, 0, spec.spawnPos.z);
+        this.player.root.rotation.y = Math.PI;
+        this.player.root.getWorldPosition(this.worldFeet);
+        this.cameraRig.setPreset(17, 36, true);
+        this.cameraRig.snapTo(this.worldFeet);
+      }
+      this.toast.say({ speaker: 'lyra', text: `进入「${spec.name}」· ${spec.subtitle}`, duration: 3.2 });
     });
   }
 
@@ -1711,7 +1731,7 @@ export class Game {
         this.interiors.syncOpenedChests(this.progress.data.openedChests);
         this.audio.playCrit();
         this.spawnPlayerFloat(`获得「${chest.reward.itemName}」!`, 'crit');
-        this.toast.say({ speaker: 'lyra', text: `开启「${chest.name}」获得 ${chest.reward.itemName}（按 E 装备）！`, duration: 4.5 }, true);
+        this.toast.say({ speaker: 'lyra', text: `开启「${chest.name}」获得 ${chest.reward.itemName}（按 C 装备）！`, duration: 4.5 }, true);
         this.checkAndNotifyAchievements();
       }
       return;
@@ -1972,6 +1992,12 @@ export class Game {
     this.districts.dispose();
     this.townsfolk.dispose();
     this.interiors.dispose();
+    for (const arena of this.exteriorCache.values()) {
+      arena.mesh.dispose?.();
+      arena.grass?.dispose?.();
+      arena.still?.dispose?.();
+    }
+    this.exteriorCache.clear();
     this.weaponAura.dispose();
     this.bridgeCity?.dispose();
     this.districtFade.dispose();
@@ -2422,7 +2448,7 @@ export class Game {
     if (this.touchControls?.enabled) {
       const canMove = this.mode === 'playing' && !this.tactics?.active && !this.clockHud.isOpen &&
         !this.ticketMatchDialog?.isOpen && !this.deployModal?.isOpen && !this.districtFade.active;
-      const touchMode = !canMove ? 'hidden' : this.openingWalkActive || district ? 'walk' : 'field';
+      const touchMode = !canMove ? 'hidden' : this.openingWalkActive || district || this.interiors.active ? 'walk' : 'field';
       const inField = touchMode === 'field';
       this.touchControls.setMode(touchMode, inField && (isHub || !!this.companion?.active), inField && !isHub);
       this.touchControls.updateSkills(player.dashCooldown, player.critCooldown, player.slamCooldown, this.linkBurstCd, critName, slamName);

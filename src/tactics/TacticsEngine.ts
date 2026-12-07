@@ -151,7 +151,7 @@ export class TacticsEngine {
   private orbitGesture = false;
 
   private readonly boardFrameObserver: ResizeObserver;
-  private readonly landscapeTouchView = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (min-width: 550px) and (max-height: 520px)');
+  private readonly landscapeTouchView = window.matchMedia('(any-pointer: coarse) and (orientation: landscape) and (min-width: 550px) and (max-height: 520px)');
 
   constructor(private readonly deps: TacticsEngineDeps) {
     this.deps.islandGroup.add(this.grid.group);
@@ -319,7 +319,7 @@ export class TacticsEngine {
     this.orbitGesture = false;
     this.clearTargetPreview();
     this.boardInputPaused = false;
-    this.previewInput = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+    this.previewInput = window.matchMedia('(any-pointer: coarse)').matches ? 'touch' : 'mouse';
     this.escortFailed = false;
     this.grid.setEscortRoute([]);
     this.linkBurstMode = false;
@@ -1885,6 +1885,7 @@ export class TacticsEngine {
       camera.aspect = width / height;
       camera.clearViewOffset();
       const away = camera.getWorldDirection(new THREE.Vector3()).negate();
+      if (Math.abs(away.y) < 1e-4) return;
       const center = this.grid.group.getWorldPosition(new THREE.Vector3());
       // CameraRig follows 0.9 world units above the focus, including after an orientation change.
       const focus = center.clone();
@@ -1902,14 +1903,16 @@ export class TacticsEngine {
         lower = Math.max(lower, y);
         halfWidth = Math.max(halfWidth, Math.abs(point.x) * width / 2);
       }
+      if (!(lower > upper) || halfWidth <= 0) return;
       // The distant row also needs room for the facing unit's name and health bars.
       const overhead = hud?.querySelector<HTMLElement>('.tac-unit-bar')?.offsetHeight || 26;
       const fieldTop = header.bottom - top + overhead + 13;
       const fieldBottom = commands.top - top - 5;
       const preview = hud?.querySelector<HTMLElement>('.order-preview');
-      const panelWidth = preview ? parseFloat(getComputedStyle(preview).width) || 0 : 0;
+      const measuredWidth = preview ? preview.getBoundingClientRect().width : 0;
+      const panelWidth = measuredWidth > 0 ? measuredWidth : Math.min(228, Math.max(150, window.innerWidth * 0.24));
       const fieldRight = commands.right - left - panelWidth - 6;
-      const scale = Math.min(Math.max(1, fieldBottom - fieldTop) / (lower - upper), (fieldRight - 8) / (halfWidth * 2));
+      const scale = Math.max(0.2, Math.min(Math.max(1, fieldBottom - fieldTop) / (lower - upper), Math.max(1, fieldRight - 8) / (halfWidth * 2)));
       const centerX = Math.min(width / 2, fieldRight - halfWidth * scale);
       const centerY = (fieldTop + fieldBottom - (upper + lower) * scale) / 2;
       this.deps.camera.setViewOffset(width * scale, height * scale,
@@ -2003,7 +2006,11 @@ export class TacticsEngine {
     if (!this.active || this.boardInputPaused || this.phase === 'ended') return;
     if (e.pointerType === 'touch') {
       this.touchXs.set(e.pointerId, e.clientX);
-      this.deps.canvas.setPointerCapture(e.pointerId);
+      try {
+        this.deps.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic or unowned pointers without failing touch handling.
+      }
       if (this.touchXs.size === 2) {
         this.orbitGesture = true;
         this.clearTargetPreview();

@@ -185,7 +185,7 @@
   .turn-order-card.is-current { height: 50px; flex-basis: 115px; }
 }
 
-@media (max-width: 620px) and (orientation: portrait), (max-width: 620px) and (pointer: fine) {
+@media (max-width: 620px) and (orientation: portrait), (max-width: 620px) and (hover: hover) and (pointer: fine) {
   .tactics-hud .tactics-top-bar {
     top: max(6px, env(safe-area-inset-top));
     left: max(7px, env(safe-area-inset-left));
@@ -201,7 +201,7 @@
   }
 }
 
-@media (max-width: 620px) and (orientation: landscape) and (pointer: coarse) {
+@media (max-width: 620px) and (orientation: landscape) and (any-pointer: coarse) {
   .tactics-hud .tactics-top-bar {
     grid-template-columns: minmax(74px, 20%) minmax(0, 1fr) auto;
   }

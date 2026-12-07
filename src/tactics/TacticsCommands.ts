@@ -60,7 +60,7 @@ function skillButton(sk: TacticsSkillDef, idx: number): string {
   const resolvedId = equipmentIcons[sk.id] ?? sk.id;
   const atlasIdx = iconOrder.indexOf(resolvedId);
   const icon = PIXEL_SKILL_ICONS.has(resolvedId)
-    ? `<img class="order-pixel-icon" src="/art/icons/skill_${resolvedId}.webp" alt="" style="width:36px;height:36px;image-rendering:pixelated;object-fit:contain;" />`
+    ? `<img class="order-pixel-icon" src="/art/icons/skill_${resolvedId}.webp" alt="" draggable="false" />`
     : atlasIdx < 0
       ? `<span class="order-icon-fallback">${escapeHtml(sk.icon)}</span>`
       : `<span class="order-icon" style="background-position:${(atlasIdx % 4) * 100 / 3}% ${Math.floor(atlasIdx / 4) * 20}%"></span>`;

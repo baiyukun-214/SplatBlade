@@ -57,7 +57,7 @@ export class TouchControls {
       const rect = this.zone.getBoundingClientRect();
       this.centerX = rect.left + rect.width / 2;
       this.centerY = rect.top + rect.height / 2;
-      this.radius = (rect.width - this.knob.offsetWidth) / 2 - 3;
+      this.radius = Math.max(1, (rect.width - this.knob.offsetWidth) / 2 - 3);
       this.pointer = event.pointerId;
       this.zone.setPointerCapture(event.pointerId);
       this.updateStick(event);

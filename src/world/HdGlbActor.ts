@@ -480,6 +480,7 @@ function normalizeAndBindActor(
       }
     },
     dispose: () => {
+      root.removeFromParent();
       mixer.stopAllAction();
       mixer.uncacheRoot(model);
       const geometries = new Set<THREE.BufferGeometry>();

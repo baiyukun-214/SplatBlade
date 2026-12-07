@@ -138,11 +138,14 @@ export class WeaponAuraFx {
     this.tipFlare.scale.setScalar(pulse);
 
     // Emit elemental motes along the blade segment (weaponBase -> weaponTip)
-    this.spawnAcc += dt * cfg.count * 1.9;
+    this.spawnAcc = Math.min(this.spawnAcc + dt * cfg.count * 1.9, this.maxParticles);
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       const dead = this.slots.find((s) => s.age >= s.life);
-      if (!dead) break;
+      if (!dead) {
+        this.spawnAcc = 0;
+        break;
+      }
       const u = 0.15 + Math.random() * 0.85;
       dead.pos.lerpVectors(this.baseW, this.tipW, u);
       dead.pos.x += (Math.random() - 0.5) * 0.12;
