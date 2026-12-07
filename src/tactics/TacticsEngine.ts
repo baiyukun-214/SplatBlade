@@ -13,6 +13,7 @@ import type { GameProgress } from '../story/GameProgress';
 import type { CharacterId } from '../story/StoryData';
 import type { CombatVfxManager } from '../vfx/CombatVfxManager';
 import { AnimSet, type ClipChoice } from '../world/AnimSet';
+import { ESCORT_STEP_SECONDS } from '../world/BorderCrossing';
 import type { Obstacle } from '../authoring/arena';
 import type { ChapterId } from '../world/ChapterData';
 import { tryLoadHdGlbActor } from '../world/HdGlbActor';
@@ -20,7 +21,7 @@ import { fetchModel } from '../world/Model';
 import { loadRig } from '../world/Rig';
 import type { BlessingId } from './RogueliteSpire';
 import { manhattan, TacticsGrid, tileKey } from './TacticsGrid';
-import { TacticsHud, type TacticsForecast } from './TacticsHud';
+import { TacticsHud, type EscortObjective, type TacticsForecast } from './TacticsHud';
 import {
   ASH_SKILL_CHAIN_LIGHTNING,
   ASH_SKILL_FLAME_PILLAR,
@@ -63,6 +64,12 @@ const GENERIC_POSES: Readonly<Record<string, ClipChoice>> = {
   attack: { clip: [/Melee_Attack/, /Attack/, /Spellcast/], loop: false, speed: 1.5, fade: 0.08 },
 };
 
+const ESCORT_ROUTE: readonly GridCoord[] = [
+  { gx: -2, gz: 0 }, { gx: -2, gz: 1 }, { gx: -2, gz: 2 }, { gx: -2, gz: 3 },
+];
+const ESCORT_LANDMARKS = ['北桥头', '木桥', '南桥头', '南岸白旗'];
+type EscortPositionCallback = (gx: number, gz: number, moving: boolean) => void;
+
 export interface TacticsEngineDeps {
   canvas: HTMLCanvasElement;
   islandGroup: THREE.Group;
@@ -102,6 +109,8 @@ export class TacticsEngine {
   private currentUnit: TacticsUnit | null = null;
   private leaderTurns = 0;
   private get round(): number { return Math.max(1, this.leaderTurns); }
+  private escort: { step: number; warned: boolean; moving: boolean; onPosition?: EscortPositionCallback } | null = null;
+  escortFailed = false;
   private sp = 3;
   private readonly maxSp = 5;
   private linkGauge = 0;
@@ -163,6 +172,7 @@ export class TacticsEngine {
       blessings?: BlessingId[];
       carryHp?: Record<string, number>;
       openingRoute?: 'rescue' | 'orders';
+      onEscortPosition?: EscortPositionCallback;
     },
   ): Promise<void> {
     this.clearBattle();
@@ -187,6 +197,12 @@ export class TacticsEngine {
     this.grid.build(playRadius, borderCrossing ? [] : obstacles, borderCrossing);
     this.grid.setVisible(true);
     this.unitGroup.visible = true;
+    if (openingRoute === 'rescue') {
+      this.escort = { step: 0, warned: false, moving: false, onPosition: opts?.onEscortPosition };
+      const start = ESCORT_ROUTE[0];
+      this.escort.onPosition?.(start.gx, start.gz, false);
+      this.grid.setEscortRoute(ESCORT_ROUTE.slice(1));
+    }
 
     const enc = opts?.customEncounter ?? CHAPTER_ENCOUNTERS[chapterId] ?? CHAPTER_ENCOUNTERS.prologue!;
 
@@ -235,8 +251,10 @@ export class TacticsEngine {
     this.hud.setVisible(true);
     this.showBanner(`TACTICS BATTLE · ${chapterTitle}`, 1.6);
     if (borderCrossing) {
-      const routeHint = openingRoute === 'rescue' ? '救援争取了 1 点起始 SP。' : openingRoute === 'orders' ? '王令使守卫的起始韧性降低 24。' : '';
-      this.deps.onToast('lyra', `${routeHint}先锋守着木桥，右边的踏石能绕到妖师身旁。`);
+      const hint = openingRoute === 'rescue'
+        ? '米娅在北桥头！靠近她两格内护卫，给她留出金色脚印。她会在新一轮开始时向南岸白旗前进一步。'
+        : `${openingRoute === 'orders' ? '王令使守卫的起始韧性降低 24。' : ''}先锋守着木桥，右边的踏石能绕到妖师身旁。`;
+      this.deps.onToast('lyra', hint);
     } else {
       this.deps.onToast('lyra', '战棋开始！善用地形机关（熔岩/寒霜/星辉阵）与夹击连携——连携满 100% 按 [V] 释放不耗回合的「星陨连携」！');
     }
@@ -259,6 +277,9 @@ export class TacticsEngine {
     this.hazards = [];
     this.traps = [];
     this.grid.setTraps([]);
+    this.escort = null;
+    this.escortFailed = false;
+    this.grid.setEscortRoute([]);
     this.linkBurstMode = false;
     this.currentUnit = null;
     this.hoveredTile = null;
@@ -438,13 +459,13 @@ export class TacticsEngine {
   }
 
   private findNearestFreeWalkable(pref: GridCoord): GridCoord {
-    if (this.grid.isWalkable(pref.gx, pref.gz) && !this.getUnitAt(pref.gx, pref.gz)) return pref;
+    if (this.isFreeTile(pref.gx, pref.gz)) return pref;
     for (let r = 1; r <= 6; r++) {
       for (let dz = -r; dz <= r; dz++) {
         for (let dx = -r; dx <= r; dx++) {
           const gx = pref.gx + dx;
           const gz = pref.gz + dz;
-          if (this.grid.isWalkable(gx, gz) && !this.getUnitAt(gx, gz)) return { gx, gz };
+          if (this.isFreeTile(gx, gz)) return { gx, gz };
         }
       }
     }
@@ -458,8 +479,21 @@ export class TacticsEngine {
     return null;
   }
 
+  private escortAt(gx: number, gz: number): boolean {
+    const pos = this.escort && ESCORT_ROUTE[this.escort.step];
+    return !!pos && pos.gx === gx && pos.gz === gz;
+  }
+
+  private isFreeTile(gx: number, gz: number): boolean {
+    return this.grid.isWalkable(gx, gz) && !this.escortAt(gx, gz) && !this.getUnitAt(gx, gz);
+  }
+
   private getBlockedKeys(ignoreUid?: string): Set<string> {
     const s = new Set<string>();
+    if (this.escort) {
+      const pos = ESCORT_ROUTE[this.escort.step];
+      s.add(tileKey(pos.gx, pos.gz));
+    }
     for (const u of this.units) {
       if (!u.dead && u.uid !== ignoreUid) s.add(tileKey(u.gx, u.gz));
     }
@@ -527,9 +561,16 @@ export class TacticsEngine {
 
     if (nextUnit.team === 'player') {
       const leader = alive.find(u => u.team === 'player' && u.blueprintId === 'ash') ?? alive.find(u => u.team === 'player');
-      if (nextUnit === leader) this.leaderTurns++;
+      if (nextUnit === leader) {
+        this.leaderTurns++;
+        if (this.leaderTurns > 1 && this.escort && this.advanceEscort(() => this.startSelectedTurn(nextUnit))) return;
+      }
     }
 
+    this.startSelectedTurn(nextUnit);
+  }
+
+  private startSelectedTurn(nextUnit: TacticsUnit): void {
     // Recover from BREAK at the start of their turn (losing half a turn's momentum)
     if (nextUnit.broken) {
       nextUnit.broken = false;
@@ -912,7 +953,7 @@ export class TacticsEngine {
       if (enemy) {
         const behindX = enemy.gx - enemy.facingGx;
         const behindZ = enemy.gz - enemy.facingGz;
-        if (this.grid.isWalkable(behindX, behindZ) && !this.getUnitAt(behindX, behindZ)) {
+        if (this.isFreeTile(behindX, behindZ)) {
           caster.gx = behindX;
           caster.gz = behindZ;
           this.grid.gridToWorld(caster.gx, caster.gz, caster.visual.root.position);
@@ -1219,7 +1260,7 @@ export class TacticsEngine {
     let from: GridCoord = target;
     for (let i = 0; i < dist + (boosted ? 1 : 0); i++) {
       const to = { gx: from.gx + dx, gz: from.gz + dz };
-      if (this.grid.crossesDeepWater(from, to)) return false;
+      if (this.grid.crossesDeepWater(from, to) || this.escortAt(to.gx, to.gz)) return false;
       if (!this.grid.isWalkable(to.gx, to.gz) || this.getUnitAt(to.gx, to.gz)) return true;
       from = to;
     }
@@ -1236,7 +1277,7 @@ export class TacticsEngine {
     for (let i = 0; i < totalDist; i++) {
       const nx = target.gx + dx;
       const nz = target.gz + dz;
-      if (this.grid.crossesDeepWater(target, { gx: nx, gz: nz })) break;
+      if (this.grid.crossesDeepWater(target, { gx: nx, gz: nz }) || this.escortAt(nx, nz)) break;
       const blocker = this.getUnitAt(nx, nz);
       if (!this.grid.isWalkable(nx, nz) || blocker) {
         this.deps.combatVfx.spawnGroundSlamBurst(target.visual.root.position, boosted ? 1.15 : 0.85);
@@ -1260,7 +1301,7 @@ export class TacticsEngine {
     const dz = Math.sign(center.gz - target.gz);
     const nx = target.gx + dx;
     const nz = target.gz + dz;
-    if (!this.grid.crossesDeepWater(target, { gx: nx, gz: nz }) && this.grid.isWalkable(nx, nz) && !this.getUnitAt(nx, nz)) {
+    if (!this.grid.crossesDeepWater(target, { gx: nx, gz: nz }) && this.isFreeTile(nx, nz)) {
       target.gx = nx;
       target.gz = nz;
       this.grid.gridToWorld(nx, nz, target.visual.root.position);
@@ -1370,7 +1411,10 @@ export class TacticsEngine {
       }
     };
 
-    if (bestPath.length > 1) {
+    // A pursuer already next to an unguarded refugee keeps the interception.
+    if (this.escort && manhattan(enemy, ESCORT_ROUTE[this.escort.step]) === 1 && this.isEscortThreatened()) {
+      afterMove();
+    } else if (bestPath.length > 1) {
       this.startWalk(enemy, bestPath, afterMove);
     } else {
       afterMove();
@@ -1390,19 +1434,83 @@ export class TacticsEngine {
     return map;
   }
 
+  private isEscortThreatened(): boolean {
+    if (!this.escort) return false;
+    const pos = ESCORT_ROUTE[this.escort.step];
+    const guarded = this.units.some(u => !u.dead && u.team === 'player' && manhattan(u, pos) <= 2);
+    return !guarded && this.units.some(u => !u.dead && u.team === 'enemy' && manhattan(u, pos) === 1);
+  }
+
+  private escortObjective(): EscortObjective | null {
+    const escort = this.escort;
+    if (!escort) return null;
+    const next = ESCORT_ROUTE[escort.step + 1];
+    const blocker = next && this.getUnitAt(next.gx, next.gz);
+    const threatened = !escort.moving && this.isEscortThreatened();
+    const objective = {
+      progress: `${escort.step}/${ESCORT_ROUTE.length - 1} · ${ESCORT_LANDMARKS[escort.step]}`,
+      detail: `下轮前往${ESCORT_LANDMARKS[escort.step + 1]}，请留出脚印格。`,
+      danger: threatened,
+    };
+    if (escort.moving) objective.detail = `米娅正走向${ESCORT_LANDMARKS[escort.step]}。`;
+    else if (threatened) objective.detail = escort.warned
+      ? '即将被俘！本轮内靠近米娅两格，或击退贴身敌人。'
+      : '敌人贴身，派人到米娅两格内护卫。';
+    else if (blocker) objective.detail = blocker.team === 'player'
+      ? `请让${blocker.name}离开${ESCORT_LANDMARKS[escort.step + 1]}的脚印格。`
+      : `${blocker.name}挡住去路，先清出下一格。`;
+    return objective;
+  }
+
+  /** Returns true when the selected unit must wait for a walk or the battle has ended. */
+  private advanceEscort(onDone: () => void): boolean {
+    const escort = this.escort!;
+    if (this.isEscortThreatened()) {
+      if (escort.warned) {
+        this.escortFailed = true;
+        this.finishBattle(false);
+        return true;
+      }
+      escort.warned = true;
+      this.showBanner('米娅被截住了 · 本轮内解围', 1.8);
+      return false;
+    }
+    escort.warned = false;
+    const next = ESCORT_ROUTE[escort.step + 1];
+    if (!this.isFreeTile(next.gx, next.gz)) return false;
+    this.phase = 'animating';
+    escort.step++;
+    escort.moving = true;
+    escort.onPosition?.(next.gx, next.gz, true);
+    this.recomputeHighlights();
+    this.syncHud();
+    this.scheduleAfter(ESCORT_STEP_SECONDS, () => {
+      escort.moving = false;
+      escort.onPosition?.(next.gx, next.gz, false);
+      this.grid.setEscortRoute(ESCORT_ROUTE.slice(escort.step + 1));
+      if (!this.checkVictoryOrDefeat()) onDone();
+    });
+    return true;
+  }
+
+  private finishBattle(victory: boolean): void {
+    this.phase = 'ended';
+    this.waitCallback = null;
+    this.hud.setVisible(false);
+    this.deps.onBattleEnd(victory, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
+  }
+
   private checkVictoryOrDefeat(): boolean {
-    const aliveHeroes = this.units.filter((u) => !u.dead && u.team === 'player');
-    const aliveEnemies = this.units.filter((u) => !u.dead && u.team === 'enemy');
-    if (aliveEnemies.length === 0) {
-      this.phase = 'ended';
-      this.hud.setVisible(false);
-      this.deps.onBattleEnd(true, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
+    if (this.phase === 'ended') return true;
+    if (!this.units.some(u => !u.dead && u.team === 'player')) {
+      this.finishBattle(false);
       return true;
     }
-    if (aliveHeroes.length === 0) {
-      this.phase = 'ended';
-      this.hud.setVisible(false);
-      this.deps.onBattleEnd(false, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
+    const victory = this.escort
+      ? !this.escort.moving && this.escort.step === ESCORT_ROUTE.length - 1
+      : !this.units.some(u => !u.dead && u.team === 'enemy');
+    if (victory) {
+      this.finishBattle(true);
       return true;
     }
     return false;
@@ -1436,6 +1544,7 @@ export class TacticsEngine {
       selectedSkillIdx: this.selectedSkillIdx,
       forecast: this.buildForecast(),
       bannerText: this.bannerText,
+      escort: this.escortObjective(),
     });
   }
 

@@ -109,7 +109,7 @@ const PROLOGUE_RESPONSES: Record<PrologueRoute, DialogueLine[]> = {
   rescue: [
     {
       speaker: 'lyra', name: '莱拉', side: 'right',
-      text: '别回头，米娅。到那头再松手。艾什，我们得替桥对面的人多争一点时间。',
+      text: '米娅，看南岸的白旗。等我把前面那块桥板让出来，你再走。艾什，替她守住桥头。',
       camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 23, lift: -0.2, orbitSpeed: 0 },
       hold: 1.75,
     },
@@ -128,7 +128,7 @@ const PROLOGUE_RESPONSES: Record<PrologueRoute, DialogueLine[]> = {
     },
     {
       speaker: 'lyra', name: '莱拉', side: 'right',
-      text: '米娅，低头！……就是现在，艾什，打那道锁。',
+      text: '米娅，先躲到桥台后面！艾什，等它低头念令，就打那道锁。',
       cues: [{ kind: 'pose', actor: 'lyra', pose: 'cast' }],
       camera: { focus: 'mia', distance: 10, pitchDeg: 15, yaw: 0.12, fov: 24, lift: -0.2, orbitSpeed: 0 },
       hold: 1.45,
@@ -630,7 +630,8 @@ export class Game {
           this.onBossDefeated();
           this.checkAndNotifyAchievements();
         } else {
-          this.finishRun(false);
+          this.finishRun(false, this.chapterId === 'prologue' && this.tactics?.escortFailed
+            ? '桥头失守，米娅没能抵达南岸' : undefined);
         }
       },
       onToggleMap: () => this.toggleMap(),
@@ -666,6 +667,10 @@ export class Game {
           this.spireCarryHp = undefined;
           this.spireHeroIds = selectedHeroIds;
           this.launchSpireFloor();
+          return;
+        }
+        if (this.chapterId === 'prologue' && this.progress.data.prologueRoute) {
+          this.startPrologueEncounter(this.progress.data.prologueRoute, selectedHeroIds);
           return;
         }
         const cfg = CHAPTERS[this.chapterId];
@@ -861,7 +866,11 @@ export class Game {
     this.openingWalkActive = false;
     this.prologueInterlude.setVisible(false);
     this.prologueInterlude.setDressingVisible(false);
-    if (id === 'prologue') this.prologueInterlude.resetMia();
+    if (id === 'prologue') {
+      this.tactics?.stop();
+      this.prologueInterlude.setBattleVisible(false);
+      this.prologueInterlude.resetMia();
+    }
     this.clockHud.close();
     this.dialogue.cancel();
     this.endCutscene();
@@ -1256,22 +1265,21 @@ export class Game {
     this.progress.data.prologueRoute = route;
     this.progress.save();
     this.playCutscene(PROLOGUE_RESPONSES[route], {
-      onLineChange: (_line, index) => {
-        if (index === (route === 'rescue' ? 0 : 1)) this.prologueInterlude.startMiaCrossing(route);
-      },
       onComplete: () => this.startPrologueEncounter(route),
     });
   }
 
-  private startPrologueEncounter(route: PrologueRoute): void {
+  private startPrologueEncounter(route: PrologueRoute, heroIds = ['ash', 'lyra']): void {
     if (!this.tactics || !this.arena) return;
-    this.prologueInterlude.finishMiaCrossing();
     this.mode = 'playing';
     this.battleHud?.setMode('playing');
     this.cameraRig.setPreset(32, 45, true);
     this.cameraRig.snapTo(new THREE.Vector3());
     void this.tactics.startChapter('prologue', '序章 · 桥门之下',
-      this.arena.meta.playRadius, this.arena.meta.obstacles, ['ash', 'lyra'], { openingRoute: route });
+      this.arena.meta.playRadius, this.arena.meta.obstacles, heroIds, {
+        openingRoute: route,
+        onEscortPosition: (gx, gz, moving) => this.prologueInterlude.setEscortPosition(gx, gz, moving),
+      });
   }
 
   private playPrologueResolution(resume: boolean): void {
@@ -1963,12 +1971,13 @@ export class Game {
     return true;
   }
 
-  private finishRun(victory: boolean): void {
+  private finishRun(victory: boolean, defeatReason?: string): void {
     if (this.mode === 'ended') return;
     this.mode = 'ended';
     if (victory) this.bgm.setTheme('victory');
     this.battleHud?.showEnd({
       victory,
+      defeatReason,
       chapterName: CHAPTERS[this.chapterId].name,
       elapsedSec: this.runElapsed,
       hitsTaken: this.hitsTaken,
@@ -2197,6 +2206,7 @@ export class Game {
       player.animate(this.simTime);
       player.root.getWorldPosition(this.worldFeet);
       this.cameraRig.update(dt, this.worldFeet, player.velocity, player.dashing);
+      this.prologueInterlude.updateDressing(dt);
       this.prologueInterlude.update(this.camera, player.root.position, t);
       if (this.input.consumeInteract()) this.prologueInterlude.interact();
       this.bgm.update(dt);
@@ -2505,6 +2515,7 @@ export class Game {
     const activeWorld = isWilderness ? this.wildernessArena : isHub && this.kingdom ? this.kingdom : arena;
     if (tacticsActive && this.tactics) {
       this.tactics.update(simDt, this.simTime, this.mode !== 'playing');
+      if (this.chapterId === 'prologue' && this.mode === 'playing') this.prologueInterlude.updateDressing(simDt);
       this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
     } else if (simDt > 0) {
       const bounds: Bounds = district

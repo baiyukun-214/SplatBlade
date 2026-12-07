@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BRIDGE_X, RIVER_Z, TACTICAL_TILE_SIZE } from '../world/BorderCrossing';
+import { BRIDGE_X, RIVER_Z, TACTICAL_TILE_SIZE, ESCORT_STEP_SECONDS } from '../world/BorderCrossing';
 import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import './prologue-interlude.css';
 
@@ -13,9 +13,8 @@ const CHOICES = {
 const CHOICE_Z = RIVER_Z + TACTICAL_TILE_SIZE;
 const BRIDGE_LENGTH = TACTICAL_TILE_SIZE * 2;
 const INTERACT_RADIUS = 2.15;
-const MIA_START = new THREE.Vector3(BRIDGE_X + .38, .14, CHOICE_Z - BRIDGE_LENGTH);
-const MIA_LANDING_Z = CHOICE_Z + .85;
-const MIA_CROSSING_SECONDS = 1.75;
+const MIA_START = new THREE.Vector3(BRIDGE_X, .14, CHOICE_Z - BRIDGE_LENGTH);
+const MIA_LANDING_Z = CHOICE_Z + TACTICAL_TILE_SIZE;
 
 interface Site {
   route: PrologueRoute;
@@ -38,8 +37,10 @@ export class PrologueInterlude {
   private readonly mia = new THREE.Group();
   private miaActor: HdGlbActor | null = null;
   private miaLoadStarted = false;
-  private miaCrossing: PrologueRoute | null = null;
-  private miaProgress = 0;
+  private escorting = false;
+  private readonly stepFrom = new THREE.Vector3();
+  private readonly stepTo = new THREE.Vector3();
+  private stepProgress = 1;
   private active: PrologueRoute | null = null;
   private playable = false;
   private dressingVisible = false;
@@ -240,7 +241,7 @@ export class PrologueInterlude {
       }
       this.mia.add(actor.root);
       this.miaActor = actor;
-      if (this.miaCrossing) actor.playPose('walk');
+      if (this.stepProgress < 1) actor.playPose('walk');
     });
   }
 
@@ -268,14 +269,15 @@ export class PrologueInterlude {
   setBattleVisible(on: boolean): void {
     if (this.battleVisible === on) return;
     this.battleVisible = on;
-    this.mia.visible = !on;
+    this.mia.visible = !on || this.escorting;
     for (const site of this.sites) site.root.visible = !on || site.route === 'rescue';
     this.group.visible = this.playable || this.dressingVisible || on;
   }
 
   resetMia(): void {
-    this.miaCrossing = null;
-    this.miaProgress = 0;
+    this.escorting = false;
+    this.stepProgress = 1;
+    this.mia.visible = !this.battleVisible;
     this.mia.position.copy(MIA_START);
     this.mia.rotation.y = Math.PI;
     this.miaActor?.playPose('idle');
@@ -285,42 +287,36 @@ export class PrologueInterlude {
     return this.mia.getWorldPosition(out);
   }
 
-  startMiaCrossing(route: PrologueRoute): void {
-    if (this.disposed || this.miaCrossing || this.miaProgress >= 1) return;
-    if (this.reducedMotion.matches) {
-      this.finishMiaCrossing();
-      return;
-    }
-    this.miaCrossing = route;
-    this.miaActor?.playPose(route === 'orders' ? 'run' : 'walk');
+  setEscortPosition(gx: number, gz: number, moving: boolean): void {
+    this.escorting = true;
+    this.mia.visible = true;
+    this.stepFrom.copy(this.mia.position);
+    const z = gz * TACTICAL_TILE_SIZE;
+    this.stepTo.set(gx * TACTICAL_TILE_SIZE, this.bridgeHeight(z), z);
+    this.stepProgress = moving && !this.reducedMotion.matches ? 0 : 1;
+    if (this.stepProgress === 1) this.mia.position.copy(this.stepTo);
+    this.miaActor?.playPose(this.stepProgress < 1 ? 'walk' : 'idle');
+  }
+
+  private bridgeHeight(z: number): number {
+    return .14 * (1 - THREE.MathUtils.smoothstep(z, CHOICE_Z, CHOICE_Z + .35));
   }
 
   finishMiaCrossing(): void {
-    this.miaCrossing = null;
-    this.miaProgress = 1;
-    this.mia.position.set(BRIDGE_X + .18, 0, MIA_LANDING_Z);
+    this.stepProgress = 1;
+    this.mia.position.set(BRIDGE_X, 0, MIA_LANDING_Z);
     this.mia.rotation.y = Math.PI * 0.78;
     this.miaActor?.playPose('idle');
   }
 
   updateDressing(dt: number): void {
-    if (!this.group.visible || this.disposed) return;
+    if (!this.group.visible || !this.mia.visible || this.disposed) return;
     this.miaActor?.update(dt);
-    if (!this.miaCrossing) return;
-
-    const duration = this.miaCrossing === 'orders' ? 1.4 : MIA_CROSSING_SECONDS;
-    this.miaProgress = Math.min(1, this.miaProgress + dt / duration);
-    if (this.miaProgress === 1) {
-      this.finishMiaCrossing();
-      return;
-    }
-    const t = this.miaProgress;
-    const x = t < 0.38
-      ? THREE.MathUtils.lerp(MIA_START.x, BRIDGE_X, THREE.MathUtils.smoothstep(t, 0, 0.38))
-      : THREE.MathUtils.lerp(BRIDGE_X, BRIDGE_X + .18, THREE.MathUtils.smoothstep(t, 0.77, 1));
-    const z = THREE.MathUtils.lerp(MIA_START.z, MIA_LANDING_Z, t);
-    const y = .14 * (1 - THREE.MathUtils.smoothstep(z, CHOICE_Z, MIA_LANDING_Z));
-    this.mia.position.set(x, y, z);
+    if (this.stepProgress >= 1) return;
+    this.stepProgress = this.reducedMotion.matches ? 1 : Math.min(1, this.stepProgress + dt / ESCORT_STEP_SECONDS);
+    this.mia.position.lerpVectors(this.stepFrom, this.stepTo, this.stepProgress);
+    this.mia.position.y = this.bridgeHeight(this.mia.position.z);
+    if (this.stepProgress === 1) this.miaActor?.playPose('idle');
   }
 
   update(camera: THREE.Camera, player: THREE.Vector3, time: number): void {

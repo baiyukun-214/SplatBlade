@@ -5,12 +5,19 @@
 // - World-Space Overhead HP / Shield / Stagger bars for every unit on the 3D board.
 
 import * as THREE from 'three';
+import './escort.css';
 import type { TacticsSkillDef, TacticsUnit } from './TacticsTypes';
 
 export interface TacticsForecast {
   title: string;
   lines: string[];
   accent?: 'crit' | 'warn' | 'heal' | 'normal';
+}
+
+export interface EscortObjective {
+  progress: string;
+  detail: string;
+  danger: boolean;
 }
 
 export interface TacticsHudState {
@@ -29,6 +36,7 @@ export interface TacticsHudState {
   selectedSkillIdx: number; // -1 = move mode, 0..3 = skill index
   forecast: TacticsForecast | null;
   bannerText: string | null;
+  escort: EscortObjective | null;
 }
 
 export interface TacticsHudCallbacks {
@@ -51,6 +59,9 @@ export class TacticsHud {
   private readonly linkRow: HTMLDivElement;
   private readonly roundLabel: HTMLSpanElement;
   private readonly weatherLabel: HTMLSpanElement;
+  private readonly escortCard: HTMLDivElement;
+  private readonly escortProgress: HTMLSpanElement;
+  private readonly escortDetail: HTMLSpanElement;
   private readonly unitCard: HTMLDivElement;
   private readonly forecastBox: HTMLDivElement;
   private readonly cmdBar: HTMLDivElement;
@@ -76,6 +87,10 @@ export class TacticsHud {
           <button type="button" class="mute-badge hud-btn tac-equip-btn">装备 [C]</button>
           <button type="button" class="mute-badge hud-btn tac-mute-btn">SFX</button>
         </div>
+        <div class="tac-escort-card" hidden>
+          <strong>护送米娅至南岸</strong><span class="tac-escort-progress"></span>
+          <span class="tac-escort-detail"></span>
+        </div>
       </div>
 
       <div class="tactics-phase-banner hidden"></div>
@@ -95,6 +110,9 @@ export class TacticsHud {
     this.linkRow = this.root.querySelector('.tactics-link-row')!;
     this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
+    this.escortCard = this.root.querySelector('.tac-escort-card')!;
+    this.escortProgress = this.root.querySelector('.tac-escort-progress')!;
+    this.escortDetail = this.root.querySelector('.tac-escort-detail')!;
     this.unitCard = this.root.querySelector('.tactics-unit-card')!;
     this.forecastBox = this.root.querySelector('.tactics-forecast')!;
     this.cmdBar = this.root.querySelector('.tactics-cmd-bar')!;
@@ -122,6 +140,12 @@ export class TacticsHud {
     if (!s.active) return;
 
     this.roundLabel.textContent = `${s.chapterTitle} · R${s.round}`;
+    this.escortCard.hidden = !s.escort;
+    if (s.escort) {
+      this.escortCard.classList.toggle('in-danger', s.escort.danger);
+      this.escortProgress.textContent = s.escort.progress;
+      this.escortDetail.textContent = s.escort.detail;
+    }
 
     // SP Crystals
     let spHtml = '<span class="sp-lbl">SP</span>';

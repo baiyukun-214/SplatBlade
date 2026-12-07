@@ -32,6 +32,7 @@ export interface HudSnapshot {
 
 export interface RunSummary {
   victory: boolean;
+  defeatReason?: string;
   chapterName: string;
   elapsedSec: number;
   hitsTaken: number;
@@ -345,7 +346,9 @@ export class BattleHud {
   }
 
   showEnd(summary: RunSummary): void {
-    this.endTitle.textContent = summary.victory ? `VICTORY · ${summary.chapterName} 已通关` : 'DEFEATED · 骑士倒下了';
+    this.endTitle.textContent = summary.victory
+      ? `VICTORY · ${summary.chapterName} 已通关`
+      : `DEFEATED · ${summary.defeatReason ?? '骑士倒下了'}`;
     this.endTitle.className = `end-title ${summary.victory ? 'win' : 'lose'}`;
     this.endStats.textContent = `耗时 ${summary.elapsedSec.toFixed(1)}s  ·  受击 ${summary.hitsTaken} 次  ·  最高连击 ${summary.maxCombo}`;
     this.setMode('ended');

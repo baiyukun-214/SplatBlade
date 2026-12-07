@@ -4,6 +4,7 @@ export const BRIDGE_X = -2 * TACTICAL_TILE_SIZE;
 export const FORD_X = TACTICAL_TILE_SIZE;
 export const RIVER_Z = TACTICAL_TILE_SIZE;
 export const RIVER_HALF_WIDTH = 1.16;
+export const ESCORT_STEP_SECONDS = .45;
 
 export function riverCenterZ(x: number): number {
   return RIVER_Z + .18 * Math.sin((x - BRIDGE_X) * .42);

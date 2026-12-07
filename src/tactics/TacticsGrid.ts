@@ -92,6 +92,35 @@ function makePixelTileTexture(striped: boolean): THREE.CanvasTexture {
   return tex;
 }
 
+function makeEscortMark(flag: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext('2d')!;
+  if (flag) {
+    ctx.fillStyle = '#473023';
+    ctx.fillRect(2, 0, 3, 16);
+    ctx.fillRect(5, 1, 9, 6);
+    ctx.fillStyle = '#e9bd72';
+    ctx.fillRect(3, 0, 1, 16);
+    ctx.fillStyle = '#fff5ce';
+    ctx.fillRect(5, 2, 8, 3);
+    ctx.fillRect(5, 5, 5, 1);
+  } else {
+    for (const [x, y] of [[2, 2], [9, 6]]) {
+      ctx.fillStyle = '#6a4026';
+      ctx.fillRect(x, y, 5, 8);
+      ctx.fillStyle = '#ffcf74';
+      ctx.fillRect(x + 1, y + 1, 3, 2);
+      ctx.fillRect(x + 1, y + 4, 3, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class TacticsGrid {
   readonly group = new THREE.Group();
   private readonly cells = new Map<string, TileCell>();
@@ -104,6 +133,11 @@ export class TacticsGrid {
   private readonly activeRing: THREE.Mesh;
   private readonly pathGroup = new THREE.Group();
   private readonly trapGroup = new THREE.Group();
+  private readonly escortGroup = new THREE.Group();
+  private readonly footprintTex = makeEscortMark(false);
+  private readonly footprintMat = new THREE.MeshBasicMaterial({ map: this.footprintTex, transparent: true, depthWrite: false });
+  private readonly flagTex = makeEscortMark(true);
+  private readonly flagMat = new THREE.SpriteMaterial({ map: this.flagTex, transparent: true, depthWrite: false });
   private readonly dotGeo: THREE.OctahedronGeometry;
   private readonly dotMat: THREE.MeshBasicMaterial;
   private readonly raycaster = new THREE.Raycaster();
@@ -144,6 +178,7 @@ export class TacticsGrid {
     this.dotMat = new THREE.MeshBasicMaterial({ color: 0x8ad8ff });
     this.group.add(this.pathGroup);
     this.group.add(this.trapGroup);
+    this.group.add(this.escortGroup);
   }
 
   /** Builds the circular tactical board from arena radius & pillar obstacles. */
@@ -243,6 +278,26 @@ export class TacticsGrid {
 
   gridToWorld(gx: number, gz: number, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(gx * TILE_SIZE, this.surfaceY(gx, gz), gz * TILE_SIZE);
+  }
+
+  setEscortRoute(remaining: readonly GridCoord[]): void {
+    this.escortGroup.clear();
+    for (const [i, tile] of remaining.entries()) {
+      const prints = new THREE.Mesh(this.tileGeo, this.footprintMat);
+      this.gridToWorld(tile.gx, tile.gz, prints.position);
+      prints.position.y += 0.13;
+      prints.scale.setScalar(i === 0 ? 0.84 : 0.63);
+      prints.renderOrder = 2;
+      this.escortGroup.add(prints);
+      if (i === remaining.length - 1) {
+        const flag = new THREE.Sprite(this.flagMat);
+        flag.position.copy(prints.position);
+        flag.position.x += TILE_SIZE * 0.33;
+        flag.center.set(0.25, 0);
+        flag.scale.setScalar(1.2);
+        this.escortGroup.add(flag);
+      }
+    }
   }
 
   /** Renders glowing 3D terrain trap markers (lava fissure, frost rune, starlight pad). */
@@ -516,6 +571,11 @@ export class TacticsGrid {
     this.hazardTex.dispose();
     this.dotGeo.dispose();
     this.dotMat.dispose();
+    this.escortGroup.clear();
+    this.footprintTex.dispose();
+    this.footprintMat.dispose();
+    this.flagTex.dispose();
+    this.flagMat.dispose();
     (this.activeRing.geometry as THREE.BufferGeometry).dispose();
     (this.activeRing.material as THREE.Material).dispose();
   }
