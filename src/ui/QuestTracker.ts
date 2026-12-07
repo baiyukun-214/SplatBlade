@@ -1,4 +1,5 @@
 import type { GameProgress } from '../story/GameProgress';
+import { getBridgeQuestGuide } from '../story/BridgeDistrictQuests';
 import { getForgeCommissionState, isRainMemorialAvailable } from '../world/NpcSchedule';
 import type { ChapterId } from '../world/ChapterData';
 import type { WorldClockState } from '../world/WorldClock';
@@ -33,6 +34,7 @@ export class QuestTracker {
     const key = [
       chapterId, data.prologueCleared, data.act1Cleared, data.act2Cleared, data.finaleCleared,
       data.bestSpireFloor, data.forgeInscriptionDay, data.forgeInscriptionClaimed, data.rainMemorialCleared,
+      data.bridgeQuests.lamps, data.bridgeQuests.registry,
       clock?.day, clock?.timeOfDay, clock?.weather,
     ].join('|');
     if (key === this.lastKey) return;
@@ -58,10 +60,17 @@ export class QuestTracker {
       mainStep = `${expedition}，挑战碎星塔（纪录第 ${data.bestSpireFloor} 层）。`;
     }
 
-    this.title.textContent = mainTitle;
-    this.objective.textContent = mainStep;
-
     const hints: string[] = [];
+    const bridge = getBridgeQuestGuide(chapterId, data.bridgeQuests);
+    if (bridge?.active) {
+      this.title.textContent = bridge.title;
+      this.objective.textContent = bridge.step;
+      hints.push(mainTitle);
+    } else {
+      this.title.textContent = mainTitle;
+      this.objective.textContent = mainStep;
+      if (bridge) hints.push(bridge.title + ' · ' + bridge.step);
+    }
     if (clock && chapterId !== 'wilderness') {
       const commission = getForgeCommissionState(clock, data);
       if (commission === 'ready') hints.push('明晨再会的炉火 · 黎明时到铁匠铺找布拉姆领扣');

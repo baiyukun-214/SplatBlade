@@ -398,13 +398,14 @@ export interface CutsceneCameraCue {
   mood?: 'normal' | 'flashback' | 'tense' | 'epic';
 }
 
-export interface DialogueChoice {
+export type DialogueChoice = {
   label: string;
   sub: string;
-  rewardItemId: string;
-  choiceTag: 'purify' | 'absorb' | 'crown' | 'shatter';
   followUp: DialogueLine[];
-}
+} & (
+  | { choiceTag: 'purify' | 'absorb' | 'crown' | 'shatter'; rewardItemId: string }
+  | { choiceTag: 'ferry' | 'gate' | 'posted' | 'sealed' | 'ticket_boat' | 'ticket_gate' | 'ticket_goods'; rewardItemId?: never }
+);
 
 export type StoryActorId = CharacterId | 'boss';
 

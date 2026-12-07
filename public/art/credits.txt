@@ -21,6 +21,8 @@ bridge/oak.webp, rowan.webp, snag.webp — data/core/images/terrain/forest/great
 bridge/flowers-mixed-small.webp, stones-small.webp — data/core/images/terrain/embellishments/flowers-mixed-small.png, stones-small.png
 bridge/tent.webp — data/core/images/scenery/tent-ruin-1.png
 bridge/brazier.webp — data/core/images/items/brazier-lit1.png
+bridge/lamplighter.png — data/core/images/units/human-peasants/peasant.png, recoloured with a hand-drawn copper lantern in place of the pitchfork.
+bridge/registrar.png — data/core/images/units/human-magi/mage+female.png, recoloured with a hand-drawn ledger and red bookmark in place of the staff.
 cast/grunt.webp — data/core/images/units/undead-skeletal/revenant/revenant.png
 cast/caster.webp — data/core/images/units/undead-necromancers/lich.png
 cast/brute.webp — data/core/images/units/undead-skeletal/draug.png

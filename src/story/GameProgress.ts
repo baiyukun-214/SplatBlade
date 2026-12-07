@@ -4,6 +4,7 @@ import { ACHIEVEMENTS, STARTER_CARDS, type AchievementDef, type IngredientId, ty
 import { CHARACTERS, ITEMS, type CharacterId, type EquipSlot, type GearItem } from './StoryData';
 import { INITIAL_CLOCK, readWorldClock, type WorldClockState } from '../world/WorldClock';
 import type { PrologueRoute } from './PrologueInterlude';
+import { readBridgeQuests, type BridgeQuestState } from './BridgeDistrictQuests';
 
 const SAVE_KEY = 'splatblade_save_v1';
 
@@ -42,6 +43,7 @@ export interface SaveData extends WorldClockState {
   forgeInscriptionDay: number | null;
   forgeInscriptionClaimed: boolean;
   rainMemorialCleared: boolean;
+  bridgeQuests: BridgeQuestState;
   stardust: number;
   ingredients: Record<IngredientId, number>;
   activeMealBuff: MealBuff | null;
@@ -125,6 +127,7 @@ function defaultSave(): SaveData {
     forgeInscriptionDay: null,
     forgeInscriptionClaimed: false,
     rainMemorialCleared: false,
+    bridgeQuests: readBridgeQuests(),
     stardust: 60,
     ingredients: { starberry: 2, frost_shroom: 2, wild_meat: 2, dawn_spice: 2 },
     activeMealBuff: null,
@@ -165,6 +168,7 @@ export class GameProgress {
           ? parsed.forgeInscriptionDay : null,
         forgeInscriptionClaimed: parsed.forgeInscriptionClaimed === true,
         rainMemorialCleared: parsed.rainMemorialCleared === true,
+        bridgeQuests: readBridgeQuests(parsed.bridgeQuests),
         stardust: typeof parsed.stardust === 'number' && Number.isFinite(parsed.stardust) ? Math.max(0, Math.floor(parsed.stardust)) : base.stardust,
         ingredients: { ...base.ingredients, ...(parsed.ingredients ?? {}) },
         activeMealBuff: parsed.activeMealBuff ?? null,

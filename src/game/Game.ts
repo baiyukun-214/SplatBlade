@@ -44,6 +44,8 @@ import { BattleHud } from '../ui/BattleHud';
 import { CampCookingModal } from '../ui/CampCookingModal';
 import { ForgeQteModal } from '../ui/ForgeQteModal';
 import { QuestTracker } from '../ui/QuestTracker';
+import { BRIDGE_CITY_SITES, BridgeCitySet } from '../world/BridgeCitySet';
+import { getBridgeQuestInteraction, getBridgeQuestPrompt, isBridgeQuestPoint, type BridgeQuestPoint } from '../story/BridgeDistrictQuests';
 import { ScreenFade } from '../ui/ScreenFade';
 import { ChapterMapModal } from '../ui/ChapterMapModal';
 import { DevPanel } from '../ui/DevPanel';
@@ -152,6 +154,7 @@ export class Game {
   private frameDelta = 1 / 60;
   private readonly explorationDetail = new ExplorationDetail();
   private readonly districts = new CityDistricts();
+  private bridgeCity: BridgeCitySet | null = null;
   private readonly districtFade = new ScreenFade();
   private seraNpc: HdGlbActor | null = null;
   private informant: HdGlbActor | null = null;
@@ -256,6 +259,7 @@ export class Game {
 
   private chapterId: ChapterId = 'prologue';
   private activeInteract:
+    | BridgeQuestPoint
     | 'portal'
     | 'smithy'
     | 'tavern'
@@ -876,6 +880,12 @@ export class Game {
     this.endCutscene();
     let startIntro: (() => void) | undefined;
     this.chapterId = id;
+    if (this.progress.data.prologueCleared && (id === 'hub' || id === 'hub_market') && !this.bridgeCity) {
+      this.bridgeCity = new BridgeCitySet();
+      this.islandGroup.add(this.bridgeCity.group);
+    }
+    this.bridgeCity?.setDistrict(id);
+    this.refreshBridgeChoices();
     if (id === 'prologue' && !this.borderBridge) {
       this.borderBridge = new BorderBridgeSet();
       this.islandGroup.add(this.borderBridge.group);
@@ -1462,7 +1472,7 @@ export class Game {
     return this.player ? this.player.root.getWorldPosition(v) : v.set(0, 0, 0);
   }
 
-  private playCutscene(script: DialogueLine[], cb: DialogueCallbacks): void {
+  private playCutscene(script: DialogueLine[], cb: DialogueCallbacks, defaultCamera?: DialogueLine['camera']): void {
     this.endCutscene();
     this.prologueInterlude.setDressingVisible(this.chapterId === 'prologue');
     this.mode = 'cutscene';
@@ -1495,7 +1505,7 @@ export class Game {
     }
     this.dialogue.play(script, {
       onLineChange: (line, index) => {
-        const cam = line.camera;
+        const cam = line.camera ?? defaultCamera;
         this.cutsceneDepthOfField = cam?.fov !== undefined && cam.fov <= 34;
         const speakerFocus: CutsceneFocus =
           line.speaker === 'narrator' || line.speaker === 'kael' || line.speaker === 'sera'
@@ -1567,9 +1577,28 @@ export class Game {
     });
   }
 
+  private refreshBridgeChoices(): void {
+    this.bridgeCity?.setChoices(this.progress.data.bridgeQuests);
+  }
+
   private triggerHubInteract(): void {
     if (this.mode !== 'playing' || !CHAPTERS[this.chapterId].isHub) return;
-    if (this.activeInteract === 'portal') {
+    if (isBridgeQuestPoint(this.activeInteract)) {
+      const site = BRIDGE_CITY_SITES.find(point => point.id === this.activeInteract)!;
+      const interaction = getBridgeQuestInteraction(this.activeInteract, this.progress);
+      this.playCutscene(interaction.script, {
+        onChoice: (choice) => {
+          interaction.onChoice?.(choice);
+          this.refreshBridgeChoices();
+        },
+        onComplete: () => {
+          interaction.onComplete?.();
+          this.refreshBridgeChoices();
+          this.mode = 'playing';
+          this.checkAndNotifyAchievements();
+        },
+      }, { focus: [site.x, .65, site.z], distance: 12, pitchDeg: 42, yaw: 0, orbitSpeed: 0 });
+    } else if (this.activeInteract === 'portal') {
       this.toggleMap();
     } else if (this.activeInteract === 'smithy') {
       this.toggleEquipment();
@@ -1746,6 +1775,7 @@ export class Game {
     this.dialogue.dispose();
     this.clockHud.dispose();
     this.districts.dispose();
+    this.bridgeCity?.dispose();
     this.districtFade.dispose();
     this.toast.dispose();
     this.combatVfx.dispose();
@@ -1874,6 +1904,7 @@ export class Game {
     if (this.chapterId === 'finale') {
       this.playCutscene(FINALE_VICTORY_SCRIPT, {
         onChoice: (ch) => {
+          if (ch.choiceTag !== 'crown' && ch.choiceTag !== 'shatter') return;
           const ending = ch.choiceTag === 'shatter' ? 'shatter' : 'crown';
           this.progress.grantFinaleClearRewards(ending, ch.rewardItemId);
           this.audio.playCrit();
@@ -2365,7 +2396,11 @@ export class Game {
     this.activeInteract = null;
     this.activeChestId = null;
     let interactText: string | null = null;
-    if (isWilderness && this.mode === 'playing' && !tacticsActive) {
+    const bridgeSite = this.mode === 'playing' && this.bridgeCity?.nearby(this.chapterId, player.root.position);
+    if (bridgeSite) {
+      this.activeInteract = bridgeSite;
+      interactText = '按 [F] 或点击 · ' + getBridgeQuestPrompt(bridgeSite, this.progress.data);
+    } else if (isWilderness && this.mode === 'playing' && !tacticsActive) {
       const pPos = player.root.position;
       const hitPatrol = this.wildernessMgr.update(this.simTime, simDt, pPos);
       if (hitPatrol) {
