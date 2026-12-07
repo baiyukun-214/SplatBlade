@@ -35,6 +35,7 @@ export interface TacticsHudState {
   hasMoved: boolean;
   canUndoMove: boolean;
   selectedSkillIdx: number; // -1 = move mode, 0..3 = skill index
+  touchAction: '确认移动' | '确认施放' | null;
   forecast: TacticsForecast | null;
   bannerText: string | null;
   escort: EscortObjective | null;
@@ -48,6 +49,7 @@ export interface TacticsHudCallbacks {
   onSelectSkill: (idx: number) => void;
   onSelectLinkBurst: () => void;
   onWait: () => void;
+  onConfirmTouch: () => void;
   onToggleMap: () => void;
   onToggleEquip: () => void;
   onToggleMute: () => void;
@@ -57,6 +59,7 @@ const _proj = new THREE.Vector3();
 
 export class TacticsHud {
   private readonly root: HTMLDivElement;
+  private readonly menuToggle: HTMLButtonElement;
   private readonly turnOrder: TurnOrder;
   private readonly unitRing: HTMLDivElement;
   private readonly commands: TacticsCommands;
@@ -86,9 +89,13 @@ export class TacticsHud {
         </div>
         <div class="tactics-turn-strip" role="group" aria-label="预计行动顺序"></div>
         <div class="tactics-top-right">
-          <button type="button" class="mute-badge hud-btn tac-map-btn" title="星图 [Tab]">星图</button>
-          <button type="button" class="mute-badge hud-btn tac-equip-btn" title="装备 [C]">装备</button>
-          <button type="button" class="mute-badge hud-btn tac-mute-btn" title="切换音效">音效</button>
+          <div class="tac-menu-backdrop" aria-hidden="true"></div>
+          <button type="button" class="hud-btn tac-menu-toggle" aria-controls="tac-utility-actions" aria-expanded="false">菜单</button>
+          <div class="tac-utility-actions" id="tac-utility-actions" role="group" aria-label="战斗菜单">
+            <button type="button" class="mute-badge hud-btn tac-map-btn" title="星图 [Tab]">星图</button>
+            <button type="button" class="mute-badge hud-btn tac-equip-btn" title="装备 [C]">装备</button>
+            <button type="button" class="mute-badge hud-btn tac-mute-btn" title="切换音效">音效</button>
+          </div>
         </div>
         <div class="tac-warden-warning" role="status" hidden></div>
         <div class="tac-escort-card" hidden>
@@ -118,16 +125,40 @@ export class TacticsHud {
     this.bannerEl = this.root.querySelector('.tactics-phase-banner')!;
     this.overheadLayer = this.root.querySelector('.tactics-overhead-layer')!;
 
-    this.root.querySelector('.tac-map-btn')?.addEventListener('click', () => this.cb.onToggleMap());
-    this.root.querySelector('.tac-equip-btn')?.addEventListener('click', () => this.cb.onToggleEquip());
-    this.root.querySelector('.tac-mute-btn')?.addEventListener('click', () => this.cb.onToggleMute());
+    const menu = this.root.querySelector<HTMLElement>('.tactics-top-right')!;
+    this.menuToggle = menu.querySelector('.tac-menu-toggle')!;
+    this.menuToggle.addEventListener('click', () => {
+      const open = this.menuToggle.getAttribute('aria-expanded') === 'true';
+      this.menuToggle.setAttribute('aria-expanded', String(!open));
+    });
+    menu.querySelector('.tac-menu-backdrop')!.addEventListener('click', this.closeMenu);
+    menu.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || this.menuToggle.getAttribute('aria-expanded') !== 'true') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeMenu();
+      this.menuToggle.focus();
+    });
+    menu.addEventListener('focusout', (event) => {
+      if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) this.closeMenu();
+    });
+    window.addEventListener('resize', this.closeMenu);
+    menu.querySelector('.tac-utility-actions')!.addEventListener('click', this.closeMenu, true);
+    menu.querySelector('.tac-map-btn')!.addEventListener('click', () => this.cb.onToggleMap());
+    menu.querySelector('.tac-equip-btn')!.addEventListener('click', () => this.cb.onToggleEquip());
+    menu.querySelector('.tac-mute-btn')!.addEventListener('click', () => this.cb.onToggleMute());
 
     document.body.appendChild(this.root);
   }
 
+  private readonly closeMenu = (): void => {
+    if (this.menuToggle.getAttribute('aria-expanded') === 'true') this.menuToggle.setAttribute('aria-expanded', 'false');
+  };
+
   setVisible(on: boolean): void {
     this.root.classList.toggle('hidden', !on);
     if (!on) {
+      this.closeMenu();
       this.clearOverhead();
       this.commands.reset();
     }
@@ -140,6 +171,7 @@ export class TacticsHud {
   renderState(s: TacticsHudState): void {
     this.root.classList.toggle('hidden', !s.active);
     if (!s.active) {
+      this.closeMenu();
       this.commands.reset();
       return;
     }
@@ -259,6 +291,7 @@ export class TacticsHud {
   }
 
   dispose(): void {
+    window.removeEventListener('resize', this.closeMenu);
     this.clearOverhead();
     this.root.remove();
   }

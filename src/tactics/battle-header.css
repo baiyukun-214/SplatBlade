@@ -25,6 +25,9 @@
   margin-inline-end: 52px;
 }
 
+.tac-menu-toggle, .tac-menu-backdrop { display: none; }
+.tac-utility-actions { display: flex; align-items: center; gap: inherit; }
+
 .tactics-top-right .hud-btn, body:has(.tactics-hud:not(.hidden)) .dev-toggle {
   min-height: 28px;
   border: 1px solid #7e7465;
@@ -72,4 +75,49 @@ body:has(.tactics-hud:not(.hidden)):not(:has(.dev-toggle.active)) #fps {
   .tactics-top-right .hud-btn { padding-inline: 5px; }
   .tactics-top-bar .tac-escort-card { padding: 4px 8px; gap: 1px 8px; }
   .tactics-top-bar .tac-escort-control { font-size: 10px; }
+}
+
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .tactics-top-bar > .tactics-top-right {
+    position: relative;
+    z-index: 3;
+    margin-inline-end: 58px;
+  }
+  .tactics-top-right .hud-btn {
+    min-width: 48px;
+    min-height: 44px;
+    pointer-events: auto;
+    touch-action: manipulation;
+    font-size: 13px;
+  }
+  .tactics-top-right .tac-menu-toggle {
+    position: relative;
+    display: block;
+  }
+  .tac-utility-actions { display: none; }
+  .tac-menu-toggle[aria-expanded="true"] + .tac-utility-actions {
+    display: grid;
+    position: absolute;
+    top: calc(100% + 3px);
+    right: 0;
+    width: 90px;
+    padding: 4px;
+    gap: 3px;
+    background: #161c29;
+    border: 1px solid #a28b64;
+    box-shadow: 0 3px 9px #0a0c1480;
+    pointer-events: auto;
+  }
+  .tactics-top-right:has(.tac-menu-toggle[aria-expanded="true"]) .tac-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  body:has(.tactics-hud:not(.hidden)) .dev-toggle { min-height: 44px; min-width: 44px; }
+  .tactics-top-bar:has(.tac-menu-toggle[aria-expanded="true"]) { z-index: 4; }
+  body:has(.tactics-hud:not(.hidden) .tac-menu-toggle[aria-expanded="true"]) :is(.dev-panel, .voice-toast-wrap) {
+    visibility: hidden;
+  }
 }
