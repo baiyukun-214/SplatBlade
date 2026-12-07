@@ -51,6 +51,7 @@ import { ChapterMapModal } from '../ui/ChapterMapModal';
 import { DevPanel } from '../ui/DevPanel';
 import { DialogueOverlay, type DialogueCallbacks } from '../ui/DialogueOverlay';
 import { EquipmentModal } from '../ui/EquipmentModal';
+import { TicketMatchDialog } from '../ui/TicketMatchDialog';
 import { TavernCardModal } from '../ui/TavernCardModal';
 import { TouchControls } from '../ui/TouchControls';
 import { WorldClockHud } from '../ui/WorldClockHud';
@@ -241,6 +242,7 @@ export class Game {
   private forgeModal: ForgeQteModal | null = null;
   private tavernCardModal: TavernCardModal | null = null;
   private achievementModal: AchievementModal | null = null;
+  private ticketMatchDialog: TicketMatchDialog | null = null;
   private touchControls: TouchControls | null = null;
   private minimap: KingdomMinimap | null = null;
   private tactics: TacticsEngine | null = null;
@@ -1584,6 +1586,19 @@ export class Game {
 
   private triggerHubInteract(): void {
     if (this.mode !== 'playing' || !CHAPTERS[this.chapterId].isHub) return;
+    if (this.activeInteract === 'bridge_counterfoil' && this.progress.data.bridgeQuests.registry === 'search') {
+      this.ticketMatchDialog ??= new TicketMatchDialog(this.progress, () => {
+        this.input.endFrame();
+        this.input.clearDashBuffer();
+        this.refreshBridgeChoices();
+        this.mode = 'playing';
+      });
+      this.mode = 'paused';
+      this.input.clearDashBuffer();
+      this.touchControls?.setVisible(false);
+      this.ticketMatchDialog.show();
+      return;
+    }
     if (isBridgeQuestPoint(this.activeInteract)) {
       const site = BRIDGE_CITY_SITES.find(point => point.id === this.activeInteract)!;
       const interaction = getBridgeQuestInteraction(this.activeInteract, this.progress);
@@ -1763,6 +1778,7 @@ export class Game {
     this.campCookingModal?.dispose();
     this.forgeModal?.dispose();
     this.tavernCardModal?.dispose();
+    this.ticketMatchDialog?.dispose();
     this.achievementModal?.dispose();
     this.minimap?.dispose();
     this.tactics?.dispose();
@@ -2220,6 +2236,12 @@ export class Game {
     const district = isCityDistrict(this.chapterId) ? getDistrict(this.chapterId) : null;
 
     this.input.tick(dt);
+    if (this.ticketMatchDialog?.isOpen) {
+      this.bgm.update(dt);
+      this.input.endFrame();
+      this.publish();
+      return;
+    }
     if (this.openingWalkActive) {
       this.touchControls?.setVisible(true);
       this.touchControls?.setLinkAvailable(false);

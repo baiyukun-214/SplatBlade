@@ -166,37 +166,31 @@ function registrarInteraction(progress: GameProgress): BridgeQuestInteraction {
     : '今天来了个带半张票的老人。我把封蜡启开，他在那一页前坐了很久。')] };
 }
 
-function counterfoilInteraction(progress: GameProgress): BridgeQuestInteraction {
+export const TICKET_STUBS = [
+  { id: 'boat', name: '左夹薄票', clue: '双齿 · 蓝燕翼' },
+  { id: 'gate', name: '中夹厚票', clue: '双齿 · 朱门环' },
+  { id: 'goods', name: '右夹窄票', clue: '单齿 · 蓝燕翼' },
+] as const;
+export type TicketStub = typeof TICKET_STUBS[number]['id'];
+
+export function registerTicketMatch(progress: GameProgress, stub: TicketStub): { matched: boolean; message: string } {
   const q = progress.data.bridgeQuests;
-  if (q.registry !== 'search') {
-    const text = q.registry === 'posted' ? '卸货班把「末班，十二人到岸」抄在票夹旁。纸角压着一块圆河石。'
-      : q.registry === 'sealed' ? '旧船票已经收进登记册。票夹里留着一张便条：「持票可向砚秋查阅。」'
-      : q.registry === 'matched' ? '印记和撕口都对上了。把拼好的船票带回入口的登记桌。' : '铁夹里收着成叠的半票，撕口长短各异。';
-    return { script: [line('卸货处 · 旧船票夹', text)] };
+  if (q.registry !== 'search' || !lightsDone(q)) return { matched: false, message: '这张船票已不在票夹里。' };
+  if (stub === 'goods') return { matched: false, message: '撕口间露出一条缝。窄票只有一齿，补不上手里那两个缺口。' };
+  if (stub !== (q.lamps === 'ferry' ? 'boat' : 'gate')) {
+    return { matched: false, message: '撕口扣上了，接缝两边却是蓝燕和朱环。再取一张看看。' };
   }
-  const ferry = q.lamps === 'ferry';
-  const match = ferry ? 'ticket_boat' : 'ticket_gate';
-  const evidence = ferry ? '手里的票有两个豁口，蓝印上留着一截燕尾。' : '手里的票有两个豁口，朱印上留着半个门环。';
-  const tickets = [
-    { choiceTag: 'ticket_goods', label: '取右侧窄票', sub: '撕边只缺一角。蓝墨里有半片燕翼。', mismatch: '蓝燕印是渡口常用的货印，这道斜口却接不上手里的两个豁口。' },
-    { choiceTag: 'ticket_gate', label: '取中间厚票', sub: '撕边有两齿。红纸角印着半圆铜环。', mismatch: '两道豁口虽然合上，门环上的朱砂和手里那截蓝燕尾却对不到一起。' },
-    { choiceTag: 'ticket_boat', label: '取左侧薄票', sub: '撕边有两齿。纸角透出半片蓝燕翼。', mismatch: '撕边合上了，蓝色燕翼拼不出手里那枚朱红门环。' },
-  ] as const;
-  const name = '卸货处 · 旧船票夹';
-  const choices: DialogueChoice[] = tickets.map(ticket => ({
-    choiceTag: ticket.choiceTag, label: ticket.label, sub: ticket.sub,
-    followUp: [ticket.choiceTag === match
-      ? { ...line(name, '两齿扣合，整枚印正好骑在那条细缝上！你揭开折角，看见留底的四个小字：「十二到岸」。带回去给砚秋。'), banner: '已核对 · 末班船票' }
-      : line(name, ticket.mismatch + ' 另挑一张试试。')],
-  }));
-  return {
-    script: [{ ...line(name, evidence + '铁夹下排着三张存根。取哪一张来拼？'), choices }],
-    onChoice: ({ choiceTag }) => {
-      if (q.registry !== 'search' || choiceTag !== match) return;
-      q.registry = 'matched';
-      progress.save();
-    },
-  };
+  q.registry = 'matched';
+  progress.save();
+  return { matched: true, message: '印章完整，撕口吻合。票面写着「末班，十二人到岸」。把它带回砚秋的登记桌。' };
+}
+
+function counterfoilInteraction(progress: GameProgress): BridgeQuestInteraction {
+  const state = progress.data.bridgeQuests.registry;
+  const text = state === 'posted' ? '卸货班把「末班，十二人到岸」抄在票夹旁。纸角压着一块圆河石。'
+    : state === 'sealed' ? '旧船票已经收进登记册。票夹里留着一张便条：「持票可向砚秋查阅。」'
+    : state === 'matched' ? '印记和撕口都对上了。把拼好的船票带回入口的登记桌。' : '铁夹里收着成叠的半票，撕口长短各异。';
+  return { script: [line('卸货处 · 旧船票夹', text)] };
 }
 
 export function getBridgeQuestInteraction(id: BridgeQuestPoint, progress: GameProgress): BridgeQuestInteraction {
