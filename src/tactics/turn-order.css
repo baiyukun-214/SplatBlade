@@ -185,7 +185,7 @@
   .turn-order-card.is-current { height: 50px; flex-basis: 115px; }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 620px) and (orientation: portrait), (max-width: 620px) and (pointer: fine) {
   .tactics-hud .tactics-top-bar {
     top: max(6px, env(safe-area-inset-top));
     left: max(7px, env(safe-area-inset-left));
@@ -199,4 +199,15 @@
     grid-column: 1 / -1;
     justify-self: start;
   }
+}
+
+@media (max-width: 620px) and (orientation: landscape) and (pointer: coarse) {
+  .tactics-hud .tactics-top-bar {
+    grid-template-columns: minmax(74px, 20%) minmax(0, 1fr) auto;
+  }
+  .tactics-top-bar > .tactics-turn-strip { touch-action: pan-x; }
+  .turn-order-card.is-current { flex-basis: 102px; grid-template-columns: 38px minmax(0, 1fr); }
+  .battle-chapter { max-width: 100%; }
+  .battle-round { white-space: normal; }
+  .battle-chapter-name { overflow: hidden; text-overflow: ellipsis; }
 }
