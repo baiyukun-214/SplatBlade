@@ -366,6 +366,72 @@ export const ITEMS: Record<string, GearItem> = {
     desc: '【荒野事件 · 古遗迹共鸣】三年前原初星环坠落留下的共鸣残片，蕴藏惊人星力。+18 攻击、+18% 暴击、冷却 -14%。',
     stats: { atk: 18, crit: 18, cdReduce: 14 },
   },
+  relic_tipsy_dice: {
+    id: 'relic_tipsy_dice',
+    name: '微醺幸运骰',
+    slot: 'relic',
+    rarity: 'epic',
+    icon: '🎲',
+    desc: '【碎星酒馆宝箱】藏在酒桶后的十年老千遗物。+8% 暴击、+6 攻击。',
+    stats: { atk: 6, crit: 8 },
+  },
+  spell_stargazer_ring: {
+    id: 'spell_stargazer_ring',
+    name: '观星者星环',
+    slot: 'spell',
+    rarity: 'legendary',
+    icon: '❂',
+    desc: '【星穹秘藏馆秘匣】奥瑞安珍藏的古代星环法器。+14 攻击、冷却 -16%。',
+    stats: { atk: 14, cdReduce: 16 },
+  },
+  weapon_starbreaker_proto: {
+    id: 'weapon_starbreaker_proto',
+    name: '断星试作重剑',
+    slot: 'weapon',
+    rarity: 'epic',
+    owner: 'ash',
+    icon: '⚔',
+    desc: '【王室军械秘库试作箱】托林与布拉姆早年合铸的原型重剑，附专属紫金星芒剑气。+14 攻击、+12% 暴击。',
+    stats: { atk: 14, crit: 12 },
+    slashPalette: ['#160c2b', '#4b1c7a', '#8e3bc4', '#e096ff', '#ffe27a', '#ffffff'],
+  },
+  armor_citadel_chainmail: {
+    id: 'armor_citadel_chainmail',
+    name: '近卫精钢链甲',
+    slot: 'armor',
+    rarity: 'epic',
+    icon: '🛡',
+    desc: '【骑士团营房军需箱】晨星近卫团制式精钢锁子甲。+45 HP、+10% 减伤。',
+    stats: { hp: 45, dmgReduce: 10 },
+  },
+  relic_morningstar_seal: {
+    id: 'relic_morningstar_seal',
+    name: '旧王室星纹徽印',
+    slot: 'relic',
+    rarity: 'epic',
+    icon: '👑',
+    desc: '【星纹贵族宅邸秘匣】见证王都黄金时代的星纹家族信物。+40 HP、+8% 减伤。',
+    stats: { hp: 40, dmgReduce: 8 },
+  },
+  relic_stardew_vial: {
+    id: 'relic_stardew_vial',
+    name: '星露永续药瓶',
+    slot: 'relic',
+    rarity: 'epic',
+    icon: '🧪',
+    desc: '【炼金草药铺秘匣】玛莎婆婆酿制的星露长效试剂。+35 HP、冷却 -10%、闪避回血。',
+    stats: { hp: 35, cdReduce: 10 },
+    passive: 'dodge_heal',
+  },
+  relic_star_lantern_charm: {
+    id: 'relic_star_lantern_charm',
+    name: '祈星提灯护符',
+    slot: 'relic',
+    rarity: 'rare',
+    icon: '🏮',
+    desc: '【祈星民居小屋祈愿盒】寄托王都居民平安归来心愿的护符。+12% 移速、+20 HP。',
+    stats: { hp: 20, speed: 12 },
+  },
 };
 
 export type CutsceneFocus =
@@ -418,8 +484,12 @@ export type CutsceneCue = { at?: number } & (
   | { kind: 'music'; theme: BgmTheme }
 );
 
+export type NpcSpeakerId =
+  | 'torin' | 'vivian' | 'melle' | 'orin' | 'baldo' | 'renn'
+  | 'lucian' | 'martha' | 'luna' | 'corvin';
+
 export interface DialogueLine {
-  speaker: CharacterId | 'kael' | 'sera' | 'warden' | 'mia' | 'narrator';
+  speaker: CharacterId | NpcSpeakerId | 'kael' | 'sera' | 'warden' | 'mia' | 'narrator';
   name: string;
   side: 'left' | 'right' | 'center';
   text: string;

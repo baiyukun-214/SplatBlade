@@ -28,5 +28,6 @@ cast/grunt.webp — data/core/images/units/undead-skeletal/revenant/revenant.png
 cast/caster.webp — data/core/images/units/undead-necromancers/lich.png
 cast/brute.webp — data/core/images/units/undead-skeletal/draug.png
 motion/grunt.png — data/core/images/units/undead-skeletal/revenant/ (revenant.png, revenant-attack-1.png through revenant-attack-10.png, revenant-defend-1.png and revenant-defend-2.png)
+motion/caster.png — data/core/images/units/undead-necromancers/ (lich.png, lich-magic-1.png through lich-magic-3.png, lich-defend.png)
 
 Adaptations for SplatBlade include cropping, removal of baked shadows, resampling, conversion to WebP and in-game grading. These adaptations of Wesnoth art carry the same GPL-2.0-or-later license.

@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { TitleFxController } from './TitleFxController';
+import './title-screen.css';
 
 export interface HudSnapshot {
   isHub: boolean;
@@ -41,6 +42,7 @@ export interface RunSummary {
 
 export interface BattleHudCallbacks {
   onStart: () => void;
+  onTitleResonate: () => void;
   onEnterKingdom: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -133,28 +135,44 @@ export class BattleHud {
 
       <div class="float-layer"></div>
 
-      <div class="modal-overlay title-modal">
-        <div class="title-bg-layer"></div>
-        <canvas class="title-fx-canvas"></canvas>
-        <div class="title-vignette"></div>
-        <div class="title-stage">
-          <div class="title-brand">
-            <div class="title-crest">DAWNSTAR CHRONICLES</div>
-            <div class="title-logo">碎星远征</div>
-            <div class="title-sub">SPLATBLADE</div>
-            <div class="title-tagline">
-              三年前，晨星王都封上南门。失忆的骑士艾什连自己为何在封门令上签字都想不起来。如今，有人拿着同一份命令，来请他回家。
+      <section class="modal-overlay title-modal" aria-labelledby="expedition-name">
+        <div class="title-scenery" aria-hidden="true"></div>
+        <div class="title-memory" aria-hidden="true"></div>
+        <div class="title-shade" aria-hidden="true"></div>
+        <canvas class="title-atmosphere" aria-hidden="true"></canvas>
+        <div class="title-layout">
+          <header class="title-mast">
+            <span class="title-imprint"><i class="title-seal" aria-hidden="true"></i> Dawnstar Chronicles</span>
+            <button type="button" class="title-mute-btn" aria-label="音效与配乐" aria-pressed="true">
+              <i class="title-levels" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
+              <span class="title-mute-label">声音开启</span>
+            </button>
+          </header>
+          <div class="title-playfield">
+            <div class="title-copy">
+              <h1 id="expedition-name">碎星远征</h1>
+              <div class="title-wordmark" lang="en">Splatblade</div>
+              <p class="title-premise">三年前，你在王都的封门令上签下了名字。<br>如今，有人带着它，来请你回家。</p>
+              <div class="title-actions">
+                <button type="button" class="start-btn"><span class="title-spark" aria-hidden="true"></span>
+                  <span>${hasProgress ? '继续征程' : '开始远征'}</span><kbd aria-hidden="true">Enter</kbd>
+                </button>
+                <button type="button" class="kingdom-btn">前往晨星王都 <span aria-hidden="true">→</span></button>
+              </div>
             </div>
-            <div class="title-menu">
-              <button type="button" class="title-menu-btn primary start-btn">${hasProgress ? '继续征程' : '开始冒险'}</button>
-              <button type="button" class="title-menu-btn kingdom-btn">前往晨星王都</button>
-              <button type="button" class="title-menu-btn title-mute-btn">音效与配乐 · 开启</button>
+            <div class="title-relic">
+              <button type="button" class="title-instrument" aria-label="唤醒碎星剑盘" aria-describedby="title-orbit-help">
+                <canvas class="title-astrolabe" aria-hidden="true"></canvas>
+              </button>
+              <span class="title-orbit-hint" id="title-orbit-help" aria-live="polite">拖动星盘旋转 · 轻触唤醒</span>
             </div>
           </div>
-          <div class="title-footer-tips"><span>Enter 开始　·　M 音效</span><a href="/art/credits.txt" target="_blank" rel="noopener">美术署名</a>
-          </div>
+          <footer class="title-baseline">
+            <span class="title-footnote"><i aria-hidden="true"></i> 回合制战棋冒险</span>
+            <a href="/art/credits.txt" target="_blank" rel="noopener">美术署名</a>
+          </footer>
         </div>
-      </div>
+      </section>
 
       <div class="modal-overlay pause-modal hidden">
         <div class="end-card">
@@ -225,9 +243,7 @@ export class BattleHud {
     this.muteBadge.addEventListener('click', () => this.cb.onToggleMute());
     document.body.appendChild(this.root);
 
-    const fxCanvas = this.root.querySelector<HTMLCanvasElement>('.title-fx-canvas')!;
-    const bgLayer = this.root.querySelector<HTMLElement>('.title-bg-layer')!;
-    this.titleFx = new TitleFxController(fxCanvas, bgLayer);
+    this.titleFx = new TitleFxController(this.titleModal, this.cb.onTitleResonate);
   }
 
   private tacticsMode = false;
@@ -261,7 +277,9 @@ export class BattleHud {
     this.muteBadge.textContent = muted ? 'SFX OFF' : 'SFX ON';
     this.muteBadge.classList.toggle('muted', muted);
     const titleMute = this.root.querySelector('.title-mute-btn');
-    if (titleMute) titleMute.textContent = muted ? '音效与配乐 · 静音' : '音效与配乐 · 开启';
+    titleMute?.setAttribute('aria-pressed', String(!muted));
+    const label = titleMute?.querySelector('.title-mute-label');
+    if (label) label.textContent = muted ? '声音关闭' : '声音开启';
   }
 
   update(dt: number, s: HudSnapshot): void {

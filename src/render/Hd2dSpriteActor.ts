@@ -16,6 +16,22 @@ const DRAWINGS: Record<string, Drawing> = {
   caster:{ grip: [.69,.44], tip: [.88,.83], head: [.5,.82] },
   brute: { grip: [.61,.48], tip: [.86,.86], head: [.48,.82] },
   mia:   { grip: [.6,.48], tip: [.65,.50], head: [.5,.83] },
+  // Dawnstar Citadel functional & townsfolk NPCs
+  torin:  { grip: [.72,.66], tip: [.86,.88], head: [.52,.86] },
+  vivian: { grip: [.74,.62], tip: [.84,.82], head: [.52,.86] },
+  melle:  { grip: [.72,.52], tip: [.88,.56], head: [.50,.84] },
+  orin:   { grip: [.80,.58], tip: [.86,.90], head: [.52,.86] },
+  baldo:  { grip: [.78,.54], tip: [.88,.62], head: [.56,.82] },
+  renn:   { grip: [.76,.54], tip: [.84,.94], head: [.44,.86] },
+  lucian: { grip: [.70,.58], tip: [.84,.72], head: [.52,.86] },
+  martha: { grip: [.78,.54], tip: [.84,.58], head: [.56,.84] },
+  luna:   { grip: [.66,.54], tip: [.74,.62], head: [.52,.82] },
+  corvin: { grip: [.76,.56], tip: [.82,.92], head: [.50,.86] },
+  // Astral Rift & Act I bosses/enemies
+  boss_forge_lord:       { grip: [.38,.44], tip: [.12,.48], head: [.55,.86] },
+  astral_scout:          { grip: [.76,.58], tip: [.90,.46], head: [.56,.86] },
+  chained_monolith:      { grip: [.34,.42], tip: [.78,.14], head: [.58,.86] },
+  boss_shattered_archon: { grip: [.46,.42], tip: [.94,.08], head: [.62,.84] },
 };
 const ALIASES: Record<string, string> = { patrol: 'grunt', boss_warden: 'boss', boss_silas: 'silas' };
 // Frame marks are pixel coordinates from the top left. All strips use the same

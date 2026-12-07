@@ -34,6 +34,7 @@ export interface SaveData extends WorldClockState {
   secretShrineUnlocked: boolean;
   secretShrineCleared: boolean;
   openedChests: string[];
+  foundEasterEggs: string[];
   wildernessCaveCleared: boolean;
   wildernessRuinsSeen: boolean;
   wildernessCaveIntroSeen: boolean;
@@ -118,6 +119,7 @@ function defaultSave(): SaveData {
     secretShrineUnlocked: false,
     secretShrineCleared: false,
     openedChests: [],
+    foundEasterEggs: [],
     wildernessCaveCleared: false,
     wildernessRuinsSeen: false,
     wildernessCaveIntroSeen: false,
@@ -178,6 +180,7 @@ export class GameProgress {
         perfectMeals: typeof parsed.perfectMeals === 'number' ? parsed.perfectMeals : 0,
         darkMeals: typeof parsed.darkMeals === 'number' ? parsed.darkMeals : 0,
         perfectForges: typeof parsed.perfectForges === 'number' ? parsed.perfectForges : 0,
+        foundEasterEggs: Array.isArray(parsed.foundEasterEggs) ? [...parsed.foundEasterEggs] : [],
         unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? [...parsed.unlockedAchievements] : [],
         claimedAchievements: Array.isArray(parsed.claimedAchievements) ? [...parsed.claimedAchievements] : [],
         inventory: mergedInv,
@@ -302,6 +305,13 @@ export class GameProgress {
     if (this.data.openedChests.includes(chestId)) return false;
     this.data.openedChests.push(chestId);
     this.grantItem(itemId);
+    this.save();
+    return true;
+  }
+
+  recordEasterEgg(eggId: string): boolean {
+    if (this.data.foundEasterEggs.includes(eggId)) return false;
+    this.data.foundEasterEggs.push(eggId);
     this.save();
     return true;
   }

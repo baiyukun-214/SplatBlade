@@ -57,6 +57,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { WorldClockHud } from '../ui/WorldClockHud';
 import { AmbientAndHeroFx } from '../vfx/AmbientAndHeroFx';
 import { CombatVfxManager } from '../vfx/CombatVfxManager';
+import { WeaponAuraFx } from '../vfx/WeaponAuraFx';
 import { WeatherSystem } from '../vfx/WeatherSystem';
 import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
 import { wildernessFloorY } from '../authoring/wildernessLayout';
@@ -94,6 +95,10 @@ import {
 import { CityDistricts, getDistrict, type DistrictId } from '../world/CityDistricts';
 import { ExplorationDetail } from '../world/ExplorationDetail';
 import { HubProps } from '../world/HubProps';
+import { HubTownsfolk, type HubTownsfolkSpec } from '../world/HubTownsfolk';
+import { InteriorManager, type InteriorInteractTarget } from '../world/InteriorManager';
+import type { InteriorId } from '../authoring/interiors';
+import type { ExteriorId } from '../authoring/exteriors';
 import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import { getForgeCommissionState, getNpcStop, isRainMemorialAvailable, type ScheduledNpc } from '../world/NpcSchedule';
 import { WorldClock } from '../world/WorldClock';
@@ -155,6 +160,14 @@ export class Game {
   private frameDelta = 1 / 60;
   private readonly explorationDetail = new ExplorationDetail();
   private readonly districts = new CityDistricts();
+  private readonly interiors = new InteriorManager();
+  private readonly townsfolk = new HubTownsfolk();
+  private activeTownsfolk: HubTownsfolkSpec | null = null;
+  private readonly exteriorCache = new Map<ExteriorId, Arena>();
+  private readonly exteriorWorldGroup = new THREE.Group();
+  private activeExteriorId: ExteriorId | null = null;
+  private pendingInteriorDoor: InteriorId | null = null;
+  private activeInteriorTarget: InteriorInteractTarget | null = null;
   private bridgeCity: BridgeCitySet | null = null;
   private readonly districtFade = new ScreenFade();
   private seraNpc: HdGlbActor | null = null;
@@ -163,6 +176,7 @@ export class Game {
   private scheduleKey = '';
   private readonly islandGroup = new THREE.Group();
   private readonly fx = new AmbientAndHeroFx();
+  private readonly weaponAura = new WeaponAuraFx();
   private readonly hubProps = new HubProps();
   private readonly minions = new MinionWaveManager();
   private readonly projectiles = new ProjectilePool();
@@ -327,14 +341,18 @@ export class Game {
     this.scene.add(this.islandGroup);
     this.islandGroup.add(this.prologueInterlude.group);
     this.scene.add(this.fx.worldGroup);
+    this.islandGroup.add(this.exteriorWorldGroup);
     this.islandGroup.add(this.battleStage.group);
     this.islandGroup.add(this.hubProps.group);
     this.islandGroup.add(this.districts.group);
+    this.islandGroup.add(this.townsfolk.group);
+    this.islandGroup.add(this.interiors.group);
     this.islandGroup.add(this.wildernessMgr.group);
     this.hubProps.group.add(this.explorationDetail.hub);
     this.wildernessMgr.group.add(this.explorationDetail.wilderness);
     this.islandGroup.add(this.minions.group);
     this.islandGroup.add(this.fx.islandFxGroup);
+    this.islandGroup.add(this.weaponAura.group);
     this.islandGroup.add(this.projectiles.mesh);
     this.islandGroup.add(this.combatVfx.group);
 
@@ -406,6 +424,7 @@ export class Game {
 
     this.battleHud = new BattleHud({
       onStart: () => this.startFromTitle(),
+      onTitleResonate: () => this.audio.playTitleResonance(),
       onEnterKingdom: () => {
         this.bgm.unlock();
         this.loadChapter('hub');
@@ -417,7 +436,6 @@ export class Game {
       onToggleMap: () => this.toggleMap(),
       onInteractClick: () => this.triggerHubInteract(),
     }, this.progress.data.introSeen || this.progress.data.prologueCleared);
-    this.battleHud.setMode('title');
 
     this.touchControls = new TouchControls({
       onSlash: () => this.input.triggerVirtualCombat(1),
@@ -849,7 +867,7 @@ export class Game {
       this.updateCitySchedule();
     });
 
-    await Promise.all([kingdomPromise, wildernessPromise, actorsPromise]);
+    await Promise.all([kingdomPromise, wildernessPromise, actorsPromise, this.townsfolk.init()]);
   }
 
   private applyBiomePalette(id: ChapterId): void {
@@ -860,6 +878,7 @@ export class Game {
 
   private applyHeroStats(fullHeal: boolean): void {
     this.heroStats = this.progress.computeStats('ash');
+    this.weaponAura.setWeapon(this.progress.getEquippedItem('ash', 'weapon') ?? undefined);
     if (!this.player) return;
     const hpRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
     this.player.maxHp = this.heroStats.maxHp;
@@ -869,6 +888,10 @@ export class Game {
 
   /** Transitions to Hub Sanctum, Prologue, or Act I (swapping 28-color biome palette & Boss config). */
   loadChapter(id: ChapterId): void {
+    if (this.interiors.active) this.interiors.leave();
+    this.pendingInteriorDoor = null;
+    this.activeInteriorTarget = null;
+    this.setExteriorStage(null);
     this.openingWalkActive = false;
     this.prologueInterlude.setVisible(false);
     this.prologueInterlude.setDressingVisible(false);
@@ -1051,6 +1074,9 @@ export class Game {
       }
     } else {
       this.battleWorldGroup.visible = false;
+      const extId: ExteriorId | null =
+        id === 'act1' ? 'red_forge' : id === 'act2' ? 'frost_lake' : id === 'finale' || id === 'spire' ? 'astral_rift' : null;
+      this.setExteriorStage(extId);
       if (this.arena) {
         if (id === 'prologue') this.battleStage.setVisible(false);
         else this.battleStage.build(themeForChapter(id, this.spireFloor), this.arena.meta.playRadius, this.arena.meta.obstacles);
@@ -1511,11 +1537,11 @@ export class Game {
         const cam = line.camera ?? defaultCamera;
         this.cutsceneDepthOfField = cam?.fov !== undefined && cam.fov <= 34;
         const speakerFocus: CutsceneFocus =
-          line.speaker === 'narrator' || line.speaker === 'kael' || line.speaker === 'sera'
-            ? 'ash'
+          line.speaker === 'ash' || line.speaker === 'lyra' || line.speaker === 'bram' || line.speaker === 'silas' || line.speaker === 'mia'
+            ? line.speaker
             : line.speaker === 'warden'
               ? 'boss'
-              : line.speaker;
+              : 'ash';
         this.cutsceneFocus = cam?.focus ?? speakerFocus;
         this.cutsceneDirector.playLine(line.cues);
         this.cameraRig.setCutsceneShot({
@@ -1584,8 +1610,158 @@ export class Game {
     this.bridgeCity?.setChoices(this.progress.data.bridgeQuests);
   }
 
+  private setExteriorStage(id: ExteriorId | null): void {
+    this.activeExteriorId = id;
+    this.exteriorWorldGroup.clear();
+    this.exteriorWorldGroup.visible = id !== null;
+    if (!id) return;
+    const cached = this.exteriorCache.get(id);
+    if (cached) {
+      this.exteriorWorldGroup.add(cached.mesh);
+      return;
+    }
+    void loadArena(`/models/exteriors/${id}.dio`).then((loaded) => {
+      this.exteriorCache.set(id, loaded);
+      if (this.activeExteriorId === id) {
+        this.exteriorWorldGroup.clear();
+        this.exteriorWorldGroup.add(loaded.mesh);
+      }
+    }).catch(() => {});
+  }
+
+  private enterInteriorRoom(id: InteriorId): void {
+    if (this.districtFade.active) return;
+    this.input.clearDashBuffer();
+    this.districtFade.start(() => {
+      void this.interiors.enter(id, this.progress.data.timeOfDay, this.progress.data.openedChests).then((spec) => {
+        this.kingdomWorldGroup.visible = false;
+        this.hubProps.setVisible(false);
+        this.districts.setArea(null);
+        this.bridgeCity?.setDistrict('prologue');
+        this.companion?.setActive(false);
+        this.bram?.setActive(false);
+        this.silasAlly?.setActive(false);
+        for (const actor of [this.seraNpc, this.informant, this.memorialGhost]) {
+          if (actor) actor.root.visible = false;
+        }
+        if (this.player) {
+          this.player.root.position.set(spec.spawnPos.x, 0, spec.spawnPos.z);
+          this.player.root.rotation.y = Math.PI;
+          this.player.root.getWorldPosition(this.worldFeet);
+          this.cameraRig.setPreset(17, 36, true);
+          this.cameraRig.snapTo(this.worldFeet);
+        }
+        this.toast.say({ speaker: 'lyra', text: `进入「${spec.name}」· ${spec.subtitle}`, duration: 3.2 });
+      });
+    });
+  }
+
+  private exitInteriorRoom(): void {
+    const spec = this.interiors.currentSpec;
+    if (!spec || this.districtFade.active) return;
+    const door = spec.exteriorDoorPos;
+    this.input.clearDashBuffer();
+    this.districtFade.start(() => {
+      this.interiors.leave();
+      this.kingdomWorldGroup.visible = !!this.kingdom;
+      this.hubProps.setVisible(true);
+      this.bridgeCity?.setDistrict('hub');
+      this.scheduleKey = '';
+      this.updateCitySchedule();
+      if (this.player) {
+        const fy = kingdomFloorY(door.x, door.z);
+        this.player.root.position.set(door.x, fy, door.z);
+        this.player.root.getWorldPosition(this.worldFeet);
+        this.cameraRig.setPreset(24, 32, true);
+        this.cameraRig.snapTo(this.worldFeet);
+      }
+    });
+  }
+
+  private triggerInteriorInteract(target: InteriorInteractTarget): void {
+    if (target.kind === 'exit') {
+      this.exitInteriorRoom();
+      return;
+    }
+    if (target.kind === 'npc') {
+      const npc = target.npc;
+      this.playCutscene([
+        {
+          speaker: npc.id as DialogueLine['speaker'],
+          name: `${npc.name}（${npc.role}）`,
+          side: 'right',
+          text: npc.greeting,
+        },
+      ], {
+        onComplete: () => {
+          this.mode = 'playing';
+          if (npc.modal === 'forge_qte') this.openForge();
+          else if (npc.modal === 'tavern_card') this.openTavernCards();
+          else if (npc.modal === 'camp_cooking') this.openCooking();
+          else if (npc.modal === 'equipment') this.toggleEquipment();
+          else if (npc.modal === 'chapter_map') this.toggleMap();
+        },
+      });
+      return;
+    }
+    if (target.kind === 'chest') {
+      const chest = target.chest;
+      if (this.progress.openChest(chest.id, chest.reward.itemId)) {
+        this.interiors.syncOpenedChests(this.progress.data.openedChests);
+        this.audio.playCrit();
+        this.spawnPlayerFloat(`获得「${chest.reward.itemName}」!`, 'crit');
+        this.toast.say({ speaker: 'lyra', text: `开启「${chest.name}」获得 ${chest.reward.itemName}（按 E 装备）！`, duration: 4.5 }, true);
+        this.checkAndNotifyAchievements();
+      }
+      return;
+    }
+    if (target.kind === 'easter_egg') {
+      const egg = target.egg;
+      this.progress.recordEasterEgg(egg.id);
+      this.audio.playCrit();
+      this.playCutscene(
+        egg.storyLines.map((text, idx) => ({
+          speaker: 'narrator' as const,
+          name: idx === 0 ? `隐藏彩蛋 · ${egg.name}` : egg.name,
+          side: 'center' as const,
+          text,
+        })),
+        {
+          onComplete: () => {
+            this.mode = 'playing';
+            this.checkAndNotifyAchievements();
+          },
+        },
+      );
+    }
+  }
+
   private triggerHubInteract(): void {
     if (this.mode !== 'playing' || !CHAPTERS[this.chapterId].isHub) return;
+    if (this.interiors.active && this.activeInteriorTarget) {
+      this.triggerInteriorInteract(this.activeInteriorTarget);
+      return;
+    }
+    if (this.pendingInteriorDoor) {
+      this.enterInteriorRoom(this.pendingInteriorDoor);
+      return;
+    }
+    if (this.activeTownsfolk) {
+      const npc = this.activeTownsfolk;
+      this.playCutscene([
+        {
+          speaker: npc.id,
+          name: `${npc.name}（${npc.role}）`,
+          side: 'right',
+          text: npc.greeting,
+        },
+      ], {
+        onComplete: () => {
+          this.mode = 'playing';
+        },
+      });
+      return;
+    }
     if (this.activeInteract === 'bridge_counterfoil' && this.progress.data.bridgeQuests.registry === 'search') {
       this.ticketMatchDialog ??= new TicketMatchDialog(this.progress, () => {
         this.input.endFrame();
@@ -1764,6 +1940,7 @@ export class Game {
   }
 
   start(): void {
+    this.battleHud?.setMode('title');
     this.loop.start();
   }
 
@@ -1792,6 +1969,9 @@ export class Game {
     this.dialogue.dispose();
     this.clockHud.dispose();
     this.districts.dispose();
+    this.townsfolk.dispose();
+    this.interiors.dispose();
+    this.weaponAura.dispose();
     this.bridgeCity?.dispose();
     this.districtFade.dispose();
     this.toast.dispose();
@@ -2414,13 +2594,32 @@ export class Game {
     this.battleStage.update(this.simTime);
     this.hubProps.update(this.simTime, simDt);
 
-    // Contextual interactions for Dawnstar Citadel & Border Wilderness
+    // Contextual interactions for Dawnstar Citadel, 7 Enterable Interiors & Border Wilderness
     const isWilderness = this.chapterId === 'wilderness';
     this.activeInteract = null;
     this.activeChestId = null;
+    this.pendingInteriorDoor = null;
+    this.activeInteriorTarget = null;
+    this.activeTownsfolk = null;
     let interactText: string | null = null;
-    const bridgeSite = this.mode === 'playing' && this.bridgeCity?.nearby(this.chapterId, player.root.position);
-    if (bridgeSite) {
+    const inHubOutdoor = this.chapterId === 'hub' && !this.interiors.active && this.mode === 'playing' && !tacticsActive;
+    this.townsfolk.update(simDt, inHubOutdoor, this.progress.data.timeOfDay, player.root.position, (text) => {
+      this.toast.say({ speaker: 'narrator', text, duration: 3.8 });
+    });
+    if (this.interiors.active && this.mode === 'playing') {
+      this.interiors.update(simDt, this.simTime, player.root.position, this.progress.data.timeOfDay, (_speaker, text) => {
+        this.toast.say({ speaker: 'narrator', text, duration: 3.8 });
+      });
+      const interiorTarget = this.interiors.findInteractNear(player.root.position, this.progress.data.openedChests);
+      if (interiorTarget) {
+        this.activeInteriorTarget = interiorTarget;
+        interactText = interiorTarget.prompt;
+      }
+    }
+    const bridgeSite = !this.interiors.active && this.mode === 'playing' && this.bridgeCity?.nearby(this.chapterId, player.root.position);
+    if (this.interiors.active) {
+      // Handled inside active interior room above
+    } else if (bridgeSite) {
       this.activeInteract = bridgeSite;
       interactText = '按 [F] 或点击 · ' + getBridgeQuestPrompt(bridgeSite, this.progress.data);
     } else if (isWilderness && this.mode === 'playing' && !tacticsActive) {
@@ -2554,6 +2753,18 @@ export class Game {
           : '按 [F] 或点击 · 调查泛着紫光的古老星渊石碑（隐藏秘境）';
       } else if (Math.hypot(pPos.x - this.hubProps.dummyPos.x, pPos.z - this.hubProps.dummyPos.z) < 5.0) {
         interactText = '骑士团演武场 · 直接出招 (左键 / 2 天雷 / 3 烈焰龙卷 / V 星陨) 打击木桩试招！';
+      } else {
+        const doorSpec = this.interiors.findExteriorDoorNear(pPos, 2.75);
+        if (doorSpec) {
+          this.pendingInteriorDoor = doorSpec.id;
+          interactText = `按 [F] 或点击 · 进入「${doorSpec.name}」（${doorSpec.subtitle}）`;
+        } else {
+          const folk = this.townsfolk.findNear(pPos, 2.45);
+          if (folk) {
+            this.activeTownsfolk = folk;
+            interactText = `按 [F] 或点击 · 与「${folk.name}（${folk.role}）」交谈`;
+          }
+        }
       }
       const nearMemorial = Math.hypot(pPos.x - this.hubProps.memorialPos.x, pPos.z - this.hubProps.memorialPos.z) < 3.2;
       if (nearMemorial && isRainMemorialAvailable(this.progress.data, this.progress.data.rainMemorialCleared)) {
@@ -2576,14 +2787,18 @@ export class Game {
       if (this.chapterId === 'prologue' && this.mode === 'playing') this.prologueInterlude.updateDressing(simDt);
       this.fx.update(simDt, this.simTime, player.root.position, player.facing, false, false);
     } else if (simDt > 0) {
-      const bounds: Bounds = district
+      const bounds: Bounds = this.interiors.active
+        ? { ...this.interiors.getBounds(), radius: HERO_RADIUS }
+        : district
         ? { ...this.districts.boundsFor(district.id, player.root.position), radius: HERO_RADIUS }
         : activeWorld
         ? { playRadius: activeWorld.meta.playRadius, obstacles: activeWorld.meta.obstacles, radius: HERO_RADIUS }
         : { playRadius: WILDERNESS_FALLBACK_RADIUS, obstacles: [], radius: HERO_RADIUS };
       if (this.mode === 'playing' || this.mode === 'ended') {
         const step = player.update(simDt, this.simTime, this.input, bounds, this.cameraRig.yaw);
-        if (district) {
+        if (this.interiors.active) {
+          this.interiors.clampToRoom(player.root.position);
+        } else if (district) {
           player.root.position.y = district.floorY(player.root.position.x, player.root.position.z);
         } else if (this.chapterId === 'hub') {
           player.root.position.y = kingdomFloorY(player.root.position.x, player.root.position.z);
@@ -2635,6 +2850,7 @@ export class Game {
     this.toast.update(dt);
     this.bgm.update(dt);
     this.cameraRig.update(dt, this.camFocus, tacticsActive ? new THREE.Vector3() : player.velocity, !tacticsActive && player.dashing);
+    this.weaponAura.update(simDt, this.simTime, player.hdGlb?.sockets, player.root.visible && !player.dead);
     this.combatVfx.update(simDt, this.mode === 'paused' ? 0 : dt, t, this.cameraRig.camera);
     this.pixel.pass.setSkyState(t, this.cameraRig.yaw);
     if (tacticsActive) {

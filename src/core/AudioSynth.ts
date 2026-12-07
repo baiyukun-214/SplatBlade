@@ -261,6 +261,25 @@ export class AudioSynth {
     }
   }
 
+  playTitleResonance(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const [delay, frequency, volume] of [[0, 440, 0.075], [0.09, 660, 0.055], [0.18, 880, 0.044], [0.38, 587.33, 0.045]]) {
+      const start = now + delay;
+      const oscillator = ctx.createOscillator();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.75);
+      oscillator.connect(gain).connect(ctx.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.76);
+    }
+  }
+
   dispose(): void {
     this.ambience?.source.stop();
     this.ambience = null;

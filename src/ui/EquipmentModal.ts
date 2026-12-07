@@ -16,6 +16,19 @@ const SLOT_META: { slot: EquipSlot; label: string }[] = [
 
 const ROSTER: CharacterId[] = ['ash', 'lyra', 'bram', 'silas'];
 
+const PIXEL_ICON_IDS = new Set([
+  'rust_greatsword', 'warden_emberblade', 'starlight_astrolabe', 'bram_warhammer',
+  'armor_citadel_chainmail', 'relic_morningstar_seal', 'starlight_oath_ring', 'relic_tipsy_dice',
+  'relic_stardew_vial', 'relic_star_lantern_charm', 'spell_ground_slam', 'spell_chain_lightning',
+  'silas_frostblade', 'void_end_blade',
+]);
+
+function renderGearIcon(item: GearItem | null | undefined, fallback = '＋'): string {
+  if (!item) return fallback;
+  if (!PIXEL_ICON_IDS.has(item.id)) return item.icon;
+  return `<img src="/art/icons/${item.id}.webp" alt="${item.name}" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain;vertical-align:middle;" onerror="this.replaceWith(document.createTextNode('${item.icon}'))" />`;
+}
+
 export class EquipmentModal {
   private readonly root: HTMLDivElement;
   private selectedChar: CharacterId = 'ash';
@@ -69,7 +82,7 @@ export class EquipmentModal {
       const enh = item && slot === 'weapon' ? this.progress.getWeaponLevel(item.id) : 0;
       return `
         <button type="button" class="equip-slot ${active} rarity-${rarity}" data-slot="${slot}">
-          <span class="es-icon">${item ? item.icon : '＋'}</span>
+          <span class="es-icon">${renderGearIcon(item)}</span>
           <span class="es-info">
             <span class="es-label">${label}</span>
             <span class="es-name">${item ? `${item.name}${enh > 0 ? ` +${enh}` : ''}` : '未装备'}</span>
@@ -93,7 +106,7 @@ export class EquipmentModal {
               return `
                 <button type="button" class="inv-card rarity-${item.rarity} ${isEq ? 'equipped' : ''}" data-item="${item.id}">
                   <div class="inv-head">
-                    <span class="inv-icon">${item.icon}</span>
+                    <span class="inv-icon">${renderGearIcon(item, '')}</span>
                     <span class="inv-title">${item.name}</span>
                     <span class="inv-badge">${isEq ? '已装备' : this.rarityLabel(item.rarity)}</span>
                   </div>

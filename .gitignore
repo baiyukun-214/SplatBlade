@@ -4,3 +4,7 @@ refs/
 artifacts/
 .DS_Store
 .env*
+public/art/raw-npcs/
+public/art/raw-icons/
+public/art/world-map/*.jpg
+

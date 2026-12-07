@@ -53,11 +53,27 @@ export class Input {
   private readonly targetEl: HTMLElement | Window;
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (event.target instanceof HTMLElement && event.target.closest('.world-clock-overlay')
       && (event.code === 'Tab' || event.code === 'Enter' || event.code === 'Space')) return;
+    if (event.code === 'Tab') {
+      const title = document.querySelector<HTMLElement>('.title-modal:not(.hidden)');
+      if (title) {
+        const controls = Array.from(title.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'))
+          .filter((control) => control.tabIndex >= 0 && control.getClientRects().length > 0);
+        const next = event.shiftKey ? controls.at(-1) : controls[0];
+        const end = event.shiftKey ? controls[0] : controls.at(-1);
+        if (next && (!title.contains(document.activeElement) || document.activeElement === end)) {
+          event.preventDefault();
+          next.focus();
+        }
+        return;
+      }
+    }
+    if ((event.code === 'Enter' || event.code === 'Space') && event.target instanceof Element
+      && event.target.closest('.title-modal button, .title-modal a[href]')) return;
     if (!CLAIMED.has(event.code)) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest('.tactics-hud') && ['Tab', 'Space', 'Enter', 'KeyM'].includes(event.code)) return;

@@ -176,11 +176,11 @@ body .cg-stage {
 body .cg-vignette {
   background: linear-gradient(0deg, #080a12f5, #0a0c1485 35%, transparent 75%), linear-gradient(90deg, #10121b95, transparent 65%);
 }
-body .cg-tag, body .title-crest {
+body .cg-tag {
   background: transparent; border: 0; padding: 0; box-shadow: none;
   color: #e3c58a; font: 500 12px/1.5 Georgia, 'Songti SC', serif; letter-spacing: .22em;
 }
-body .cg-title, body .title-logo {
+body .cg-title {
   font-family: 'Songti SC','Noto Serif CJK SC','SimSun',serif;
   font-weight: 600; color: #fff0ce; background: none; filter: none; text-shadow: 0 3px 24px #171422; letter-spacing: .12em;
 }
@@ -203,12 +203,6 @@ body .cg-btn { color: #f3e3c4; border: 1px solid #b89e735e; background: #16171dc
 .cg-writ strong { border-bottom: 1px solid #81614175; padding: .35em 0; font-size: 1.6em; letter-spacing: .14em; }
 .cg-writ p { margin: 1.5em 0; font-size: .89em; }
 .cg-writ span { text-align: right; color: #672a23; }
-body .title-logo { animation: none; font-size: clamp(46px,7.5vw,108px); }
-body .title-sub { color: #e2c58e; font: 500 clamp(12px,1.8vw,23px)/1.3 Georgia,serif; letter-spacing: .55em; }
-body .title-tagline { max-width: 27em; line-height: 1.85; color: #e1daca; font-size: 14px; }
-body .title-menu-btn { box-shadow: none; border: 1px solid #b8a17d66; background: #14151cc9; }
-body .title-menu-btn.primary { background: linear-gradient(105deg,#755138ec,#362a31e0); border-color: #d0b582; box-shadow: none; }
-body .title-footer-tips a { color: #d5c4a7; pointer-events: auto; }
 body .portrait-slot,body .portrait-slot.speaking {
   border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
 }
@@ -229,7 +223,6 @@ body:has(.title-modal:not(.hidden), .cg-overlay:not(.hidden)) :is(#fps,#hud-hint
   body .cg-stage { padding: 5vh 6vw max(12vh,60px); gap: 4px; }
   body .cg-text { max-width: 75vw; }
   .cg-writ { right: 7vw; top: 9vh; width: 155px; padding: 1em; font-size: 13px; }
-  body .title-logo { font-size: clamp(35px,8vw,58px); }
   body .portrait-slot { width: min(25vw,31vh); }
   body .portrait-stage { bottom: 100px; }
   body .dialogue-box { padding: 8px 16px; }
@@ -240,5 +233,5 @@ body:has(.title-modal:not(.hidden), .cg-overlay:not(.hidden)) :is(#fps,#hud-hint
   body .cg-text { max-width: 90vw; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cg-overlay .cg-painting,.cg-stage.anim, .title-brand { animation: none !important; transform: none; }
+  .cg-overlay .cg-painting,.cg-stage.anim { animation: none !important; transform: none; }
 }

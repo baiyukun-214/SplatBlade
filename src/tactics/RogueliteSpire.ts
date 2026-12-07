@@ -146,25 +146,37 @@ export function generateSpireEncounter(floor: number): {
 
   const enemies: EncounterSpawn[] = [];
   if (isBossFloor) {
-    const bossCycle = Math.floor(floor / 3) % 3;
-    const bossBp = bossCycle === 2 ? 'boss_silas' : 'boss_warden';
+    const bossCycle = Math.floor(floor / 3) % 4;
+    const bossBp =
+      bossCycle === 1
+        ? 'boss_forge_lord'
+        : bossCycle === 2
+          ? 'boss_silas'
+          : bossCycle === 3
+            ? 'boss_shattered_archon'
+            : 'boss_warden';
     const bossName =
       bossCycle === 1
-        ? `碎星守卫 · ${floor}层领主`
+        ? `锻造之王 · ${floor}层领主`
         : bossCycle === 2
           ? `霜影幻象 · ${floor}层领主`
-          : `星核裁决者 · ${floor}层领主`;
+          : bossCycle === 3
+            ? `碎星执政官 · ${floor}层领主`
+            : `碎星守卫 · ${floor}层领主`;
+    const baseBossHp = bossBp === 'boss_shattered_archon' ? 480 : bossBp === 'boss_forge_lord' ? 440 : bossBp === 'boss_silas' ? 420 : 380;
     enemies.push({
       blueprintId: bossBp,
       gx: 0,
       gz: -2,
-      hpOverride: Math.round((bossBp === 'boss_silas' ? 420 : 380) * scaleHp),
-      atkOverride: Math.round(34 * scaleAtk),
+      hpOverride: Math.round(baseBossHp * scaleHp),
+      atkOverride: Math.round(35 * scaleAtk),
       nameOverride: bossName,
     });
-    enemies.push({ blueprintId: 'brute', gx: -2, gz: -1, hpOverride: Math.round(145 * scaleHp), atkOverride: Math.round(26 * scaleAtk) });
-    enemies.push({ blueprintId: 'brute', gx: 2, gz: -1, hpOverride: Math.round(145 * scaleHp), atkOverride: Math.round(26 * scaleAtk) });
-    enemies.push({ blueprintId: 'caster', gx: 0, gz: -4, hpOverride: Math.round(85 * scaleHp), atkOverride: Math.round(24 * scaleAtk) });
+    const guardBp = floor >= 6 ? 'chained_monolith' : 'brute';
+    const flankBp = floor >= 6 ? 'astral_scout' : 'caster';
+    enemies.push({ blueprintId: guardBp, gx: -2, gz: -1, hpOverride: Math.round(155 * scaleHp), atkOverride: Math.round(27 * scaleAtk) });
+    enemies.push({ blueprintId: guardBp, gx: 2, gz: -1, hpOverride: Math.round(155 * scaleHp), atkOverride: Math.round(27 * scaleAtk) });
+    enemies.push({ blueprintId: flankBp, gx: 0, gz: -4, hpOverride: Math.round(95 * scaleHp), atkOverride: Math.round(25 * scaleAtk) });
   } else {
     const count = Math.min(6, 4 + Math.floor(floor / 3));
     const slots: Array<{ gx: number; gz: number }> = [
@@ -176,10 +188,19 @@ export function generateSpireEncounter(floor: number): {
       { gx: 0, gz: -4 },
     ];
     for (let i = 0; i < count; i++) {
-      const roll = (floor * 7 + i * 3) % 5;
-      const bpId = roll === 0 ? 'brute' : roll === 1 || roll === 4 ? 'caster' : 'grunt';
-      const baseHp = bpId === 'brute' ? 145 : bpId === 'caster' ? 80 : 95;
-      const baseAtk = bpId === 'brute' ? 27 : bpId === 'caster' ? 24 : 22;
+      const roll = (floor * 7 + i * 3) % 6;
+      const bpId =
+        floor >= 4 && roll === 5
+          ? 'chained_monolith'
+          : floor >= 4 && roll === 3
+            ? 'astral_scout'
+            : roll === 0
+              ? 'brute'
+              : roll === 1 || roll === 4
+                ? 'caster'
+                : 'grunt';
+      const baseHp = bpId === 'chained_monolith' ? 185 : bpId === 'brute' ? 145 : bpId === 'astral_scout' ? 110 : bpId === 'caster' ? 80 : 95;
+      const baseAtk = bpId === 'chained_monolith' ? 30 : bpId === 'astral_scout' ? 28 : bpId === 'brute' ? 27 : bpId === 'caster' ? 24 : 22;
       enemies.push({
         blueprintId: bpId,
         gx: slots[i].gx,

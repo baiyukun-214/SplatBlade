@@ -17,6 +17,7 @@ import {
   type PixelFxInstance,
   type PixelFxModule,
 } from '../vendor/pixelfx/core/fx.js';
+import { getElementalLutTexture, type ElementalLutId } from './PixelLutPalettes';
 
 export interface PixelFxBillboardOptions {
   /** World-space width in metres per pixel (default 0.032). */
@@ -35,6 +36,8 @@ export interface PixelFxBillboardOptions {
   renderOrder?: number;
   /** Optional explicit lifetime in seconds (required for looping fx like fire-tornado). */
   maxDuration?: number;
+  /** Optional 1D elemental LUT recolor (fire, ice, lightning, holy, poison, shadow, astral). */
+  lut?: ElementalLutId;
 }
 
 const SHARED_PLANE = new THREE.PlaneGeometry(1, 1);
@@ -75,9 +78,12 @@ export class PixelFxBillboard {
     this.texture.flipY = true;
     this.texture.needsUpdate = true;
 
+    const lutTex = opts.lut ? getElementalLutTexture(opts.lut) : null;
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         uTex: { value: this.texture },
+        uLut: { value: lutTex ?? this.texture },
+        uUseLut: { value: lutTex ? 1.0 : 0.0 },
       },
       transparent: true,
       depthTest: true,
@@ -98,12 +104,19 @@ export class PixelFxBillboard {
       fragmentShader: /* glsl */ `
         precision highp float;
         uniform sampler2D uTex;
+        uniform sampler2D uLut;
+        uniform float uUseLut;
         varying vec2 vUv;
         void main() {
           vec4 c = texture2D(uTex, vUv);
           if (c.a < 0.08) discard;
+          vec3 col = c.rgb;
+          if (uUseLut > 0.5) {
+            float lum = clamp(dot(col, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+            col = texture2D(uLut, vec2(lum, 0.5)).rgb;
+          }
           float a = c.a > 0.72 ? 1.0 : c.a;
-          vec3 lin = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
+          vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
           gl_FragColor = vec4(lin * a, a);
         }
       `,
