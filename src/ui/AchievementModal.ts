@@ -1,6 +1,7 @@
 // Quest Journal & Achievement Medal Modal [J] + Golden Achievement Unlock Toast + Top HUD Badge.
 
 import { ACHIEVEMENTS, TAVERN_CARDS, type AchievementDef } from '../story/AchievementData';
+import { getBridgeQuestGuide } from '../story/BridgeDistrictQuests';
 import type { GameProgress } from '../story/GameProgress';
 import { getForgeCommissionState } from '../world/NpcSchedule';
 
@@ -77,6 +78,10 @@ export class AchievementModal {
 
     let bodyHtml = '';
     if (this.tab === 'quests') {
+      const bridge = d.bridgeQuests;
+      const firstLight = bridge.lamps === 'ferry' || bridge.lamps === 'gate';
+      const registryDone = bridge.registry === 'posted' || bridge.registry === 'sealed';
+      const bridgeStep = getBridgeQuestGuide('hub_market', bridge)?.step;
       const quests = [
         {
           tag: '主线',
@@ -97,6 +102,25 @@ export class AchievementModal {
               : !d.finaleCleared
                 ? '四人全员集结，向虚空钟楼发起最终决战！'
                 : '可挑战无尽碎星塔、星辉双影试炼与荒野碎星古窟。',
+        },
+        {
+          tag: '王都委托',
+          title: '第一盏灯（阿榛）',
+          done: firstLight,
+          status: bridge.lamps === 'new' ? '待接取' : undefined,
+          desc: firstLight
+            ? (bridge.lamps === 'ferry' ? '已先点渡船灯，让药船进港。' : '已先点门楼灯，让等候的车队进城。')
+            : bridgeStep ?? '到中央广场找掌灯人阿榛。',
+        },
+        {
+          tag: '王都委托',
+          title: '船票的另一半（砚秋）',
+          done: registryDone,
+          status: !firstLight ? '待解锁' : bridge.registry === 'new' ? '待接取' : undefined,
+          desc: !firstLight ? '完成「第一盏灯」后，去市集的登记桌找砚秋。'
+            : registryDone
+              ? (bridge.registry === 'posted' ? '已在市集公开末班船次，家属可到告示板相认。' : '原票已封存于登记册，持另一半船票可向砚秋查阅。')
+              : bridgeStep,
         },
         {
           tag: '跨日委托',
@@ -141,7 +165,7 @@ export class AchievementModal {
               <div class="ach-head"><span class="ach-tag">${q.tag}</span> <b>${q.title}</b></div>
               <div class="ach-desc">${q.desc}</div>
             </div>
-            <span class="ach-status">${q.done ? '已完成' : '进行中'}</span>
+            <span class="ach-status">${q.status ?? (q.done ? '已完成' : '进行中')}</span>
           </div>`,
         )
         .join('')}</div>`;
