@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { BRIDGE_X, RIVER_Z, TACTICAL_TILE_SIZE } from '../world/BorderCrossing';
 import { tryLoadHdGlbActor, type HdGlbActor } from '../world/HdGlbActor';
 import './prologue-interlude.css';
 
 export type PrologueRoute = 'rescue' | 'orders';
 
 const CHOICES = {
-  rescue: { x: -3.5, title: '保持桥门开启', accent: 0x73d3e4 },
+  rescue: { x: BRIDGE_X, title: '保持桥门开启', accent: 0x73d3e4 },
   orders: { x: 3.5, title: '取下封门令', accent: 0xefae68 },
 } as const satisfies Readonly<Record<PrologueRoute, { x: number; title: string; accent: number }>>;
-const CHOICE_Z = 3.2;
+const CHOICE_Z = RIVER_Z + TACTICAL_TILE_SIZE;
+const BRIDGE_LENGTH = TACTICAL_TILE_SIZE * 2;
 const INTERACT_RADIUS = 2.15;
-const MIA_START = new THREE.Vector3(-2.83, 0.13, -0.46);
-const MIA_LANDING_Z = 4.65;
+const MIA_START = new THREE.Vector3(BRIDGE_X + .38, .14, CHOICE_Z - BRIDGE_LENGTH);
+const MIA_LANDING_Z = CHOICE_Z + .85;
 const MIA_CROSSING_SECONDS = 1.75;
 
 interface Site {
@@ -112,23 +114,24 @@ export class PrologueInterlude {
   }
 
   private makeBridgeGate(root: THREE.Group): void {
-    const timber = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xe4c8a4 });
-    const upright = new THREE.MeshBasicMaterial({ map: this.postMap, color: 0xc8b79b });
+    const timber = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xffe5bc });
+    const upright = new THREE.MeshBasicMaterial({ map: this.postMap, color: 0xe5c19a });
     const post = new RoundedBoxGeometry(.17,2.08,.19,2,.017);
-    const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.0,.18,.24,2,.022),timber);
+    const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.24,.18,.24,2,.022),timber);
     lintel.position.set(0,2,-.40);
     root.add(lintel);
     for (const side of [-1,1]) {
       const pillar = new THREE.Mesh(post,upright);
-      pillar.position.set(side*.81,1,-.4);
+      pillar.position.set(side*.96,1,-.4);
       const brace = new THREE.Mesh(new RoundedBoxGeometry(.095,.61,.12,2,.012),upright);
       brace.rotation.z = side*.74;
-      brace.position.set(side*.63,1.78,-.4);
+      brace.position.set(side*.77,1.78,-.4);
       root.add(pillar,brace);
     }
-    const plankCount = 12;
+    const plankCount = 16;
+    const spacing = BRIDGE_LENGTH / plankCount;
     const planks = new THREE.InstancedMesh(
-      new RoundedBoxGeometry(1.26, 0.062, 0.245, 2, 0.014),
+      new RoundedBoxGeometry(1.78, .09, spacing - .018, 1, .012),
       timber,
       plankCount,
     );
@@ -137,29 +140,33 @@ export class PrologueInterlude {
     const transform = new THREE.Object3D();
     const grain = new THREE.Color();
     for (let i = 0; i < plankCount; i++) {
-      transform.position.set(Math.sin(i * 2.7) * 0.014, 0.108, -0.20 - i * 0.257);
+      transform.position.set(Math.sin(i * 2.7) * .02, .095, -(i + .5) * spacing);
       transform.rotation.y = Math.sin(i * 2.1) * 0.019;
       transform.updateMatrix();
       planks.setMatrixAt(i, transform.matrix);
-      const finish = 0.79 + ((i * 7) % 12) * 0.018;
-      planks.setColorAt(i, grain.setRGB(finish, finish * 0.9, finish * 0.83));
+      const finish = .87 + ((i * 7) % 12) * .027;
+      planks.setColorAt(i, grain.setRGB(finish, finish * .96, finish * .89));
     }
     root.add(planks);
 
-    const nails = new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.041,.009,12),
-      new THREE.MeshBasicMaterial({color: 0xe7dcc6}), plankCount);
+    const nails = new THREE.InstancedMesh(new THREE.CylinderGeometry(.055,.066,.015,6),
+      new THREE.MeshBasicMaterial({color: 0xf4e9ca}), plankCount);
     for (let i = 0; i < plankCount; i++) {
-      transform.position.set(i % 2 ? -.17 : .17, .145, -.20 - i*.257);
+      transform.position.set(i % 2 ? -.21 : .21, .145, -(i + .5) * spacing);
       transform.rotation.set(0,0,0);
       transform.updateMatrix();
       nails.setMatrixAt(i, transform.matrix);
     }
     root.add(nails);
 
-    const ropeMaterial = new THREE.MeshBasicMaterial({ map: this.grainMap, color: 0xe6c598 });
+    const ropeMaterial = new THREE.MeshBasicMaterial({ color: 0xbea17c });
     const postGeometry = new RoundedBoxGeometry(.095, .63, .107, 2, .018);
-    const postDepths = [-.37, -1.28, -2.19, -3.14];
-    for (const x of [-0.68, 0.68]) {
+    const postDepths = [-.12, -1.28, -2.52, -BRIDGE_LENGTH + .12];
+    const joist = new THREE.BoxGeometry(.16,.22,BRIDGE_LENGTH + .12);
+    for (const x of [-.91, .91]) {
+      const beam = new THREE.Mesh(joist, upright);
+      beam.position.set(x * .80, -.04, -BRIDGE_LENGTH / 2);
+      root.add(beam);
       const knots: THREE.Vector3[] = [];
       for (const z of postDepths) {
         if (knots.length) {
@@ -172,7 +179,7 @@ export class PrologueInterlude {
         root.add(post);
       }
       const line = new THREE.CatmullRomCurve3(knots);
-      root.add(new THREE.Mesh(new THREE.TubeGeometry(line, 48, .023, 8, false), ropeMaterial));
+      root.add(new THREE.Mesh(new THREE.TubeGeometry(line, 36, .033, 6, false), ropeMaterial));
     }
   }
 
@@ -291,7 +298,7 @@ export class PrologueInterlude {
   finishMiaCrossing(): void {
     this.miaCrossing = null;
     this.miaProgress = 1;
-    this.mia.position.set(-3.30, 0.08, MIA_LANDING_Z);
+    this.mia.position.set(BRIDGE_X + .18, 0, MIA_LANDING_Z);
     this.mia.rotation.y = Math.PI * 0.78;
     this.miaActor?.playPose('idle');
   }
@@ -309,10 +316,11 @@ export class PrologueInterlude {
     }
     const t = this.miaProgress;
     const x = t < 0.38
-      ? THREE.MathUtils.lerp(MIA_START.x, -3.50, THREE.MathUtils.smoothstep(t, 0, 0.38))
-      : THREE.MathUtils.lerp(-3.50, -3.30, THREE.MathUtils.smoothstep(t, 0.77, 1));
-    const y = this.miaActor ? 0.13 : 0.13 + 0.036 * Math.abs(Math.sin(t * Math.PI * 10));
-    this.mia.position.set(x, y, THREE.MathUtils.lerp(MIA_START.z, MIA_LANDING_Z, t));
+      ? THREE.MathUtils.lerp(MIA_START.x, BRIDGE_X, THREE.MathUtils.smoothstep(t, 0, 0.38))
+      : THREE.MathUtils.lerp(BRIDGE_X, BRIDGE_X + .18, THREE.MathUtils.smoothstep(t, 0.77, 1));
+    const z = THREE.MathUtils.lerp(MIA_START.z, MIA_LANDING_Z, t);
+    const y = .14 * (1 - THREE.MathUtils.smoothstep(z, CHOICE_Z, MIA_LANDING_Z));
+    this.mia.position.set(x, y, z);
   }
 
   update(camera: THREE.Camera, player: THREE.Vector3, time: number): void {

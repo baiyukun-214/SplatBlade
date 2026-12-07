@@ -4,9 +4,10 @@
 
 import * as THREE from 'three';
 import type { Obstacle } from '../authoring/arena';
+import { TACTICAL_TILE_SIZE, borderSurfaceY, getBorderTile } from '../world/BorderCrossing';
 import type { GridCoord, TileTrap } from './TacticsTypes';
 
-export const TILE_SIZE = 1.9;
+export const TILE_SIZE = TACTICAL_TILE_SIZE;
 export const GRID_HALF = 5; // [-5..5] -> 11x11 clipped to circular arena
 
 export type TileState = 'none' | 'move' | 'range' | 'aoe' | 'hazard' | 'active' | 'hover';
@@ -94,6 +95,9 @@ function makePixelTileTexture(striped: boolean): THREE.CanvasTexture {
 export class TacticsGrid {
   readonly group = new THREE.Group();
   private readonly cells = new Map<string, TileCell>();
+  private readonly deepWater = new Set<string>();
+  private borderCrossing = false;
+  private pickHeights = [0];
   private readonly tileGeo: THREE.PlaneGeometry;
   private readonly normalTex: THREE.CanvasTexture;
   private readonly hazardTex: THREE.CanvasTexture;
@@ -143,8 +147,11 @@ export class TacticsGrid {
   }
 
   /** Builds the circular tactical board from arena radius & pillar obstacles. */
-  build(playRadius: number, obstacles: readonly Obstacle[]): void {
+  build(playRadius: number, obstacles: readonly Obstacle[], borderCrossing = false): void {
     this.clearMeshes();
+    this.deepWater.clear();
+    this.borderCrossing = borderCrossing;
+    const pickHeights = new Set<number>();
     const maxR = Math.min(playRadius - 0.3, (GRID_HALF + 0.35) * TILE_SIZE);
 
     for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
@@ -152,6 +159,11 @@ export class TacticsGrid {
         const wx = gx * TILE_SIZE;
         const wz = gz * TILE_SIZE;
         if (Math.hypot(wx, wz) > maxR) continue;
+        const key = tileKey(gx, gz);
+        if (borderCrossing && getBorderTile(gx, gz) === 'water') {
+          this.deepWater.add(key);
+          continue;
+        }
 
         let isPillar = false;
         for (const ob of obstacles) {
@@ -170,10 +182,11 @@ export class TacticsGrid {
           side: THREE.DoubleSide,
         });
         const mesh = new THREE.Mesh(this.tileGeo, mat);
-        mesh.position.set(wx, 0.06, wz);
+        mesh.position.set(wx, this.surfaceY(gx, gz) + 0.06, wz);
+        pickHeights.add(borderCrossing ? mesh.position.y : 0);
         this.group.add(mesh);
 
-        this.cells.set(tileKey(gx, gz), {
+        this.cells.set(key, {
           gx,
           gz,
           walkable: !isPillar,
@@ -185,6 +198,7 @@ export class TacticsGrid {
         });
       }
     }
+    this.pickHeights = [...pickHeights].sort((a, b) => b - a);
   }
 
   setVisible(on: boolean): void {
@@ -207,16 +221,38 @@ export class TacticsGrid {
     return !!this.cells.get(tileKey(gx, gz))?.isPillar;
   }
 
+  get isBorderCrossing(): boolean {
+    return this.borderCrossing;
+  }
+
+  isDeepWater(gx: number, gz: number): boolean {
+    return this.deepWater.has(tileKey(gx, gz));
+  }
+
+  /** A single push or pull step cannot cut a diagonal across a river corner. */
+  crossesDeepWater(from: GridCoord, to: GridCoord): boolean {
+    if (!this.borderCrossing) return false;
+    if (this.isDeepWater(to.gx, to.gz)) return true;
+    return from.gx !== to.gx && from.gz !== to.gz &&
+      (this.isDeepWater(from.gx, to.gz) || this.isDeepWater(to.gx, from.gz));
+  }
+
+  private surfaceY(gx: number, gz: number): number {
+    return this.borderCrossing ? borderSurfaceY(gx, gz) : 0;
+  }
+
   gridToWorld(gx: number, gz: number, out = new THREE.Vector3()): THREE.Vector3 {
-    return out.set(gx * TILE_SIZE, 0, gz * TILE_SIZE);
+    return out.set(gx * TILE_SIZE, this.surfaceY(gx, gz), gz * TILE_SIZE);
   }
 
   /** Renders glowing 3D terrain trap markers (lava fissure, frost rune, starlight pad). */
   setTraps(traps: readonly TileTrap[]): void {
     this.clearTraps();
     for (const trap of traps) {
+      if (this.isDeepWater(trap.gx, trap.gz)) continue;
       const holder = new THREE.Group();
-      holder.position.set(trap.gx * TILE_SIZE, 0.09, trap.gz * TILE_SIZE);
+      this.gridToWorld(trap.gx, trap.gz, holder.position);
+      holder.position.y += 0.09;
       const color =
         trap.kind === 'lava' ? 0xff521b : trap.kind === 'frost_rune' ? 0x5ee0ff : 0xecc453;
       const opacity = trap.used ? 0.16 : 0.85;
@@ -268,9 +304,11 @@ export class TacticsGrid {
     }
     if (path.length <= 1) return;
     for (let i = 1; i < path.length; i++) {
+      if (this.isDeepWater(path[i].gx, path[i].gz)) break;
       const m = new THREE.Mesh(this.dotGeo, this.dotMat);
       const isLast = i === path.length - 1;
-      m.position.set(path[i].gx * TILE_SIZE, isLast ? 0.34 : 0.22, path[i].gz * TILE_SIZE);
+      this.gridToWorld(path[i].gx, path[i].gz, m.position);
+      m.position.y += isLast ? 0.34 : 0.22;
       m.scale.setScalar(isLast ? 1.45 : 0.9);
       this.pathGroup.add(m);
     }
@@ -283,12 +321,15 @@ export class TacticsGrid {
     this.group.updateWorldMatrix(true, false);
     this.invMatrix.copy(this.group.matrixWorld).invert();
     const localRay = this.raycaster.ray.clone().applyMatrix4(this.invMatrix);
-    if (!localRay.intersectPlane(this.groundPlane, this.hitPoint)) return null;
-
-    const gx = Math.round(this.hitPoint.x / TILE_SIZE);
-    const gz = Math.round(this.hitPoint.z / TILE_SIZE);
-    if (!this.cells.has(tileKey(gx, gz))) return null;
-    return { gx, gz };
+    for (const height of this.pickHeights) {
+      this.groundPlane.constant = -height;
+      if (!localRay.intersectPlane(this.groundPlane, this.hitPoint)) continue;
+      const gx = Math.round(this.hitPoint.x / TILE_SIZE);
+      const gz = Math.round(this.hitPoint.z / TILE_SIZE);
+      const cell = this.cells.get(tileKey(gx, gz));
+      if (cell && (!this.borderCrossing || cell.mesh.position.y === height)) return { gx, gz };
+    }
+    return null;
   }
 
   /** BFS reachable tiles within `moveRange`, avoiding pillars and `blockedKeys`. */
@@ -399,7 +440,7 @@ export class TacticsGrid {
 
     if (this.activeKey && this.cells.has(this.activeKey)) {
       const c = this.cells.get(this.activeKey)!;
-      this.activeRing.position.set(c.worldX, 0.1, c.worldZ);
+      this.activeRing.position.set(c.worldX, c.mesh.position.y + 0.04, c.worldZ);
       this.activeRing.visible = true;
     } else {
       this.activeRing.visible = false;

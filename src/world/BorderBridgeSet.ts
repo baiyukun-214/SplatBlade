@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-
-function streamCentre(x: number): number {
-  return 1.25 + .42 * Math.sin((x + 3.5) * .38) + .006 * (x + 3.5) ** 2;
-}
+import { BRIDGE_X, FORD_X, RIVER_HALF_WIDTH, RIVER_Z, riverCenterZ } from './BorderCrossing';
 
 /** The same riverbanks carry the interactive scene and its subsequent tactical board. */
 export class BorderBridgeSet {
@@ -37,9 +34,12 @@ export class BorderBridgeSet {
     const shade = new THREE.Color();
     for (let i=0; i<positions.count; i++) {
       const x = positions.getX(i), z = positions.getZ(i);
-      const shore = THREE.MathUtils.smoothstep(Math.abs(z-streamCentre(x)), .86, 1.6);
-      const track = Math.abs(x + 3.5 - Math.max(z - 2, 0) * .39 - .34 * Math.sin(z));
-      const cover = THREE.MathUtils.smoothstep(track + .38 * Math.sin(x*2.1+z*1.3), .65, 2.25);
+      const fromRiver = z - riverCenterZ(x);
+      const shore = THREE.MathUtils.smoothstep(Math.abs(fromRiver), RIVER_HALF_WIDTH - .38, RIVER_HALF_WIDTH + .29);
+      const bridgeTrack = Math.abs(x - BRIDGE_X - Math.max(fromRiver - 1.4, 0) * .39 - .19 * Math.sin(z));
+      const fordTrack = Math.abs(x - FORD_X - Math.sin(fromRiver * .55) * .34);
+      const track = Math.min(bridgeTrack, fordTrack * 1.65 + Math.max(0, Math.abs(fromRiver) - 4.6) * .65);
+      const cover = THREE.MathUtils.smoothstep(track + .28 * Math.sin(x*2.1+z*1.3), .60, 1.85);
       grassCover.push(shore * cover);
       positions.setY(i, -.61 + shore*.56 + Math.cos(x*1.7+z)*.025);
       shade.copy(nearWater).lerp(dry, shore);
@@ -60,26 +60,49 @@ export class BorderBridgeSet {
     const ground = new THREE.Mesh(banks,soil);
     ground.receiveShadow = true;
     this.group.add(ground);
-    const waterGeo = new THREE.PlaneGeometry(70,70).rotateX(-Math.PI/2);
+    const waterWidth = 2 * (RIVER_HALF_WIDTH + .55);
+    const waterGeo = new THREE.PlaneGeometry(70, waterWidth, 150, 1).rotateX(-Math.PI/2);
+    const waterPositions = waterGeo.getAttribute('position');
+    for (let i = 0; i < waterPositions.count; i++) {
+      waterPositions.setZ(i, waterPositions.getZ(i) + riverCenterZ(waterPositions.getX(i)));
+    }
     const water = new THREE.ShaderMaterial({
-      uniforms: { t: this.flow, bed: { value: earth }, bank: { value: texture('valley') } },
-      vertexShader: 'varying vec2 p; void main(){p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec2 p; uniform float t; uniform sampler2D bed, bank; void main(){
-        vec2 drift = vec2(sin(p.x*.9+p.y*1.6-t*.55),cos(p.x*1.4-p.y*1.7-t*.8));
-        float wave=sin(p.y*24.+p.x*1.9+drift.x*2.8+t*1.9);
-        float grain=texture2D(bed,p*.29+drift*.019).g;
-        float shine=smoothstep(.91,1.,wave)*smoothstep(.12,.37,grain);
-        float centre=1.25+.42*sin((p.x+3.5)*.38)+.006*(p.x+3.5)*(p.x+3.5);
-        float shore=smoothstep(.67,1.45,abs(p.y-centre));
-        vec3 reflection=texture2D(bank,vec2(fract(p.x*.023+.38+drift.x*.009),.46+drift.y*.065)).rgb;
-        vec3 c=mix(vec3(.037,.09,.107)+reflection*.22, texture2D(bed,p*.26+drift*.012).rgb*.62,shore*.82);
-        c+=vec3(.25,.34,.32)*shine*.44;
-        gl_FragColor=vec4(c,1.);
-      }`,
+      uniforms: {
+        t: this.flow, bed: { value: earth }, bank: { value: texture('valley') },
+        fordX: { value: FORD_X },
+      },
+      vertexShader: `
+        varying vec2 p;
+        varying float across;
+        void main(){
+          p = position.xz;
+          across = uv.y * 2. - 1.;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec2 p;
+        varying float across;
+        uniform float t, fordX;
+        uniform sampler2D bed, bank;
+        void main(){
+          vec2 drift = vec2(sin(p.x*.93+p.y*1.7-t*.55), cos(p.x*1.37-p.y*1.8-t*.8));
+          float ford = 1. - smoothstep(.55, 1.28, abs(p.x-fordX + drift.y*.11));
+          float edge = smoothstep(.38, .78, abs(across));
+          vec3 gravel = texture2D(bed,p*.36+drift*.012).rgb;
+          vec3 reflection = texture2D(bank,vec2(fract(p.x*.023+.38+drift.x*.009),.46+drift.y*.065)).rgb;
+          vec3 deep = vec3(.026,.074,.091) + reflection*.19;
+          vec3 shallows = vec3(.047,.103,.099) + gravel*vec3(.46,.44,.33);
+          vec3 c = mix(deep, shallows, max(ford*.92, edge*.72));
+          float ripple = sin(p.y*21. + p.x*2.2 + drift.x*2.6 + t*1.65);
+          float broken = smoothstep(.13,.34,gravel.g);
+          c += vec3(.070,.107,.105) * smoothstep(.90,1.,ripple) * broken * (.15 + ford*.55 + edge*.18);
+          gl_FragColor = vec4(c,1.);
+        }`,
     });
     const river = new THREE.Mesh(waterGeo,water);
     river.position.y = -.23;
     this.group.add(river);
+    this.makeFord(earth);
     const panorama = texture('valley');
     panorama.wrapS = THREE.MirroredRepeatWrapping;
     panorama.repeat.x = 6;
@@ -108,7 +131,7 @@ export class BorderBridgeSet {
     for (let i=0; i<44; i++) {
       const angle = i * 2.399963, radius = 14 + (i*7 % 15);
       const x = Math.cos(angle)*radius, z = Math.sin(angle)*radius;
-      if (Math.abs(z-streamCentre(x)) < 2 || z > 11 && Math.abs(x) < 12) continue;
+      if (Math.abs(z-riverCenterZ(x)) < 2 || z > 11 && Math.abs(x) < 12) continue;
       const tree = new THREE.Sprite(woods[i%woods.length]);
       tree.center.set(.5,.05);
       const height = 4.5 + (i*11 % 7)*.58;
@@ -126,9 +149,9 @@ export class BorderBridgeSet {
       let count = 0;
       for (let i = 0; i < 90; i++) {
         const x = ((i * 17) % 89) * .42 - 18;
-        if (Math.abs(x + 3.5) < 1.05) continue;
+        if (Math.abs(x - BRIDGE_X) < 1.2 || Math.abs(x - FORD_X) < 1.0) continue;
         const distance = 1.18 + ((i * 7) % 13) * .11;
-        const z = streamCentre(x) + (i % 2 ? distance : -distance);
+        const z = riverCenterZ(x) + (i % 2 ? distance : -distance);
         const size = .44 + (i % 5) * .11;
         pose.position.set(x, distance > 1.6 ? -.035 : -.13, z);
         pose.scale.set(size, size * (name === 'stones-small' ? .44 : .74), 1);
@@ -142,6 +165,78 @@ export class BorderBridgeSet {
     }
     this.geometry.push(banks, waterGeo, backdrop);
     this.surfaces.push(soil, water, paint, ...woods);
+  }
+
+  private makeFord(riverbed: THREE.Texture): void {
+    // Three courses of stone: a dry, broad top, a chipped lip and a submerged foot.
+    const outline = [[-.88,-.34],[-.40,-.91],[.47,-.83],[1,-.25],[.76,.64],[.09,.92],[-.70,.67]];
+    const positions: number[] = [], colors: number[] = [];
+    const vertex = (index: number, radius: number, y: number, color: THREE.Color) => {
+      positions.push(outline[index][0] * radius, y, outline[index][1] * radius);
+      colors.push(color.r, color.g, color.b);
+    };
+    // PixelPass applies the display transfer. These vertex colours are linear.
+    const top = new THREE.Color(.160, .204, .213);
+    const sunwardLip = new THREE.Color(.094, .130, .124);
+    const shadedLip = new THREE.Color(.048, .071, .074);
+    const foot = new THREE.Color(.017, .031, .035);
+    for (let i = 0; i < outline.length; i++) {
+      const next = (i + 1) % outline.length;
+      positions.push(0, 0, 0);
+      colors.push(top.r, top.g, top.b);
+      vertex(next, .81, 0, top);
+      vertex(i, .81, 0, top);
+      const lip = outline[i][1] < 0 ? shadedLip : sunwardLip;
+      vertex(i, .81, 0, top);       vertex(next, .81, 0, top);     vertex(next, 1, -.22, lip);
+      vertex(i, .81, 0, top);       vertex(next, 1, -.22, lip);   vertex(i, 1, -.22, lip);
+      vertex(i, 1, -.22, lip);     vertex(next, 1, -.22, lip);   vertex(next, .94, -1, foot);
+      vertex(i, 1, -.22, lip);     vertex(next, .94, -1, foot);  vertex(i, .94, -1, foot);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.riverbed = { value: riverbed };
+      shader.vertexShader = 'varying vec2 stoneXZ; varying float stoneDepth;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          stoneXZ = (instanceMatrix * vec4(position, 1.)).xz;
+          stoneDepth = -position.y;`);
+      shader.fragmentShader = 'uniform sampler2D riverbed; varying vec2 stoneXZ; varying float stoneDepth;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          vec2 p = stoneXZ;
+          float grain = texture2D(riverbed, p * .19).g;
+          // Slanted beds break into broad planes, with a dark seam and occasional mineral chips.
+          float bed = fract(dot(p, vec2(1.25, 2.2)) + sin(p.x * 6. + p.y) * .14 + clamp(grain, 0., .4) * .9);
+          float fleck = smoothstep(.18, .30, grain);
+          float seam = 1. - smoothstep(.05, .17, bed);
+          diffuseColor.rgb *= .62 + .40 * smoothstep(.19, .64, bed) + .22 * fleck - .23 * seam;
+          float moss = smoothstep(.04, .23, stoneDepth) * (1. - smoothstep(.30, .60, stoneDepth))
+                     * smoothstep(.13, .23, grain + .038 * sin(p.y * 11. + p.x * 4.));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.082, .112, .054), moss * .88);`);
+    };
+    // Coordinates are relative to the middle landing, where a full unit can stand.
+    const stones = [
+      [ .08,-1.45,.50,.39,.020, .55], [-.12,-.78,.61,.41,.045,-.13],
+      [   0,    0,.77,.50,.080, .17], [ .12, .86,.61,.42,.045, .56],
+      [-.07, 1.53,.48,.38,.015,-.60], [-.61,-.47,.19,.13,-.16,-.15],
+      [ .70, .50,.22,.17,-.13, .32],  [ .48,-1.05,.17,.12,-.17, .85],
+    ];
+    const slabs = new THREE.InstancedMesh(geometry, material, stones.length);
+    const transform = new THREE.Object3D(), tint = new THREE.Color();
+    for (const [i, [x, z, rx, rz, topY, yaw]] of stones.entries()) {
+      transform.position.set(FORD_X + x, topY, RIVER_Z + z);
+      transform.rotation.y = yaw;
+      transform.scale.set(rx, .42, rz);
+      transform.updateMatrix();
+      slabs.setMatrixAt(i, transform.matrix);
+      const value = .81 + (i * 7 % 5) * .045;
+      slabs.setColorAt(i,tint.setRGB(value,value,value*.97));
+    }
+    slabs.name = 'Ford stepping stones';
+    this.group.add(slabs);
+    this.geometry.push(geometry);
+    this.surfaces.push(material);
   }
 
   update(dt: number): void {

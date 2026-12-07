@@ -59,6 +59,7 @@ import { KINGDOM_LANDMARKS, kingdomFloorY } from '../authoring/kingdom';
 import { wildernessFloorY } from '../authoring/wildernessLayout';
 import { loadArena, type Arena } from '../world/Arena';
 import { BorderBridgeSet } from '../world/BorderBridgeSet';
+import { constrainBorderWalk } from '../world/BorderCrossing';
 import { BattleStageBuilder, themeForChapter } from '../world/BattleStageBuilder';
 import {
   ACT1_INTRO_SCRIPT,
@@ -1267,7 +1268,7 @@ export class Game {
     this.prologueInterlude.finishMiaCrossing();
     this.mode = 'playing';
     this.battleHud?.setMode('playing');
-    this.cameraRig.setPreset(29, 45, true);
+    this.cameraRig.setPreset(32, 45, true);
     this.cameraRig.snapTo(new THREE.Vector3());
     void this.tactics.startChapter('prologue', '序章 · 桥门之下',
       this.arena.meta.playRadius, this.arena.meta.obstacles, ['ash', 'lyra'], { openingRoute: route });
@@ -2184,9 +2185,15 @@ export class Game {
       if (this.touchControls) this.input.setVirtualMove(this.touchControls.moveVec);
       if (this.input.consumeMute()) this.toggleMute();
       this.simTime += dt;
+      const pos = player.root.position;
+      const fromX = pos.x, fromZ = pos.z;
       player.update(dt, this.simTime, this.input, {
-        playRadius: arena.meta.playRadius, obstacles: arena.meta.obstacles, radius: HERO_RADIUS,
+        playRadius: arena.meta.playRadius, obstacles: [], radius: HERO_RADIUS,
       }, this.cameraRig.yaw);
+      const intendedX = pos.x, intendedZ = pos.z;
+      constrainBorderWalk(fromX, fromZ, pos, HERO_RADIUS);
+      if (dt > 0 && Math.abs(intendedX - pos.x) > 1e-6) player.velocity.x = (pos.x - fromX) / dt;
+      if (dt > 0 && Math.abs(intendedZ - pos.z) > 1e-6) player.velocity.z = (pos.z - fromZ) / dt;
       player.animate(this.simTime);
       player.root.getWorldPosition(this.worldFeet);
       this.cameraRig.update(dt, this.worldFeet, player.velocity, player.dashing);

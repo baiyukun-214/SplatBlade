@@ -715,16 +715,16 @@ export const CHAPTER_ENCOUNTERS: Partial<Record<ChapterId, ChapterEncounter>> = 
   prologue: {
     forcedHeroes: ['ash', 'lyra'],
     playerSpawns: [
-      { gx: -1, gz: 3 },
-      { gx: 1, gz: 3 },
-      { gx: -2, gz: 2 },
-      { gx: 2, gz: 2 },
+      { gx: -1, gz: 2 },
+      { gx: 0, gz: 3 },
+      { gx: -2, gz: 3 },
+      { gx: 2, gz: 3 },
     ],
     enemies: [
-      { blueprintId: 'boss_warden', gx: 0, gz: -2, hpOverride: 340, nameOverride: '遗迹守卫' },
+      { blueprintId: 'boss_warden', gx: 0, gz: -3, hpOverride: 340, nameOverride: '遗迹守卫' },
       { blueprintId: 'grunt', gx: -2, gz: -1 },
-      { blueprintId: 'grunt', gx: 2, gz: -1 },
-      { blueprintId: 'caster', gx: 0, gz: -4 },
+      { blueprintId: 'grunt', gx: -3, gz: -2 },
+      { blueprintId: 'caster', gx: 1, gz: -1 },
     ],
   },
   act1: {

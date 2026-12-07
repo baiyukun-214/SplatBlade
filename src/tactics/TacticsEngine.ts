@@ -100,7 +100,8 @@ export class TacticsEngine {
   private hazards: HazardZone[] = [];
   private traps: TileTrap[] = [];
   private currentUnit: TacticsUnit | null = null;
-  private round = 1;
+  private leaderTurns = 0;
+  private get round(): number { return Math.max(1, this.leaderTurns); }
   private sp = 3;
   private readonly maxSp = 5;
   private linkGauge = 0;
@@ -172,7 +173,7 @@ export class TacticsEngine {
     this.hud.setRain(this.rainOnBoard);
     const meal = this.deps.progress.data.activeMealBuff;
     const openingRoute = chapterId === 'prologue' ? opts?.openingRoute : undefined;
-    this.round = 1;
+    this.leaderTurns = 0;
     const baseSp = this.blessings.has('frost_sp_start') ? this.maxSp : 3;
     const rescueSp = openingRoute === 'rescue' ? 1 : 0;
     this.sp = Math.min(this.maxSp, baseSp + (meal?.startSp ?? 0) + rescueSp);
@@ -181,7 +182,9 @@ export class TacticsEngine {
     this.hitsTaken = 0;
     this.comboCounter = 0;
     this.maxCombo = 0;
-    this.grid.build(playRadius, obstacles);
+    // The border woodland replaces the arena set, including its stone pillars.
+    const borderCrossing = chapterId === 'prologue';
+    this.grid.build(playRadius, borderCrossing ? [] : obstacles, borderCrossing);
     this.grid.setVisible(true);
     this.unitGroup.visible = true;
 
@@ -231,9 +234,9 @@ export class TacticsEngine {
     this.spawnChapterTraps(chapterId);
     this.hud.setVisible(true);
     this.showBanner(`TACTICS BATTLE · ${chapterTitle}`, 1.6);
-    if (openingRoute) {
-      const routeHint = openingRoute === 'rescue' ? '救援争取了 1 点起始 SP。' : '王令暴露了守卫的弱点，开战韧性降低 24。';
-      this.deps.onToast('lyra', `${routeHint}点蓝格移动，再点敌人普攻，或用 1–4 选技能。`);
+    if (borderCrossing) {
+      const routeHint = openingRoute === 'rescue' ? '救援争取了 1 点起始 SP。' : openingRoute === 'orders' ? '王令使守卫的起始韧性降低 24。' : '';
+      this.deps.onToast('lyra', `${routeHint}先锋守着木桥，右边的踏石能绕到妖师身旁。`);
     } else {
       this.deps.onToast('lyra', '战棋开始！善用地形机关（熔岩/寒霜/星辉阵）与夹击连携——连携满 100% 按 [V] 释放不耗回合的「星陨连携」！');
     }
@@ -523,10 +526,8 @@ export class TacticsEngine {
     this.currentUnit = nextUnit;
 
     if (nextUnit.team === 'player') {
-      // Increment round counter whenever the fastest hero cycles
-      if (nextUnit.blueprintId === 'ash' || this.units.filter((u) => !u.dead && u.team === 'player')[0] === nextUnit) {
-        this.round++;
-      }
+      const leader = alive.find(u => u.team === 'player' && u.blueprintId === 'ash') ?? alive.find(u => u.team === 'player');
+      if (nextUnit === leader) this.leaderTurns++;
     }
 
     // Recover from BREAK at the start of their turn (losing half a turn's momentum)
@@ -655,6 +656,16 @@ export class TacticsEngine {
   }
 
   private spawnChapterTraps(chapterId: ChapterId): void {
+    if (chapterId === 'prologue') {
+      // Leave both approaches clear. The two runes are on the enemy bank.
+      const runes: TileTrap[] = [
+        { gx: -3, gz: -1, kind: 'star_pad' },
+        { gx: 2, gz: -2, kind: 'frost_rune' },
+      ];
+      this.traps = runes.filter(cell => this.grid.isWalkable(cell.gx, cell.gz) && !this.getUnitAt(cell.gx, cell.gz));
+      this.grid.setTraps(this.traps);
+      return;
+    }
     const kinds: TileTrapKind[] =
       chapterId === 'act1' || chapterId === 'spire'
         ? ['lava', 'lava', 'frost_rune', 'star_pad', 'star_pad']
@@ -1203,10 +1214,14 @@ export class TacticsEngine {
   private willKnockbackCollide(attacker: TacticsUnit, target: TacticsUnit, dist: number): boolean {
     const dx = Math.sign(target.gx - attacker.gx);
     const dz = Math.sign(target.gz - attacker.gz);
-    for (let i = 1; i <= dist; i++) {
-      const nx = target.gx + dx * i;
-      const nz = target.gz + dz * i;
-      if (!this.grid.isWalkable(nx, nz) || this.getUnitAt(nx, nz)) return true;
+    if (dx === 0 && dz === 0) return false;
+    const boosted = attacker.team === 'player' && this.blessings.has('flame_knockback');
+    let from: GridCoord = target;
+    for (let i = 0; i < dist + (boosted ? 1 : 0); i++) {
+      const to = { gx: from.gx + dx, gz: from.gz + dz };
+      if (this.grid.crossesDeepWater(from, to)) return false;
+      if (!this.grid.isWalkable(to.gx, to.gz) || this.getUnitAt(to.gx, to.gz)) return true;
+      from = to;
     }
     return false;
   }
@@ -1221,6 +1236,7 @@ export class TacticsEngine {
     for (let i = 0; i < totalDist; i++) {
       const nx = target.gx + dx;
       const nz = target.gz + dz;
+      if (this.grid.crossesDeepWater(target, { gx: nx, gz: nz })) break;
       const blocker = this.getUnitAt(nx, nz);
       if (!this.grid.isWalkable(nx, nz) || blocker) {
         this.deps.combatVfx.spawnGroundSlamBurst(target.visual.root.position, boosted ? 1.15 : 0.85);
@@ -1244,7 +1260,7 @@ export class TacticsEngine {
     const dz = Math.sign(center.gz - target.gz);
     const nx = target.gx + dx;
     const nz = target.gz + dz;
-    if (this.grid.isWalkable(nx, nz) && !this.getUnitAt(nx, nz)) {
+    if (!this.grid.crossesDeepWater(target, { gx: nx, gz: nz }) && this.grid.isWalkable(nx, nz) && !this.getUnitAt(nx, nz)) {
       target.gx = nx;
       target.gz = nz;
       this.grid.gridToWorld(nx, nz, target.visual.root.position);
@@ -1266,6 +1282,24 @@ export class TacticsEngine {
     unit.visual.root.rotation.y = Math.atan2(-unit.facingGx, -unit.facingGz);
   }
 
+  /** Walk distance to any empty firing position, even around a bend in the river. */
+  private distancesToAttack(target: GridCoord, skill: TacticsSkillDef, blocked: Set<string>): Map<string, number> {
+    const queue = this.grid.getTilesInRange(target, skill.minRange, skill.maxRange)
+      .filter(cell => !blocked.has(tileKey(cell.gx, cell.gz)));
+    const distance = new Map(queue.map(cell => [tileKey(cell.gx, cell.gz), 0]));
+    for (let i = 0; i < queue.length; i++) {
+      const current = queue[i];
+      const steps = distance.get(tileKey(current.gx, current.gz))!;
+      for (const next of this.grid.getTilesInRange(current, 1, 1)) {
+        const key = tileKey(next.gx, next.gz);
+        if (blocked.has(key) || distance.has(key)) continue;
+        distance.set(key, steps + 1);
+        queue.push(next);
+      }
+    }
+    return distance;
+  }
+
   /** Enemy & Boss AI turn execution. */
   private runEnemyTurn(enemy: TacticsUnit): void {
     const heroes = this.units.filter((u) => !u.dead && u.team === 'player');
@@ -1275,36 +1309,31 @@ export class TacticsEngine {
     }
 
     const sk = enemy.skills[0];
-    // Pick nearest hero
-    let bestHero = heroes[0];
-    let bestDist = Infinity;
-    for (const h of heroes) {
-      const d = manhattan(enemy, h);
-      if (d < bestDist) {
-        bestDist = d;
-        bestHero = h;
-      }
-    }
-
-    const reachable = this.grid.getReachable({ gx: enemy.gx, gz: enemy.gz }, enemy.move, this.getBlockedKeys(enemy.uid));
-    let dest: GridCoord = { gx: enemy.gx, gz: enemy.gz };
+    const nearest = heroes.reduce((best, hero) => manhattan(enemy, hero) < manhattan(enemy, best) ? hero : best);
+    const targets = this.grid.isBorderCrossing ? heroes : [nearest];
+    const blocked = this.getBlockedKeys(enemy.uid);
+    const danger = this.getHazardKeys();
+    const origin = { gx: enemy.gx, gz: enemy.gz };
+    const reachable = this.grid.getReachable(origin, enemy.move, blocked);
+    const paths = [[origin], ...reachable.values()];
+    let bestHero = nearest;
+    let bestPath = paths[0];
     let bestScore = -Infinity;
-    const candidates: Array<{ coord: GridCoord; path: GridCoord[] }> = [{ coord: dest, path: [dest] }];
-    for (const path of reachable.values()) {
-      candidates.push({ coord: path[path.length - 1], path });
-    }
-
-    let bestPath: GridCoord[] = [dest];
-    for (const c of candidates) {
-      const d = manhattan(c.coord, bestHero);
-      const inAttackRange = d >= sk.minRange && d <= sk.maxRange;
-      const inHazard = this.getHazardKeys().has(tileKey(c.coord.gx, c.coord.gz));
-      let score = inAttackRange ? 100 - Math.abs(d - sk.maxRange) * 5 : 40 - d * 8;
-      if (inHazard) score -= 50;
-      if (score > bestScore) {
-        bestScore = score;
-        dest = c.coord;
-        bestPath = c.path;
+    for (const hero of targets) {
+      const approach = this.grid.isBorderCrossing ? this.distancesToAttack(hero, sk, blocked) : null;
+      for (const path of paths) {
+        const end = path[path.length - 1];
+        const key = tileKey(end.gx, end.gz);
+        const d = manhattan(end, hero);
+        const inRange = d >= sk.minRange && d <= sk.maxRange;
+        const steps = approach ? approach.get(key) ?? Infinity : d;
+        let score = inRange ? 100 - Math.abs(d - sk.maxRange) * 5 : 40 - steps * 8;
+        if (danger.has(key)) score -= 50;
+        if (score > bestScore) {
+          bestScore = score;
+          bestHero = hero;
+          bestPath = path;
+        }
       }
     }
 
@@ -1495,14 +1524,15 @@ export class TacticsEngine {
   getCameraFocus(out = new THREE.Vector3()): THREE.Vector3 {
     if (this.actionFocusTimer > 0) {
       out.copy(this.actionFocusPos).multiplyScalar(0.62);
-      return out;
-    }
-    if (this.currentUnit && !this.currentUnit.dead) {
+    } else if (this.currentUnit && !this.currentUnit.dead) {
       this.currentUnit.visual.root.getWorldPosition(out);
       out.multiplyScalar(0.38);
-      return out;
+    } else {
+      out.set(0, 0, 0);
     }
-    return out.set(0, 0, 0);
+    // Frame both banks below the turn order while the active unit moves.
+    if (this.grid.isBorderCrossing) out.z = out.z * 0.5 - 1.6;
+    return out;
   }
 
   private getNdc(e: PointerEvent): { x: number; y: number } {
