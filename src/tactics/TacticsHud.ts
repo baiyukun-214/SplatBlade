@@ -40,6 +40,8 @@ export interface TacticsHudState {
   forecast: TacticsForecast | null;
   bannerText: string | null;
   escort: EscortObjective | null;
+  chargingWardenUid: string | null;
+  releasingWarden: boolean;
 }
 
 export interface TacticsHudCallbacks {
@@ -62,6 +64,7 @@ export class TacticsHud {
   private readonly linkRow: HTMLDivElement;
   private readonly roundLabel: HTMLSpanElement;
   private readonly weatherLabel: HTMLSpanElement;
+  private readonly wardenWarning: HTMLDivElement;
   private readonly escortCard: HTMLDivElement;
   private readonly escortProgress: HTMLSpanElement;
   private readonly escortControl: HTMLSpanElement;
@@ -91,6 +94,7 @@ export class TacticsHud {
           <button type="button" class="mute-badge hud-btn tac-equip-btn">装备 [C]</button>
           <button type="button" class="mute-badge hud-btn tac-mute-btn">SFX</button>
         </div>
+        <div class="tac-warden-warning" role="status" hidden></div>
         <div class="tac-escort-card" hidden>
           <strong>护送米娅至南岸</strong><span class="tac-escort-progress"></span>
           <span class="tac-escort-detail" aria-live="polite"></span>
@@ -115,6 +119,7 @@ export class TacticsHud {
     this.linkRow = this.root.querySelector('.tactics-link-row')!;
     this.roundLabel = this.root.querySelector('.tactics-round-badge')!;
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
+    this.wardenWarning = this.root.querySelector('.tac-warden-warning')!;
     this.escortCard = this.root.querySelector('.tac-escort-card')!;
     this.escortProgress = this.root.querySelector('.tac-escort-progress')!;
     this.escortControl = this.root.querySelector('.tac-escort-control')!;
@@ -146,6 +151,11 @@ export class TacticsHud {
     if (!s.active) return;
 
     this.roundLabel.textContent = `${s.chapterTitle} · R${s.round}`;
+    this.wardenWarning.hidden = !s.chargingWardenUid;
+    if (s.chargingWardenUid) {
+      const text = s.releasingWarden ? '守卫重击落下' : '守卫已举剑 · 下次行动击中斜纹格';
+      if (this.wardenWarning.textContent !== text) this.wardenWarning.textContent = text;
+    }
     this.escortCard.hidden = !s.escort;
     if (s.escort) {
       this.escortCard.classList.toggle('in-danger', s.escort.danger);
@@ -178,13 +188,14 @@ export class TacticsHud {
       .slice(0, 8)
       .map((u, idx) => {
         const isNow = idx === 0;
+        const charged = s.chargingWardenUid === u.uid && s.turnQueue.findIndex(unit => unit.uid === u.uid) === idx;
         const avatar = u.portrait
           ? `<img src="${u.portrait}" alt="${u.name}" />`
           : `<span class="turn-glyph" style="background:${u.accentColor}">${u.name.slice(0, 1)}</span>`;
         return `
           <div class="turn-chip ${u.team} ${isNow ? 'now' : ''} ${u.broken ? 'broken' : ''}" title="${u.name} (HP ${Math.ceil(u.hp)}/${u.maxHp})">
             <div class="turn-avatar">${avatar}</div>
-            <div class="turn-name">${u.name}</div>
+            <div class="turn-name">${charged ? '重击' : u.name}</div>
           </div>
         `;
       })

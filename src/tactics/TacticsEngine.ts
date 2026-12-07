@@ -107,6 +107,8 @@ export class TacticsEngine {
   private chapterTitle = '';
   private units: TacticsUnit[] = [];
   private hazards: HazardZone[] = [];
+  private chargingWarden: TacticsUnit | null = null;
+  private releasingWarden = false;
   private traps: TileTrap[] = [];
   private currentUnit: TacticsUnit | null = null;
   private leaderTurns = 0;
@@ -282,6 +284,8 @@ export class TacticsEngine {
     this.walkAnim = null;
     this.waitCallback = null;
     this.waitTimer = 0;
+    this.clearWardenCharge(true);
+    if (this.hazards.length) this.grid.setHighlights({ hazard: [] });
     this.hazards = [];
     this.traps = [];
     this.grid.setTraps([]);
@@ -599,12 +603,29 @@ export class TacticsEngine {
     // If this unit owns any telegraphed Hazard Zones (Boss!), detonate them NOW!
     const ownedHazards = this.hazards.filter((h) => h.ownerUid === nextUnit.uid);
     if (ownedHazards.length > 0) {
-      this.hazards = this.hazards.filter((h) => h.ownerUid !== nextUnit.uid);
       this.phase = 'animating';
-      this.detonateHazards(ownedHazards, () => {
-        if (this.checkVictoryOrDefeat()) return;
-        this.beginUnitAction(nextUnit);
-      });
+      const wardenStrike = this.chargingWarden === nextUnit;
+      const impactDelay = wardenStrike ? TACTICS_MELEE_CONTACT_SECONDS : 0;
+      const impact = () => {
+        this.hazards = this.hazards.filter(h => h.ownerUid !== nextUnit.uid);
+        // A dead owner or a cancelled encounter cannot release an armed strike.
+        if (nextUnit.dead) {
+          if (!this.checkVictoryOrDefeat()) this.advanceToNextTurn();
+          return;
+        }
+        if (wardenStrike) this.clearWardenCharge(false);
+        this.detonateHazards(ownedHazards, () => {
+          if (!this.checkVictoryOrDefeat()) this.beginUnitAction(nextUnit);
+        }, .55 - impactDelay, wardenStrike);
+      };
+      if (wardenStrike) {
+        this.releasingWarden = true;
+        nextUnit.visual.hdGlb?.playPose('slam', true);
+        this.syncHud();
+        this.scheduleAfter(impactDelay, impact);
+      } else {
+        impact();
+      }
       return;
     }
 
@@ -637,20 +658,23 @@ export class TacticsEngine {
     }
   }
 
-  private detonateHazards(zones: HazardZone[], onDone: () => void): void {
+  private detonateHazards(zones: HazardZone[], onDone: () => void, recovery: number, wardenStrike: boolean): void {
+    const reduced = wardenStrike && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for (const z of zones) {
-      for (const tile of z.tiles) {
+      for (const [index, tile] of z.tiles.entries()) {
         const wpos = this.grid.gridToWorld(tile.gx, tile.gz);
-        this.deps.combatVfx.spawnGroundSlamBurst(wpos, 0.72);
+        const feedback = wardenStrike && index > 0 ? 'none' : reduced ? 'sound' : 'full';
+        this.deps.combatVfx.spawnGroundSlamBurst(wpos, 0.72, feedback);
         const victim = this.getUnitAt(tile.gx, tile.gz);
         if (victim && !victim.dead) {
           const friendlyFire = victim.team === 'enemy';
-          this.applyDamage(victim, z.damage, z.staggerDmg, friendlyFire, friendlyFire ? '借刀杀人! ' : '红格轰炸 ');
+          this.applyDamage(victim, z.damage, z.staggerDmg, friendlyFire, friendlyFire ? '借刀杀人! ' : wardenStrike ? '守卫重击 ' : '红格轰炸 ');
         }
       }
     }
     this.recomputeHighlights();
-    this.scheduleAfter(0.55, onDone);
+    this.syncHud();
+    this.scheduleAfter(recovery, onDone);
   }
 
   private selectMoveMode(): void {
@@ -862,15 +886,20 @@ export class TacticsEngine {
 
     const sk = this.getActiveSkill();
     if (!sk) {
+      const warden = this.chargingWarden;
+      const locked = warden && this.hazards.find(zone => zone.ownerUid === warden.uid
+        && zone.tiles.some(t => t.gx === tile.gx && t.gz === tile.gz));
+      const warning = locked ? [`守卫下次行动落剑 · ${locked.damage} 点伤害，移出斜纹格可避开。`] : [];
       const occ = this.getUnitAt(tile.gx, tile.gz);
       if (occ) {
         return {
           title: `${occ.name} (${occ.team === 'player' ? '我方' : '敌方'})`,
           lines: [
+            ...warning,
             `HP ${Math.ceil(occ.hp)}/${occ.maxHp}${occ.shield > 0 ? ` (+${Math.ceil(occ.shield)}盾)` : ''}`,
             occ.team === 'enemy' ? `韧性 ${Math.ceil(occ.stagger)}/${occ.maxStagger}${occ.broken ? ' [BREAK]' : ''}` : `ATK ${Math.round(occ.atk)} · MOV ${occ.move}`,
           ],
-          accent: occ.team === 'enemy' ? 'warn' : 'normal',
+          accent: locked || occ.team === 'enemy' ? 'warn' : 'normal',
         };
       }
       const trap = this.getTrapAt(tile.gx, tile.gz);
@@ -881,8 +910,9 @@ export class TacticsEngine {
             : trap.kind === 'frost_rune'
               ? { title: '❄ 寒霜符阵（地形机关）', line: '踏入或被击退撞入：推迟行动条 -35 CT + 2 回合易伤！', accent: 'crit' as const }
               : { title: '✦ 星辉充能阵（我方增益）', line: trap.used ? '星辉能量已耗尽。' : '我方踏入：立即回复 +1 SP 与 +20 护盾！', accent: 'heal' as const };
-        return { title: trapMeta.title, lines: [trapMeta.line], accent: trapMeta.accent };
+        return { title: trapMeta.title, lines: [...warning, trapMeta.line], accent: locked ? 'warn' : trapMeta.accent };
       }
+      if (locked) return { title: '守卫重击 · 斜纹格', lines: warning, accent: 'warn' };
       if (this.reachablePaths.has(tileKey(tile.gx, tile.gz))) {
         const danger = this.getHazardKeys().has(tileKey(tile.gx, tile.gz));
         return {
@@ -1291,6 +1321,12 @@ export class TacticsEngine {
 
     if (target.hp <= 0) {
       target.dead = true;
+      if (this.hazards.some(zone => zone.ownerUid === target.uid)) {
+        this.hazards = this.hazards.filter(zone => zone.ownerUid !== target.uid);
+        if (target === this.chargingWarden) this.clearWardenCharge(true);
+        this.recomputeHighlights();
+        this.syncHud();
+      }
       target.visual.root.visible = false;
       this.deps.combatVfx.triggerDramaticBurst(target.visual.root.position, 1, target.isBoss);
       if (target.team === 'enemy' && this.blessings.has('guard_kill_heal') && this.currentUnit?.team === 'player') {
@@ -1463,7 +1499,15 @@ export class TacticsEngine {
               staggerDmg: 0,
               label: `${enemy.name} 星核轰炸预告`,
             });
-            this.deps.onFloatText('锁定红格轰炸!', enemy.visual.root.position.clone().setY(3.4), 'warn' as 'hurt');
+            const bridgeWarden = this.grid.isBorderCrossing && enemy.blueprintId === 'boss_warden';
+            if (bridgeWarden) {
+              this.chargingWarden = enemy;
+              this.faceTowards(enemy, anchor.gx, anchor.gz);
+              this.grid.setWardenTargets(tiles);
+              enemy.visual.hdGlb?.playPose('charge', true);
+              this.syncHud();
+            }
+            this.deps.onFloatText(bridgeWarden ? '重击锁定！' : '锁定红格轰炸!', enemy.visual.root.position.clone().setY(3.4), 'hurt');
             this.deps.audio.playCharge();
           }
         }
@@ -1592,7 +1636,21 @@ export class TacticsEngine {
     return true;
   }
 
+  private clearWardenCharge(resetPose: boolean): void {
+    const warden = this.chargingWarden;
+    if (!warden) return;
+    if (resetPose) warden.visual.hdGlb?.playPose('idle');
+    this.chargingWarden = null;
+    this.releasingWarden = false;
+    this.grid.setWardenTargets([]);
+  }
+
   private finishBattle(victory: boolean): void {
+    if (this.chargingWarden) {
+      this.hazards = this.hazards.filter(zone => zone.ownerUid !== this.chargingWarden!.uid);
+      this.clearWardenCharge(true);
+      this.grid.setHighlights({ hazard: this.getHazardKeys() });
+    }
     this.phase = 'ended';
     this.escort?.onCue?.(null);
     this.waitCallback = null;
@@ -1645,6 +1703,8 @@ export class TacticsEngine {
       forecast: this.buildForecast(),
       bannerText: this.bannerText,
       escort: this.escortObjective(),
+      chargingWardenUid: this.chargingWarden?.uid ?? null,
+      releasingWarden: this.releasingWarden,
     });
   }
 
@@ -1704,6 +1764,7 @@ export class TacticsEngine {
         if (u.visual.hdGlb) {
           u.visual.hdGlb.flashUniform.value = u.hitFlash > 0 ? Math.min(1, u.hitFlash / 0.16) : 0;
           if (moving) u.visual.hdGlb.playPose('run');
+          else if (u === this.chargingWarden && !this.releasingWarden && u.hitFlash === 0) u.visual.hdGlb.playPose('charge');
           u.visual.hdGlb.update(dt);
         } else {
           if (!moving && u.visual.anim?.finished) {

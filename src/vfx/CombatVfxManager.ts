@@ -399,7 +399,7 @@ export class CombatVfxManager {
   }
 
   /** Spawns the ground-slam crater & shockwave directly at `pos`. */
-  spawnGroundSlamBurst(pos: THREE.Vector3, intensity = 1.0): void {
+  spawnGroundSlamBurst(pos: THREE.Vector3, intensity = 1.0, feedback: 'full' | 'sound' | 'none' = 'full'): void {
     const floorPos = pos.clone().setY(0);
     this.meshEffects.hit(floorPos.clone().setY(0.2), '#ecc453', intensity >= 1);
     const bb = new PixelFxBillboard(groundSlamMod, floorPos, {
@@ -415,7 +415,9 @@ export class CombatVfxManager {
     this.billboards.push(bb);
     this.group.add(bb.mesh);
 
+    if (feedback === 'none') return;
     this.audio.playSlam();
+    if (feedback === 'sound') return;
     this.cb.onHitstop(0.08 * intensity);
     this.cb.onShake(0.9 * intensity, 0.4);
     this.startOptical({

@@ -180,7 +180,7 @@ function bindEquipment(model: THREE.Group, name: string, asset: ActorAsset | und
   };
 }
 
-export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'dash' | 'dead' | 'draw' | 'cast' | 'react';
+export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'dash' | 'dead' | 'draw' | 'cast' | 'react' | 'charge' | 'slam';
 
 export interface HdGlbActor {
   readonly root: THREE.Group;
@@ -206,10 +206,12 @@ const DEFAULT_POSE_PATTERNS: Record<ActorPose, RegExp[]> = {
   dead: [/^Death_A$/, /death/i, /die/i, /fall/i],
   draw: [/^Draw(?:_Weapon)?$/i, /^Equip(?:_Weapon)?$/i, /^Block$/, /^2H_Melee_Idle$/, /draw|equip|guard|combat.?idle/i],
   cast: [/^Spellcast_Raise$/, /^Spellcast_Shoot$/, /^Spellcast_Long$/, /spell|cast/i],
+  charge: [/^2H_Melee_Idle$/, /^Block$/, /guard|combat.?idle/i],
+  slam: [/^2H_Melee_Attack_Chop$/, /chop|slam|attack/i],
   react: [/^Hit_A$/, /^Hit_B$/, /^Dodge_Backward$/, /recoil|stagger|flinch|hurt/i],
 };
 
-const RETURN_TO_IDLE = new Set<ActorPose>(['attack', 'dash', 'draw', 'cast', 'react']);
+const RETURN_TO_IDLE = new Set<ActorPose>(['attack', 'dash', 'draw', 'cast', 'react', 'slam']);
 
 const ROLE_ATTACK_PATTERNS: Record<string, RegExp[]> = {
   ash: [/^2H_Melee_Attack_Slice$/, /^1H_Melee_Attack_Slice_Diagonal$/, /^2H_Melee_Attack_Chop$/],
@@ -380,7 +382,7 @@ function normalizeAndBindActor(
       const hit = clips.find((n) => re.test(n));
       if (hit) return actions.get(hit) ?? null;
     }
-    if (pose === 'draw' || pose === 'cast' || pose === 'react') return findClip('idle');
+    if (pose === 'draw' || pose === 'cast' || pose === 'react' || pose === 'charge') return findClip('idle');
     return actions.get(clips[0]) ?? null;
   };
 

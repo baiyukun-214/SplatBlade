@@ -148,6 +148,32 @@ function makeEscortMark(flag: boolean): THREE.CanvasTexture {
   return tex;
 }
 
+/** Paired light/dark chevrons leave the centre free for movement and escort glyphs. */
+function makeWardenStamp(): THREE.MeshBasicMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext('2d')!;
+  for (let side = 0; side < 4; side++) {
+    ctx.save();
+    ctx.translate(16, 16);
+    ctx.rotate(side * Math.PI / 2);
+    ctx.fillStyle = '#302027';
+    ctx.fillRect(-13, -15, 26, 6);
+    ctx.fillRect(-14, -13, 5, 4);
+    ctx.fillStyle = '#fff0aa';
+    for (let x = -11; x < 10; x += 8) {
+      ctx.fillRect(x, -14, 5, 2);
+      ctx.fillRect(x + 2, -12, 5, 2);
+    }
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.minFilter = map.magFilter = THREE.NearestFilter;
+  map.generateMipmaps = false;
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+}
+
 export class TacticsGrid {
   readonly group = new THREE.Group();
   private readonly cells = new Map<string, TileCell>();
@@ -156,6 +182,8 @@ export class TacticsGrid {
   private pickHeights = [0];
   private readonly tileGeo: THREE.PlaneGeometry;
   private readonly normalTex: THREE.CanvasTexture;
+  private readonly wardenMarks = new THREE.Group();
+  private wardenStamp: THREE.MeshBasicMaterial | null = null;
   private readonly hazardTex: THREE.CanvasTexture;
   private readonly activeRing: THREE.Mesh;
   private readonly pathGroup = new THREE.Group();
@@ -205,7 +233,7 @@ export class TacticsGrid {
 
     this.dotGeo = new THREE.OctahedronGeometry(0.18, 0);
     this.dotMat = new THREE.MeshBasicMaterial({ color: 0x8ad8ff });
-    this.group.add(this.pathGroup);
+    this.group.add(this.pathGroup, this.wardenMarks);
     this.group.add(this.trapGroup);
     this.group.add(this.escortGroup, this.cueSprite);
     this.cueSprite.visible = false;
@@ -526,6 +554,19 @@ export class TacticsGrid {
     return out;
   }
 
+  setWardenTargets(tiles: readonly GridCoord[]): void {
+    this.wardenMarks.clear();
+    if (!tiles.length) return;
+    this.wardenStamp ??= makeWardenStamp();
+    for (const tile of tiles) {
+      const mark = new THREE.Mesh(this.tileGeo, this.wardenStamp);
+      this.gridToWorld(tile.gx, tile.gz, mark.position);
+      mark.position.y += .16;
+      mark.renderOrder = 3;
+      this.wardenMarks.add(mark);
+    }
+  }
+
   setHighlights(opts: {
     move?: Iterable<string>;
     range?: Iterable<string>;
@@ -585,7 +626,7 @@ export class TacticsGrid {
       let st: TileState = 'none';
       if (key === this.hoverKey) st = 'hover';
       else if (this.aoeKeys.has(key)) st = 'aoe';
-      else if (isHazard) st = 'hazard';
+      else if (isHazard && !(this.wardenMarks.children.length && this.moveKeys.has(key))) st = 'hazard';
       else if (this.rangeKeys.has(key)) st = 'range';
       else if (this.moveKeys.has(key)) st = 'move';
       else if (key === this.activeKey) st = 'active';
@@ -598,7 +639,7 @@ export class TacticsGrid {
 
       const cfg = STATE_COLORS[st];
       cell.mat.color.setHex(cfg.color);
-      cell.mat.opacity = st === 'hazard' ? cfg.opacity * hazardPulse : st === 'none' ? cfg.opacity : cfg.opacity * pulse;
+      cell.mat.opacity = st === 'hazard' ? cfg.opacity * (this.wardenMarks.children.length ? 1 : hazardPulse) : st === 'none' ? cfg.opacity : cfg.opacity * pulse;
     }
   }
 
@@ -617,6 +658,9 @@ export class TacticsGrid {
     this.tileGeo.dispose();
     this.normalTex.dispose();
     this.hazardTex.dispose();
+    this.wardenStamp?.map?.dispose();
+    this.wardenStamp?.dispose();
+    this.wardenMarks.clear();
     this.dotGeo.dispose();
     this.dotMat.dispose();
     this.escortGroup.clear();

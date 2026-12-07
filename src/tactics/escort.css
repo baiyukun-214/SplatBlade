@@ -27,3 +27,21 @@
 .tac-escort-card[data-cue="guarded"] { border-color: #86e6b3; }
 .tac-escort-card[data-cue="guarded"] .tac-escort-detail { color: #b6f5d0; }
 .tac-escort-card[data-cue="blocked"] .tac-escort-detail { color: #ffd27e; }
+
+.tac-warden-warning {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  border-right: 3px solid #ffcd7b;
+  padding: 6px 10px;
+  max-width: 42vw;
+  background: #2a2026f2;
+  color: #fff0c4;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tac-warden-warning[hidden] { display: none; }
+@media (max-width: 560px) {
+  .tac-warden-warning { max-width: 34vw; }
+  .tactics-top-bar:has(.tac-warden-warning:not([hidden])) .tac-escort-card { max-width: 51vw; }
+}

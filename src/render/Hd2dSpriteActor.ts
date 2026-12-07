@@ -33,7 +33,7 @@ const textures = new Map<string, { pending: Promise<Artwork>; users: number }>()
 const actors = new Set<Hd2dSpriteActor>();
 const world = new THREE.Vector3(), right = new THREE.Vector3(), forward = new THREE.Vector3();
 const parentRotation = new THREE.Quaternion(), view = new THREE.Euler(0, 0, 0, 'YXZ');
-const durations: Partial<Record<ActorPose, number>> = { attack: .57, cast: .88, draw: .64, react: .42, dash: .45 };
+const durations: Partial<Record<ActorPose, number>> = { attack: .57, slam: .55, cast: .88, draw: .64, react: .42, dash: .45 };
 
 export const TACTICS_MELEE_CONTACT_SECONDS = .15;
 export const TACTICS_CAST_RELEASE_SECONDS = .28;
@@ -215,7 +215,8 @@ class Hd2dSpriteActor implements HdGlbActor {
     const duration = durations[this.pose];
     if (duration && this.elapsed >= duration) this.playPose('idle');
     const clip = this.sheet?.clips[this.pose];
-    const frameIndex = clip?.find(([, until]) => this.elapsed + Number.EPSILON < until)?.[0] ?? 0;
+    const frameIndex = clip?.find(([, until]) => this.elapsed + Number.EPSILON < until)?.[0]
+      ?? (this.pose === 'charge' ? clip?.at(-1)?.[0] : 0) ?? 0;
     const frameChanged = this.frameIndex !== frameIndex;
     if (this.sheet && frameChanged) {
       const uv = this.artwork.geometry.getAttribute('uv') as THREE.BufferAttribute;
