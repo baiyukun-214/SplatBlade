@@ -443,9 +443,9 @@ export class Game {
       onSlam: () => this.input.triggerVirtualCombat(3),
       onDash: () => this.input.triggerVirtualDash(),
       onLinkBurst: () => this.input.triggerVirtualLinkBurst(),
-      onToggleEquip: () => this.toggleEquipment(),
+      onParry: () => this.input.triggerVirtualInteract(),
     });
-    this.touchControls.setVisible(false);
+    this.touchControls.setMode('hidden');
 
     this.equipModal = new EquipmentModal(
       this.progress,
@@ -1506,7 +1506,7 @@ export class Game {
     this.prologueInterlude.setDressingVisible(this.chapterId === 'prologue');
     this.mode = 'cutscene';
     this.battleHud?.setNarrativeMode(true);
-    this.touchControls?.setVisible(false);
+    this.touchControls?.setMode('hidden');
     this.cutsceneTheme = this.bgm.currentTheme;
     this.cutsceneSilasDuel = script === ACT2_INTRO_SCRIPT;
     const cast = {
@@ -1771,7 +1771,7 @@ export class Game {
       });
       this.mode = 'paused';
       this.input.clearDashBuffer();
-      this.touchControls?.setVisible(false);
+      this.touchControls?.setMode('hidden');
       this.ticketMatchDialog.show();
       return;
     }
@@ -2416,6 +2416,17 @@ export class Game {
     const district = isCityDistrict(this.chapterId) ? getDistrict(this.chapterId) : null;
 
     this.input.tick(dt);
+    const critName = this.heroStats.skill2Mod === 'chain_lightning' ? '连锁闪电' : '天雷突刺';
+    const slamName = this.heroStats.skill3Mod === 'flame_pillar' ? '冲天火柱' : '烈焰龙卷';
+    if (this.touchControls?.enabled) {
+      const canMove = this.mode === 'playing' && !this.tactics?.active && !this.clockHud.isOpen &&
+        !this.ticketMatchDialog?.isOpen && !this.deployModal?.isOpen && !this.districtFade.active;
+      const touchMode = !canMove ? 'hidden' : this.openingWalkActive || district ? 'walk' : 'field';
+      const inField = touchMode === 'field';
+      this.touchControls.setMode(touchMode, inField && (isHub || !!this.companion?.active), inField && !isHub);
+      this.touchControls.updateSkills(player.dashCooldown, player.critCooldown, player.slamCooldown, this.linkBurstCd, critName, slamName);
+      this.input.setVirtualMove(this.touchControls.moveVec);
+    }
     if (this.ticketMatchDialog?.isOpen) {
       this.bgm.update(dt);
       this.input.endFrame();
@@ -2423,9 +2434,6 @@ export class Game {
       return;
     }
     if (this.openingWalkActive) {
-      this.touchControls?.setVisible(true);
-      this.touchControls?.setLinkAvailable(false);
-      if (this.touchControls) this.input.setVirtualMove(this.touchControls.moveVec);
       if (this.input.consumeMute()) this.toggleMute();
       this.simTime += dt;
       const pos = player.root.position;
@@ -2473,11 +2481,6 @@ export class Game {
       this.openWorldClock();
       this.input.endFrame();
       return;
-    }
-    if (this.touchControls) {
-      this.touchControls.setVisible(this.mode === 'playing' && !this.tactics?.active);
-      this.touchControls.setLinkAvailable(!isHub && !!this.companion?.active);
-      this.input.setVirtualMove(this.touchControls.moveVec);
     }
     if (this.input.consumeTogglePanel()) this.devPanel?.toggle();
     if (this.input.consumeMute()) this.toggleMute();
@@ -2752,7 +2755,9 @@ export class Game {
           ? '按 [F] 或点击 · 踏入隐藏秘境「星辉双影试炼」（双 Boss 战棋副本）'
           : '按 [F] 或点击 · 调查泛着紫光的古老星渊石碑（隐藏秘境）';
       } else if (Math.hypot(pPos.x - this.hubProps.dummyPos.x, pPos.z - this.hubProps.dummyPos.z) < 5.0) {
-        interactText = '骑士团演武场 · 直接出招 (左键 / 2 天雷 / 3 烈焰龙卷 / V 星陨) 打击木桩试招！';
+        interactText = this.touchControls?.enabled
+          ? '演武场 · 点右侧技能，在木桩上试招'
+          : '骑士团演武场 · 直接出招 (左键 / 2 天雷 / 3 烈焰龙卷 / V 星陨) 打击木桩试招！';
       } else {
         const doorSpec = this.interiors.findExteriorDoorNear(pPos, 2.75);
         if (doorSpec) {
@@ -2899,9 +2904,11 @@ export class Game {
       linkAvailable: isHub || !!this.companion?.active,
       linkCd: this.linkBurstCd,
       linkMaxCd: isHub ? 4 : 12,
-      skill2Label: this.heroStats.skill2Mod === 'chain_lightning' ? '连锁闪电' : '天雷突刺',
-      skill3Label: this.heroStats.skill3Mod === 'flame_pillar' ? '冲天火柱' : '烈焰龙卷',
-      interactPrompt: interactText,
+      skill2Label: critName,
+      skill3Label: slamName,
+      interactPrompt: this.touchControls?.enabled
+        ? interactText?.replace(/^按 \[F\] 或点击 · /, '') ?? null
+        : interactText,
     });
 
     this.publish();

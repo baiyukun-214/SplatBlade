@@ -73,7 +73,7 @@ export class Input {
       }
     }
     if ((event.code === 'Enter' || event.code === 'Space') && event.target instanceof Element
-      && event.target.closest('.title-modal button, .title-modal a[href]')) return;
+      && event.target.closest('.title-modal button, .title-modal a[href], .touch-controls button')) return;
     if (!CLAIMED.has(event.code)) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest('.tactics-hud') && ['Tab', 'Space', 'Enter', 'KeyM'].includes(event.code)) return;
@@ -146,6 +146,9 @@ export class Input {
     this.dragDeltaX = 0;
     this.wheelDelta = 0;
     this.leftClickTriggered = false;
+    this.virtualMove.set(0, 0);
+    this.virtualAction = 0;
+    this.virtualLink = false;
   };
 
   constructor(canvas?: HTMLElement) {
@@ -178,6 +181,10 @@ export class Input {
 
   triggerVirtualLinkBurst(): void {
     this.virtualLink = true;
+  }
+
+  triggerVirtualInteract(): void {
+    this.pressed.add('KeyF');
   }
 
   readMove(target: THREE.Vector2): THREE.Vector2 {
@@ -290,6 +297,8 @@ export class Input {
   endFrame(): void {
     this.pressed.clear();
     this.leftClickTriggered = false;
+    this.virtualAction = 0;
+    this.virtualLink = false;
   }
 
   dispose(): void {

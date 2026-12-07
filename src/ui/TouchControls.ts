@@ -1,8 +1,5 @@
-// Self-contained Mobile Landscape Touch Controls (virtual left joystick + right combat cluster).
-// Only displays on coarse-pointer (touch) devices or when forced via ?touch=1.
-// Injects its own scoped stylesheet so it stays 100% decoupled until wired into Game.ts.
-
 import * as THREE from 'three';
+import './touch-controls.css';
 
 export interface TouchActionCallbacks {
   onSlash: () => void;
@@ -10,228 +7,151 @@ export interface TouchActionCallbacks {
   onSlam: () => void;
   onDash: () => void;
   onLinkBurst: () => void;
-  onToggleEquip: () => void;
+  onParry: () => void;
 }
 
-const STYLE_ID = 'splatblade-touch-style';
+type TouchMode = 'hidden' | 'walk' | 'field';
 
-const TOUCH_CSS = `
-.touch-controls {
-  position: fixed;
-  inset: 0;
-  z-index: 22;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-}
-.touch-controls.hidden { display: none; }
-
-.touch-rotate-guard {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(10, 10, 18, 0.94);
-  color: #ecc453;
-  place-items: center;
-  text-align: center;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 24px;
-  pointer-events: auto;
-}
-@media (orientation: portrait) and (pointer: coarse) {
-  .touch-controls:not(.hidden) .touch-rotate-guard { display: grid; }
-}
-
-.joy-zone {
-  position: absolute;
-  left: max(22px, env(safe-area-inset-left));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  background: rgba(20, 22, 32, 0.55);
-  border: 2px solid rgba(236, 196, 83, 0.45);
-  pointer-events: auto;
-  touch-action: none;
-}
-.joy-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #ecc453 0%, #a97a2a 100%);
-  border: 2px solid #0a0a12;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.6);
-  pointer-events: none;
-}
-
-.touch-actions {
-  position: absolute;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 210px;
-  height: 170px;
-  pointer-events: none;
-}
-.tbtn {
-  position: absolute;
-  pointer-events: auto;
-  appearance: none;
-  border-radius: 50%;
-  border: 2px solid #ecc453;
-  background: rgba(24, 26, 36, 0.78);
-  color: #e6e8ee;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  box-shadow: 0 3px 0 #0a0a12;
-}
-.tbtn:active {
-  transform: scale(0.92);
-  background: rgba(236, 196, 83, 0.35);
-}
-.tbtn-slash { right: 8px; bottom: 8px; width: 72px; height: 72px; font-size: 14px; border-color: #d8484e; background: rgba(142, 33, 48, 0.85); }
-.tbtn-dash  { right: 92px; bottom: 6px; width: 56px; height: 56px; }
-.tbtn-crit  { right: 92px; bottom: 72px; width: 54px; height: 54px; }
-.tbtn-slam  { right: 18px; bottom: 92px; width: 56px; height: 56px; }
-.tbtn-link  { right: 156px; bottom: 44px; width: 50px; height: 50px; font-size: 11px; border-color: #5fa8e8; color: #ecc453; }
-.tbtn-link.hidden { display: none; }
-.tbtn-equip { right: 156px; bottom: 108px; width: 46px; height: 46px; font-size: 11px; border-color: #636877; }
-`;
-
+/** Thumb controls for free movement. Tactical battles use the board and command cards. */
 export class TouchControls {
   readonly moveVec = new THREE.Vector2();
   readonly enabled: boolean;
+  private readonly root = document.createElement('div');
+  private readonly zone: HTMLElement;
+  private readonly knob: HTMLElement;
+  private readonly dash: HTMLButtonElement;
+  private readonly crit: HTMLButtonElement;
+  private readonly slam: HTMLButtonElement;
+  private readonly link: HTMLButtonElement;
+  private readonly parry: HTMLButtonElement;
+  private pointer: number | null = null;
+  private centerX = 0;
+  private centerY = 0;
+  private radius = 1;
 
-  private readonly root: HTMLDivElement;
-  private readonly joyZone: HTMLDivElement;
-  private readonly joyKnob: HTMLDivElement;
-  private readonly linkBtn: HTMLButtonElement;
-  private joyPointerId: number | null = null;
-  private readonly maxRadius = 42;
-
-  constructor(private readonly cb: TouchActionCallbacks) {
-    const forceTouch = new URLSearchParams(window.location.search).get('touch') === '1';
-    this.enabled = forceTouch || window.matchMedia('(pointer: coarse)').matches;
-
-    if (!document.getElementById(STYLE_ID)) {
-      const style = document.createElement('style');
-      style.id = STYLE_ID;
-      style.textContent = TOUCH_CSS;
-      document.head.appendChild(style);
-    }
-
-    this.root = document.createElement('div');
-    this.root.className = `touch-controls ${this.enabled ? '' : 'hidden'}`;
+  constructor(cb: TouchActionCallbacks) {
+    this.enabled = new URLSearchParams(location.search).get('touch') === '1' ||
+      matchMedia('(any-pointer: coarse)').matches;
+    this.root.className = 'touch-controls';
+    this.root.hidden = true;
     this.root.innerHTML = `
-      <div class="touch-rotate-guard">请将手机横屏以获得最佳战斗视野 ↻</div>
-      <div class="joy-zone"><div class="joy-knob"></div></div>
+      <div class="joy-zone" role="group" aria-label="移动摇杆"><div class="joy-knob"></div></div>
       <div class="touch-actions">
         <button type="button" class="tbtn tbtn-slash">连斩</button>
         <button type="button" class="tbtn tbtn-dash">翻滚</button>
-        <button type="button" class="tbtn tbtn-crit">破防</button>
-        <button type="button" class="tbtn tbtn-slam">法术</button>
-        <button type="button" class="tbtn tbtn-link hidden">连携</button>
-        <button type="button" class="tbtn tbtn-equip">装备</button>
-      </div>
-    `;
-
-    this.joyZone = this.root.querySelector('.joy-zone')!;
-    this.joyKnob = this.root.querySelector('.joy-knob')!;
-    this.linkBtn = this.root.querySelector('.tbtn-link')!;
-
-    this.bindJoystick();
-    this.bindButton('.tbtn-slash', () => this.cb.onSlash());
-    this.bindButton('.tbtn-dash', () => this.cb.onDash());
-    this.bindButton('.tbtn-crit', () => this.cb.onCrit());
-    this.bindButton('.tbtn-slam', () => this.cb.onSlam());
-    this.bindButton('.tbtn-link', () => this.cb.onLinkBurst());
-    this.bindButton('.tbtn-equip', () => this.cb.onToggleEquip());
-
-    document.body.appendChild(this.root);
+        <button type="button" class="tbtn tbtn-crit">天雷突刺</button>
+        <button type="button" class="tbtn tbtn-slam">烈焰龙卷</button>
+        <button type="button" class="tbtn tbtn-link" hidden>星陨奥义</button>
+        <button type="button" class="tbtn tbtn-parry" hidden>弹反</button>
+      </div>`;
+    this.zone = this.root.querySelector('.joy-zone')!;
+    this.knob = this.root.querySelector('.joy-knob')!;
+    this.dash = this.root.querySelector('.tbtn-dash')!;
+    this.crit = this.root.querySelector('.tbtn-crit')!;
+    this.slam = this.root.querySelector('.tbtn-slam')!;
+    this.link = this.root.querySelector('.tbtn-link')!;
+    this.parry = this.root.querySelector('.tbtn-parry')!;
+    this.zone.addEventListener('pointerdown', event => {
+      if (this.pointer !== null || event.button !== 0) return;
+      event.preventDefault();
+      const rect = this.zone.getBoundingClientRect();
+      this.centerX = rect.left + rect.width / 2;
+      this.centerY = rect.top + rect.height / 2;
+      this.radius = (rect.width - this.knob.offsetWidth) / 2 - 3;
+      this.pointer = event.pointerId;
+      this.zone.setPointerCapture(event.pointerId);
+      this.updateStick(event);
+    });
+    this.zone.addEventListener('pointermove', event => {
+      if (event.pointerId === this.pointer) this.updateStick(event);
+    });
+    const release = (event: PointerEvent) => {
+      if (event.pointerId === this.pointer) this.resetStick();
+    };
+    this.zone.addEventListener('pointerup', release);
+    this.zone.addEventListener('pointercancel', release);
+    this.zone.addEventListener('lostpointercapture', release);
+    window.addEventListener('blur', this.resetStick);
+    window.addEventListener('resize', this.resetStick);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.bind('.tbtn-slash', cb.onSlash);
+    this.bind('.tbtn-dash', cb.onDash);
+    this.bind('.tbtn-crit', cb.onCrit);
+    this.bind('.tbtn-slam', cb.onSlam);
+    this.bind('.tbtn-link', cb.onLinkBurst);
+    this.bind('.tbtn-parry', cb.onParry);
+    document.body.append(this.root);
   }
 
-  setVisible(show: boolean): void {
-    if (!this.enabled) return;
-    this.root.classList.toggle('hidden', !show);
-    if (!show) this.resetJoystick();
+  setMode(mode: TouchMode, linkAvailable = false, parryAvailable = false): void {
+    if (!this.enabled || (this.root.dataset.mode === mode && this.link.hidden === !linkAvailable && this.parry.hidden === !parryAvailable)) return;
+    if (this.root.dataset.mode !== mode) this.resetStick();
+    this.root.dataset.mode = mode;
+    this.root.hidden = mode === 'hidden';
+    this.link.hidden = !linkAvailable;
+    this.parry.hidden = !parryAvailable;
   }
 
-  setLinkAvailable(available: boolean): void {
-    this.linkBtn.classList.toggle('hidden', !available);
+  updateSkills(dashCd: number, critCd: number, slamCd: number, linkCd: number, critName: string, slamName: string): void {
+    if (this.root.hidden) return;
+    this.showCooldown(this.dash, dashCd);
+    if (this.root.dataset.mode === 'walk') return;
+    this.showCooldown(this.crit, critCd);
+    this.showCooldown(this.slam, slamCd);
+    this.showCooldown(this.link, linkCd);
+    if (this.crit.textContent !== critName) this.crit.textContent = critName;
+    if (this.slam.textContent !== slamName) this.slam.textContent = slamName;
   }
+
+  private showCooldown(button: HTMLButtonElement, seconds: number): void {
+    const remaining = Math.ceil(seconds);
+    if (remaining > 0) {
+      const label = remaining + 's';
+      if (button.dataset.cooldown !== label) button.dataset.cooldown = label;
+    } else if (button.hasAttribute('data-cooldown')) button.removeAttribute('data-cooldown');
+  }
+
+  private bind(selector: string, act: () => void): void {
+    const button = this.root.querySelector<HTMLButtonElement>(selector)!;
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      act();
+    });
+    // Keyboard and assistive technology can activate these same native controls.
+    button.addEventListener('click', event => { if (event.detail === 0) act(); });
+  }
+
+  private updateStick(event: PointerEvent): void {
+    const dx = event.clientX - this.centerX;
+    const dy = event.clientY - this.centerY;
+    const distance = Math.hypot(dx, dy);
+    const travel = Math.min(distance, this.radius);
+    const ratio = distance ? travel / distance : 0;
+    this.knob.style.transform = `translate(${dx * ratio}px,${dy * ratio}px)`;
+    const deadZone = this.radius * 0.15;
+    if (travel <= deadZone) this.moveVec.set(0, 0);
+    else this.moveVec.set(dx, dy).multiplyScalar((travel - deadZone) / ((this.radius - deadZone) * distance));
+  }
+
+  private readonly resetStick = (): void => {
+    const captured = this.pointer;
+    this.pointer = null;
+    if (captured !== null && this.zone.hasPointerCapture(captured)) this.zone.releasePointerCapture(captured);
+    this.moveVec.set(0, 0);
+    this.knob.style.transform = '';
+  };
+
+  private readonly onVisibilityChange = (): void => {
+    if (document.hidden) this.resetStick();
+  };
 
   dispose(): void {
+    this.resetStick();
+    window.removeEventListener('blur', this.resetStick);
+    window.removeEventListener('resize', this.resetStick);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.root.remove();
-  }
-
-  private bindButton(selector: string, fn: () => void): void {
-    const el = this.root.querySelector<HTMLButtonElement>(selector);
-    if (!el) return;
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      fn();
-    });
-  }
-
-  private bindJoystick(): void {
-    this.joyZone.addEventListener('pointerdown', (e) => {
-      if (this.joyPointerId !== null) return;
-      e.preventDefault();
-      this.joyPointerId = e.pointerId;
-      this.joyZone.setPointerCapture(e.pointerId);
-      this.updateJoystick(e.clientX, e.clientY);
-    });
-
-    this.joyZone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.joyPointerId) return;
-      e.preventDefault();
-      this.updateJoystick(e.clientX, e.clientY);
-    });
-
-    const release = (e: PointerEvent): void => {
-      if (e.pointerId !== this.joyPointerId) return;
-      this.resetJoystick();
-    };
-    this.joyZone.addEventListener('pointerup', release);
-    this.joyZone.addEventListener('pointercancel', release);
-  }
-
-  private updateJoystick(clientX: number, clientY: number): void {
-    const rect = this.joyZone.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > this.maxRadius) {
-      dx = (dx / dist) * this.maxRadius;
-      dy = (dy / dist) * this.maxRadius;
-    }
-    this.joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    const dead = 6;
-    if (dist < dead) {
-      this.moveVec.set(0, 0);
-    } else {
-      this.moveVec.set(dx / this.maxRadius, dy / this.maxRadius);
-      if (this.moveVec.lengthSq() > 1) this.moveVec.normalize();
-    }
-  }
-
-  private resetJoystick(): void {
-    this.joyPointerId = null;
-    this.moveVec.set(0, 0);
-    this.joyKnob.style.transform = 'translate(0px, 0px)';
   }
 }

@@ -119,8 +119,8 @@ export class BattleHud {
             <span class="hero-label">HP</span>
             <div class="hero-bar-track"><div class="hero-bar-fill"></div></div>
             <span class="hero-hp-num"></span>
-            <button type="button" class="mute-badge hud-btn map-quick-btn" title="碎星航线图 [TAB]">星图 [TAB]</button>
-            <button type="button" class="mute-badge hud-btn equip-quick-btn" title="队伍与装备 [C]">装备 [C]</button>
+            <button type="button" class="mute-badge hud-btn map-quick-btn" title="碎星航线图 [TAB]">星图<span class="desktop-key"> [TAB]</span></button>
+            <button type="button" class="mute-badge hud-btn equip-quick-btn" title="队伍与装备 [C]">装备<span class="desktop-key"> [C]</span></button>
             <button type="button" class="mute-badge hud-btn mute-toggle-btn" title="静音切换 [M]">SFX ON</button>
           </div>
           <div class="skill-bar">
