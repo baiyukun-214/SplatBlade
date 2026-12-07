@@ -37,10 +37,12 @@ const ALIASES: Record<string, string> = { patrol: 'grunt', boss_warden: 'boss', 
 // Frame marks are pixel coordinates from the top left. All strips use the same
 // ground pivot and pixels per standing height so extending a blade never moves a foot.
 const CELL_WIDTH = 160, CELL_HEIGHT = 112, GROUND_Y = 101, STANDING_HEIGHT = 80;
+type ThrustView = 'thrust' | 'thrustAway' | 'thrustToward';
 interface MotionSheet {
+  columns?: number;
   drawnBladeArc?: boolean;
   frames: Drawing[];
-  clips: Partial<Record<ActorPose, [frameIndex: number, untilSeconds: number][]>>;
+  clips: Partial<Record<ActorPose | ThrustView, [frameIndex: number, untilSeconds: number][]>>;
 }
 const sheets = import.meta.glob<MotionSheet>('./motion/*.json', { eager: true, import: 'default' });
 const loader = new THREE.TextureLoader();
@@ -48,11 +50,13 @@ interface Artwork { texture: THREE.Texture; sheet?: MotionSheet }
 const textures = new Map<string, { pending: Promise<Artwork>; users: number }>();
 const actors = new Set<Hd2dSpriteActor>();
 const world = new THREE.Vector3(), right = new THREE.Vector3(), forward = new THREE.Vector3();
+const cameraUp = new THREE.Vector3();
 const parentRotation = new THREE.Quaternion(), view = new THREE.Euler(0, 0, 0, 'YXZ');
-const durations: Partial<Record<ActorPose, number>> = { attack: .57, slam: .55, cast: .88, draw: .64, react: .42, dash: .45 };
+const durations: Partial<Record<ActorPose, number>> = { attack: .57, thrust: .76, slam: .55, cast: .88, draw: .64, react: .42, dash: .45 };
 
 export const TACTICS_MELEE_CONTACT_SECONDS = .15;
 export const TACTICS_CAST_RELEASE_SECONDS = .28;
+export const TACTICS_THRUST_RELEASE_SECONDS = .25;
 
 // Held poses in illustration space. The contact drawing starts on the damage beat.
 interface CombatFrame { until: number; reach: number; lift: number; angle: number }
@@ -75,6 +79,7 @@ const combatFrames: Partial<Record<ActorPose, CombatFrame[]>> = {
 
 export function frameIllustratedActors(camera: THREE.PerspectiveCamera, night: number, wet: boolean): void {
   right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   for (const actor of actors) {
     let parent: THREE.Object3D | null = actor.root;
     while (parent?.visible) parent = parent.parent;
@@ -143,6 +148,7 @@ class Hd2dSpriteActor implements HdGlbActor {
   private elapsed = 0;
   private time = 0;
   private facing = 1;
+  private thrustView: ThrustView = 'thrust';
   private readonly width: number;
   private frameIndex = -1;
 
@@ -213,6 +219,8 @@ class Hd2dSpriteActor implements HdGlbActor {
     if (this.watching) forward.copy(this.gaze).sub(world);
     else forward.set(0,0,-1).applyQuaternion(parentRotation);
     const direction = forward.dot(right);
+    const screenY = forward.dot(cameraUp);
+    this.thrustView = Math.abs(direction) >= Math.abs(screenY) ? 'thrust' : screenY > 0 ? 'thrustAway' : 'thrustToward';
     if (Math.abs(direction) > .19) this.facing = Math.sign(direction);
     const dx = camera.position.x - world.x, dz = camera.position.z - world.z;
     view.set(-Math.min(.60, Math.atan2(camera.position.y-world.y, Math.hypot(dx,dz)) * .65), Math.atan2(dx,dz), 0, 'YXZ');
@@ -230,15 +238,18 @@ class Hd2dSpriteActor implements HdGlbActor {
     }
     const duration = durations[this.pose];
     if (duration && this.elapsed >= duration) this.playPose('idle');
-    const clip = this.sheet?.clips[this.pose];
+    const clip = this.sheet?.clips[this.pose === 'thrust' ? this.thrustView : this.pose] ?? this.sheet?.clips[this.pose];
     const frameIndex = clip?.find(([, until]) => this.elapsed + Number.EPSILON < until)?.[0]
       ?? (this.pose === 'charge' ? clip?.at(-1)?.[0] : 0) ?? 0;
     const frameChanged = this.frameIndex !== frameIndex;
     if (this.sheet && frameChanged) {
       const uv = this.artwork.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      const columns = this.sheet.columns ?? this.sheet.frames.length;
+      const rows = Math.ceil(this.sheet.frames.length / columns);
       for (let i = 0; i < uv.count; i++) {
         const cellU = this.base.getX(i) / this.width + .5;
-        uv.setX(i, (frameIndex + cellU) / this.sheet.frames.length);
+        const cellV = 1 - (GROUND_Y - this.base.getY(i) * STANDING_HEIGHT / this.height) / CELL_HEIGHT;
+        uv.setXY(i, (frameIndex % columns + cellU) / columns, (rows - 1 - Math.floor(frameIndex / columns) + cellV) / rows);
       }
       uv.needsUpdate = true;
       this.frameIndex = frameIndex;

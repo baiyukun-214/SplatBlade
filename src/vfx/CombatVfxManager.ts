@@ -610,6 +610,11 @@ export class CombatVfxManager {
     }
   }
 
+  triggerThrustSegment(from: THREE.Vector3, to: THREE.Vector3, hit: boolean): void {
+    this.meshEffects.thrustSegment(from, to, hit, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (hit) this.audio.playSlam();
+  }
+
   /** Staggered sky lightning bolts hitting EVERY tile in a line or target list! */
   triggerTileLightningLine(tilePositions: THREE.Vector3[], onImpact: () => void): void {
     if (tilePositions.length === 0) {

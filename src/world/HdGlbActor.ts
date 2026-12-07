@@ -180,7 +180,7 @@ function bindEquipment(model: THREE.Group, name: string, asset: ActorAsset | und
   };
 }
 
-export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'dash' | 'dead' | 'draw' | 'cast' | 'react' | 'charge' | 'slam';
+export type ActorPose = 'idle' | 'run' | 'walk' | 'backstep' | 'attack' | 'thrust' | 'dash' | 'dead' | 'draw' | 'cast' | 'react' | 'charge' | 'slam';
 
 export interface HdGlbActor {
   readonly root: THREE.Group;
@@ -201,6 +201,7 @@ const DEFAULT_POSE_PATTERNS: Record<ActorPose, RegExp[]> = {
   run: [/^Running_A$/, /^Running_B$/, /run/i, /sprint/i, /walk/i],
   walk: [/^Walking_A$/, /^Running_A$/, /walk/i, /run/i],
   backstep: [/^Walking_Backwards$/, /step.*back|walk.*back/i, /^Walking_A$/],
+  thrust: [/thrust/i, /stab/i, /attack/i, /strike/i],
   attack: [/^1H_Melee_Attack_Slice_Diagonal$/, /^2H_Melee_Attack_Slice$/, /attack/i, /slash/i, /swing/i, /strike/i, /cast/i],
   dash: [/^Dodge_Forward$/, /dodge/i, /roll/i, /dash/i, /jump/i, /run/i],
   dead: [/^Death_A$/, /death/i, /die/i, /fall/i],
@@ -211,7 +212,7 @@ const DEFAULT_POSE_PATTERNS: Record<ActorPose, RegExp[]> = {
   react: [/^Hit_A$/, /^Hit_B$/, /^Dodge_Backward$/, /recoil|stagger|flinch|hurt/i],
 };
 
-const RETURN_TO_IDLE = new Set<ActorPose>(['attack', 'dash', 'draw', 'cast', 'react', 'slam']);
+const RETURN_TO_IDLE = new Set<ActorPose>(['attack', 'thrust', 'dash', 'draw', 'cast', 'react', 'slam']);
 
 const ROLE_ATTACK_PATTERNS: Record<string, RegExp[]> = {
   ash: [/^2H_Melee_Attack_Slice$/, /^1H_Melee_Attack_Slice_Diagonal$/, /^2H_Melee_Attack_Chop$/],

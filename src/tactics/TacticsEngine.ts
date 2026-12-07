@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { AudioSynth } from '../core/AudioSynth';
 import { settings } from '../settings';
-import { TACTICS_CAST_RELEASE_SECONDS, TACTICS_MELEE_CONTACT_SECONDS } from '../render/Hd2dSpriteActor';
+import { TACTICS_CAST_RELEASE_SECONDS, TACTICS_MELEE_CONTACT_SECONDS, TACTICS_THRUST_RELEASE_SECONDS } from '../render/Hd2dSpriteActor';
 import type { GameProgress } from '../story/GameProgress';
 import type { CharacterId } from '../story/StoryData';
 import type { CombatVfxManager } from '../vfx/CombatVfxManager';
@@ -1020,7 +1020,8 @@ export class TacticsEngine {
 
     caster.visual.anim?.pose('attack', Math.floor(Math.random() * 10000));
     const isSpellcaster = caster.blueprintId === 'lyra' || caster.blueprintId === 'caster';
-    caster.visual.hdGlb?.playPose(isSpellcaster ? 'cast' : 'attack', true);
+    const isThrust = sk.id === 'ash_thunder';
+    caster.visual.hdGlb?.playPose(isThrust ? 'thrust' : isSpellcaster ? 'cast' : 'attack', true);
     const aoeTiles = this.grid.getSkillAoe({ gx: caster.gx, gz: caster.gz }, targetTile, sk.shape, sk.aoeSize);
     const castWorldPos = this.grid.gridToWorld(targetTile.gx, targetTile.gz);
     this.actionFocusPos.copy(castWorldPos);
@@ -1031,8 +1032,8 @@ export class TacticsEngine {
     if (dir.lengthSq() < 0.001) dir.set(0, 0, caster.facingGz || -1);
     else dir.normalize();
 
-    const applyEffects = () => {
-      const targets = this.skillTargets(caster, sk, aoeTiles);
+    const applyEffects = (tiles = aoeTiles, lastImpact = true) => {
+      const targets = this.skillTargets(caster, sk, tiles);
 
       let flankAlly: TacticsUnit | null = null;
       let flankTarget: TacticsUnit | null = null;
@@ -1054,7 +1055,7 @@ export class TacticsEngine {
         const crit = (isBack && !!sk.backstabCrit) || Math.random() * 100 < caster.critChance;
         const dmg = this.estimateDamage(caster, target, sk, crit);
         const label = isBack && sk.backstabCrit ? '背刺必暴 ' : '';
-        const hitFrom = sk.vfx === 'slash' || sk.vfx === 'frost_burst' || sk.vfx === 'arcane_bolt'
+        const hitFrom = isThrust || sk.vfx === 'slash' || sk.vfx === 'frost_burst' || sk.vfx === 'arcane_bolt'
           ? caster.visual.root.getWorldPosition(new THREE.Vector3()) : undefined;
         this.applyDamage(target, dmg, sk.staggerDmg, crit, label, hitFrom);
         if (caster.team === 'player' && sk.id !== LINK_BURST_SKILL.id) {
@@ -1083,6 +1084,8 @@ export class TacticsEngine {
           }
         }
       }
+
+      if (!lastImpact) return;
 
       // Flanking Follow-up Attack (夹击追击!)
       if (flankAlly && flankTarget && !flankTarget.dead) {
@@ -1114,6 +1117,31 @@ export class TacticsEngine {
 
     const aoeWorldPositions = aoeTiles.map((t) => this.grid.gridToWorld(t.gx, t.gz));
     const hitTilePositions = this.skillTargets(caster, sk, aoeTiles).map(t => this.grid.gridToWorld(t.gx, t.gz));
+
+    if (isThrust) {
+      const first = aoeTiles[0];
+      if (first) this.faceTowards(caster, first.gx, first.gz);
+      this.deps.audio.playCharge();
+      this.scheduleAfter(TACTICS_THRUST_RELEASE_SECONDS, () => {
+        const socket = caster.visual.hdGlb?.sockets.weaponTip;
+        const start = socket ? this.deps.combatVfx.group.worldToLocal(socket.getWorldPosition(new THREE.Vector3()))
+          : casterWorldPos.clone().add(new THREE.Vector3(0, 1, 0));
+        const advance = (index: number, from: THREE.Vector3) => {
+          const tile = aoeTiles[index];
+          if (!tile) { applyEffects([]); return; }
+          const to = aoeWorldPositions[index].clone();
+          to.y += .94;
+          const last = index === aoeTiles.length - 1;
+          const victim = this.getUnitAt(tile.gx, tile.gz);
+          this.deps.combatVfx.triggerThrustSegment(from, to, !!victim && victim.team !== caster.team);
+          applyEffects([tile], last);
+          this.syncHud();
+          if (!last) this.scheduleAfter(.075, () => advance(index + 1, to));
+        };
+        advance(0, start);
+      });
+      return;
+    }
 
     const release = () => {
       switch (sk.vfx) {

@@ -213,6 +213,30 @@ export class CombatMeshEffects {
     }, light);
   }
 
+  thrustSegment(from: THREE.Vector3, to: THREE.Vector3, hit: boolean, reduced: boolean): void {
+    const axis = to.clone().sub(from);
+    const length = axis.length();
+    if (length < .001) return;
+    const root = new THREE.Group();
+    root.position.lerpVectors(from, to, .5);
+    root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.divideScalar(length));
+    const lances = ['#36c7ff', '#efffff'].map((color, i) => {
+      const material = new THREE.MeshBasicMaterial({ ...ADDITIVE, color, toneMapped: false });
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(1), material);
+      const width = i === 0 ? .115 : .05;
+      mesh.scale.set(width, length * .5, width);
+      root.add(mesh);
+      return mesh;
+    });
+    this.add(root, reduced ? .14 : .22, progress => {
+      for (const mesh of lances) mesh.material.opacity = 1 - progress;
+    });
+    if (reduced) return;
+    const arc = this.makeArc(from, to, '#7edbff', .13);
+    this.add(arc, .24, progress => { arc.material.opacity = (1 - progress) ** 2; });
+    if (hit) this.hit(to, '#9be9ff', false);
+  }
+
   link(from: THREE.Vector3, to: THREE.Vector3): void {
     const arc = this.makeArc(from, to, ELEMENTS.lightning.color, 0.21);
     this.add(arc, 0.27, (progress) => { arc.material.opacity = (1 - progress) ** 2; });
