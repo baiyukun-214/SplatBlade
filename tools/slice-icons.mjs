@@ -61,6 +61,27 @@ const BATCHES = [
       'status_heal',
     ],
   },
+  {
+    file: 'skills-4x4.jpg',
+    ids: [
+      'skill_ash_slash',
+      'skill_ash_thunder',
+      'skill_ash_tornado',
+      'skill_ash_meteor',
+      'skill_lyra_bolt',
+      'skill_lyra_heal',
+      'skill_bram_knock',
+      'skill_bram_shield',
+      'skill_bram_quake',
+      'skill_silas_step',
+      'skill_silas_chill',
+      'skill_silas_exec',
+      'skill_kael_shot',
+      'skill_kael_rain',
+      'skill_sera_aegis',
+      'skill_sera_sanctuary',
+    ],
+  },
 ];
 
 const WHITE_THRESHOLD = 240;

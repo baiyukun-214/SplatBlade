@@ -18,6 +18,16 @@ const equipmentIcons: Readonly<Record<string, string>> = {
   ash_flame_pillar: 'bram_quake',
 };
 
+/** Dedicated 64x64 HD-2D pixel skill icons under /art/icons/skill_<id>.webp. */
+const PIXEL_SKILL_ICONS = new Set([
+  'ash_slash', 'ash_thunder', 'ash_tornado', 'ash_meteor',
+  'lyra_bolt', 'lyra_heal',
+  'bram_knock', 'bram_shield', 'bram_quake',
+  'silas_step', 'silas_chill', 'silas_exec',
+  'kael_shot', 'kael_rain',
+  'sera_aegis', 'sera_sanctuary',
+]);
+
 function escapeHtml(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
@@ -47,10 +57,13 @@ function skillShape(skill: TacticsSkillDef): string {
 }
 
 function skillButton(sk: TacticsSkillDef, idx: number): string {
-  const atlasIdx = iconOrder.indexOf(equipmentIcons[sk.id] ?? sk.id);
-  const icon = atlasIdx < 0
-    ? `<span class="order-icon-fallback">${escapeHtml(sk.icon)}</span>`
-    : `<span class="order-icon" style="background-position:${(atlasIdx % 4) * 100 / 3}% ${Math.floor(atlasIdx / 4) * 20}%"></span>`;
+  const resolvedId = equipmentIcons[sk.id] ?? sk.id;
+  const atlasIdx = iconOrder.indexOf(resolvedId);
+  const icon = PIXEL_SKILL_ICONS.has(resolvedId)
+    ? `<img class="order-pixel-icon" src="/art/icons/skill_${resolvedId}.webp" alt="" style="width:36px;height:36px;image-rendering:pixelated;object-fit:contain;" />`
+    : atlasIdx < 0
+      ? `<span class="order-icon-fallback">${escapeHtml(sk.icon)}</span>`
+      : `<span class="order-icon" style="background-position:${(atlasIdx % 4) * 100 / 3}% ${Math.floor(atlasIdx / 4) * 20}%"></span>`;
   return `<button type="button" class="order-skill" data-skill="${idx}" style="--art:${sk.accentColor ?? '#d4c4a2'}" aria-describedby="order-detail">
     <span class="order-skill-top" aria-hidden="true"><kbd>${idx + 1}</kbd><span class="order-cost ${sk.spCost ? '' : 'gain'}">${sk.spCost ? sk.spCost : '+1'} SP</span></span>
     <span class="order-illustration" aria-hidden="true">${icon}</span><span class="order-skill-name">${escapeHtml(sk.name)}</span>

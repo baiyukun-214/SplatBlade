@@ -5,6 +5,34 @@ import { getBridgeQuestGuide } from '../story/BridgeDistrictQuests';
 import type { GameProgress } from '../story/GameProgress';
 import { getForgeCommissionState } from '../world/NpcSchedule';
 
+const ACH_PIXEL_ICONS: Readonly<Record<string, string>> = {
+  ach_prologue: 'rust_greatsword',
+  ach_act1: 'warden_emberblade',
+  ach_act2: 'silas_frostblade',
+  ach_finale: 'ach_finale',
+  ach_memorial: 'starlight_oath_ring',
+  ach_forge_commission: 'ach_perfect_forge',
+  ach_wild_treasure: 'ach_wild_treasure',
+  ach_perfect_meal: 'frost_soup',
+  ach_dark_meal: 'meal_dark_mystery',
+  ach_perfect_forge: 'ach_perfect_forge',
+  ach_tavern_champ: 'card_star_ring',
+  egg_forgotten_crest: 'warden_emberblade',
+  egg_astral_truth: 'starlight_astrolabe',
+  egg_old_wager: 'ach_perfect_forge',
+  egg_tactical_intel: 'ach_wild_treasure',
+  egg_royal_secret: 'relic_morningstar_seal',
+  egg_curious_taster: 'relic_stardew_vial',
+  egg_citizens_hope: 'relic_star_lantern_charm',
+  ach_all_interior_eggs: 'ach_finale',
+};
+
+function renderAchIcon(ach: AchievementDef, size = 28): string {
+  const file = ACH_PIXEL_ICONS[ach.id];
+  if (!file) return ach.icon;
+  return `<img src="/art/icons/${file}.webp" alt="" style="width:${size}px;height:${size}px;image-rendering:pixelated;object-fit:contain;vertical-align:middle;" onerror="this.replaceWith(document.createTextNode('${ach.icon}'))" />`;
+}
+
 export class AchievementModal {
   private readonly badge: HTMLButtonElement;
   private readonly toastEl: HTMLDivElement;
@@ -51,7 +79,7 @@ export class AchievementModal {
 
   showUnlockToast(ach: AchievementDef): void {
     if (this.toastTimer) window.clearTimeout(this.toastTimer);
-    this.toastEl.innerHTML = `<span class="ach-toast-ico">${ach.icon}</span><div><div class="ach-toast-kicker">成就解锁 · 按 [J] 领取 ✦${ach.rewardStardust}</div><div class="ach-toast-title">${ach.title}</div></div>`;
+    this.toastEl.innerHTML = `<span class="ach-toast-ico">${renderAchIcon(ach, 30)}</span><div><div class="ach-toast-kicker">成就解锁 · 按 [J] 领取 ✦${ach.rewardStardust}</div><div class="ach-toast-title">${ach.title}</div></div>`;
     this.toastEl.classList.remove('hidden');
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.add('hidden');
@@ -179,7 +207,7 @@ export class AchievementModal {
             const rewardStr = `✦${ach.rewardStardust}${ach.rewardCardId ? ` + 「${TAVERN_CARDS[ach.rewardCardId]?.name ?? ''}」卡` : ''}`;
             return `
               <div class="ach-card ${unlocked ? 'unlocked' : 'locked'}">
-                <span class="ach-ico">${ach.icon}</span>
+                <span class="ach-ico">${renderAchIcon(ach, 32)}</span>
                 <div class="ach-info">
                   <div class="ach-head"><b>${ach.title}</b> <span class="ach-reward">奖励 ${rewardStr}</span></div>
                   <div class="ach-desc">${ach.desc}</div>

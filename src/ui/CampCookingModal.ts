@@ -14,6 +14,18 @@ import type { CharacterId } from '../story/StoryData';
 
 const ALL_INGREDIENTS: IngredientId[] = ['wild_meat', 'starberry', 'frost_shroom', 'dawn_spice'];
 
+const RECIPE_ICON_MAP: Record<string, string> = {
+  forge_roast: 'forge_roast',
+  frost_soup: 'frost_soup',
+  ranger_skewer: 'meal_ranger_skewer',
+  knight_stew: 'meal_knight_stew',
+  starlight_tea: 'meal_starlight_tea',
+};
+
+function pixelIconImg(file: string, fallback: string, size = 26): string {
+  return `<img src="/art/icons/${file}.webp" alt="" style="width:${size}px;height:${size}px;image-rendering:pixelated;object-fit:contain;vertical-align:middle;" onerror="this.replaceWith(document.createTextNode('${fallback}'))" />`;
+}
+
 export class CampCookingModal {
   private readonly root: HTMLDivElement;
   private open = false;
@@ -155,7 +167,7 @@ export class CampCookingModal {
       this.progress.save();
       this.onSound('bad');
       this.resultGood = false;
-      this.resultText = '💀 焦黑神秘炖锅（黑暗料理）';
+      this.resultText = `${pixelIconImg('meal_dark_mystery', '💀', 30)} 焦黑神秘炖锅（黑暗料理）`;
       this.resultSub = '锅里冒出了一团紫色浓烟……虽然吃不下去，但解锁了珍贵的人生经验！';
       this.onToast('lyra', '艾什……这锅冒紫烟的东西，要不还是留给遗迹守卫吃吧？');
     } else if (ratio >= 0.56) {
@@ -171,7 +183,7 @@ export class CampCookingModal {
       this.progress.addStardust(15);
       this.onSound('good');
       this.resultGood = true;
-      this.resultText = `${recipe.icon} 完美料理：${recipe.name}！`;
+      this.resultText = `${pixelIconImg(RECIPE_ICON_MAP[recipe.id] ?? 'forge_roast', recipe.icon, 30)} 完美料理：${recipe.name}！`;
       this.resultSub = `获得强化战棋 Buff（${buff.desc}，持续 2 场战斗）并获赠 +15 星尘！`;
       this.onToast('bram', `哈哈哈！闻着这香味，老子能一斧劈翻两座铁炉！`);
     } else {
@@ -179,7 +191,7 @@ export class CampCookingModal {
       this.progress.setMealBuff(buff);
       this.onSound('hit');
       this.resultGood = true;
-      this.resultText = `${recipe.icon} 烹制成功：${recipe.name}`;
+      this.resultText = `${pixelIconImg(RECIPE_ICON_MAP[recipe.id] ?? 'forge_roast', recipe.icon, 30)} 烹制成功：${recipe.name}`;
       this.resultSub = `获得战棋 Buff（${buff.desc}，持续 2 场战斗）！`;
       this.onToast('lyra', `热腾腾的${recipe.name}做好啦，下场战棋全队都能享受到加成！`);
     }
@@ -202,7 +214,7 @@ export class CampCookingModal {
         this.picked.length < 2
           ? `<div class="mg-hint">请选择 2 种食材下锅（还差 ${2 - this.picked.length} 种）</div>`
           : preview
-            ? `<div class="mg-recipe-preview good">${preview.icon} 预计成品：<b>${preview.name}</b> — ${preview.desc}</div>`
+            ? `<div class="mg-recipe-preview good">${pixelIconImg(RECIPE_ICON_MAP[preview.id] ?? 'forge_roast', preview.icon, 22)} 预计成品：<b>${preview.name}</b> — ${preview.desc}</div>`
             : `<div class="mg-recipe-preview warn">⚠ 未知搭配 — 可能会端出令人沉默的「黑暗料理」</div>`;
 
       const ingCards = ALL_INGREDIENTS.map((id) => {
@@ -212,7 +224,7 @@ export class CampCookingModal {
         const disabled = qty - chosenCount <= 0;
         return `
           <button type="button" class="mg-ing-btn ${chosenCount > 0 ? 'selected' : ''}" data-ing="${id}" ${disabled && chosenCount === 0 ? 'disabled' : ''}>
-            <span class="mg-ing-ico">${def.icon}</span>
+            <span class="mg-ing-ico">${pixelIconImg(`ing_${id}`, def.icon, 36)}</span>
             <span class="mg-ing-name">${def.name}</span>
             <span class="mg-ing-qty">库存 ×${qty}${chosenCount > 0 ? ` (已选${chosenCount})` : ''}</span>
           </button>
@@ -220,7 +232,7 @@ export class CampCookingModal {
       }).join('');
 
       const recipeChips = RECIPES.map(
-        (r) => `<span class="mg-recipe-chip">${r.icon} ${r.name} = ${INGREDIENTS[r.pair[0]].name}+${INGREDIENTS[r.pair[1]].name}</span>`,
+        (r) => `<span class="mg-recipe-chip">${pixelIconImg(RECIPE_ICON_MAP[r.id] ?? 'forge_roast', r.icon, 18)} ${r.name} = ${INGREDIENTS[r.pair[0]].name}+${INGREDIENTS[r.pair[1]].name}</span>`,
       ).join('');
 
       bodyHtml = `
