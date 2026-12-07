@@ -68,7 +68,7 @@ body:has(.tactics-hud:not(.hidden)):not(:has(.dev-toggle.active)) #fps {
 @media (max-width: 620px), (max-height: 520px) {
   .battle-chapter { padding: 3px 7px; gap: 0; }
   .battle-chapter-name { font-size: 14px; }
-  .tactics-top-right { margin-inline-end: 43px; }
+  .tactics-top-right { margin-inline-end: 52px; gap: 4px; }
   .tactics-top-right .hud-btn { padding-inline: 5px; }
   .tactics-top-bar .tac-escort-card { padding: 4px 8px; gap: 1px 8px; }
   .tactics-top-bar .tac-escort-control { font-size: 10px; }

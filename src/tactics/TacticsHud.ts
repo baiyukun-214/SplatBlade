@@ -1,15 +1,10 @@
-// HD-2D Pixel Tactics HUD:
-// - Top CTB Turn Order Bar + Shared Party SP Crystals + Quick Buttons
-// - Bottom-Left Active Unit Card + Hover Tactical Forecast (Damage / Flank / Pillar Smash)
-// - Bottom-Center Command Bar (Move / Undo / 4 Skills [1-4] / Wait [Space])
-// - World-Space Overhead HP / Shield / Stagger bars for every unit on the 3D board.
-
 import * as THREE from 'three';
 import './escort.css';
 import { TurnOrder } from './TurnOrder';
 import './battle-header.css';
 import type { EscortCue } from './TacticsGrid';
-import type { TacticsSkillDef, TacticsUnit } from './TacticsTypes';
+import { TacticsCommands } from './TacticsCommands';
+import type { TacticsUnit } from './TacticsTypes';
 
 export interface TacticsForecast {
   title: string;
@@ -64,8 +59,7 @@ export class TacticsHud {
   private readonly root: HTMLDivElement;
   private readonly turnOrder: TurnOrder;
   private readonly unitRing: HTMLDivElement;
-  private readonly spRow: HTMLDivElement;
-  private readonly linkRow: HTMLDivElement;
+  private readonly commands: TacticsCommands;
   private readonly roundLabel: HTMLSpanElement;
   private readonly chapterName: HTMLElement;
   private readonly weatherLabel: HTMLSpanElement;
@@ -74,13 +68,9 @@ export class TacticsHud {
   private readonly escortProgress: HTMLSpanElement;
   private readonly escortControl: HTMLSpanElement;
   private readonly escortDetail: HTMLSpanElement;
-  private readonly unitCard: HTMLDivElement;
-  private readonly forecastBox: HTMLDivElement;
-  private readonly cmdBar: HTMLDivElement;
   private readonly bannerEl: HTMLDivElement;
   private readonly overheadLayer: HTMLDivElement;
   private readonly unitBars = new Map<string, HTMLDivElement>();
-  private lastCmdKey = '';
 
   constructor(private readonly cb: TacticsHudCallbacks) {
     this.root = document.createElement('div');
@@ -93,8 +83,6 @@ export class TacticsHud {
             <strong class="battle-chapter-name"></strong>
           </div>
           <span class="tactics-weather-note hidden">细雨天气 · 雷系技能伤害 +15%</span>
-          <div class="tactics-sp-row" title="全队共享战技点 (SP)：普攻 +1，战技消耗 1~3"></div>
-          <div class="tactics-link-row" title="连携奥义条：夹击/背刺/地形机关/破防快速充能，满 100% 可释放不耗回合的「星陨连携」[V]"></div>
         </div>
         <div class="tactics-turn-strip" role="group" aria-label="预计行动顺序"></div>
         <div class="tactics-top-right">
@@ -113,19 +101,11 @@ export class TacticsHud {
       <div class="tactics-phase-banner hidden"></div>
       <div class="tactics-overhead-layer"><div class="tactics-unit-ring" aria-hidden="true" hidden></div></div>
 
-      <div class="tactics-bottom-dock">
-        <div class="tactics-unit-card"></div>
-        <div class="tactics-center-col">
-          <div class="tactics-forecast hidden"></div>
-          <div class="tactics-cmd-bar"></div>
-        </div>
-      </div>
+      <div class="tactics-bottom-dock"></div>
     `;
 
     this.turnOrder = new TurnOrder(this.root.querySelector('.tactics-turn-strip')!);
     this.unitRing = this.root.querySelector('.tactics-unit-ring')!;
-    this.spRow = this.root.querySelector('.tactics-sp-row')!;
-    this.linkRow = this.root.querySelector('.tactics-link-row')!;
     this.roundLabel = this.root.querySelector('.battle-round')!;
     this.chapterName = this.root.querySelector('.battle-chapter-name')!;
     this.weatherLabel = this.root.querySelector('.tactics-weather-note')!;
@@ -134,9 +114,7 @@ export class TacticsHud {
     this.escortProgress = this.root.querySelector('.tac-escort-progress')!;
     this.escortControl = this.root.querySelector('.tac-escort-control')!;
     this.escortDetail = this.root.querySelector('.tac-escort-detail')!;
-    this.unitCard = this.root.querySelector('.tactics-unit-card')!;
-    this.forecastBox = this.root.querySelector('.tactics-forecast')!;
-    this.cmdBar = this.root.querySelector('.tactics-cmd-bar')!;
+    this.commands = new TacticsCommands(this.root.querySelector('.tactics-bottom-dock')!, cb);
     this.bannerEl = this.root.querySelector('.tactics-phase-banner')!;
     this.overheadLayer = this.root.querySelector('.tactics-overhead-layer')!;
 
@@ -149,7 +127,10 @@ export class TacticsHud {
 
   setVisible(on: boolean): void {
     this.root.classList.toggle('hidden', !on);
-    if (!on) this.clearOverhead();
+    if (!on) {
+      this.clearOverhead();
+      this.commands.reset();
+    }
   }
 
   setRain(on: boolean): void {
@@ -158,7 +139,10 @@ export class TacticsHud {
 
   renderState(s: TacticsHudState): void {
     this.root.classList.toggle('hidden', !s.active);
-    if (!s.active) return;
+    if (!s.active) {
+      this.commands.reset();
+      return;
+    }
 
     const parts = s.chapterTitle.split(' · ');
     const name = parts.pop() ?? s.chapterTitle;
@@ -180,23 +164,6 @@ export class TacticsHud {
       this.escortControl.textContent = s.escort.control;
     }
 
-    // SP Crystals
-    let spHtml = '<span class="sp-lbl">SP</span>';
-    for (let i = 0; i < s.maxSp; i++) {
-      spHtml += `<span class="sp-gem ${i < s.sp ? 'filled' : ''}">◆</span>`;
-    }
-    spHtml += `<span class="sp-num">${s.sp}/${s.maxSp}</span>`;
-    this.spRow.innerHTML = spHtml;
-
-    const linkPct = Math.max(0, Math.min(100, Math.round(s.linkGauge)));
-    const linkReady = linkPct >= 100;
-    this.linkRow.classList.toggle('ready', linkReady);
-    this.linkRow.innerHTML = `
-      <span class="link-lbl">连携</span>
-      <div class="link-track"><div class="link-fill" style="width:${linkPct}%"></div></div>
-      <span class="link-num">${linkReady ? 'MAX [V]' : `${linkPct}%`}</span>
-    `;
-
     this.turnOrder.render(s.turnQueue, s.units, s.chargingWardenUid, s.releasingWarden);
 
     // Banner
@@ -207,109 +174,7 @@ export class TacticsHud {
       this.bannerEl.classList.add('hidden');
     }
 
-    // Active Unit Card
-    const u = s.currentUnit;
-    if (u) {
-      const hpPct = Math.max(0, Math.min(100, (u.hp / Math.max(1, u.maxHp)) * 100));
-      const avatar = u.portrait
-        ? `<img src="${u.portrait}" alt="${u.name}" />`
-        : `<div class="unit-card-fallback" style="background:${u.accentColor}">${u.name.slice(0, 1)}</div>`;
-      this.unitCard.innerHTML = `
-        <div class="unit-card-avatar" style="border-color:${u.accentColor}">${avatar}</div>
-        <div class="unit-card-info">
-          <div class="unit-card-name">${u.name} <span class="unit-card-title">${u.title}</span></div>
-          <div class="unit-card-hp-track">
-            <div class="unit-card-hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
-          </div>
-          <div class="unit-card-stats">
-            <span>HP ${Math.ceil(u.hp)}/${u.maxHp}${u.shield > 0 ? ` <b style="color:#7be0ff">+${Math.ceil(u.shield)}盾</b>` : ''}</span>
-            <span>ATK ${Math.round(u.atk)} · MOV ${u.move}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    // Forecast
-    if (s.forecast) {
-      this.forecastBox.className = `tactics-forecast ${s.forecast.accent ?? 'normal'}`;
-      this.forecastBox.innerHTML = `
-        <div class="forecast-title">${s.forecast.title}</div>
-        <div class="forecast-lines">${s.forecast.lines.map((l) => `<span>${l}</span>`).join('')}</div>
-      `;
-    } else {
-      this.forecastBox.className = 'tactics-forecast hidden';
-    }
-
-    // Command Bar (rebuild only when state changes to keep clicks rock-solid)
-    const cmdKey = u
-      ? `${u.uid}|${s.isPlayerTurn}|${s.hasMoved}|${s.canUndoMove}|${s.selectedSkillIdx}|${s.sp}|${s.linkGauge >= 100}|${s.linkBurstMode}|${u.skills.map((k) => k.id).join(',')}`
-      : 'none';
-    if (cmdKey !== this.lastCmdKey) {
-      this.lastCmdKey = cmdKey;
-      this.rebuildCommands(s);
-    }
-  }
-
-  private rebuildCommands(s: TacticsHudState): void {
-    const u = s.currentUnit;
-    if (!u || !s.isPlayerTurn) {
-      this.cmdBar.innerHTML = `<div class="tactics-enemy-thinking">${u ? `${u.name} 行动中……` : '等待回合推进…'}</div>`;
-      return;
-    }
-
-    const moveActive = s.selectedSkillIdx === -1 && !s.linkBurstMode;
-    const moveBtn = s.canUndoMove
-      ? `<button type="button" class="tac-cmd-btn undo-btn" data-act="undo"><span class="tac-key">Z</span><span class="tac-ico">↩</span><span class="tac-lbl">撤销移动</span></button>`
-      : `<button type="button" class="tac-cmd-btn ${moveActive ? 'active' : ''}" data-act="move" ${s.hasMoved ? 'disabled' : ''}>
-           <span class="tac-key">M</span><span class="tac-ico">👣</span><span class="tac-lbl">${s.hasMoved ? '已移动' : '移动'}</span>
-         </button>`;
-
-    const skillBtns = u.skills
-      .map((sk: TacticsSkillDef, idx: number) => {
-        const cantAfford = sk.spCost > s.sp;
-        const active = !s.linkBurstMode && s.selectedSkillIdx === idx;
-        const costTag = sk.spCost === 0 ? '+1 SP' : `${sk.spCost} SP`;
-        return `
-          <button type="button" class="tac-cmd-btn skill-btn ${active ? 'active' : ''} ${sk.spCost >= 3 ? 'ult' : ''}"
-                  data-skill="${idx}" ${cantAfford ? 'disabled' : ''} title="${sk.desc}">
-            <span class="tac-key">${idx + 1}</span>
-            <span class="tac-cost ${sk.spCost === 0 ? 'gain' : ''}">${costTag}</span>
-            <span class="tac-ico">${sk.icon}</span>
-            <span class="tac-lbl">${sk.name}</span>
-          </button>
-        `;
-      })
-      .join('');
-
-    const linkBtn = s.linkGauge >= 100
-      ? `<button type="button" class="tac-cmd-btn link-burst-btn ${s.linkBurstMode ? 'active' : ''}" data-act="link" title="消耗 100% 连携值，降下不消耗本回合的超大范围星陨奥义！">
-           <span class="tac-key">V</span><span class="tac-cost gain">FREE</span><span class="tac-ico">☄</span><span class="tac-lbl">星陨连携</span>
-         </button>`
-      : '';
-
-    const waitBtn = `
-      <button type="button" class="tac-cmd-btn wait-btn" data-act="wait" title="结束当前角色回合 [SPACE]">
-        <span class="tac-key">SPC</span><span class="tac-ico">⏭</span><span class="tac-lbl">待机</span>
-      </button>
-    `;
-
-    this.cmdBar.innerHTML = `${moveBtn}${skillBtns}${linkBtn}${waitBtn}`;
-
-    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="move"]').forEach((b) =>
-      b.addEventListener('click', () => this.cb.onSelectMove()),
-    );
-    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="undo"]').forEach((b) =>
-      b.addEventListener('click', () => this.cb.onUndoMove()),
-    );
-    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="link"]').forEach((b) =>
-      b.addEventListener('click', () => this.cb.onSelectLinkBurst()),
-    );
-    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-act="wait"]').forEach((b) =>
-      b.addEventListener('click', () => this.cb.onWait()),
-    );
-    this.cmdBar.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach((b) =>
-      b.addEventListener('click', () => this.cb.onSelectSkill(Number(b.dataset.skill))),
-    );
+    this.commands.render(s);
   }
 
   /** Projects miniature HP / Shield / Stagger bars above every live unit on the 3D board. */

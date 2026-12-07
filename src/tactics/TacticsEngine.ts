@@ -145,6 +145,8 @@ export class TacticsEngine {
   private maxCombo = 0;
   private pointerDownPos = { x: 0, y: 0 };
 
+  private readonly boardFrameObserver: ResizeObserver;
+
   constructor(private readonly deps: TacticsEngineDeps) {
     this.deps.islandGroup.add(this.grid.group);
     this.deps.islandGroup.add(this.unitGroup);
@@ -160,10 +162,16 @@ export class TacticsEngine {
       onToggleMute: () => this.deps.onToggleMute(),
     });
 
+    this.boardFrameObserver = new ResizeObserver(() => this.frameBoard());
+    this.boardFrameObserver.observe(this.deps.canvas);
+    this.boardFrameObserver.observe(document.querySelector('.tactics-top-bar')!);
+    this.boardFrameObserver.observe(document.querySelector('.tactics-bottom-dock .order-panel')!);
+
     this.deps.canvas.addEventListener('pointermove', this.onPointerMove);
     this.deps.canvas.addEventListener('pointerleave', this.onPointerLeave);
     this.deps.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.addEventListener('pointerup', this.onPointerUp);
+    this.deps.canvas.addEventListener('pointercancel', this.onPointerCancel);
     this.deps.canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
   }
@@ -277,6 +285,7 @@ export class TacticsEngine {
     this.grid.setVisible(false);
     this.unitGroup.visible = false;
     this.hud.setVisible(false);
+    if (this.deps.camera?.view?.enabled) this.deps.camera.clearViewOffset();
   }
 
   private clearBattle(): void {
@@ -572,10 +581,7 @@ export class TacticsEngine {
     }
     nextUnit.ct = Math.max(0, nextUnit.ct - 100);
     this.currentUnit = nextUnit;
-    if (this.escort) {
-      this.hoveredTile = null;
-      this.touchChoice = null;
-    }
+    this.clearTargetPreview();
 
     if (nextUnit.team === 'player') {
       const leader = alive.find(u => u.team === 'player' && u.blueprintId === 'ash') ?? alive.find(u => u.team === 'player');
@@ -676,38 +682,42 @@ export class TacticsEngine {
   }
 
   private selectMoveMode(): void {
-    if (this.phase !== 'player_turn' || !this.currentUnit || this.hasMoved) return;
+    if (this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit || this.hasMoved) return;
     this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
+    this.clearTargetPreview();
     this.recomputeHighlights();
     this.syncHud();
   }
 
   private undoMove(): void {
-    if (this.phase !== 'player_turn' || !this.currentUnit || !this.hasMoved || !this.moveOrigin) return;
+    if (this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit || !this.hasMoved || !this.moveOrigin) return;
     this.currentUnit.gx = this.moveOrigin.gx;
     this.currentUnit.gz = this.moveOrigin.gz;
     this.grid.gridToWorld(this.currentUnit.gx, this.currentUnit.gz, this.currentUnit.visual.root.position);
     this.hasMoved = false;
     this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
+    this.clearTargetPreview();
     this.recomputeHighlights();
     this.syncHud();
   }
 
   private selectSkill(idx: number): void {
-    if (this.phase !== 'player_turn' || !this.currentUnit) return;
+    if (this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit) return;
     const sk = this.currentUnit.skills[idx];
-    if (!sk || sk.spCost > this.sp) return;
+    if (!sk) return;
     this.linkBurstMode = false;
     this.selectedSkillIdx = idx;
+    this.clearTargetPreview();
     this.recomputeHighlights();
     this.syncHud();
   }
 
   private selectLinkBurst(): void {
-    if (this.phase !== 'player_turn' || !this.currentUnit || this.linkGauge < 100) return;
+    if (this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit || this.linkGauge < 100) return;
     this.linkBurstMode = !this.linkBurstMode;
+    this.clearTargetPreview();
     this.recomputeHighlights();
     this.syncHud();
   }
@@ -793,13 +803,13 @@ export class TacticsEngine {
   }
 
   private endCurrentUnitTurn(): void {
-    if (this.phase !== 'player_turn') return;
+    if (this.boardInputPaused || this.phase !== 'player_turn') return;
     this.phase = 'animating';
     this.linkBurstMode = false;
     this.selectedSkillIdx = -1;
-    this.hoveredTile = null;
+    this.clearTargetPreview();
     this.recomputeHighlights();
-    if (this.escort) this.syncHud();
+    this.syncHud();
     this.scheduleAfter(0.22, () => this.advanceToNextTurn());
   }
 
@@ -809,6 +819,7 @@ export class TacticsEngine {
     if (!u || this.phase !== 'player_turn') {
       this.reachablePaths.clear();
       this.validTargetKeys.clear();
+      this.grid.setPreviewPath([]);
       this.grid.setHighlights({
         move: [],
         range: [],
@@ -843,10 +854,9 @@ export class TacticsEngine {
     }
     this.grid.setPreviewPath([]);
 
-    this.touchChoice = null;
-    // Skill targeting mode
+    // An unaffordable skill can be inspected without arming a board action.
     this.reachablePaths.clear();
-    const inRange = this.grid.getTilesInRange({ gx: u.gx, gz: u.gz }, sk.minRange, sk.maxRange);
+    const inRange = sk.spCost > this.sp ? [] : this.grid.getTilesInRange({ gx: u.gx, gz: u.gz }, sk.minRange, sk.maxRange);
     this.validTargetKeys.clear();
     for (const t of inRange) {
       if (sk.targetType === 'enemy') {
@@ -914,7 +924,7 @@ export class TacticsEngine {
       if (this.reachablePaths.has(tileKey(tile.gx, tile.gz))) {
         const danger = this.getHazardKeys().has(tileKey(tile.gx, tile.gz));
         return {
-          title: danger ? '⚠ 警告：Boss 轰炸预告格！' : '点击蓝格移动至此',
+          title: danger ? '危险落点 · 敌方轰炸' : this.previewInput === 'keyboard' ? 'Enter 移动至此' : this.previewInput === 'touch' ? '再点此格移动' : '点击蓝格移动至此',
           lines: [danger ? '下回合 Boss 行动时该格将引爆！' : '移动后仍可释放技能，施法前可随时 [Z] 撤销移动'],
           accent: danger ? 'warn' : 'normal',
         };
@@ -922,65 +932,63 @@ export class TacticsEngine {
       return null;
     }
     const key = tileKey(tile.gx, tile.gz);
+    if (sk.spCost > this.sp) return null;
     if (!this.validTargetKeys.has(key)) {
-      return {
-        title: `${sk.icon} ${sk.name}`,
-        lines: [sk.desc],
-        accent: 'normal',
-      };
+      const distance = manhattan(u, tile);
+      const outside = distance < sk.minRange || distance > sk.maxRange;
+      const reason = sk.targetType === 'enemy' ? '请选择敌方单位' : sk.targetType === 'ally' ? '请选择我方单位' : '请选择可用地格';
+      return { title: outside ? '超出射程' : reason, lines: [`距离 ${distance} 格 · 射程 ${sk.minRange}–${sk.maxRange} 格`], accent: 'warn' };
     }
 
-    const aoeTiles = this.grid.getSkillAoe({ gx: u.gx, gz: u.gz }, tile, sk.shape, sk.aoeSize);
-    const victims = aoeTiles
-      .map((t) => this.getUnitAt(t.gx, t.gz))
-      .filter((v): v is TacticsUnit => !!v && !v.dead && (sk.isHeal ? v.team === u.team : v.team !== u.team));
-
+    const aoe = this.grid.getSkillAoe(u, tile, sk.shape, sk.aoeSize);
+    const victims = this.skillTargets(u, sk, aoe);
+    const hint = this.previewInput === 'touch' ? ' · 再点此格施放' : this.previewInput === 'keyboard' ? ' · Enter 施放' : '';
     if (sk.isHeal) {
-      return {
-        title: `${sk.icon} ${sk.name} · 覆盖 ${victims.length} 名队友`,
-        lines: [
-          sk.power > 0 ? `回复 +${sk.power} HP` : '',
-          sk.applyShield ? `赋予 +${sk.applyShield} 护盾` : '',
-        ].filter(Boolean),
-        accent: 'heal',
-      };
+      const recovery = victims.reduce((sum, target) => sum + Math.min(sk.power, target.maxHp - target.hp), 0);
+      const lines = [
+        sk.power > 0 ? `合计回复 ${recovery} HP` : '',
+        sk.applyShield ? `每人获得 ${sk.applyShield} 护盾` : '',
+        victims.map(target => target.name).join('、'),
+      ].filter(Boolean);
+      return { title: `覆盖 ${victims.length} 名队友${hint}`, lines, accent: 'heal' };
     }
-
-    if (victims.length === 0) {
-      return { title: `${sk.icon} ${sk.name}`, lines: ['范围内暂无敌方目标'], accent: 'normal' };
+    if (!victims.length) {
+      return { title: `命中 0 名敌人${hint}`, lines: ['范围内没有敌人'], accent: 'normal' };
     }
 
     const lines: string[] = [];
     let hasSpecial = false;
     for (const v of victims.slice(0, 2)) {
-      const isBack = sk.teleportBehind || this.isBackstab(u, v);
-      const dmg = this.estimateDamage(u, v, sk, isBack);
+      // Shadowstep resolves from behind the victim if the destination is free.
+      let origin: GridCoord = u;
+      if (sk.teleportBehind) {
+        const behind = { gx: v.gx - v.facingGx, gz: v.gz - v.facingGz };
+        if (this.isFreeTile(behind.gx, behind.gz)) origin = behind;
+      }
+      const guaranteedCrit = !!sk.backstabCrit && (!!sk.teleportBehind || this.isBackstab(origin, v));
+      const low = this.estimateDamage(u, v, sk, guaranteedCrit || u.critChance >= 100, origin);
+      const high = u.critChance > 0 ? this.estimateDamage(u, v, sk, true, origin) : low;
+      const hpLoss = (damage: number) => Math.min(v.hp, Math.max(0, damage - v.shield));
+      const loHp = hpLoss(low), hiHp = hpLoss(high);
       const tags: string[] = [];
-      if (isBack && sk.backstabCrit) {
-        tags.push('背刺必暴!');
-        hasSpecial = true;
+      if (v.shield > 0) tags.push('护盾优先吸收');
+      if (guaranteedCrit) tags.push('背刺必暴');
+      if (loHp < v.hp) {
+        if (sk.canFlank && this.findFlankAlly(u, v)) tags.push('可夹击');
+        if (sk.knockback && this.willKnockbackCollide(u, v, sk.knockback)) tags.push('可触发碰撞');
+        if (v.stagger <= sk.staggerDmg && !v.broken) tags.push('可破防');
       }
-      if (sk.canFlank && this.findFlankAlly(u, v)) {
-        tags.push('触发夹击追击!');
-        hasSpecial = true;
-      }
-      if (sk.knockback && this.willKnockbackCollide(u, v, sk.knockback)) {
-        tags.push('撞柱/撞怪 +45伤!');
-        hasSpecial = true;
-      }
-      if (v.stagger - sk.staggerDmg <= 0 && !v.broken) {
-        tags.push('可触发 BREAK!');
-        hasSpecial = true;
-      }
-      lines.push(`${v.name}: 预计 ${dmg} 伤${tags.length ? ` · ${tags.join(' ')}` : ''}`);
+      if (tags.length) hasSpecial = true;
+      const amount = hiHp === loHp ? loHp : `${loHp}–${hiHp}`;
+      lines.push(`${v.name} · 主击 −${amount} HP${tags.length ? ' · ' + tags.join('、') : ''}`);
     }
-    if (victims.length > 2) lines.push(`……共命中 ${victims.length} 名敌人`);
+    if (victims.length > 2) lines.push(victims.slice(2).map(unit => unit.name).join('、'));
+    return { title: `命中 ${victims.length} 名敌人${hint}`, lines, accent: hasSpecial ? 'crit' : 'normal' };
+  }
 
-    return {
-      title: `${sk.icon} ${sk.name} (${sk.spCost === 0 ? '+1 SP' : `-${sk.spCost} SP`})`,
-      lines,
-      accent: hasSpecial ? 'crit' : 'normal',
-    };
+  private skillTargets(caster: TacticsUnit, sk: TacticsSkillDef, tiles: GridCoord[]): TacticsUnit[] {
+    return tiles.map(tile => this.getUnitAt(tile.gx, tile.gz))
+      .filter((v): v is TacticsUnit => !!v && !v.dead && (sk.isHeal ? v.team === caster.team : v.team !== caster.team));
   }
 
   private executeSkill(caster: TacticsUnit, sk: TacticsSkillDef, targetTile: GridCoord, onComplete: () => void): void {
@@ -1024,9 +1032,7 @@ export class TacticsEngine {
     else dir.normalize();
 
     const applyEffects = () => {
-      const targets = aoeTiles
-        .map((t) => this.getUnitAt(t.gx, t.gz))
-        .filter((v): v is TacticsUnit => !!v && !v.dead && (sk.isHeal ? v.team === caster.team : v.team !== caster.team));
+      const targets = this.skillTargets(caster, sk, aoeTiles);
 
       let flankAlly: TacticsUnit | null = null;
       let flankTarget: TacticsUnit | null = null;
@@ -1107,12 +1113,7 @@ export class TacticsEngine {
     };
 
     const aoeWorldPositions = aoeTiles.map((t) => this.grid.gridToWorld(t.gx, t.gz));
-    const hitTilePositions = aoeTiles
-      .filter((t) => {
-        const occ = this.getUnitAt(t.gx, t.gz);
-        return occ && !occ.dead && (sk.isHeal ? occ.team === caster.team : occ.team !== caster.team);
-      })
-      .map((t) => this.grid.gridToWorld(t.gx, t.gz));
+    const hitTilePositions = this.skillTargets(caster, sk, aoeTiles).map(t => this.grid.gridToWorld(t.gx, t.gz));
 
     const release = () => {
       switch (sk.vfx) {
@@ -1237,7 +1238,7 @@ export class TacticsEngine {
     }
   }
 
-  private estimateDamage(attacker: TacticsUnit, defender: TacticsUnit, sk: TacticsSkillDef, crit: boolean): number {
+  private estimateDamage(attacker: TacticsUnit, defender: TacticsUnit, sk: TacticsSkillDef, crit: boolean, origin: GridCoord = attacker): number {
     let mult = sk.power;
     if (this.rainOnBoard && (sk.vfx === 'lightning' || sk.vfx === 'chain_lightning' || sk.id === 'silas_exec')) mult *= 1.15;
     if (crit) mult *= this.blessings.has('flame_crit_burn') && attacker.team === 'player' ? 1.85 : 1.45;
@@ -1246,7 +1247,7 @@ export class TacticsEngine {
     if (attacker.team === 'player' && this.blessings.has('frost_vuln_amp') && (defender.broken || defender.vulnTurns > 0)) {
       mult *= 1.3;
     }
-    if (attacker.team === 'player' && this.blessings.has('frost_backstab') && this.isBackstab(attacker, defender)) {
+    if (attacker.team === 'player' && this.blessings.has('frost_backstab') && this.isBackstab(origin, defender)) {
       mult *= 1.5;
     }
     if (sk.id === 'silas_exec' && (defender.broken || defender.vulnTurns > 0)) mult *= 1.3;
@@ -1335,7 +1336,7 @@ export class TacticsEngine {
     }
   }
 
-  private isBackstab(attacker: TacticsUnit, defender: TacticsUnit): boolean {
+  private isBackstab(attacker: GridCoord, defender: TacticsUnit): boolean {
     const dx = Math.sign(defender.gx - attacker.gx);
     const dz = Math.sign(defender.gz - attacker.gz);
     // Striking in the same direction defender is facing = attacking their back!
@@ -1533,7 +1534,8 @@ export class TacticsEngine {
 
   private startWalk(unit: TacticsUnit, path: GridCoord[], onDone: () => void): void {
     this.phase = 'animating';
-    if (this.escort) this.syncHud();
+    this.recomputeHighlights();
+    this.syncHud();
     this.walkAnim = { unit, path, segIdx: 0, segT: 0, onDone };
   }
 
@@ -1653,6 +1655,7 @@ export class TacticsEngine {
     this.escort?.onCue?.(null);
     this.waitCallback = null;
     this.hud.setVisible(false);
+    if (this.deps.camera?.view?.enabled) this.deps.camera.clearViewOffset();
     this.deps.onBattleEnd(victory, { rounds: this.round, hitsTaken: this.hitsTaken, maxCombo: this.maxCombo, heroHpMap: this.buildHeroHpMap() });
   }
 
@@ -1710,6 +1713,11 @@ export class TacticsEngine {
   update(dt: number, t: number, paused: boolean): void {
     if (!this.active) return;
 
+    if (paused && !this.boardInputPaused && this.phase === 'player_turn') {
+      this.clearTargetPreview();
+      this.recomputeHighlights();
+      this.syncHud();
+    }
     this.boardInputPaused = paused;
     this.grid.updateVisuals(t);
 
@@ -1795,6 +1803,27 @@ export class TacticsEngine {
     }
   }
 
+  private frameBoard(): void {
+    if (!this.active || this.phase === 'ended') return;
+    const hud = document.querySelector('.tactics-hud:not(.hidden)');
+    const commands = hud?.querySelector('.order-panel')?.getBoundingClientRect();
+    const header = hud?.querySelector('.tactics-top-bar')?.getBoundingClientRect();
+    if (!commands?.height || !header) return;
+
+    const { width, height, top } = this.deps.canvas.getBoundingClientRect();
+    // Leave room for the targeting readout even when it is hidden. Changing a
+    // forecast under the pointer must never move the square being inspected.
+    const readout = height <= 520 ? 50 : 70;
+    const fieldTop = header.bottom - top;
+    const fieldBottom = commands.top - top - readout;
+    const span = Math.max(height * .32, fieldBottom - fieldTop);
+    const scale = Math.min(1, span / (height * .94), width / (height * .93));
+    const frameWidth = width * scale, frameHeight = height * scale;
+    this.deps.camera.setViewOffset(frameWidth, frameHeight,
+      (frameWidth - width) / 2, (frameHeight - fieldTop - fieldBottom) / 2,
+      width, height);
+  }
+
   getCameraFocus(out = new THREE.Vector3()): THREE.Vector3 {
     if (this.actionFocusTimer > 0) {
       out.copy(this.actionFocusPos).multiplyScalar(0.62);
@@ -1817,11 +1846,15 @@ export class TacticsEngine {
     };
   }
 
+  private clearTargetPreview(): void {
+    this.hoveredTile = null;
+    this.touchChoice = null;
+  }
+
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (!this.active || this.phase !== 'player_turn') return;
+    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || e.pointerType === 'touch') return;
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
-    if (e.pointerType === 'touch' && this.escort) return;
     if (this.previewInput === 'mouse' && tile?.gx === this.hoveredTile?.gx && tile?.gz === this.hoveredTile?.gz) return;
     this.touchChoice = null;
     this.previewInput = 'mouse';
@@ -1835,17 +1868,23 @@ export class TacticsEngine {
   }
 
   private readonly onPointerLeave = (e: PointerEvent): void => {
-    if (this.escort && this.phase === 'player_turn' && this.previewInput === 'mouse' && e.pointerType !== 'touch') this.pointAt(null);
+    if (this.hoveredTile && this.phase === 'player_turn' && this.previewInput === 'mouse' && e.pointerType !== 'touch') this.pointAt(null);
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    if (e.isPrimary) this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private readonly onPointerCancel = (e: PointerEvent): void => {
+    if (!this.active || this.phase !== 'player_turn' || !e.isPrimary || !this.touchChoice) return;
+    this.touchChoice = null;
+    this.pointAt(null);
   };
 
   private readonly onContextMenu = (e: MouseEvent): void => {
-    if (!this.active || this.phase !== 'player_turn') return;
+    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn') return;
     e.preventDefault();
-    if (this.selectedSkillIdx !== -1 && !this.hasMoved) {
+    if (this.getActiveSkill() && !this.hasMoved) {
       this.selectMoveMode();
     } else if (this.hasMoved) {
       this.undoMove();
@@ -1853,74 +1892,76 @@ export class TacticsEngine {
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {
-    if (!this.active || this.phase !== 'player_turn' || !this.currentUnit) return;
-    if (e.button !== 0) return;
-    if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8) return;
-
+    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit) return;
+    if (!e.isPrimary || e.button !== 0) return;
+    if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8) {
+      this.onPointerCancel(e);
+      return;
+    }
+    this.previewInput = e.pointerType === 'touch' ? 'touch' : 'mouse';
     const ndc = this.getNdc(e);
     const tile = this.grid.pickTile(ndc.x, ndc.y, this.deps.camera);
-    if (!tile) {
-      if (this.escort && e.pointerType === 'touch') {
-        this.touchChoice = null;
-        this.pointAt(null);
-      }
-      return;
-    }
-
-    const key = tileKey(tile.gx, tile.gz);
-    const u = this.currentUnit;
-
-    const activeSkill = this.getActiveSkill();
-    if (!activeSkill) {
-      const path = this.reachablePaths.get(key);
-      if (path && path.length > 1) {
-        if (this.escort && e.pointerType === 'touch' && this.touchChoice !== key) {
-          this.previewInput = 'touch';
-          this.touchChoice = key;
-          this.pointAt(tile);
-          return;
-        }
-        this.movePlayer(u, path);
-        return;
-      }
+    if (tile) this.confirmTile(this.currentUnit, tile);
+    else {
       this.touchChoice = null;
-      if (this.escort && e.pointerType === 'touch') this.pointAt(tile);
-      const clickedEnemy = this.getUnitAt(tile.gx, tile.gz);
-      const basic = u.skills[0];
-      if (clickedEnemy && clickedEnemy.team !== u.team && basic) {
-        const d = manhattan(u, tile);
-        if (d >= basic.minRange && d <= basic.maxRange) {
-          this.executeSkill(u, basic, tile, () => {
-            if (!this.checkVictoryOrDefeat()) this.advanceToNextTurn();
-          });
-        }
-      }
-      return;
-    }
-
-    if (this.validTargetKeys.has(key)) {
-      const wasLinkBurst = this.linkBurstMode;
-      if (wasLinkBurst) {
-        this.linkGauge = 0;
-        this.linkBurstMode = false;
-        this.deps.onZoomPunch?.(-5.2, 0.75);
-      }
-      this.executeSkill(u, activeSkill, tile, () => {
-        if (this.checkVictoryOrDefeat()) return;
-        if (wasLinkBurst) {
-          this.phase = 'player_turn';
-          this.recomputeHighlights();
-          this.syncHud();
-        } else {
-          this.advanceToNextTurn();
-        }
-      });
+      this.pointAt(null);
     }
   };
 
+  private confirmTile(u: TacticsUnit, tile: GridCoord): void {
+    const key = tileKey(tile.gx, tile.gz);
+    const touch = this.previewInput === 'touch';
+    let skill = this.getActiveSkill();
+    if (!skill) {
+      const path = this.reachablePaths.get(key);
+      if (path && path.length > 1) {
+        if (this.escort && touch && this.touchChoice !== key) {
+          this.touchChoice = key;
+          this.pointAt(tile);
+        } else this.movePlayer(u, path);
+        return;
+      }
+      // A tap on an adjacent enemy in move mode is a shortcut to the basic attack.
+      const enemy = this.getUnitAt(tile.gx, tile.gz);
+      const basic = u.skills[0];
+      const distance = manhattan(u, tile);
+      if (this.previewInput !== 'keyboard' && enemy && enemy.team !== u.team && basic && distance >= basic.minRange && distance <= basic.maxRange) {
+        this.selectSkill(0);
+        skill = this.getActiveSkill();
+      }
+    }
+    if (!skill || !this.validTargetKeys.has(key)) {
+      this.touchChoice = null;
+      this.pointAt(tile);
+      return;
+    }
+    if (touch && this.touchChoice !== key) {
+      this.touchChoice = key;
+      this.pointAt(tile);
+      return;
+    }
+
+    const wasLinkBurst = this.linkBurstMode;
+    if (wasLinkBurst) {
+      this.linkGauge = 0;
+      this.linkBurstMode = false;
+      this.deps.onZoomPunch?.(-5.2, 0.75);
+    }
+    this.clearTargetPreview();
+    this.executeSkill(u, skill, tile, () => {
+      if (this.checkVictoryOrDefeat()) return;
+      if (wasLinkBurst) {
+        this.phase = 'player_turn';
+        this.recomputeHighlights();
+        this.syncHud();
+      } else this.advanceToNextTurn();
+    });
+    this.recomputeHighlights();
+    this.syncHud();
+  }
+
   private movePlayer(u: TacticsUnit, path: GridCoord[]): void {
-    this.touchChoice = null;
-    if (this.escort) this.hoveredTile = null;
+    this.clearTargetPreview();
     this.deps.audio.playDash();
     this.grid.setPreviewPath([]);
     this.startWalk(u, path, () => {
@@ -1937,34 +1978,40 @@ export class TacticsEngine {
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
-    if (!this.active || this.phase !== 'player_turn') return;
-    if (this.escort && !this.boardInputPaused && !this.hasMoved && !this.getActiveSkill() && this.currentUnit) {
-      const directions: Record<string, [number, number]> = {
-        ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-      };
-      const delta = directions[e.key];
-      if (delta) {
+    if (!this.active || this.boardInputPaused || this.phase !== 'player_turn' || !this.currentUnit || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('input, select, textarea, [contenteditable="true"], [role="dialog"], .modal-overlay, .dev-panel')) return;
+    const onControl = !!target?.closest('button, a[href], [role="button"]');
+    if (onControl && (e.key === 'Enter' || e.code === 'Space' || !target?.closest('.tactics-hud'))) return;
+
+    const directions: Record<string, [number, number]> = {
+      ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+    };
+    const delta = directions[e.key];
+    if (delta) {
+      e.preventDefault();
+      this.deps.canvas.tabIndex = -1;
+      this.deps.canvas.focus({ preventScroll: true });
+      const from = this.previewInput === 'keyboard' && this.hoveredTile ? this.hoveredTile : this.currentUnit;
+      const tile = { gx: from.gx + delta[0], gz: from.gz + delta[1] };
+      if (this.grid.hasTile(tile.gx, tile.gz)) {
+        this.touchChoice = null;
+        this.previewInput = 'keyboard';
+        this.pointAt(tile);
+      }
+      return;
+    }
+    if (e.repeat) return;
+    if (e.key === 'Enter') {
+      if (this.previewInput === 'keyboard' && this.hoveredTile) {
         e.preventDefault();
-        // Once a grid cursor is active, Enter belongs to the chosen square.
-        this.deps.canvas.tabIndex = -1;
-        this.deps.canvas.focus({ preventScroll: true });
-        const from = this.previewInput === 'keyboard' && this.hoveredTile ? this.hoveredTile : this.currentUnit;
-        const tile = { gx: from.gx + delta[0], gz: from.gz + delta[1] };
-        if (this.grid.hasTile(tile.gx, tile.gz)) {
-          this.touchChoice = null;
-          this.previewInput = 'keyboard';
-          this.pointAt(tile);
-        }
-        return;
+        this.confirmTile(this.currentUnit, this.hoveredTile);
+      } else if (this.getActiveSkill()?.minRange === 0) {
+        e.preventDefault();
+        this.previewInput = 'keyboard';
+        this.pointAt({ gx: this.currentUnit.gx, gz: this.currentUnit.gz });
       }
-      if (e.key === 'Enter' && this.previewInput === 'keyboard' && this.hoveredTile && !(e.target instanceof Element && e.target.closest('button, input, select, textarea'))) {
-        const path = this.reachablePaths.get(tileKey(this.hoveredTile.gx, this.hoveredTile.gz));
-        if (path) {
-          e.preventDefault();
-          this.movePlayer(this.currentUnit, path);
-        }
-        return;
-      }
+      return;
     }
     if (e.key === '1') this.selectSkill(0);
     else if (e.key === '2') this.selectSkill(1);
@@ -1980,10 +2027,12 @@ export class TacticsEngine {
   };
 
   dispose(): void {
+    this.boardFrameObserver.disconnect();
     this.deps.canvas.removeEventListener('pointermove', this.onPointerMove);
     this.deps.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.deps.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.deps.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.deps.canvas.removeEventListener('pointercancel', this.onPointerCancel);
     this.deps.canvas.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
     this.clearBattle();

@@ -60,7 +60,7 @@ export class Input {
       && (event.code === 'Tab' || event.code === 'Enter' || event.code === 'Space')) return;
     if (!CLAIMED.has(event.code)) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (target?.closest('.tactics-hud') && ['Tab', 'Space', 'Enter'].includes(event.code)) return;
+    if (target?.closest('.tactics-hud') && ['Tab', 'Space', 'Enter', 'KeyM'].includes(event.code)) return;
     if (target === document.body || target === this.targetEl) {
       const battle = document.querySelector<HTMLElement>('.tactics-hud:not(.hidden)');
       if (battle && !document.querySelector('.modal-overlay:not(.hidden)')) {
