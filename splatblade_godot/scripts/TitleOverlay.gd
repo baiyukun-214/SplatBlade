@@ -64,8 +64,9 @@ func _continue_directly() -> void:
 	btn_new_game.disabled = true
 	btn_continue.disabled = true
 	if GameState.has_save() and GameState.load_game():
-		if GameState.current_scene != "" and GameState.current_scene != "res://scenes/world/m0_border_bridge.tscn" and ResourceLoader.exists(GameState.current_scene):
-			get_tree().change_scene_to_file(GameState.current_scene)
+		var target_scene: String = GameState.get_safe_resume_scene()
+		if target_scene != "" and target_scene != "res://scenes/world/m0_border_bridge.tscn" and ResourceLoader.exists(target_scene):
+			get_tree().change_scene_to_file(target_scene)
 			return
 	if _party_root != null:
 		_party_root.visible = true

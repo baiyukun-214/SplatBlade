@@ -445,7 +445,9 @@ func _refresh_quest_markers_and_hud() -> void:
 		pnode.visible = (st == "available" or st == "active")
 
 	var lines: Array[String] = []
-	var track_ids: Array[String] = ["mq_mine", "mq_boss", "sq_valve", "sq_berry", "sq_spy"] if bool(GameState.flags.get("mine_cleared", false)) else ["mq_mine", "sq_valve", "sq_berry", "sq_spy"]
+	var track_ids: Array[String] = ["mq_mine", "sq_valve", "sq_berry", "sq_spy"]
+	if bool(GameState.flags.get("mine_cleared", false)):
+		track_ids = ["mq_mine", "mq_boss", "sq_valve", "sq_berry", "sq_spy"]
 	for qid: String in track_ids:
 		if not GameState.quests.has(qid):
 			continue

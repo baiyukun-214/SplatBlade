@@ -83,7 +83,8 @@ func _process(delta: float) -> void:
 		_last_tracked_scene = sf
 		if sf != "res://scenes/world/m0_border_bridge.tscn":
 			_session_started = true
-			current_scene = sf
+			if _is_safe_resume_scene(sf):
+				current_scene = sf
 			call_deferred("_apply_saved_hero_pos_if_needed")
 			call_deferred("auto_save", "切换场景")
 		_autosave_timer = 0.0
@@ -94,6 +95,25 @@ func _process(delta: float) -> void:
 		if _autosave_timer >= AUTOSAVE_INTERVAL_SEC:
 			_autosave_timer = 0.0
 			auto_save("定时自动存档")
+
+func _is_safe_resume_scene(sf: String) -> bool:
+	return sf in [
+		"res://scenes/world/m0_border_bridge.tscn",
+		"res://scenes/world/act1_red_iron_town.tscn",
+		"res://scenes/world/act2_frostlake_village.tscn",
+		"res://scenes/world/act_wilderness_frontier.tscn",
+	]
+
+func get_safe_resume_scene() -> String:
+	if _is_safe_resume_scene(current_scene) and ResourceLoader.exists(current_scene):
+		return current_scene
+	if current_scene.contains("frostlake"):
+		return "res://scenes/world/act2_frostlake_village.tscn"
+	if current_scene.contains("wilderness"):
+		return "res://scenes/world/act_wilderness_frontier.tscn"
+	if current_scene.contains("act1"):
+		return "res://scenes/world/act1_red_iron_town.tscn"
+	return "res://scenes/world/m0_border_bridge.tscn"
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
@@ -156,22 +176,32 @@ func _show_autosave_toast(msg: String) -> void:
 
 func _capture_live_hero_pos() -> void:
 	var cur: Node = get_tree().current_scene
-	if cur == null:
+	if cur == null or not _is_safe_resume_scene(cur.scene_file_path):
+		has_saved_hero_pos = false
 		return
 	var hero: Node3D = cur.get_node_or_null("Party/HeroAsh") as Node3D
 	if hero != null:
 		saved_hero_pos = hero.global_position
 		has_saved_hero_pos = true
+	else:
+		has_saved_hero_pos = false
 
 func _apply_saved_hero_pos_if_needed() -> void:
 	if not has_saved_hero_pos or interior_id != "":
 		return
 	var cur: Node = get_tree().current_scene
-	if cur == null:
+	if cur == null or not _is_safe_resume_scene(cur.scene_file_path):
+		has_saved_hero_pos = false
 		return
-	var hero: Node3D = cur.get_node_or_null("Party/HeroAsh") as Node3D
+	var hero: Hd2dHeroController = cur.get_node_or_null("Party/HeroAsh") as Hd2dHeroController
 	if hero != null:
-		hero.global_position = saved_hero_pos
+		var bx: Vector2 = hero.bridge_bounds_x
+		var bz: Vector2 = hero.bridge_bounds_z
+		hero.global_position = Vector3(
+			clampf(saved_hero_pos.x, bx.x + 0.5, bx.y - 0.5),
+			0.0,
+			clampf(saved_hero_pos.z, bz.x + 0.5, bz.y - 0.5)
+		)
 	has_saved_hero_pos = false
 
 func reset_new_game(save_after: bool = false) -> void:

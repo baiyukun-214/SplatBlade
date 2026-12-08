@@ -181,9 +181,9 @@ func _build_molten_caldera_and_conduit() -> void:
 	root.add_child(core_orb)
 
 	_core_ring = MeshInstance3D.new()
-	var tr: TorusMesh = TorusMesh.new()
-	tr.inner_radius = 1.95
-	tr.outer_radius = 2.25
+	var ring_mesh: TorusMesh = TorusMesh.new()
+	ring_mesh.inner_radius = 1.95
+	ring_mesh.outer_radius = 2.25
 	var rmat: StandardMaterial3D = StandardMaterial3D.new()
 	rmat.albedo_color = Color(1.0, 0.78, 0.36, 1.0)
 	rmat.metallic = 0.85
@@ -191,8 +191,8 @@ func _build_molten_caldera_and_conduit() -> void:
 	rmat.emission_enabled = true
 	rmat.emission = Color(1.0, 0.62, 0.20, 1.0)
 	rmat.emission_energy_multiplier = 1.6
-	tr.material = rmat
-	_core_ring.mesh = tr
+	ring_mesh.material = rmat
+	_core_ring.mesh = ring_mesh
 	_core_ring.position = Vector3(-9.8, 5.2, -3.5)
 	root.add_child(_core_ring)
 

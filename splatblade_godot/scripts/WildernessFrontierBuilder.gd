@@ -87,17 +87,17 @@ func _build_canyon_ground_and_altar() -> void:
 
 	# Glowing starlight dragon-sigil ring around the altar
 	_altar_ring = MeshInstance3D.new()
-	var tr: TorusMesh = TorusMesh.new()
-	tr.inner_radius = 4.6
-	tr.outer_radius = 4.95
-	tr.rings = 48
+	var ring_mesh: TorusMesh = TorusMesh.new()
+	ring_mesh.inner_radius = 4.6
+	ring_mesh.outer_radius = 4.95
+	ring_mesh.rings = 48
 	var rmat: StandardMaterial3D = StandardMaterial3D.new()
 	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rmat.albedo_color = Color(0.48, 0.90, 1.0, 0.85)
 	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	tr.material = rmat
-	_altar_ring.mesh = tr
+	ring_mesh.material = rmat
+	_altar_ring.mesh = ring_mesh
 	_altar_ring.scale = Vector3(1.0, 0.16, 1.0)
 	_altar_ring.position = Vector3(0.0, 0.58, -9.8)
 	root.add_child(_altar_ring)
