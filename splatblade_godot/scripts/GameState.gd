@@ -37,11 +37,85 @@ var _last_autosave_msec: int = -99999
 var _last_tracked_scene: String = ""
 var _session_started: bool = false
 
+const ITEM_CATALOG: Dictionary = {
+	"star_iron": {
+		"name": "星陨铁",
+		"category": "material",
+		"rarity": "rare",
+		"icon": "res://assets/icons/ach_perfect_forge.webp",
+		"sell_price": 35,
+		"desc": "红铁镇与苍穹裂谷出产的核心锻造主材，用于强化旅团武器与熔炉工艺。",
+	},
+	"dragon_scale": {
+		"name": "古龙晶鳞",
+		"category": "material",
+		"rarity": "epic",
+		"icon": "res://assets/icons/spell_chain_lightning.webp",
+		"sell_price": 90,
+		"desc": "苍穹星龙瓦尔哈拉褪落的星辉鳞片。消耗龙鳞可在背包或龙坛提升【龙契降临】等级。",
+	},
+	"frost_core": {
+		"name": "裂谷霜晶核",
+		"category": "material",
+		"rarity": "rare",
+		"icon": "res://assets/icons/skill_silas_chill.webp",
+		"sell_price": 55,
+		"desc": "凝结了极地星光的冰晶核心，可高价出售换取星币或用于高阶冰霜锻造。",
+	},
+	"stardew_vial": {
+		"name": "星露回复瓶",
+		"category": "consumable",
+		"rarity": "common",
+		"icon": "res://assets/icons/relic_stardew_vial.webp",
+		"sell_price": 25,
+		"desc": "米娅调配的清冽星露药剂。使用后立即恢复全队 HP 与 SP 至满状态。",
+	},
+	"starlight_tea": {
+		"name": "星光暖茶",
+		"category": "consumable",
+		"rarity": "common",
+		"icon": "res://assets/icons/meal_starlight_tea.webp",
+		"sell_price": 20,
+		"desc": "以红铁镇星莓冲泡的旅途热茶，使用后为全队恢复元气并获得 40 点旅团经验。",
+	},
+	"forge_roast": {
+		"name": "余烬秘制烤肉",
+		"category": "consumable",
+		"rarity": "rare",
+		"icon": "res://assets/icons/forge_roast.webp",
+		"sell_price": 40,
+		"desc": "大熔炉余温炙烤的厚切烤肉，使用后恢复全队状态并获得 80 点旅团经验。",
+	},
+	"starberry": {
+		"name": "霜露星莓",
+		"category": "material",
+		"rarity": "common",
+		"icon": "res://assets/icons/ing_starberry.webp",
+		"sell_price": 15,
+		"desc": "生长在边境与南岸枫林的微光浆果，微甜回甘，是旅店炖汤与炼药的常备素材。",
+	},
+	"astral_compass": {
+		"name": "碎星远征罗盘",
+		"category": "key",
+		"rarity": "epic",
+		"icon": "res://assets/icons/starlight_astrolabe.webp",
+		"sell_price": 0,
+		"desc": "艾什随身携带的古老星盘信物，能感应星辉检查点与古龙共鸣的方位。",
+	},
+}
+
 var dragon_pact_level: int = 0
 var materials: Dictionary = {
 	"star_iron": 2,
 	"dragon_scale": 0,
 	"frost_core": 0,
+}
+var bag_items: Dictionary = {
+	"stardew_vial": 3,
+	"starlight_tea": 2,
+	"forge_roast": 1,
+	"starberry": 2,
+	"astral_compass": 1,
 }
 
 var flags: Dictionary = {
@@ -209,6 +283,19 @@ func reset_new_game(save_after: bool = false) -> void:
 	current_scene = "res://scenes/world/m0_border_bridge.tscn"
 	interior_id = ""
 	has_saved_hero_pos = false
+	dragon_pact_level = 0
+	materials = {
+		"star_iron": 2,
+		"dragon_scale": 0,
+		"frost_core": 0,
+	}
+	bag_items = {
+		"stardew_vial": 3,
+		"starlight_tea": 2,
+		"forge_roast": 1,
+		"starberry": 2,
+		"astral_compass": 1,
+	}
 	flags = {
 		"prologue_won": false,
 		"baldo_met": false,
@@ -488,21 +575,65 @@ func restore_full_party_status(checkpoint_name: String = "星辉检查点") -> v
 	_write_save_file(AUTOSAVE_PATH, "检查点：" + checkpoint_name, false)
 	_show_autosave_toast("✦ " + checkpoint_name + " · 全队 HP/SP 全满 + 自动存档完成")
 
+func get_item_count(item_id: String) -> int:
+	if materials.has(item_id):
+		return int(materials.get(item_id, 0))
+	return int(bag_items.get(item_id, 0))
+
+func set_item_count(item_id: String, amt: int) -> void:
+	var clamped: int = maxi(0, amt)
+	if materials.has(item_id):
+		materials[item_id] = clamped
+	else:
+		bag_items[item_id] = clamped
+
 func add_materials(gains: Dictionary) -> String:
-	var labels: Dictionary = {
-		"star_iron": "星陨铁",
-		"dragon_scale": "龙鳞残片",
-		"frost_core": "霜晶核",
-	}
 	var parts: Array[String] = []
 	for k: String in gains.keys():
 		var amt: int = int(gains[k])
 		if amt <= 0:
 			continue
-		materials[k] = int(materials.get(k, 0)) + amt
-		parts.append(str(labels.get(k, k)) + "×" + str(amt))
+		set_item_count(k, get_item_count(k) + amt)
+		var label: String = str(ITEM_CATALOG.get(k, {}).get("name", k))
+		parts.append(label + "×" + str(amt))
 	auto_save("素材收获")
 	return "、".join(parts)
+
+func use_bag_item(item_id: String) -> String:
+	var count: int = get_item_count(item_id)
+	if count <= 0:
+		return "数量不足"
+	if item_id == "stardew_vial":
+		set_item_count(item_id, count - 1)
+		restore_full_party_status("使用星露回复瓶")
+		return "✓ 使用了【星露回复瓶】，全队 HP / SP 已恢复至满状态！"
+	elif item_id == "starlight_tea":
+		set_item_count(item_id, count - 1)
+		var ups: Array[String] = grant_battle_rewards(40, 0, false, false)
+		return "✓ 饮用【星光暖茶】，全队获得 +40 EXP" + ("（升级：" + "、".join(ups) + "）" if not ups.is_empty() else "！")
+	elif item_id == "forge_roast":
+		set_item_count(item_id, count - 1)
+		restore_full_party_status("享用余烬烤肉")
+		var ups: Array[String] = grant_battle_rewards(80, 0, false, false)
+		return "✓ 享用【余烬秘制烤肉】，全队状态回满并获得 +80 EXP" + ("（升级：" + "、".join(ups) + "）" if not ups.is_empty() else "！")
+	elif item_id == "dragon_scale":
+		if upgrade_dragon_pact():
+			return "🐉 消耗古龙晶鳞，【龙契降临】已强化至 Lv." + str(dragon_pact_level) + "！"
+		if not bool(flags.get("dragon_pact_unlocked", false)):
+			return "需先在苍穹裂谷击败苍穹星龙解锁【龙契降临】"
+		var need: int = dragon_pact_level * 2
+		return "龙契强化需要古龙晶鳞×" + str(need) + "（最高 Lv.5）"
+	return "该物品无法直接使用"
+
+func sell_bag_item(item_id: String) -> String:
+	var meta: Dictionary = ITEM_CATALOG.get(item_id, {}) as Dictionary
+	var price: int = int(meta.get("sell_price", 0))
+	if price <= 0 or get_item_count(item_id) <= 0:
+		return "该物品不可出售"
+	set_item_count(item_id, get_item_count(item_id) - 1)
+	gold += price
+	auto_save("背包出售")
+	return "✓ 出售【" + str(meta.get("name", item_id)) + "】×1，获得 +" + str(price) + " G！"
 
 func unlock_dragon_pact() -> void:
 	flags["dragon_pact_unlocked"] = true
@@ -534,6 +665,7 @@ func _write_save_file(path: String, reason: String, show_toast: bool) -> void:
 		"hero_pos": [saved_hero_pos.x, saved_hero_pos.y, saved_hero_pos.z] if has_saved_hero_pos else [],
 		"dragon_pact_level": dragon_pact_level,
 		"materials": materials,
+		"bag_items": bag_items,
 		"flags": flags,
 		"quests": quests,
 		"party": party,
@@ -591,6 +723,9 @@ func load_game() -> bool:
 	if d.has("materials") and typeof(d["materials"]) == TYPE_DICTIONARY:
 		for mk: String in (d["materials"] as Dictionary).keys():
 			materials[mk] = int(d["materials"][mk])
+	if d.has("bag_items") and typeof(d["bag_items"]) == TYPE_DICTIONARY:
+		for bk: String in (d["bag_items"] as Dictionary).keys():
+			bag_items[bk] = int(d["bag_items"][bk])
 	if d.has("hero_pos") and typeof(d["hero_pos"]) == TYPE_ARRAY and (d["hero_pos"] as Array).size() == 3:
 		var hp: Array = d["hero_pos"] as Array
 		saved_hero_pos = Vector3(float(hp[0]), float(hp[1]), float(hp[2]))

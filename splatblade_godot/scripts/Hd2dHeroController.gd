@@ -28,6 +28,7 @@ var _ash_walk_tex: Texture2D
 var _ash_mat: ShaderMaterial
 var _ash_walk_frames := 6
 var _ash_mode := "idle" # "idle", "4dir", "walk"
+var _terrain_mode := "" # "wilderness" | "town" | "frostlake" | ""
 
 var _followers: Array[Dictionary] = []
 
@@ -44,16 +45,44 @@ func _ready() -> void:
 	_ash_mat = _attach_volume_material(sprite, init_tex, init_frames)
 	_apply_ash_idle_or_4dir()
 
+	var env_root: Node = get_parent().get_parent() if (get_parent() != null and get_parent().get_parent() != null) else get_tree().current_scene
+	if env_root != null:
+		if env_root.get_node_or_null("WildernessEnvironment") != null:
+			_terrain_mode = "wilderness"
+		elif env_root.get_node_or_null("TownEnvironment") != null:
+			_terrain_mode = "town"
+		elif env_root.get_node_or_null("FrostlakeEnvironment") != null:
+			_terrain_mode = "frostlake"
+
+	global_position.y = _sample_ground_y(global_position)
+
 	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 10)
 	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 20)
 
 	for i in range(44):
-		_trail.append(global_position - Vector3(float(i) * 0.08, 0.0, 0.0))
+		var pt: Vector3 = global_position - Vector3(float(i) * 0.08, 0.0, 0.0)
+		pt.y = _sample_ground_y(pt)
+		_trail.append(pt)
+
+func _sample_ground_y(pos: Vector3) -> float:
+	if _terrain_mode == "wilderness":
+		return WildernessFrontierBuilder.get_ground_y(pos)
+	return 0.0
+
+func _is_pos_walkable(pos: Vector3) -> bool:
+	if _terrain_mode == "wilderness":
+		return WildernessFrontierBuilder.is_walkable(pos)
+	elif _terrain_mode == "town":
+		return RedIronTownBuilder.is_walkable(pos)
+	elif _terrain_mode == "frostlake":
+		return FrostlakeVillageBuilder.is_walkable(pos)
+	return true
 
 func _register_follower(node_path: NodePath, idle_path: String, walk_path: String, trail_idx: int) -> void:
 	var node := get_node_or_null(node_path) as Node3D
 	if node == null:
 		return
+	node.global_position.y = _sample_ground_y(node.global_position)
 	var sp := node.get_node_or_null("Sprite3D") as Sprite3D
 	var sh := node.get_node_or_null("ContactShadow") as MeshInstance3D
 	var idle_tex := _load_tex(idle_path)
@@ -162,6 +191,11 @@ func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
 	if input_enabled:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
+		if touch_ui != null:
+			var v_move: Vector2 = touch_ui.get("virtual_move") as Vector2
+			if v_move.length_squared() > dir.length_squared():
+				dir = v_move
 
 	# Move relative to current camera yaw so WASD stays intuitive even when orbiting!
 	var world_dir := Vector3.ZERO
@@ -188,8 +222,20 @@ func _process(delta: float) -> void:
 		footstep_dust.emitting = speed > 0.45
 
 	if speed > 0.08:
-		global_position.x = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)
-		global_position.z = clampf(global_position.z + _velocity.z * delta, bridge_bounds_z.x, bridge_bounds_z.y)
+		var cand_x: float = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)
+		var cand_z: float = clampf(global_position.z + _velocity.z * delta, bridge_bounds_z.x, bridge_bounds_z.y)
+		if _terrain_mode != "":
+			if _is_pos_walkable(Vector3(cand_x, global_position.y, global_position.z)):
+				global_position.x = cand_x
+			if _is_pos_walkable(Vector3(global_position.x, global_position.y, cand_z)):
+				global_position.z = cand_z
+		else:
+			global_position.x = cand_x
+			global_position.z = cand_z
+	var target_ground_y: float = _sample_ground_y(global_position)
+	global_position.y = lerpf(global_position.y, target_ground_y, 1.0 - exp(-18.0 * delta))
+
+	if speed > 0.08:
 
 		var cam := get_viewport().get_camera_3d()
 		var cam_fwd: Vector3 = -cam.global_transform.basis.z if cam != null else Vector3(0.0, 0.0, -1.0)
@@ -260,7 +306,9 @@ func _update_followers(delta: float) -> void:
 		var trail_idx: int = f["trail_idx"]
 		var target_pos: Vector3 = _trail[mini(trail_idx, _trail.size() - 1)]
 		var prev_pos: Vector3 = node.global_position
-		node.global_position = node.global_position.lerp(target_pos, 1.0 - exp(-7.5 * delta))
+		var next_xz: Vector3 = node.global_position.lerp(target_pos, 1.0 - exp(-7.5 * delta))
+		next_xz.y = lerpf(node.global_position.y, _sample_ground_y(next_xz), 1.0 - exp(-16.0 * delta))
+		node.global_position = next_xz
 
 		if sp == null:
 			continue

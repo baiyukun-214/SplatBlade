@@ -678,8 +678,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
-			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _is_in_bounds(_hovered_cell):
-				_on_cell_clicked(_hovered_cell)
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_update_mouse_hover_3d()
+				if _is_in_bounds(_hovered_cell):
+					_on_cell_clicked(_hovered_cell)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 				state = BattleState.PLAYER_COMMAND
 				_clear_tile_highlights()

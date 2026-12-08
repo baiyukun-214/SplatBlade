@@ -86,6 +86,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging_orbit:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		_target_yaw_deg -= mm.relative.x * 0.28
+	elif event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event as InputEventScreenDrag
+		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
+		var joy_idx: int = int(touch_ui.get("joystick_touch_idx")) if touch_ui != null else -1
+		# Allow smooth camera orbit when dragging outside the left joystick finger
+		if sd.index != joy_idx and sd.position.x > get_viewport().get_visible_rect().size.x * 0.35:
+			_target_yaw_deg -= sd.relative.x * 0.22
+	elif event is InputEventMagnifyGesture:
+		var mg: InputEventMagnifyGesture = event as InputEventMagnifyGesture
+		if mg.factor > 0.01:
+			_target_zoom_scale = clampf(_target_zoom_scale / mg.factor, 0.65, 1.45)
 
 func _process(delta: float) -> void:
 	_time += delta

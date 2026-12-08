@@ -11,8 +11,23 @@ var _scene_cache: Dictionary = {}
 var _aurora_lights: Array[OmniLight3D] = []
 var _time: float = 0.0
 
+static func is_walkable(pos: Vector3) -> bool:
+	var x: float = pos.x
+	var z: float = pos.z
+	# 1. Main East-West Timber-Stone Snow Promenade
+	if x >= -15.4 and x <= 14.2 and z >= -0.35 and z <= 3.65:
+		return true
+	# 2. Watchtower Clearing Alcove (Luna)
+	if x >= 1.5 and x <= 8.4 and z >= -3.4 and z <= 0.4:
+		return true
+	# 3. East Ferry Pier Timber Causeway (Torin + Pier Supply Chest)
+	if x >= 9.3 and x <= 13.7 and z >= -8.4 and z <= 0.6:
+		return true
+	return false
+
 func _ready() -> void:
 	_build_snow_ground_and_frozen_lake()
+	_build_structured_boardwalks()
 	_build_village_architecture_and_pines()
 	_build_aurora_and_campfires()
 
@@ -89,6 +104,76 @@ func _build_snow_ground_and_frozen_lake() -> void:
 	pier.mesh = pm
 	pier.position = Vector3(11.5, -0.08, -9.2)
 	root.add_child(pier)
+
+func _build_structured_boardwalks() -> void:
+	var root: Node3D = Node3D.new()
+	root.name = "FrostlakeBoardwalks"
+	add_child(root)
+
+	var plank_mat: StandardMaterial3D = _make_mat(
+		Color(0.56, 0.48, 0.44, 1.0), 0.84, 0.04,
+		"res://assets/textures/wood_plank_albedo.png",
+		"res://assets/textures/wood_plank_normal.png",
+		Vector3(0.65, 0.65, 0.65)
+	)
+	var post_mat: StandardMaterial3D = StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.34, 0.28, 0.26, 1.0)
+	post_mat.roughness = 0.88
+	var lantern_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lantern_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lantern_mat.albedo_color = Color(1.0, 0.84, 0.44, 1.0)
+	lantern_mat.emission_enabled = true
+	lantern_mat.emission = Color(1.0, 0.72, 0.26, 1.0)
+	lantern_mat.emission_energy_multiplier = 2.6
+
+	# Raised dark-timber boardwalk decks marking the exact walkable corridors
+	for deck: Array in [
+		[Vector3(30.4, 0.08, 4.1), Vector3(-0.6, 0.01, 1.65)],
+		[Vector3(7.2, 0.08, 3.6), Vector3(4.9, 0.01, -1.5)],
+		[Vector3(4.4, 0.08, 8.8), Vector3(11.5, 0.01, -4.1)],
+	]:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = deck[0] as Vector3
+		bm.material = plank_mat
+		mi.mesh = bm
+		mi.position = deck[1] as Vector3
+		root.add_child(mi)
+
+	# Low timber guardrails & lantern posts framing the snow boardwalk & ferry pier
+	for rail: Array in [
+		[Vector3(17.0, 0.62, 0.18), Vector3(-7.0, 0.31, -0.55)],
+		[Vector3(30.6, 0.62, 0.18), Vector3(-0.6, 0.31, 3.85)],
+		[Vector3(0.18, 0.62, 8.6), Vector3(9.2, 0.31, -4.4)],
+		[Vector3(0.18, 0.62, 8.6), Vector3(13.8, 0.31, -4.4)],
+	]:
+		var rmi: MeshInstance3D = MeshInstance3D.new()
+		var rbm: BoxMesh = BoxMesh.new()
+		rbm.size = rail[0] as Vector3
+		rbm.material = post_mat
+		rmi.mesh = rbm
+		rmi.position = rail[1] as Vector3
+		root.add_child(rmi)
+
+	var lamp_pts: Array = [
+		Vector3(-12.5, 0.0, 3.85), Vector3(-4.5, 0.0, 3.85), Vector3(3.5, 0.0, 3.85), Vector3(11.5, 0.0, 3.85),
+		Vector3(9.2, 0.0, -0.55), Vector3(13.8, 0.0, -0.55), Vector3(9.2, 0.0, -7.8), Vector3(13.8, 0.0, -7.8),
+	]
+	for lp: Vector3 in lamp_pts:
+		var post: MeshInstance3D = MeshInstance3D.new()
+		var pm2: BoxMesh = BoxMesh.new()
+		pm2.size = Vector3(0.24, 1.35, 0.24)
+		pm2.material = post_mat
+		post.mesh = pm2
+		post.position = lp + Vector3(0.0, 0.68, 0.0)
+		root.add_child(post)
+		var orb: MeshInstance3D = MeshInstance3D.new()
+		var sm: BoxMesh = BoxMesh.new()
+		sm.size = Vector3(0.26, 0.30, 0.26)
+		sm.material = lantern_mat
+		orb.mesh = sm
+		orb.position = lp + Vector3(0.0, 1.48, 0.0)
+		root.add_child(orb)
 
 func _build_village_architecture_and_pines() -> void:
 	var root: Node3D = Node3D.new()

@@ -166,41 +166,23 @@ func play_frost_arrow(caster_pos: Vector3, target_pos: Vector3) -> void:
 	_flash(target_pos, Color("#b8f0ff"), 7.8, 5.0)
 
 func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3]) -> void:
-	# Giant Astral Dragon Valhara descends from the heavens, unleashes starlight dragon breath
-	# across all enemies, and bathes all allies in golden Dragon-Aegis buff aura!
-	var dragon_tex: Texture2D = load("res://assets/sprites/dragon_astral_valhara.png") as Texture2D if ResourceLoader.exists("res://assets/sprites/dragon_astral_valhara.png") else null
-	if dragon_tex != null:
-		var dragon: Sprite3D = Sprite3D.new()
-		dragon.texture = dragon_tex
-		dragon.pixel_size = 0.0175 # ~6.7 meters tall imposing sky dragon!
-		dragon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		dragon.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		dragon.shaded = false
-		dragon.modulate = Color(1.18, 1.24, 1.35, 0.0)
-		dragon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(dragon)
-		var sky_start: Vector3 = center_pos + Vector3(-2.5, 11.5, -5.5)
-		var sky_hover: Vector3 = center_pos + Vector3(0.0, 4.6, -4.2)
-		var sky_exit: Vector3 = center_pos + Vector3(3.0, 12.5, -6.5)
-		dragon.global_position = sky_start
+	# True 3D Articulated Astral Elder Dragon Valhara swoops down from the heavens,
+	# roars with starlight dragon breath across all enemies, and bathes all allies in golden aura!
+	var dragon: AstralDragon3D = AstralDragon3D.new()
+	dragon.dragon_scale = 1.45
+	dragon.hover_height = 0.0
+	add_child(dragon)
+	var sky_start: Vector3 = center_pos + Vector3(-5.0, 12.5, -7.5)
+	var sky_hover: Vector3 = center_pos + Vector3(0.0, 4.2, -4.5)
+	var sky_exit: Vector3 = center_pos + Vector3(6.0, 13.5, -8.5)
+	dragon.global_position = sky_start
+	dragon.play_roar(1.3)
 
-		var dlight: OmniLight3D = OmniLight3D.new()
-		dlight.light_color = Color(0.55, 0.92, 1.0)
-		dlight.light_energy = 14.0
-		dlight.omni_range = 24.0
-		dragon.add_child(dlight)
-
-		var dtw: Tween = dragon.create_tween()
-		dtw.set_parallel(true)
-		dtw.tween_property(dragon, "global_position", sky_hover, 0.42).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		dtw.tween_property(dragon, "modulate:a", 1.0, 0.30)
-		dtw.chain().tween_property(dragon, "scale", Vector3(1.12, 1.12, 1.12), 0.16)
-		dtw.tween_property(dragon, "scale", Vector3.ONE, 0.22)
-		dtw.tween_interval(0.55)
-		dtw.set_parallel(true)
-		dtw.tween_property(dragon, "global_position", sky_exit, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		dtw.tween_property(dragon, "modulate:a", 0.0, 0.44)
-		dtw.chain().tween_callback(dragon.queue_free)
+	var dtw: Tween = dragon.create_tween()
+	dtw.tween_property(dragon, "global_position", sky_hover, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	dtw.tween_interval(0.75)
+	dtw.tween_property(dragon, "global_position", sky_exit, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	dtw.tween_callback(dragon.queue_free)
 
 	# Dragon Breath impact cascade on all enemies
 	for i: int in range(enemy_positions.size()):

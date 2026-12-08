@@ -530,11 +530,11 @@ func _start_wilderness_battle() -> void:
 			_story_mgr.start_story("res://data/story/wilderness_dragon_intro.json")
 			await _story_mgr.sequence_finished
 	else:
-		# Random Wilderness Material Farming Pack
+		# Varied Wilderness Material Farming Pack (3 distinct enemy archetypes)
 		var pool: Array = [
-			["mob_1", "荒原星蚀游骑", "enemy_raider", Vector2i(2, 2), 50, 14],
-			["mob_2", "裂谷霜晶灵", "enemy_frost_wraith", Vector2i(3, 3), 52, 14],
-			["mob_3", "古龙外围哨兵", "enemy_raider", Vector2i(1, 1), 58, 16],
+			["mob_1", "荒原星蚀游骑", "enemy_raider", Vector2i(2, 1), 52, 14],
+			["mob_2", "裂谷霜晶灵", "enemy_frost_wraith", Vector2i(3, 3), 50, 15],
+			["mob_3", "荒原熔岩巨傀", "enemy_golem", Vector2i(1, 2), 72, 18],
 		]
 		for item: Array in pool:
 			_spawn_unit(str(item[0]), str(item[1]), "野外魔物", "enemy", str(item[2]), item[3] as Vector2i, int(item[4]), 0, 3, 1, int(item[5]), "荒原猛击", 1, int(item[5]) + 4, false, false)
@@ -551,9 +551,10 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	_unit_root.add_child(root)
 	root.global_position = RedIronMineBuilder.grid_to_world(cell)
 
+	var is_golem: bool = (asset_stem == "enemy_golem")
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_m: PlaneMesh = PlaneMesh.new()
-	sh_m.size = Vector2(2.6, 1.8) if is_dragon else Vector2(1.05, 0.72)
+	sh_m.size = Vector2(3.4, 2.2) if is_dragon else (Vector2(1.38, 0.92) if is_golem else Vector2(1.05, 0.72))
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_m.material = sh_mat
@@ -561,29 +562,39 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	sh.position = Vector3(0.0, 0.025, 0.0)
 	root.add_child(sh)
 
-	var sp_node: Sprite3D = Sprite3D.new()
-	sp_node.name = "Sprite3D"
-	sp_node.position = Vector3(0.0, 2.25 if is_dragon else 0.74, 0.0)
-	sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sp_node.shaded = not is_dragon
-	sp_node.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sp_node.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	var tex_path: String = "res://assets/sprites/" + asset_stem + ".png"
-	var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
-	if tex != null:
-		sp_node.texture = tex
-		sp_node.pixel_size = (4.50 / float(maxi(tex.get_height(), 64))) if is_dragon else (1.50 / float(maxi(tex.get_height(), 64)))
-		if not is_dragon and _volume_shader != null:
-			var mat: ShaderMaterial = ShaderMaterial.new()
-			mat.shader = _volume_shader
-			mat.set_shader_parameter("sprite_tex", tex)
-			mat.set_shader_parameter("frame_count", 1.0)
-			sp_node.material_override = mat
-	root.add_child(sp_node)
+	var dragon_3d: AstralDragon3D = null
+	var animator: TacticsSpriteAnimator = null
+	if is_dragon:
+		dragon_3d = AstralDragon3D.new()
+		dragon_3d.name = "Dragon3D"
+		dragon_3d.dragon_scale = 0.86
+		dragon_3d.hover_height = 2.45
+		root.add_child(dragon_3d)
+	else:
+		var sp_node: Sprite3D = Sprite3D.new()
+		sp_node.name = "Sprite3D"
+		var unit_h: float = 1.80 if is_golem else 1.50
+		sp_node.position = Vector3(0.0, unit_h * 0.50, 0.0)
+		sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sp_node.shaded = true
+		sp_node.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp_node.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		var tex_path: String = "res://assets/sprites/" + asset_stem + ".png"
+		var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
+		if tex != null:
+			sp_node.texture = tex
+			sp_node.pixel_size = unit_h / float(maxi(tex.get_height(), 64))
+			if _volume_shader != null:
+				var mat: ShaderMaterial = ShaderMaterial.new()
+				mat.shader = _volume_shader
+				mat.set_shader_parameter("sprite_tex", tex)
+				mat.set_shader_parameter("frame_count", 1.0)
+				sp_node.material_override = mat
+		root.add_child(sp_node)
+		var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
+		animator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
 
-	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
-	var animator: TacticsSpriteAnimator = null if is_dragon else TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
 	var hp_bar: Node3D = _attach_hp_bar(root, team == "player", is_dragon)
 	_units.append({
 		"id": id,
@@ -591,6 +602,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 		"role": role,
 		"team": team,
 		"is_dragon": is_dragon,
+		"dragon_3d": dragon_3d,
 		"node": root,
 		"hp_bar": hp_bar,
 		"animator": animator,
@@ -632,10 +644,6 @@ func _process(delta: float) -> void:
 		var animator: TacticsSpriteAnimator = unit["animator"]
 		if animator != null and bool(unit["alive"]):
 			animator.update(delta, camera)
-		elif bool(unit.get("is_dragon", false)) and bool(unit["alive"]):
-			var sp: Sprite3D = (unit["node"] as Node3D).get_node_or_null("Sprite3D") as Sprite3D
-			if sp != null:
-				sp.position.y = 2.25 + sin(_indicator_time * 2.2) * 0.22
 
 	_indicator_time += delta
 	if _active_indicator.visible and not _active_unit.is_empty():
@@ -657,8 +665,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
-			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _is_in_bounds(_hovered_cell):
-				_on_cell_clicked(_hovered_cell)
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_update_mouse_hover_3d()
+				if _is_in_bounds(_hovered_cell):
+					_on_cell_clicked(_hovered_cell)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 				state = BattleState.PLAYER_COMMAND
 				_clear_tile_highlights()
@@ -1021,6 +1031,10 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		_refresh_unit_card()
 	if animator != null:
 		animator.play_action_auto(direction, str(attacker["id"]) in ["lyra", "mia"], TacticsSpriteAnimator.ACTION_FPS)
+	elif bool(attacker.get("is_dragon", false)):
+		var d3d: AstralDragon3D = attacker.get("dragon_3d", null) as AstralDragon3D
+		if d3d != null:
+			d3d.play_roar(1.1)
 	await get_tree().create_timer(0.24).timeout
 
 	var base_pow: int = int(attacker["skill_pow"]) if use_skill else int(attacker["atk_dmg"])
@@ -1052,6 +1066,10 @@ func _apply_damage(target: Dictionary, dmg: int, is_heavy: bool) -> void:
 	var anim: TacticsSpriteAnimator = target["animator"]
 	if anim != null:
 		anim.play_hurt(0.28)
+	elif bool(target.get("is_dragon", false)):
+		var d3d: AstralDragon3D = target.get("dragon_3d", null) as AstralDragon3D
+		if d3d != null:
+			d3d.play_roar(0.55)
 	_vfx.play_hit_impact(victim.global_position)
 	target["hp"] = maxi(0, int(target["hp"]) - dmg)
 	_update_hp_bar(target)

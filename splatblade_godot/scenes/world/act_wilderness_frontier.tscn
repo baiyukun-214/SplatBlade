@@ -142,7 +142,7 @@ alpha_cut = 1
 texture_filter = 0
 
 [node name="HeroLyra" type="Node3D" parent="Party"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.0, 7.8)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0.0, 8.0)
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
@@ -159,7 +159,7 @@ alpha_cut = 1
 texture_filter = 0
 
 [node name="HeroMia" type="Node3D" parent="Party"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9, 0.0, 8.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.0, 8.0)
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)

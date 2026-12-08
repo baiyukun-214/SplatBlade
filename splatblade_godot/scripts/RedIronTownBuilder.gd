@@ -12,6 +12,36 @@ var _mat_window_glow: StandardMaterial3D
 var _mat_window_dim: StandardMaterial3D
 var _mat_door_open: StandardMaterial3D
 
+static func is_walkable(pos: Vector3) -> bool:
+	var x: float = pos.x
+	var z: float = pos.z
+	# 1. Main East-West Red-Brick Boulevard
+	if x >= -30.5 and x <= 30.5 and z >= -3.5 and z <= 4.4:
+		return true
+	# 2. Central Great Forge Plaza & North Guild Steps
+	if x >= -5.2 and x <= 6.2 and z >= -5.2 and z <= 4.4:
+		return true
+	# 3. North Enterable Building Doorway Alcoves (Smithy / Tavern / Workshop / NW Chest Alley)
+	if x >= -17.2 and x <= -13.2 and z >= -4.8 and z <= -3.0:
+		return true
+	if x >= 13.2 and x <= 17.2 and z >= -4.8 and z <= -3.0:
+		return true
+	if x >= 22.6 and x <= 26.6 and z >= -5.0 and z <= -3.0:
+		return true
+	if x >= -30.5 and x <= -27.0 and z >= -5.2 and z <= -3.0:
+		return true
+	# 4. Three Crosswalks linking Main Boulevard to South Maple Promenade
+	if absf(x) <= 2.8 and z >= 4.0 and z <= 10.6:
+		return true
+	if x >= -18.2 and x <= -13.8 and z >= 4.0 and z <= 10.6:
+		return true
+	if x >= 13.8 and x <= 18.2 and z >= 4.0 and z <= 10.6:
+		return true
+	# 5. South Maple Promenade Walkway
+	if x >= -21.5 and x <= 29.8 and z >= 7.2 and z <= 10.6:
+		return true
+	return false
+
 func _ready() -> void:
 	_mat_window_glow = StandardMaterial3D.new()
 	_mat_window_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -219,11 +249,33 @@ func _build_sprawling_ground_and_roads() -> void:
 	garden_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(garden_mi)
 
-	# Continuous Red-Brick Boulevard East-West & Plaza Crossroads
+	# Continuous Red-Brick Boulevard East-West & 3 North-South Crosswalks + South Promenade
 	for ix: int in range(-15, 16):
 		_spawn_model("village/Floor_RedBrick.gltf", Vector3(float(ix) * 2.0, 0.025, 0.6), 0.0, Vector3(1.0, 1.0, 1.0), root)
-	for iz: int in range(1, 5):
-		_spawn_model("village/Floor_RedBrick.gltf", Vector3(0.0, 0.025, 0.6 + float(iz) * 2.0), 0.0, Vector3(1.0, 1.0, 1.0), root)
+	for cx: float in [-16.0, 0.0, 16.0]:
+		for iz: int in range(1, 5):
+			_spawn_model("village/Floor_RedBrick.gltf", Vector3(cx, 0.025, 0.6 + float(iz) * 2.0), 0.0, Vector3(1.0, 1.0, 1.0), root)
+	for ix: int in range(-10, 15):
+		_spawn_model("village/Floor_RedBrick.gltf", Vector3(float(ix) * 2.0, 0.028, 8.8), 0.0, Vector3(1.0, 1.0, 1.0), root)
+
+	# Low Carved Stone Curbs framing the South Promenade border so walkways read crisply
+	var curb_mat: StandardMaterial3D = StandardMaterial3D.new()
+	curb_mat.albedo_color = Color(0.46, 0.40, 0.38, 1.0)
+	curb_mat.roughness = 0.85
+	for seg: Array in [
+		[Vector3(10.2, 0.34, 0.42), Vector3(-9.5, 0.17, 4.75)],
+		[Vector3(10.2, 0.34, 0.42), Vector3(9.5, 0.17, 4.75)],
+		[Vector3(11.6, 0.34, 0.42), Vector3(-24.4, 0.17, 4.75)],
+		[Vector3(11.6, 0.34, 0.42), Vector3(24.4, 0.17, 4.75)],
+		[Vector3(52.0, 0.38, 0.45), Vector3(4.0, 0.19, 10.95)],
+	]:
+		var cmi: MeshInstance3D = MeshInstance3D.new()
+		var cbm: BoxMesh = BoxMesh.new()
+		cbm.size = seg[0] as Vector3
+		cbm.material = curb_mat
+		cmi.mesh = cbm
+		cmi.position = seg[1] as Vector3
+		root.add_child(cmi)
 
 	for ix: int in range(-13, 14):
 		var px: float = float(ix) * 2.2
