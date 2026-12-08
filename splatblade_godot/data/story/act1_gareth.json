@@ -2,7 +2,7 @@
   "dialogue": [
     {
       "speaker": "蒸汽工匠 加雷斯",
-      "portrait": "lyra",
+      "portrait": "gareth",
       "side": "right",
       "text": "别碰那根黄铜阀！……哦，是外来的旅人啊。巴尔多那老顽固是不是又在背后骂我只知道摆弄齿轮和火药？"
     },
@@ -14,7 +14,7 @@
     },
     {
       "speaker": "蒸汽工匠 加雷斯",
-      "portrait": "lyra",
+      "portrait": "gareth",
       "side": "right",
       "text": "哈哈！总算来个识货的姑娘！不过真不巧，刚才搬货时我把备用的【黄铜气压阀】掉在西侧铁匠铺木箱边了。帮我捡回来，150 星币拿去买酒喝！"
     }

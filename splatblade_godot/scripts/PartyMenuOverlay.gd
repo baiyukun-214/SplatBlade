@@ -16,12 +16,10 @@ func _ready() -> void:
 	layer = 30
 	if ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		_font = load("res://assets/fonts/classical_serif.tres") as Font
-	for id: String in ["ash", "lyra", "mia"]:
+	for id: String in ["ash", "lyra", "mia", "baldo"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
-	if ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
-		_portraits["baldo"] = _portraits.get("ash", load("res://assets/sprites/enemy_raider.png") as Texture2D)
 	_build_ui()
 	_root.visible = false
 

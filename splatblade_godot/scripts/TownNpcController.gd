@@ -77,11 +77,11 @@ func _ready() -> void:
 
 func _spawn_town_npcs() -> void:
 	# 1. Central Great Forge Plaza: 老铁匠 巴尔多
-	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-3.2, 0.0, -2.0), "res://assets/sprites/enemy_raider.png", Color(1.0, 0.68, 0.32), "mq_mine", "res://data/story/act1_baldo.json", "")
+	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-3.2, 0.0, -2.0), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.68, 0.32), "mq_mine", "res://data/story/act1_baldo.json", "")
 	# 2. North Guild Terrace Steps: 铁腕统帅 瓦格纳
-	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(4.2, 0.0, -4.5), "res://assets/sprites/enemy_raider.png", Color(0.96, 0.36, 0.32), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
+	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(4.2, 0.0, -4.5), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.36, 0.32), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
 	# 3. East Steam Workshop Quarter: 蒸汽工匠 加雷斯
-	_add_npc("gareth", "蒸汽工匠 加雷斯", Vector3(23.5, 0.0, -2.4), "res://assets/sprites/hero_ash.png", Color(0.76, 0.90, 1.0), "sq_valve", "res://data/story/act1_gareth.json", "res://data/story/act1_gareth_done.json")
+	_add_npc("gareth", "蒸汽工匠 加雷斯", Vector3(23.5, 0.0, -2.4), "res://assets/sprites/npc_gareth.png", Color(0.76, 0.90, 1.0), "sq_valve", "res://data/story/act1_gareth.json", "res://data/story/act1_gareth_done.json")
 	# 4. East Ember-Lantern Tavern: 旅店老板娘 玛莎
 	_add_npc("martha", "旅店老板娘 玛莎", Vector3(15.2, 0.0, -2.6), "res://assets/sprites/hero_mia.png", Color(1.0, 0.88, 0.64), "sq_berry", "res://data/story/act1_innkeeper.json", "res://data/story/act1_martha_done.json")
 	# 5. West Ore Market District: 矿工 阿铁

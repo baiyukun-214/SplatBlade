@@ -2,7 +2,7 @@
   "dialogue": [
     {
       "speaker": "铁腕统帅 瓦格纳",
-      "portrait": "ash",
+      "portrait": "wagner",
       "side": "right",
       "text": "能从王庭暗铁卫的桥头伏击里杀出来，看来你们并非寻常的流浪佣兵。我是红铁自由盟的瓦格纳。"
     },
@@ -14,13 +14,13 @@
     },
     {
       "speaker": "铁腕统帅 瓦格纳",
-      "portrait": "ash",
+      "portrait": "wagner",
       "side": "right",
       "text": "晨星王都坐享圣骸的温暖，却把星蚀的苦果全丢给边境。我的眼线发现，有王都密探把一份蜡封密函藏在了东侧旅店的木桶后面。"
     },
     {
       "speaker": "铁腕统帅 瓦格纳",
-      "portrait": "ash",
+      "portrait": "wagner",
       "side": "right",
       "text": "我的人目标太大，不便打草惊蛇。若你们能把那封密函取回来交给我，红铁自由盟定有重谢——220 星币绝不食言！"
     }

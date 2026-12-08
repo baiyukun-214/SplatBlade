@@ -117,13 +117,12 @@ func _ready() -> void:
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 	_shadow_shader = load("res://shaders/hd2d_contact_shadow.gdshader") as Shader
 
-	for id: String in ["ash", "lyra", "mia"]:
+	for id: String in ["ash", "lyra", "mia", "baldo"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
 	if ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
 		_portraits["enemy"] = load("res://assets/sprites/enemy_raider.png") as Texture2D
-		_portraits["baldo"] = _portraits.get("ash", _portraits["enemy"])
 
 	var icon_map: Dictionary = {
 		"ash_skill": "res://assets/icons/skill_ash_slash.webp",
@@ -552,7 +551,7 @@ func _start_mine_battle() -> void:
 
 	# 4-Hero Party (East side, climbing onto East Ledge or central pit!)
 	_spawn_unit("ash", "艾什", "碎星剑士", "player", "hero_ash", Vector2i(7, 3), GameState.get_hero_max_hp("ash"), 3, 4, 1, GameState.get_hero_atk("ash"), "碎星斩(击退)", 1, GameState.get_hero_atk("ash") + 8, true, false, "星陨断空斩", "以碎星之名——斩断前路！")
-	_spawn_unit("baldo", "巴尔多", "重装锻造盾卫", "player", "enemy_raider", Vector2i(6, 4), GameState.get_hero_max_hp("baldo"), 3, 3, 1, GameState.get_hero_atk("baldo"), "裂地重锤(击退)", 1, GameState.get_hero_atk("baldo") + 7, true, false, "熔岩锻魂破", "红铁的炉火，绝不向王庭低头！")
+	_spawn_unit("baldo", "巴尔多", "重装锻造盾卫", "player", "hero_baldo", Vector2i(6, 4), GameState.get_hero_max_hp("baldo"), 3, 3, 1, GameState.get_hero_atk("baldo"), "裂地重锤(击退)", 1, GameState.get_hero_atk("baldo") + 7, true, false, "熔岩锻魂破", "红铁的炉火，绝不向王庭低头！")
 	_spawn_unit("lyra", "莱拉", "元素术师", "player", "hero_lyra", Vector2i(8, 2), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 14, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
 	_spawn_unit("mia", "米娅", "星光咏者", "player", "hero_mia", Vector2i(8, 4), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 32 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
