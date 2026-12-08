@@ -13,7 +13,7 @@ import { MinionWaveManager } from '../entities/Minions';
 import { Player, PLAYER_TUNING, type Bounds } from '../entities/Player';
 import { ProjectilePool } from '../entities/Projectiles';
 import { SilasCompanion } from '../entities/SilasCompanion';
-import { frameIllustratedActors } from '../render/Hd2dSpriteActor';
+import { frameIllustratedActors, type SpriteLightingEnv } from '../render/Hd2dSpriteActor';
 import { ExplorationAtmosphere } from '../render/ExplorationAtmosphere';
 import { PixelRenderer } from '../render/PixelRenderer';
 import { shadeUniforms } from '../render/SplatShade';
@@ -896,6 +896,7 @@ export class Game {
   /** Transitions to Hub Sanctum, Prologue, or Act I (swapping 28-color biome palette & Boss config). */
   loadChapter(id: ChapterId): void {
     this.interiors.leave();
+    this.minimap?.setInterior(null);
     this.pendingInteriorDoor = null;
     this.activeInteriorTarget = null;
     this.setExteriorStage(null);
@@ -1729,6 +1730,8 @@ export class Game {
         this.cameraRig.setPreset(17, 36, true);
         this.cameraRig.snapTo(this.worldFeet);
       }
+      this.minimap?.setInterior(spec, this.progress.data.openedChests);
+      this.minimap?.setVisible(true);
       this.toast.say({ speaker: 'lyra', text: `进入「${spec.name}」· ${spec.subtitle}`, duration: 3.2 });
     });
   }
@@ -1740,6 +1743,7 @@ export class Game {
     this.input.clearDashBuffer();
     this.districtFade.start(() => {
       this.interiors.leave();
+      this.minimap?.setInterior(null);
       this.kingdomWorldGroup.visible = !!this.kingdom;
       this.hubProps.setVisible(true);
       this.bridgeCity?.setDistrict('hub');
@@ -1785,6 +1789,7 @@ export class Game {
       const chest = target.chest;
       if (this.progress.openChest(chest.id, chest.reward.itemId)) {
         this.interiors.syncOpenedChests(this.progress.data.openedChests);
+        this.minimap?.setInterior(this.interiors.currentSpec, this.progress.data.openedChests);
         this.audio.playCrit();
         this.spawnPlayerFloat(`获得「${chest.reward.itemName}」!`, 'crit');
         this.toast.say({ speaker: 'lyra', text: `开启「${chest.name}」获得 ${chest.reward.itemName}（按 C 装备）！`, duration: 4.5 }, true);
@@ -2976,9 +2981,12 @@ export class Game {
       }
     }
 
+    const activeInterior = this.interiors.currentSpec;
     this.battleHud?.update(dt, {
       isHub,
-      chapterTitle: `${cfg.code} · ${cfg.name}`,
+      chapterTitle: activeInterior
+        ? `DAWNSTAR INTERIOR · ${activeInterior.name} · ${activeInterior.subtitle}`
+        : `${cfg.code} · ${cfg.name}`,
       bossName: cfg.bossName ?? 'OBSIDIAN WARDEN · 遗迹守卫',
       bossHp: boss.hp,
       bossMaxHp: boss.maxHp,
@@ -3093,7 +3101,12 @@ export class Game {
 
     this.prologueInterlude.setBattleVisible(this.chapterId === 'prologue' && !!this.tactics?.active && this.mode !== 'cutscene');
     this.borderBridge?.update(this.frameDelta);
-    frameIllustratedActors(camera, area ? this.atmosphere.nightLight : .12, !!area && this.progress.data.weather === 'rain');
+    frameIllustratedActors(
+      camera,
+      area ? this.atmosphere.nightLight : 0.12,
+      !!area && this.progress.data.weather === 'rain',
+      this.resolveSpriteLighting(area, cineActive),
+    );
     if (this.borderBridge?.group.visible) {
       this.pixel.pass.setShadow(0, 0, 0, 0, false);
       this.pixel.pass.setBossShadow(0, 0, 0, 0, false);
@@ -3101,6 +3114,79 @@ export class Game {
     this.pixel.begin();
     this.pixel.renderer.render(this.scene, camera);
     this.pixel.end();
+  }
+
+  private resolveSpriteLighting(area: 'hub' | 'wilderness' | null, cineActive: boolean): SpriteLightingEnv {
+    const lin = (hex: number): THREE.Color => new THREE.Color(hex).convertSRGBToLinear();
+    if (this.interiors.active) {
+      // Cutaway citadel room: warm torch/hearth top light, cool slate stone bounce, deep contact grounding
+      return {
+        topLight: new THREE.Color(1.04, 0.91, 0.75),
+        groundBounce: new THREE.Color(0.36, 0.39, 0.48),
+        fogColor: lin(0x272d3d),
+        fogDensity: 0.008,
+        exposure: 0.85,
+        groundTintStrength: 0.38,
+        shadowAlpha: 1.15,
+      };
+    }
+    if (area) {
+      return this.atmosphere.getSpriteEnvironment();
+    }
+    if (this.chapterId === 'prologue' && this.borderBridge?.group.visible) {
+      return {
+        topLight: new THREE.Color(1.02, 0.94, 0.84),
+        groundBounce: new THREE.Color(0.42, 0.47, 0.45),
+        fogColor: lin(0xb7c4d6),
+        fogDensity: cineActive ? (this.prologueEstablishing.isActive ? 0.018 : 0.013) : 0.007,
+        exposure: 0.88,
+        groundTintStrength: 0.34,
+        shadowAlpha: 1.05,
+      };
+    }
+    if (this.chapterId === 'act1' || this.chapterId === 'wilderness_cave') {
+      return {
+        topLight: new THREE.Color(1.08, 0.86, 0.70),
+        groundBounce: new THREE.Color(0.56, 0.32, 0.26),
+        fogColor: lin(0x4a2420),
+        fogDensity: 0.008,
+        exposure: 0.88,
+        groundTintStrength: 0.36,
+        shadowAlpha: 1.1,
+      };
+    }
+    if (this.chapterId === 'act2' || this.chapterId === 'rain_memorial') {
+      return {
+        topLight: new THREE.Color(0.88, 0.97, 1.08),
+        groundBounce: new THREE.Color(0.42, 0.52, 0.66),
+        fogColor: lin(0x364d6b),
+        fogDensity: 0.009,
+        exposure: 0.88,
+        groundTintStrength: 0.34,
+        shadowAlpha: 1.05,
+      };
+    }
+    if (this.chapterId === 'secret_shrine') {
+      return {
+        topLight: new THREE.Color(0.94, 0.92, 1.02),
+        groundBounce: new THREE.Color(0.40, 0.42, 0.50),
+        fogColor: lin(0x2e3446),
+        fogDensity: 0.009,
+        exposure: 0.87,
+        groundTintStrength: 0.36,
+        shadowAlpha: 1.1,
+      };
+    }
+    // Finale / Astral Spire
+    return {
+      topLight: new THREE.Color(1.02, 0.94, 1.06),
+      groundBounce: new THREE.Color(0.44, 0.38, 0.58),
+      fogColor: lin(0x261d3f),
+      fogDensity: 0.008,
+      exposure: 0.89,
+      groundTintStrength: 0.32,
+      shadowAlpha: 1.08,
+    };
   }
 
   private publish(): void {

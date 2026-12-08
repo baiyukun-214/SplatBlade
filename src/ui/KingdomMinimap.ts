@@ -12,6 +12,7 @@ import {
   KINGDOM_LANDMARKS,
   KINGDOM_TREES,
 } from '../authoring/kingdomLayout';
+import type { InteriorSpec } from '../authoring/interiors';
 import { getDistrict, type DistrictId } from '../world/CityDistricts';
 
 export interface MinimapZone {
@@ -62,6 +63,8 @@ export class KingdomMinimap {
   private visible = false;
   private currentZoneId = '';
   private districtId: DistrictId | null = null;
+  private interiorSpec: InteriorSpec | null = null;
+  private openedChests: readonly string[] = [];
   private bannerTimer = 0;
 
   constructor() {
@@ -223,7 +226,25 @@ export class KingdomMinimap {
     if (id === this.districtId) return;
     this.districtId = id;
     this.currentZoneId = '';
-    this.mapBox.querySelector('.km-legend')?.classList.toggle('hidden', id !== null);
+    this.syncMinimapChrome();
+  }
+
+  setInterior(spec: InteriorSpec | null, openedChests: readonly string[] = []): void {
+    const changed = this.interiorSpec?.id !== spec?.id;
+    this.interiorSpec = spec;
+    this.openedChests = openedChests;
+    if (changed) {
+      this.currentZoneId = '';
+      this.syncMinimapChrome();
+    }
+  }
+
+  private syncMinimapChrome(): void {
+    const titleEl = this.mapBox.querySelector('.km-title');
+    if (titleEl) {
+      titleEl.textContent = this.interiorSpec ? this.interiorSpec.name : '晨星王都';
+    }
+    this.mapBox.querySelector('.km-legend')?.classList.toggle('hidden', this.districtId !== null || this.interiorSpec !== null);
   }
 
   update(
@@ -236,16 +257,18 @@ export class KingdomMinimap {
   ): void {
     if (!this.visible) return;
 
-    // 1. Update district landmark banner when crossing into a new district
-    const zone = this.districtId === 'hub_market'
-      ? { id: this.districtId, name: '商业与酒馆街', sub: 'WEST MARKET' }
-      : this.districtId === 'hub_observatory'
-        ? { id: this.districtId, name: '观星露台与圣殿高地', sub: 'STAR TERRACE' }
-        : this.districtId === 'hub_vault'
-          ? { id: this.districtId, name: '王都地下 · 旧星核密库', sub: 'ASTRAL VAULT' }
-          : this.districtId === 'hub_outpost'
-            ? { id: this.districtId, name: '北境 · 霜风瞭望哨所', sub: 'FROSTWIND OUTPOST' }
-            : resolveKingdomZone(playerPos.x, playerPos.z);
+    // 1. Update district / interior landmark banner when crossing into a new area
+    const zone = this.interiorSpec
+      ? { id: `interior:${this.interiorSpec.id}`, name: this.interiorSpec.name, sub: this.interiorSpec.subtitle }
+      : this.districtId === 'hub_market'
+        ? { id: this.districtId, name: '商业与酒馆街', sub: 'WEST MARKET' }
+        : this.districtId === 'hub_observatory'
+          ? { id: this.districtId, name: '观星露台与圣殿高地', sub: 'STAR TERRACE' }
+          : this.districtId === 'hub_vault'
+            ? { id: this.districtId, name: '王都地下 · 旧星核密库', sub: 'ASTRAL VAULT' }
+            : this.districtId === 'hub_outpost'
+              ? { id: this.districtId, name: '北境 · 霜风瞭望哨所', sub: 'FROSTWIND OUTPOST' }
+              : resolveKingdomZone(playerPos.x, playerPos.z);
     if (zone.id !== this.currentZoneId) {
       this.currentZoneId = zone.id;
       this.zoneLabelEl.textContent = zone.name;
@@ -263,6 +286,113 @@ export class KingdomMinimap {
     // 2. Redraw live markers on radar canvas
     const g = this.ctx;
     g.clearRect(0, 0, SIZE, SIZE);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
+
+    if (this.interiorSpec) {
+      const spec = this.interiorSpec;
+      const roomSpan = Math.max(spec.halfW, spec.halfD) + 1.4;
+      const rScale = (SIZE - PAD * 2 - 10) / (roomSpan * 2);
+      const rx = (wx: number): number => SIZE * 0.5 + wx * rScale;
+      const ry = (wz: number): number => SIZE * 0.5 + wz * rScale;
+
+      g.fillStyle = '#121622';
+      g.fillRect(0, 0, SIZE, SIZE);
+
+      const rw = spec.halfW * 2 * rScale;
+      const rd = spec.halfD * 2 * rScale;
+      const rx0 = rx(-spec.halfW);
+      const ry0 = ry(-spec.halfD);
+      g.fillStyle = '#252a38';
+      g.fillRect(rx0, ry0, rw, rd);
+
+      // Subtle stone tile grid
+      g.strokeStyle = 'rgba(169, 180, 200, 0.09)';
+      g.lineWidth = 1;
+      for (let x = -Math.floor(spec.halfW) + 2; x < spec.halfW; x += 2) {
+        g.beginPath();
+        g.moveTo(rx(x), ry0);
+        g.lineTo(rx(x), ry0 + rd);
+        g.stroke();
+      }
+      for (let z = -Math.floor(spec.halfD) + 2; z < spec.halfD; z += 2) {
+        g.beginPath();
+        g.moveTo(rx0, ry(z));
+        g.lineTo(rx0 + rw, ry(z));
+        g.stroke();
+      }
+
+      // Interior furniture / pillar obstacles
+      g.fillStyle = '#3d4356';
+      for (const obs of spec.obstacles) {
+        const or = Math.max(2.5, obs.r * rScale);
+        g.beginPath();
+        g.arc(rx(obs.x), ry(obs.z), or, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // Cutaway room walls
+      g.strokeStyle = '#a48a5b';
+      g.lineWidth = 2;
+      g.strokeRect(rx0, ry0, rw, rd);
+
+      // Exit doorway marker (sky blue)
+      const ex = rx(spec.exitDoorPos.x);
+      const ey = ry(spec.exitDoorPos.z);
+      g.fillStyle = '#7ee8ff';
+      g.strokeStyle = '#0a0a12';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(ex, ey, 4 + pulse * 0.9, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.font = '9px sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#bfefff';
+      g.fillText('出口', ex, ey - 6);
+
+      // Unopened chests (gold squares)
+      for (const chest of spec.chests) {
+        if (this.openedChests.includes(chest.id)) continue;
+        const cx = rx(chest.x);
+        const cy = ry(chest.z);
+        g.fillStyle = '#ffd86b';
+        g.fillRect(cx - 3.5, cy - 3.5, 7, 7);
+        g.strokeRect(cx - 3.5, cy - 3.5, 7, 7);
+      }
+
+      // Indoor NPCs (warm amber-cyan dots)
+      for (const npc of spec.npcs) {
+        const nx = rx(npc.x);
+        const ny = ry(npc.z);
+        g.fillStyle = '#6ad4ff';
+        g.beginPath();
+        g.arc(nx, ny, 3.6, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#e8dec6';
+        g.fillText(npc.name, nx, ny - 5);
+      }
+
+      // Player arrow inside room
+      const ipx = rx(playerPos.x);
+      const ipy = ry(playerPos.z);
+      const ifl = Math.hypot(playerFacing.x, playerFacing.z) || 1;
+      const ifx = playerFacing.x / ifl;
+      const ifz = playerFacing.z / ifl;
+      g.fillStyle = '#ecc453';
+      g.strokeStyle = '#0a0a12';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(ipx + ifx * 6.8, ipy + ifz * 6.8);
+      g.lineTo(ipx - ifx * 4.2 + ifz * 4.2, ipy - ifz * 4.2 - ifx * 4.2);
+      g.lineTo(ipx - ifx * 2.2, ipy - ifz * 2.2);
+      g.lineTo(ipx - ifx * 4.2 - ifz * 4.2, ipy - ifz * 4.2 + ifx * 4.2);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      return;
+    }
+
     if (this.districtId) {
       const district = getDistrict(this.districtId);
       g.fillStyle = '#161b2c';
@@ -297,8 +427,6 @@ export class KingdomMinimap {
       g.fillText('商业街', toMapX(-19), toMapY(4.9));
       g.fillText('观星台', toMapX(17.7), toMapY(-5.6));
     }
-
-    const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
 
     // North Star-Gate marker (diamond)
     if (!this.districtId) {

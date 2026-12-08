@@ -54,6 +54,126 @@ const cameraUp = new THREE.Vector3();
 const parentRotation = new THREE.Quaternion(), view = new THREE.Euler(0, 0, 0, 'YXZ');
 const durations: Partial<Record<ActorPose, number>> = { attack: .57, thrust: .76, slam: .55, cast: .88, draw: .64, react: .42, dash: .45 };
 
+export interface SpriteLightingEnv {
+  topLight?: THREE.ColorRepresentation;
+  groundBounce?: THREE.ColorRepresentation;
+  fogColor?: THREE.ColorRepresentation;
+  fogDensity?: number;
+  exposure?: number;
+  groundTintStrength?: number;
+  shadowAlpha?: number;
+}
+
+// Shared scene-matched lighting uniforms updated once per frame in frameIllustratedActors().
+const sharedEnvUniforms = {
+  uSpriteTopLight: { value: new THREE.Color(1.02, 0.98, 0.92) },
+  uSpriteGroundBounce: { value: new THREE.Color(0.62, 0.64, 0.72) },
+  uSpriteFogColor: { value: new THREE.Color(0.72, 0.77, 0.84) },
+  uSpriteFogDensity: { value: 0.0 },
+  uSpriteExposure: { value: 0.92 },
+  uSpriteGroundTintStrength: { value: 0.32 },
+  uShadowAlphaScale: { value: 1.0 },
+  uShadowTint: { value: new THREE.Color(0.014, 0.017, 0.028) },
+  uCameraWorldPos: { value: new THREE.Vector3() },
+};
+
+/**
+ * Bakes high-res painted `/art/cast/*.webp` portraits into crisp HD-2D pixel sprites
+ * matching the ~80-96px standing density and 1px dark ink silhouette of `motion/*.png` strips.
+ */
+function pixelizeCastIllustration(id: string, sourceTex: THREE.Texture): THREE.Texture {
+  const img = sourceTex.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined;
+  const srcW = (img as HTMLImageElement | undefined)?.naturalWidth || img?.width || 0;
+  const srcH = (img as HTMLImageElement | undefined)?.naturalHeight || img?.height || 0;
+  if (!img || srcW < 4 || srcH < 4 || typeof document === 'undefined') {
+    sourceTex.magFilter = sourceTex.minFilter = THREE.NearestFilter;
+    sourceTex.generateMipmaps = false;
+    return sourceTex;
+  }
+
+  const isLargeBoss = id === 'boss' || id.startsWith('boss_') || id === 'chained_monolith';
+  const targetH = isLargeBoss ? 128 : 94;
+  const targetW = Math.max(16, Math.round((targetH * srcW) / srcH));
+
+  // Two-step area-like downsample avoids harsh single-step aliasing on fine linework
+  const midCanvas = document.createElement('canvas');
+  midCanvas.width = targetW * 2;
+  midCanvas.height = targetH * 2;
+  const midCtx = midCanvas.getContext('2d')!;
+  midCtx.imageSmoothingEnabled = true;
+  midCtx.imageSmoothingQuality = 'high';
+  midCtx.drawImage(img as CanvasImageSource, 0, 0, midCanvas.width, midCanvas.height);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'medium';
+  ctx.drawImage(midCanvas, 0, 0, targetW, targetH);
+
+  const imageData = ctx.getImageData(0, 0, targetW, targetH);
+  const px = imageData.data;
+  const total = targetW * targetH;
+  const solid = new Uint8Array(total);
+  const ALPHA_CUTOFF = 108;
+  const QUANT_STEPS = 28;
+
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    if (px[o + 3] >= ALPHA_CUTOFF) {
+      solid[i] = 1;
+      // Gently compress harsh pure-white highlights and quantize into warm pixel-art bands
+      let r = px[o] / 255;
+      let g = px[o + 1] / 255;
+      let b = px[o + 2] / 255;
+      r = (r * 0.96) / (1 + r * 0.06);
+      g = (g * 0.96) / (1 + g * 0.06);
+      b = (b * 0.96) / (1 + b * 0.06);
+      px[o] = Math.min(246, Math.round((Math.round(r * QUANT_STEPS) / QUANT_STEPS) * 255));
+      px[o + 1] = Math.min(245, Math.round((Math.round(g * QUANT_STEPS) / QUANT_STEPS) * 255));
+      px[o + 2] = Math.min(246, Math.round((Math.round(b * QUANT_STEPS) / QUANT_STEPS) * 255));
+      px[o + 3] = 255;
+    } else {
+      px[o] = px[o + 1] = px[o + 2] = px[o + 3] = 0;
+    }
+  }
+
+  // Crisp 1px dark warm-ink silhouette around solid pixels + subtle inner edge tuck
+  for (let y = 0; y < targetH; y++) {
+    for (let x = 0; x < targetW; x++) {
+      const idx = y * targetW + x;
+      const o = idx * 4;
+      const up = y > 0 ? solid[idx - targetW] : 0;
+      const dn = y + 1 < targetH ? solid[idx + targetW] : 0;
+      const lf = x > 0 ? solid[idx - 1] : 0;
+      const rt = x + 1 < targetW ? solid[idx + 1] : 0;
+      if (solid[idx]) {
+        if (!up || !dn || !lf || !rt) {
+          px[o] = Math.round(px[o] * 0.86);
+          px[o + 1] = Math.round(px[o + 1] * 0.85);
+          px[o + 2] = Math.round(px[o + 2] * 0.88);
+        }
+      } else if (up || dn || lf || rt) {
+        px[o] = 24;
+        px[o + 1] = 20;
+        px[o + 2] = 32;
+        px[o + 3] = 255;
+      }
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  sourceTex.dispose();
+
+  const baked = new THREE.CanvasTexture(canvas);
+  baked.colorSpace = THREE.SRGBColorSpace;
+  baked.magFilter = baked.minFilter = THREE.NearestFilter;
+  baked.generateMipmaps = false;
+  baked.needsUpdate = true;
+  return baked;
+}
+
 export const TACTICS_MELEE_CONTACT_SECONDS = .15;
 export const TACTICS_CAST_RELEASE_SECONDS = .28;
 export const TACTICS_THRUST_RELEASE_SECONDS = .25;
@@ -77,13 +197,47 @@ const combatFrames: Partial<Record<ActorPose, CombatFrame[]>> = {
   ],
 };
 
-export function frameIllustratedActors(camera: THREE.PerspectiveCamera, night: number, wet: boolean): void {
+export function frameIllustratedActors(
+  camera: THREE.PerspectiveCamera,
+  night: number,
+  wet: boolean,
+  env?: SpriteLightingEnv,
+): void {
   right.set(1, 0, 0).applyQuaternion(camera.quaternion);
   cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  sharedEnvUniforms.uCameraWorldPos.value.copy(camera.position);
+
+  const shade = wet ? 0.08 : 0;
+  if (env?.topLight !== undefined) {
+    sharedEnvUniforms.uSpriteTopLight.value.set(env.topLight);
+  } else {
+    sharedEnvUniforms.uSpriteTopLight.value.setRGB(
+      1.02 - 0.34 * night - shade,
+      0.98 - 0.27 * night - shade,
+      0.94 - 0.08 * night,
+    );
+  }
+  if (env?.groundBounce !== undefined) {
+    sharedEnvUniforms.uSpriteGroundBounce.value.set(env.groundBounce);
+  } else {
+    sharedEnvUniforms.uSpriteGroundBounce.value.setRGB(
+      0.66 - 0.24 * night - shade * 0.6,
+      0.67 - 0.20 * night - shade * 0.5,
+      0.74 - 0.10 * night,
+    );
+  }
+  if (env?.fogColor !== undefined) {
+    sharedEnvUniforms.uSpriteFogColor.value.set(env.fogColor);
+  }
+  sharedEnvUniforms.uSpriteFogDensity.value = env?.fogDensity ?? 0;
+  sharedEnvUniforms.uSpriteExposure.value = env?.exposure ?? 0.92;
+  sharedEnvUniforms.uSpriteGroundTintStrength.value = env?.groundTintStrength ?? 0.32;
+  sharedEnvUniforms.uShadowAlphaScale.value = env?.shadowAlpha ?? 1.0;
+
   for (const actor of actors) {
     let parent: THREE.Object3D | null = actor.root;
     while (parent?.visible) parent = parent.parent;
-    if (!parent && actor.root.parent) actor.faceCamera(camera, night, wet);
+    if (!parent && actor.root.parent) actor.faceCamera(camera);
   }
 }
 
@@ -100,10 +254,9 @@ async function loadArtwork(id: string): Promise<Artwork> {
       // Older/offline asset caches can still display the original illustration.
     }
   }
-  const texture = await loader.loadAsync('/art/cast/' + id + '.webp');
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return { texture };
+  const rawTexture = await loader.loadAsync('/art/cast/' + id + '.webp');
+  rawTexture.colorSpace = THREE.SRGBColorSpace;
+  return { texture: pixelizeCastIllustration(id, rawTexture) };
 }
 
 export async function loadIllustratedActor(name: string, height: number): Promise<HdGlbActor | null> {
@@ -154,29 +307,98 @@ class Hd2dSpriteActor implements HdGlbActor {
 
   constructor(id: string, texture: THREE.Texture, private readonly height: number, drawing: Drawing, private readonly release: () => void, private readonly sheet?: MotionSheet) {
     this.root.name = 'Illustrated ' + id;
-    const image = texture.image as HTMLImageElement;
-    this.width = sheet ? height * CELL_WIDTH / STANDING_HEIGHT : height * image.naturalWidth / image.naturalHeight;
+    const image = texture.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+    const imgW = image.naturalWidth || image.width || CELL_WIDTH;
+    const imgH = image.naturalHeight || image.height || CELL_HEIGHT;
+    this.width = sheet ? height * CELL_WIDTH / STANDING_HEIGHT : height * imgW / imgH;
     const planeHeight = sheet ? height * CELL_HEIGHT / STANDING_HEIGHT : height;
     const geometry = new THREE.PlaneGeometry(this.width, planeHeight, 16, 18);
     geometry.translate(0, sheet ? height * (GROUND_Y - CELL_HEIGHT / 2) / STANDING_HEIGHT : height / 2, 0);
     this.base = geometry.getAttribute('position').clone() as THREE.BufferAttribute;
+    const actorHeightUniform = { value: Math.max(0.25, height) };
     const material = new THREE.MeshBasicMaterial({ map: texture, alphaTest: .44, side: THREE.DoubleSide });
     material.onBeforeCompile = shader => {
       shader.uniforms.hitFlash = this.flashUniform;
-      shader.fragmentShader = 'uniform float hitFlash;\n' + shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        'outgoingLight = mix(outgoingLight, vec3(1.25,1.06,.88), clamp(hitFlash,0.,1.)*.8);\n#include <opaque_fragment>\ngl_FragColor.a = 2.;'
-      );
+      shader.uniforms.uActorHeight = actorHeightUniform;
+      shader.uniforms.uSpriteTopLight = sharedEnvUniforms.uSpriteTopLight;
+      shader.uniforms.uSpriteGroundBounce = sharedEnvUniforms.uSpriteGroundBounce;
+      shader.uniforms.uSpriteFogColor = sharedEnvUniforms.uSpriteFogColor;
+      shader.uniforms.uSpriteFogDensity = sharedEnvUniforms.uSpriteFogDensity;
+      shader.uniforms.uSpriteExposure = sharedEnvUniforms.uSpriteExposure;
+      shader.uniforms.uSpriteGroundTintStrength = sharedEnvUniforms.uSpriteGroundTintStrength;
+      shader.uniforms.uCameraWorldPos = sharedEnvUniforms.uCameraWorldPos;
+
+      shader.vertexShader =
+        'uniform float uActorHeight;\nuniform vec3 uCameraWorldPos;\nvarying float vSpriteH;\nvarying float vSpriteCamDist;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vSpriteH = clamp(transformed.y / uActorHeight, 0.0, 1.0);
+          vec4 spriteWorldPos = modelMatrix * vec4(transformed, 1.0);
+          vSpriteCamDist = distance(spriteWorldPos.xyz, uCameraWorldPos);`,
+        );
+
+      shader.fragmentShader =
+        `uniform float hitFlash;
+         uniform vec3 uSpriteTopLight;
+         uniform vec3 uSpriteGroundBounce;
+         uniform vec3 uSpriteFogColor;
+         uniform float uSpriteFogDensity;
+         uniform float uSpriteExposure;
+         uniform float uSpriteGroundTintStrength;
+         varying float vSpriteH;
+         varying float vSpriteCamDist;\n` +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `// Soft albedo compression so bright sprite whites sit in the same tonal range as baked surfels
+           outgoingLight = (outgoingLight * uSpriteExposure) / (vec3(1.0) + outgoingLight * 0.15);
+           // Foot-to-ground ambient occlusion & ground bounce color anchoring
+           float footBand = 1.0 - smoothstep(0.0, 0.36, vSpriteH);
+           float crownBand = smoothstep(0.45, 1.0, vSpriteH);
+           float groundAo = mix(1.0, 0.66, footBand * footBand);
+           vec3 verticalLight = mix(uSpriteGroundBounce, uSpriteTopLight, smoothstep(0.05, 0.82, vSpriteH));
+           outgoingLight *= verticalLight * groundAo;
+           outgoingLight = mix(outgoingLight, outgoingLight * 0.54 + uSpriteGroundBounce * 0.18, footBand * uSpriteGroundTintStrength);
+           outgoingLight += outgoingLight * uSpriteTopLight * (crownBand * 0.08);
+           // Hit flash
+           outgoingLight = mix(outgoingLight, vec3(1.25, 1.06, 0.88), clamp(hitFlash, 0.0, 1.0) * 0.82);
+           // Scene atmospheric fog integration
+           float spriteFog = 1.0 - exp(-pow(uSpriteFogDensity * vSpriteCamDist, 2.0));
+           outgoingLight = mix(outgoingLight, uSpriteFogColor, clamp(spriteFog, 0.0, 0.76));
+           #include <opaque_fragment>
+           gl_FragColor.a = 2.0;`,
+        );
     };
+    material.customProgramCacheKey = () => 'hd2d-sprite-actor-v2';
     this.artwork = new THREE.Mesh(geometry, material);
     this.artwork.castShadow = true;
     const shadow = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+      uniforms: {
+        uShadowTint: sharedEnvUniforms.uShadowTint,
+        uShadowAlphaScale: sharedEnvUniforms.uShadowAlphaScale,
+      },
       vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 v; void main(){float a=1.-smoothstep(.06,.49,length(v-.5));gl_FragColor=vec4(.016,.021,.027,.36*a*a);}',
+      fragmentShader: `
+        varying vec2 v;
+        uniform vec3 uShadowTint;
+        uniform float uShadowAlphaScale;
+        void main() {
+          vec2 d = (v - vec2(0.5, 0.48)) * vec2(1.0, 1.06);
+          float r = length(d);
+          float core = 1.0 - smoothstep(0.04, 0.27, r);
+          float penumbra = 1.0 - smoothstep(0.10, 0.50, r);
+          float a = clamp(core * 0.44 + penumbra * penumbra * 0.30, 0.0, 0.68) * uShadowAlphaScale;
+          gl_FragColor = vec4(uShadowTint, a);
+        }`,
     });
-    this.contact = new THREE.Mesh(new THREE.PlaneGeometry(height * .66, height * .32).rotateX(-Math.PI/2), shadow);
-    this.contact.position.y = .022;
+    this.contact = new THREE.Mesh(new THREE.PlaneGeometry(height * .82, height * .45).rotateX(-Math.PI / 2), shadow);
+    this.contact.position.y = .068;
+    this.contact.renderOrder = 6;
     this.root.add(this.contact);
     this.frame.add(this.artwork);
     this.root.add(this.frame);
@@ -213,7 +435,7 @@ class Hd2dSpriteActor implements HdGlbActor {
     if (target) this.gaze.copy(target);
   }
 
-  faceCamera(camera: THREE.PerspectiveCamera, night: number, wet: boolean): void {
+  faceCamera(camera: THREE.PerspectiveCamera): void {
     this.root.getWorldPosition(world);
     this.root.getWorldQuaternion(parentRotation);
     if (this.watching) forward.copy(this.gaze).sub(world);
@@ -226,8 +448,6 @@ class Hd2dSpriteActor implements HdGlbActor {
     view.set(-Math.min(.60, Math.atan2(camera.position.y-world.y, Math.hypot(dx,dz)) * .65), Math.atan2(dx,dz), 0, 'YXZ');
     this.frame.quaternion.setFromEuler(view).premultiply(parentRotation.invert());
     this.frame.scale.x = this.facing;
-    const shade = wet ? .09 : 0;
-    this.artwork.material.color.setRGB(1 - .35*night-shade, .96 - .29*night-shade, .92 - .10*night);
   }
 
   update(dt: number): void {

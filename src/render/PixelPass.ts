@@ -210,8 +210,11 @@ export class PixelPass {
         vec3 col;
 
         if (hdSum.a >= float(N) * 0.5) {
-          // True-color HD-2D paper sprite: preserve exact pixel art palette & outlines!
+          // True-color HD-2D sprite with subtle edge light-wrap into the underlying scene surface
           col = hdSum.rgb / hdSum.a;
+          if (hdSum.a < float(N) && solidSum.a > 0.0) {
+            col = mix(solidSum.rgb / solidSum.a, col, 0.84);
+          }
         } else if (crisp < 0.5) {
           vec3 bg = workingColor(voidSky(cell));
           col = sum.rgb + bg * (1.0 - clamp(sum.a, 0.0, 1.0));

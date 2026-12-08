@@ -8,6 +8,9 @@ import { attachStylizedCharacterMeshes, CHARACTER_LOOKS } from './StylizedCharac
 
 const loader = new GLTFLoader();
 const availabilityCache = new Map<string, Promise<boolean>>();
+const SHIPPED_RIGS = new Set(['hero', 'lyra', 'bram', 'silas', 'kael', 'sera', 'boss']);
+const ALLOW_CUSTOM_GLB_OVERRIDES =
+  typeof location !== 'undefined' && new URLSearchParams(location.search).get('customModels') === '1';
 
 /** Lightweight HEAD check so missing `.glb` files fail silently with zero console noise. */
 async function glbExists(url: string): Promise<boolean> {
@@ -507,9 +510,9 @@ function normalizeAndBindActor(
 }
 
 export async function tryLoadHdGlbActor(name: string, targetHeight: number): Promise<HdGlbActor | null> {
-  // Custom drop-in models take precedence over the shipped assets.
+  // Custom drop-in models take precedence when explicitly enabled via ?customModels=1.
   const overrideUrl = `/models/${name}.glb`;
-  if (await glbExists(overrideUrl)) {
+  if (ALLOW_CUSTOM_GLB_OVERRIDES && (await glbExists(overrideUrl))) {
     try {
       const gltf = await loader.loadAsync(overrideUrl);
       return normalizeAndBindActor(gltf.scene, gltf.animations, name, targetHeight, 'override');
@@ -533,7 +536,7 @@ export async function tryLoadHdGlbActor(name: string, targetHeight: number): Pro
   const look = CHARACTER_LOOKS[name];
   if (!look) return null;
   const rigUrl = `/models/${look.rigFile}.rig.glb`;
-  if (!(await glbExists(rigUrl))) return null;
+  if (!SHIPPED_RIGS.has(look.rigFile) && !(ALLOW_CUSTOM_GLB_OVERRIDES && (await glbExists(rigUrl)))) return null;
 
   try {
     const gltf = await loader.loadAsync(rigUrl);

@@ -92,6 +92,36 @@ export class ExplorationAtmosphere {
   private district: AtmosphereDistrict = 'plaza';
   public nightLight = 0;
   public bloomStrength = 0.22;
+
+  getSpriteEnvironment(): {
+    topLight: THREE.Color;
+    groundBounce: THREE.Color;
+    fogColor: THREE.Color;
+    fogDensity: number;
+    exposure: number;
+    groundTintStrength: number;
+  } {
+    const tLight = this.terrainLight.value;
+    const tint = this.terrainTint.value;
+    const topLight = new THREE.Color(
+      THREE.MathUtils.lerp(1, this.sun.color.r * 0.62 + this.hemisphere.color.r * 0.52, 0.55) * tint.x,
+      THREE.MathUtils.lerp(1, this.sun.color.g * 0.62 + this.hemisphere.color.g * 0.52, 0.55) * tint.y,
+      THREE.MathUtils.lerp(1, this.sun.color.b * 0.62 + this.hemisphere.color.b * 0.52, 0.55) * tint.z,
+    ).multiplyScalar(0.74 + tLight * 0.34);
+    const groundBounce = new THREE.Color(
+      (0.46 + this.hemisphere.color.r * 0.32) * tint.x,
+      (0.45 + this.hemisphere.color.g * 0.32) * tint.y,
+      (0.50 + this.hemisphere.color.b * 0.34) * tint.z,
+    ).multiplyScalar(0.62 + tLight * 0.28);
+    return {
+      topLight,
+      groundBounce,
+      fogColor: this.fog.color,
+      fogDensity: this.fog.density * 0.88,
+      exposure: 0.92,
+      groundTintStrength: 0.34,
+    };
+  }
   private readonly skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
