@@ -27,7 +27,13 @@ func _ready() -> void:
 	if _party_root != null:
 		_party_root.visible = false
 
-	btn_new_game.grab_focus()
+	if GameState.has_save():
+		var summary: String = GameState.get_latest_save_summary()
+		if summary != "":
+			btn_continue.text = "继续旅途（" + summary + "）"
+		btn_continue.grab_focus()
+	else:
+		btn_new_game.grab_focus()
 	btn_new_game.pressed.connect(_start_new_expedition)
 	btn_continue.pressed.connect(_continue_directly)
 	btn_quit.pressed.connect(func(): get_tree().quit())
@@ -39,6 +45,7 @@ func _start_new_expedition() -> void:
 	btn_new_game.disabled = true
 	btn_continue.disabled = true
 	GameState.reset_new_game(true)
+	GameState.mark_session_started()
 	var tw := create_tween()
 	tw.tween_property(title_panel, "modulate:a", 0.0, 0.75).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():

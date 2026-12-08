@@ -68,6 +68,9 @@ func _ready() -> void:
 	_spawn_quest_pickups()
 	_spawn_exploration_chests()
 	_spawn_building_doors()
+	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
+	cp.setup(_hero, "红铁镇·星辉石碑", Vector3(6.8, 0.0, 2.2))
+	add_child(cp)
 	_build_town_hud()
 	var minimap: TownMinimapOverlay = TownMinimapOverlay.new()
 	minimap.setup(_hero, _npcs, _pickups, _chests, _doors, font_resource)
@@ -319,7 +322,7 @@ func _build_town_hud() -> void:
 	vbox.add_theme_constant_override("separation", 4)
 	loc_panel.add_child(vbox)
 	_location_lbl = _make_label("◆  红铁镇 · 大熔炉广场  (隐藏宝箱 " + str(_chests_found) + "/3)", 20, Color(1.0, 0.86, 0.50, 1.0))
-	_objective_lbl = _make_label("WASD 探索 · F 对话/进屋/开箱 · M 展开大地图 · Tab 编队与熔炉强化 · F3 矿道战", 14, Color(0.92, 0.88, 0.80, 0.94))
+	_objective_lbl = _make_label("WASD 探索 · F 对话/进屋/开箱 · M 地图 · Tab 编队 · F3 矿道 · F4 Boss · F5 第二章 · F9 静音", 13, Color(0.92, 0.88, 0.80, 0.94))
 	vbox.add_child(_location_lbl)
 	vbox.add_child(_objective_lbl)
 
@@ -442,7 +445,8 @@ func _refresh_quest_markers_and_hud() -> void:
 		pnode.visible = (st == "available" or st == "active")
 
 	var lines: Array[String] = []
-	for qid: String in ["mq_mine", "sq_valve", "sq_berry", "sq_spy"]:
+	var track_ids: Array[String] = ["mq_mine", "mq_boss", "sq_valve", "sq_berry", "sq_spy"] if bool(GameState.flags.get("mine_cleared", false)) else ["mq_mine", "sq_valve", "sq_berry", "sq_spy"]
+	for qid: String in track_ids:
 		if not GameState.quests.has(qid):
 			continue
 		var q: Dictionary = GameState.quests[qid]
@@ -559,6 +563,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			elif ke.physical_keycode == KEY_F3:
 				get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
+				return
+			elif ke.physical_keycode == KEY_F4:
+				get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
+				return
+			elif ke.physical_keycode == KEY_F5:
+				get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
+				return
+			elif ke.physical_keycode == KEY_F7:
+				get_tree().change_scene_to_file("res://scenes/world/act_wilderness_frontier.tscn")
 				return
 			if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE:
 				if not _nearest_chest.is_empty():

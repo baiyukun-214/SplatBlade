@@ -145,6 +145,90 @@ func play_ultimate_mia(allies: Array[Vector3]) -> void:
 		_spawn_debris(pos, Color(0.55, 1.0, 0.72), Color(1.0, 0.94, 0.62), 16)
 		_flash(pos, Color("#98ffca"), 6.2, 5.5)
 
+func play_ultimate_baldo(target_pos: Vector3) -> void:
+	_play_strip(SHATTER_SLASH, target_pos + Vector3.UP * 0.95, 4.8)
+	_play_strip(HIT_IMPACT, target_pos + Vector3.UP * 0.85, 4.0)
+	_spawn_ground_crack(target_pos, Color(1.0, 0.36, 0.08), 4.2, 3.6)
+	_spawn_debris(target_pos, Color(0.42, 0.30, 0.24), Color(1.0, 0.54, 0.14), 38)
+	_flash(target_pos, Color("#ff6b24"), 12.5, 9.0)
+
+func play_boss_cleave(target_pos: Vector3) -> void:
+	_play_strip(SHATTER_SLASH, target_pos + Vector3.UP * 1.05, 4.4)
+	_spawn_ground_crack(target_pos, Color(0.75, 0.22, 0.95), 3.4, 3.0)
+	_spawn_debris(target_pos, Color(0.28, 0.22, 0.38), Color(0.95, 0.36, 0.58), 28)
+	_flash(target_pos, Color("#e048ff"), 10.5, 7.5)
+
+func play_frost_arrow(caster_pos: Vector3, target_pos: Vector3) -> void:
+	_play_strip(AZURE_THUNDER, target_pos + Vector3.UP * 0.15, 3.2, GROUND_OFFSET_PX)
+	_spawn_ground_crack(target_pos, Color(0.55, 0.92, 1.0), 2.4, 2.2)
+	_spawn_debris(target_pos, Color(0.75, 0.92, 1.0), Color(0.45, 0.86, 1.0), 20)
+	_flash(caster_pos, Color("#8ce4ff"), 2.0, 2.4)
+	_flash(target_pos, Color("#b8f0ff"), 7.8, 5.0)
+
+func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3]) -> void:
+	# Giant Astral Dragon Valhara descends from the heavens, unleashes starlight dragon breath
+	# across all enemies, and bathes all allies in golden Dragon-Aegis buff aura!
+	var dragon_tex: Texture2D = load("res://assets/sprites/dragon_astral_valhara.png") as Texture2D if ResourceLoader.exists("res://assets/sprites/dragon_astral_valhara.png") else null
+	if dragon_tex != null:
+		var dragon: Sprite3D = Sprite3D.new()
+		dragon.texture = dragon_tex
+		dragon.pixel_size = 0.0175 # ~6.7 meters tall imposing sky dragon!
+		dragon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		dragon.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		dragon.shaded = false
+		dragon.modulate = Color(1.18, 1.24, 1.35, 0.0)
+		dragon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dragon)
+		var sky_start: Vector3 = center_pos + Vector3(-2.5, 11.5, -5.5)
+		var sky_hover: Vector3 = center_pos + Vector3(0.0, 4.6, -4.2)
+		var sky_exit: Vector3 = center_pos + Vector3(3.0, 12.5, -6.5)
+		dragon.global_position = sky_start
+
+		var dlight: OmniLight3D = OmniLight3D.new()
+		dlight.light_color = Color(0.55, 0.92, 1.0)
+		dlight.light_energy = 14.0
+		dlight.omni_range = 24.0
+		dragon.add_child(dlight)
+
+		var dtw: Tween = dragon.create_tween()
+		dtw.set_parallel(true)
+		dtw.tween_property(dragon, "global_position", sky_hover, 0.42).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		dtw.tween_property(dragon, "modulate:a", 1.0, 0.30)
+		dtw.chain().tween_property(dragon, "scale", Vector3(1.12, 1.12, 1.12), 0.16)
+		dtw.tween_property(dragon, "scale", Vector3.ONE, 0.22)
+		dtw.tween_interval(0.55)
+		dtw.set_parallel(true)
+		dtw.tween_property(dragon, "global_position", sky_exit, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		dtw.tween_property(dragon, "modulate:a", 0.0, 0.44)
+		dtw.chain().tween_callback(dragon.queue_free)
+
+	# Dragon Breath impact cascade on all enemies
+	for i: int in range(enemy_positions.size()):
+		var pos: Vector3 = enemy_positions[i]
+		var tw: Tween = create_tween()
+		tw.tween_interval(0.32 + float(i) * 0.10)
+		tw.tween_callback(func() -> void:
+			_play_strip(AZURE_THUNDER, pos + Vector3.UP * 0.15, 4.8, GROUND_OFFSET_PX)
+			_play_strip(SHATTER_SLASH, pos + Vector3.UP * 1.1, 4.2)
+			_spawn_ground_crack(pos, Color(0.42, 0.90, 1.0), 3.8, 3.6)
+			_spawn_debris(pos, Color(0.36, 0.44, 0.62), Color(1.0, 0.88, 0.42), 30)
+			_flash(pos, Color("#8ce8ff"), 12.5, 9.0)
+		)
+
+	# Golden Dragon-Aegis Buff Aura on all allies
+	for apos: Vector3 in ally_positions:
+		var atw: Tween = create_tween()
+		atw.tween_interval(0.42)
+		atw.tween_callback(func() -> void:
+			_play_strip(STARLIGHT_HEAL, apos + Vector3.UP * 0.12, 3.8, GROUND_OFFSET_PX)
+			_flash(apos, Color("#ffe070"), 7.0, 5.5)
+		)
+
+func play_checkpoint_restore(world_pos: Vector3) -> void:
+	_play_strip(STARLIGHT_HEAL, world_pos + Vector3.UP * 0.12, 4.2, GROUND_OFFSET_PX)
+	_spawn_debris(world_pos, Color(0.65, 0.94, 1.0), Color(1.0, 0.92, 0.56), 24)
+	_flash(world_pos, Color("#a8f0ff"), 8.5, 7.5)
+
 func _spawn_ground_crack(feet: Vector3, glow_col: Color, size_m: float, hold_sec: float) -> void:
 	var crack: MeshInstance3D = MeshInstance3D.new()
 	var quad: PlaneMesh = PlaneMesh.new()
@@ -161,7 +245,7 @@ func _spawn_ground_crack(feet: Vector3, glow_col: Color, size_m: float, hold_sec
 	crack.material_override = mat
 
 	add_child(crack)
-	crack.global_position = Vector3(feet.x, 0.055, feet.z)
+	crack.global_position = Vector3(feet.x, feet.y + 0.055, feet.z)
 	crack.rotation_degrees.y = randf_range(0.0, 360.0)
 	crack.scale = Vector3(0.35, 1.0, 0.35)
 
@@ -201,7 +285,7 @@ func _spawn_debris(feet: Vector3, rock_col: Color, spark_col: Color, count: int)
 		p.draw_pass_1 = q
 
 		add_child(p)
-		p.global_position = Vector3(feet.x, 0.12, feet.z)
+		p.global_position = Vector3(feet.x, feet.y + 0.12, feet.z)
 		p.emitting = true
 		var free_tw: Tween = p.create_tween()
 		free_tw.tween_interval(0.9)

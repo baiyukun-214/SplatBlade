@@ -16,7 +16,7 @@ func _ready() -> void:
 	layer = 30
 	if ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		_font = load("res://assets/fonts/classical_serif.tres") as Font
-	for id: String in ["ash", "lyra", "mia", "baldo"]:
+	for id: String in ["ash", "lyra", "mia", "baldo", "luna"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
@@ -53,15 +53,15 @@ func _build_ui() -> void:
 
 	var frame: PanelContainer = PanelContainer.new()
 	frame.set_anchors_preset(Control.PRESET_CENTER)
-	frame.offset_left = -540
-	frame.offset_right = 540
-	frame.offset_top = -360
-	frame.offset_bottom = 360
+	frame.offset_left = -560
+	frame.offset_right = 560
+	frame.offset_top = -385
+	frame.offset_bottom = 385
 	frame.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.05, 0.10, 0.96), Color(0.92, 0.74, 0.42, 0.90), 2))
 	_root.add_child(frame)
 
 	var main_v: VBoxContainer = VBoxContainer.new()
-	main_v.add_theme_constant_override("separation", 14)
+	main_v.add_theme_constant_override("separation", 12)
 	frame.add_child(main_v)
 
 	# Header
@@ -76,41 +76,78 @@ func _build_ui() -> void:
 	_quest_lbl = _make_lbl("", 16, Color(0.88, 0.86, 0.80, 0.94))
 	main_v.add_child(_quest_lbl)
 
-	# Party Cards Container
-	_cards_box = VBoxContainer.new()
-	_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_cards_box.add_theme_constant_override("separation", 10)
-	main_v.add_child(_cards_box)
+	# Scrollable Party Cards Container (supports 5+ heroes cleanly)
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_v.add_child(scroll)
 
-	# Footer Actions (Save / Scene Warp / Close)
+	_cards_box = VBoxContainer.new()
+	_cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cards_box.add_theme_constant_override("separation", 10)
+	scroll.add_child(_cards_box)
+
+	# Footer Actions (BGM Toggle / Save / Close)
 	var foot: HBoxContainer = HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
-	foot.add_theme_constant_override("separation", 12)
+	foot.add_theme_constant_override("separation", 10)
 	main_v.add_child(foot)
 
-	_status_lbl = _make_lbl("提示：强化后的武器属性会立即生效于石桥与红铁矿道战斗中", 15, Color(0.76, 0.88, 1.0, 0.92))
+	_status_lbl = _make_lbl("提示：强化后的武器属性立即生效 · [F9] 可随时开关 BGM", 15, Color(0.76, 0.88, 1.0, 0.92))
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_status_lbl)
 
-	var btn_save: Button = _make_btn("◆ 保存旅途进度")
+	var btn_bgm: Button = _make_btn("♪ 音乐开关 [F9]")
+	btn_bgm.pressed.connect(func() -> void:
+		var bgm: Node = get_node_or_null("/root/BgmManager")
+		if bgm != null and bgm.has_method("toggle_mute"):
+			var is_muted: bool = bool(bgm.call("toggle_mute"))
+			var tname: String = str(bgm.call("get_current_track_label"))
+			_status_lbl.text = ("♪ BGM 已静音" if is_muted else "♪ 正在播放：" + tname)
+	)
+	foot.add_child(btn_bgm)
+
+	var btn_wild: Button = _make_btn("⚔ 前往野外探索 [F7]")
+	btn_wild.pressed.connect(func() -> void:
+		toggle_menu()
+		get_tree().change_scene_to_file("res://scenes/world/act_wilderness_frontier.tscn")
+	)
+	foot.add_child(btn_wild)
+
+	var btn_auto: Button = _make_btn("✦ 自动存档：开")
+	btn_auto.pressed.connect(func() -> void:
+		GameState.autosave_enabled = not GameState.autosave_enabled
+		btn_auto.text = "✦ 自动存档：开" if GameState.autosave_enabled else "✦ 自动存档：关"
+		_status_lbl.text = "✦ 自动存档已开启（切图、检查点、战斗结算、锻造、每 60 秒自动保存）" if GameState.autosave_enabled else "✦ 已暂停自动存档（仍可随时手动保存）"
+	)
+	foot.add_child(btn_auto)
+
+	var btn_save: Button = _make_btn("◆ 手动保存")
 	btn_save.pressed.connect(func() -> void:
 		GameState.save_game()
-		_status_lbl.text = "✓ 已保存至本地存档（标题页点击【继续旅途】即可读取）！"
+		_status_lbl.text = "✓ 已手动保存至本地存档！"
 	)
 	foot.add_child(btn_save)
 
-	var btn_close: Button = _make_btn("关闭 [Tab / Esc]")
+	var btn_close: Button = _make_btn("关闭 [Tab]")
 	btn_close.pressed.connect(toggle_menu)
 	foot.add_child(btn_close)
 
 func _refresh_ui() -> void:
-	_gold_lbl.text = "星币：" + str(GameState.gold) + " G"
-	_quest_lbl.text = "当前主线：" + GameState.get_active_objective()
+	var mats: Dictionary = GameState.materials
+	var pact_lv: int = GameState.dragon_pact_level
+	var pact_txt: String = ("龙契 Lv." + str(pact_lv)) if pact_lv > 0 else "龙契未觉醒(野外挑战星龙解锁)"
+	_gold_lbl.text = "星币：" + str(GameState.gold) + "G  ·  星陨铁×" + str(mats.get("star_iron", 0)) + "  龙鳞×" + str(mats.get("dragon_scale", 0)) + "  霜晶×" + str(mats.get("frost_core", 0))
+	_quest_lbl.text = "当前主线：" + GameState.get_active_objective() + "\n🐉 龙契状态：" + pact_txt
+	var bgm: Node = get_node_or_null("/root/BgmManager")
+	var auto_str: String = ("  ·  上次自动存档：" + GameState.last_autosave_time) if GameState.last_autosave_time != "" else "  ·  自动存档已就绪"
+	if bgm != null and bgm.has_method("get_current_track_label"):
+		var tname: String = str(bgm.call("get_current_track_label"))
+		_status_lbl.text = "♪ 配乐：" + tname + (" [静音]" if bool(bgm.get("muted")) else "") + auto_str
 
 	for c: Node in _cards_box.get_children():
 		c.queue_free()
 
-	for id: String in ["ash", "lyra", "mia", "baldo"]:
+	for id: String in ["ash", "lyra", "mia", "baldo", "luna"]:
 		if not GameState.party.has(id):
 			continue
 		var h: Dictionary = GameState.party[id]

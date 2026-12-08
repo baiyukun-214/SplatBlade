@@ -23,6 +23,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 GameState="*res://scripts/GameState.gd"
 PartyMenuOverlay="*res://scripts/PartyMenuOverlay.gd"
+BgmManager="*res://scripts/BgmManager.gd"
 
 [display]
 

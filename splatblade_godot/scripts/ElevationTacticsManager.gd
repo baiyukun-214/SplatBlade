@@ -677,6 +677,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif ke.physical_keycode == KEY_F1:
 				get_tree().change_scene_to_file("res://scenes/world/m0_border_bridge.tscn")
 				return
+			elif ke.physical_keycode == KEY_F4:
+				get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
+				return
+			elif ke.physical_keycode == KEY_F5:
+				get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
+				return
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -1156,7 +1162,7 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 			animator.play_action_auto(origin.direction_to(impact_pos), false, TacticsSpriteAnimator.ACTION_FPS)
 		await get_tree().create_timer(0.28).timeout
 		_sfx.play_slash()
-		_vfx.play_ultimate_ash(impact_pos)
+		_vfx.play_ultimate_baldo(impact_pos)
 		if _camera_rig != null:
 			_camera_rig.shake(0.56, 0.42)
 		for u: Dictionary in _units:

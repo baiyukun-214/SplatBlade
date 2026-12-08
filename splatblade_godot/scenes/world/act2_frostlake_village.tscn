@@ -1,0 +1,187 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="2_shadow_shader"]
+[ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="3_cam_script"]
+[ext_resource type="Script" path="res://scripts/Hd2dHeroController.gd" id="4_hero_script"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="5_story_mgr"]
+[ext_resource type="Script" path="res://scripts/FrostlakeVillageBuilder.gd" id="6_frost_builder"]
+[ext_resource type="Script" path="res://scripts/FrostlakeNpcController.gd" id="7_npc_ctrl"]
+[ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="8_font"]
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 25.0
+dof_blur_far_transition = 9.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 7.5
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.11
+
+[sub_resource type="ShaderMaterial" id="Mat_contact_shadow"]
+render_priority = 1
+shader = ExtResource("2_shadow_shader")
+
+[sub_resource type="PlaneMesh" id="Mesh_contact_shadow"]
+material = SubResource("Mat_contact_shadow")
+size = Vector2(1.05, 0.72)
+
+[sub_resource type="ParticleProcessMaterial" id="PartMat_snow"]
+emission_shape = 3
+emission_box_extents = Vector3(24, 6.0, 12)
+direction = Vector3(-0.25, -1.0, 0.1)
+spread = 28.0
+initial_velocity_min = 0.8
+initial_velocity_max = 1.6
+gravity = Vector3(0, -0.35, 0)
+scale_min = 0.55
+scale_max = 1.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_snow_quad"]
+shading_mode = 0
+albedo_color = Color(0.88, 0.96, 1.0, 0.88)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Mesh_snow_quad"]
+material = SubResource("Mat_snow_quad")
+size = Vector2(0.085, 0.085)
+
+[sub_resource type="ParticleProcessMaterial" id="PartMat_snow_step"]
+emission_shape = 1
+emission_sphere_radius = 0.16
+direction = Vector3(0, 1, 0)
+spread = 55.0
+initial_velocity_min = 0.35
+initial_velocity_max = 0.85
+gravity = Vector3(0, -0.4, 0)
+scale_min = 0.5
+scale_max = 1.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_snow_step_quad"]
+shading_mode = 0
+albedo_color = Color(0.86, 0.94, 1.0, 0.72)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Mesh_snow_step_quad"]
+material = SubResource("Mat_snow_step_quad")
+size = Vector2(0.11, 0.11)
+
+[node name="Act2FrostlakeVillage" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="MoonLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
+light_color = Color(0.68, 0.88, 1.0, 1)
+light_energy = 1.85
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.2
+directional_shadow_mode = 2
+directional_shadow_max_distance = 72.0
+
+[node name="AuroraFillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
+light_color = Color(0.58, 0.46, 0.98, 1)
+light_energy = 0.78
+shadow_enabled = false
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("3_cam_script")
+target_path = NodePath("../Party/HeroAsh")
+explore_distance = 13.8
+explore_pitch_deg = 28.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+attributes = SubResource("CamAttr_tiltshift")
+fov = 34.0
+near = 0.2
+far = 180.0
+
+[node name="SnowfallParticles" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, 0)
+amount = 180
+lifetime = 6.5
+process_material = SubResource("PartMat_snow")
+draw_pass_1 = SubResource("Mesh_snow_quad")
+
+[node name="FrostlakeEnvironment" type="Node3D" parent="."]
+script = ExtResource("6_frost_builder")
+
+[node name="Party" type="Node3D" parent="."]
+
+[node name="HeroAsh" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0, 0.0, 2.4)
+script = ExtResource("4_hero_script")
+bridge_bounds_x = Vector2(-18.0, 18.0)
+bridge_bounds_z = Vector2(-8.0, 7.0)
+follower_lyra_path = NodePath("../HeroLyra")
+follower_mia_path = NodePath("../HeroMia")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="FootstepDust" type="GPUParticles3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+emitting = false
+amount = 14
+lifetime = 0.45
+process_material = SubResource("PartMat_snow_step")
+draw_pass_1 = SubResource("Mesh_snow_step_quad")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroLyra" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.0, 2.1)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroMia" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0, 0.0, 2.5)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("5_story_mgr")
+font_resource = ExtResource("8_font")
+
+[node name="FrostlakeNpcController" type="Node3D" parent="."]
+script = ExtResource("7_npc_ctrl")
+hero_path = NodePath("../Party/HeroAsh")
+camera_rig_path = NodePath("../CameraRig")
+story_manager_path = NodePath("../StoryDialogueManager")
+font_resource = ExtResource("8_font")

@@ -624,6 +624,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif ke.physical_keycode == KEY_F3:
 					get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
 					return
+				elif ke.physical_keycode == KEY_F4:
+					get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
+					return
+				elif ke.physical_keycode == KEY_F5:
+					get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
+					return
 				if _hero_ash != null and _hero_ash.input_enabled and ke.physical_keycode == KEY_B:
 					start_bridge_ambush()
 		return
@@ -640,6 +646,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func start_bridge_ambush() -> void:
 	if state != BattleState.INACTIVE:
 		return
+	var bgm: Node = get_node_or_null("/root/BgmManager")
+	if bgm != null and bgm.has_method("play_track"):
+		bgm.call("play_track", "battle")
 	state = BattleState.ANIMATING
 	if _hero_ash != null:
 		_hero_ash.input_enabled = false
@@ -1507,6 +1516,9 @@ func _finish_battle_deferred(won: bool) -> void:
 			hb.queue_free()
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
+	var bgm: Node = get_node_or_null("/root/BgmManager")
+	if bgm != null and bgm.has_method("play_track"):
+		bgm.call("play_track", "title")
 	if won and _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_aftermath.json"):
 		_story_mgr.start_story("res://data/story/prologue_aftermath.json")
 		await _story_mgr.sequence_finished

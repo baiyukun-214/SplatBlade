@@ -41,7 +41,7 @@ func _ready() -> void:
 	_hide_all()
 
 func _load_portraits() -> void:
-	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth"]:
+	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth", "kain", "luna", "dragon"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
