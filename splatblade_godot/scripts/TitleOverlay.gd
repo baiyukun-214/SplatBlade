@@ -38,6 +38,7 @@ func _ready() -> void:
 func _start_new_expedition() -> void:
 	btn_new_game.disabled = true
 	btn_continue.disabled = true
+	GameState.reset_new_game(true)
 	var tw := create_tween()
 	tw.tween_property(title_panel, "modulate:a", 0.0, 0.75).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
@@ -55,6 +56,10 @@ func _start_new_expedition() -> void:
 func _continue_directly() -> void:
 	btn_new_game.disabled = true
 	btn_continue.disabled = true
+	if GameState.has_save() and GameState.load_game():
+		if GameState.current_scene != "" and GameState.current_scene != "res://scenes/world/m0_border_bridge.tscn" and ResourceLoader.exists(GameState.current_scene):
+			get_tree().change_scene_to_file(GameState.current_scene)
+			return
 	if _party_root != null:
 		_party_root.visible = true
 	if _camera_rig != null:

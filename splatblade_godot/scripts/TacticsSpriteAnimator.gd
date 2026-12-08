@@ -5,6 +5,7 @@ enum Pose { IDLE, WALK, ACTION }
 
 const WALK_FPS: float = 11.0
 const ACTION_FPS: float = 14.0
+const CAST_FPS: float = 6.5
 
 var _sprite: Sprite3D
 var _material: ShaderMaterial
@@ -14,10 +15,15 @@ var _directional: Texture2D
 var _walk: Texture2D
 var _attack: Texture2D
 var _cast: Texture2D
+var _hurt: Texture2D
 var _facing: Vector3
 var _pose: Pose = Pose.IDLE
 var _walk_time: float = 0.0
 var _idle_time: float = 0.0
+var _hurt_timer: float = 0.0
+var _auto_action: bool = false
+var _auto_action_time: float = 0.0
+var _auto_action_fps: float = 7.0
 var _height: float
 var _base_y: float
 var _base_scale: Vector3
@@ -50,10 +56,12 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_walk = _load_texture(prefix + "_walk.png")
 	_attack = _load_texture(prefix + "_attack.png")
 	_cast = _load_texture(prefix + "_cast.png")
+	_hurt = _load_texture(prefix + "_hurt.png")
 	play_idle()
 
 func play_idle() -> void:
 	_pose = Pose.IDLE
+	_auto_action = false
 	# Prioritize dedicated combat stance -> Frame 0 of attack/cast sheet (weapon drawn & ready!) -> 4dir/idle
 	if _combat_idle != null:
 		_set_sheet(_combat_idle, _frame_count(_combat_idle))
@@ -69,6 +77,7 @@ func play_idle() -> void:
 
 func play_walk(direction: Vector3) -> void:
 	_face(direction)
+	_auto_action = false
 	if _walk == null:
 		play_idle()
 		return
@@ -82,7 +91,9 @@ func play_walk(direction: Vector3) -> void:
 # The battle timeline owns attack frames so contact, hitstop and recovery share a clock.
 func play_action(direction: Vector3, cast: bool) -> int:
 	_face(direction)
-	var sheet: Texture2D = _cast if cast and _cast != null else _attack
+	_auto_action = false
+	# Fall back to _cast if _attack is absent (so Lyra & Mia also animate on basic attacks!)
+	var sheet: Texture2D = _cast if (cast and _cast != null) else (_attack if _attack != null else _cast)
 	if sheet == null:
 		play_idle()
 		return 0
@@ -94,23 +105,53 @@ func play_action(direction: Vector3, cast: bool) -> int:
 	_update_view(_sprite.get_viewport().get_camera_3d())
 	return frames
 
+# Self-playing action for Ultimates where frames step automatically to the final pose
+func play_action_auto(direction: Vector3, cast: bool, fps: float = CAST_FPS) -> int:
+	var frames: int = play_action(direction, cast)
+	if frames > 1:
+		_auto_action = true
+		_auto_action_time = 0.0
+		_auto_action_fps = fps
+	return frames
+
 func set_action_frame(index: int) -> void:
 	if _pose == Pose.ACTION:
 		_set_frame(clampi(index, 0, _sprite.hframes - 1))
 
+func play_hurt(duration: float = 0.28) -> void:
+	if _hurt == null:
+		return
+	_auto_action = false
+	_hurt_timer = duration
+	_set_sheet(_hurt, _frame_count(_hurt))
+	_set_frame(0)
+
 func update(delta: float, camera: Camera3D) -> void:
-	if _pose == Pose.WALK:
+	if _hurt_timer > 0.0:
+		_hurt_timer = maxf(0.0, _hurt_timer - delta)
+		if _hurt != null and _sprite.hframes > 1:
+			var frac: float = 1.0 - (_hurt_timer / 0.28)
+			_set_frame(clampi(floori(frac * float(_sprite.hframes)), 0, _sprite.hframes - 1))
+		if _hurt_timer <= 0.0:
+			play_idle()
+		_update_view(camera)
+		return
+	if _pose == Pose.ACTION and _auto_action:
+		_auto_action_time += delta
+		var idx: int = mini(floori(_auto_action_time * _auto_action_fps), _sprite.hframes - 1)
+		_set_frame(idx)
+	elif _pose == Pose.WALK:
 		_walk_time += delta
 		_set_frame(floori(_walk_time * WALK_FPS) % _sprite.hframes)
 	elif _pose == Pose.IDLE:
 		_idle_time += delta
-		# Energetic martial combat-ready breathing (low center-of-gravity bob + subtle squash/stretch)
 		var breath: float = sin(_idle_time * 4.4)
 		_sprite.scale = Vector3(_base_scale.x * (1.0 - breath * 0.028), _base_scale.y * (1.0 + breath * 0.032), _base_scale.z)
 		_sprite.position.y = _base_y + breath * 0.018
 	_update_view(camera)
 
 func restore_exploration() -> void:
+	_auto_action = false
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
 	_set_sheet(_original_texture, _original_hframes)

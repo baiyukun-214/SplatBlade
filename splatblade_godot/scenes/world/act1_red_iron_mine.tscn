@@ -1,0 +1,89 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam_script"]
+[ext_resource type="Script" path="res://scripts/RedIronMineBuilder.gd" id="3_mine_builder"]
+[ext_resource type="Script" path="res://scripts/ElevationTacticsManager.gd" id="4_tactics_mgr"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="5_story_mgr"]
+[ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="6_font"]
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 24.0
+dof_blur_far_transition = 9.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 7.0
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.11
+
+[sub_resource type="ParticleProcessMaterial" id="PartMat_mine_embers"]
+emission_shape = 3
+emission_box_extents = Vector3(11, 2.8, 6)
+direction = Vector3(0.15, 0.85, 0)
+spread = 45.0
+initial_velocity_min = 0.45
+initial_velocity_max = 1.1
+gravity = Vector3(0, 0.18, 0)
+scale_min = 0.5
+scale_max = 1.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_mine_ember"]
+shading_mode = 0
+albedo_color = Color(1.0, 0.58, 0.20, 0.92)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Mesh_mine_ember"]
+material = SubResource("Mat_mine_ember")
+size = Vector2(0.09, 0.09)
+
+[node name="Act1RedIronMine" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
+light_color = Color(1.0, 0.64, 0.36, 1)
+light_energy = 1.85
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.2
+directional_shadow_mode = 2
+directional_shadow_max_distance = 55.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
+light_color = Color(0.54, 0.42, 0.86, 1)
+light_energy = 0.62
+shadow_enabled = false
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("2_cam_script")
+tactics_distance = 17.5
+tactics_pitch_deg = 35.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+attributes = SubResource("CamAttr_tiltshift")
+fov = 34.0
+near = 0.2
+far = 160.0
+
+[node name="MineEmbers" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+amount = 75
+lifetime = 4.8
+process_material = SubResource("PartMat_mine_embers")
+draw_pass_1 = SubResource("Mesh_mine_ember")
+
+[node name="MineTerrain" type="Node3D" parent="."]
+script = ExtResource("3_mine_builder")
+
+[node name="ElevationTacticsManager" type="Node3D" parent="."]
+script = ExtResource("4_tactics_mgr")
+camera_rig_path = NodePath("../CameraRig")
+story_manager_path = NodePath("../StoryDialogueManager")
+font_resource = ExtResource("6_font")
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("5_story_mgr")
+font_resource = ExtResource("6_font")

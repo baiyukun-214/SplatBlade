@@ -585,9 +585,11 @@ func _is_in_bounds(c: Vector2i) -> bool:
 
 func _process(delta: float) -> void:
 	if state == BattleState.INACTIVE:
-		if not _battle_completed and _hero_ash != null and _hero_ash.input_enabled:
-			if _hero_ash.global_position.x < -5.8:
+		if _hero_ash != null and _hero_ash.input_enabled:
+			if not _battle_completed and _hero_ash.global_position.x < -5.8:
 				start_bridge_ambush()
+			elif _battle_completed and _hero_ash.global_position.x < -10.2:
+				_transition_to_red_iron_town()
 		return
 
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -613,10 +615,17 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == BattleState.INACTIVE:
-		if _hero_ash != null and _hero_ash.input_enabled and event is InputEventKey:
+		if event is InputEventKey:
 			var ke: InputEventKey = event as InputEventKey
-			if ke.pressed and not ke.echo and ke.physical_keycode == KEY_B:
-				start_bridge_ambush()
+			if ke.pressed and not ke.echo:
+				if ke.physical_keycode == KEY_F2:
+					_transition_to_red_iron_town()
+					return
+				elif ke.physical_keycode == KEY_F3:
+					get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
+					return
+				if _hero_ash != null and _hero_ash.input_enabled and ke.physical_keycode == KEY_B:
+					start_bridge_ambush()
 		return
 
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
@@ -643,9 +652,9 @@ func start_bridge_ambush() -> void:
 		child.queue_free()
 
 	# Heroes start with 3 SP so Ultimate Skills (3 SP) can be experienced right away in prologue
-	_add_unit("ash", "艾什", "碎星剑士", "player", _hero_ash, Vector2i(8, 2), 68, 3, 4, 1, 18, "碎星斩(击退)", 1, 26, true, false, "星陨断空斩", "以碎星之名——斩断前路！")
-	_add_unit("lyra", "莱拉", "元素术师", "player", _hero_lyra, Vector2i(9, 1), 48, 3, 3, 3, 14, "苍雷术(远程)", 4, 28, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
-	_add_unit("mia", "米娅", "星光咏者", "player", _hero_mia, Vector2i(10, 2), 46, 3, 3, 2, 10, "星光愈合", 3, 30, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
+	_add_unit("ash", "艾什", "碎星剑士", "player", _hero_ash, Vector2i(8, 2), GameState.get_hero_max_hp("ash"), 3, 4, 1, GameState.get_hero_atk("ash"), "碎星斩(击退)", 1, GameState.get_hero_atk("ash") + 8, true, false, "星陨断空斩", "以碎星之名——斩断前路！")
+	_add_unit("lyra", "莱拉", "元素术师", "player", _hero_lyra, Vector2i(9, 1), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 14, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
+	_add_unit("mia", "米娅", "星光咏者", "player", _hero_mia, Vector2i(10, 2), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 30 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
 	_spawn_enemy("raider_1", "星蚀矛兵·甲", Vector2i(2, 1), 42, 13)
 	_spawn_enemy("raider_2", "星蚀矛兵·乙", Vector2i(3, 2), 42, 13)
@@ -795,8 +804,12 @@ func _start_next_turn() -> void:
 	card_tw.tween_property(_left_panel, "modulate", Color.WHITE, 0.28)
 
 	if is_hero:
-		state = BattleState.PLAYER_COMMAND
+		state = BattleState.PLAYER_MOVE
 		_set_commands_enabled(true)
+		_reachable_cells = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]))
+		for c: Vector2i in _reachable_cells:
+			_set_tile_mat(c, _mat_tile_move)
+		_btn_move.grab_focus()
 	else:
 		state = BattleState.ENEMY_TURN
 		_set_commands_enabled(false)
@@ -937,8 +950,9 @@ func _on_cmd_ultimate() -> void:
 	_sfx.play_ui_confirm()
 	var uid: String = str(_active_unit["id"])
 	if uid == "ash":
-		# Ash targets an enemy within 2 tiles for his colossal AoE cleave
-		_enter_target_mode("ultimate", 2, false)
+		# Ash targets an enemy within 3 tiles for his colossal AoE cleave
+		_show_banner("请选择 3 格内敌军释放【星陨断空斩】", 0.9, true)
+		_enter_target_mode("ultimate", 3, false)
 	else:
 		# Lyra (all enemies) & Mia (all allies) fire immediately with full Cut-In!
 		state = BattleState.ANIMATING
@@ -1222,7 +1236,8 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 			if _camera_rig != null:
 				_camera_rig.focus_action(avg_pos + Vector3.UP * 0.9)
 		if animator != null:
-			animator.play_action(Vector3.LEFT, true)
+			animator.play_action_auto(Vector3.LEFT, true, TacticsSpriteAnimator.CAST_FPS)
+		await get_tree().create_timer(0.45).timeout
 		_sfx.play_thunder()
 		_vfx.play_ultimate_lyra(origin, target_positions)
 		if _camera_rig != null:
@@ -1249,7 +1264,8 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 			if _camera_rig != null:
 				_camera_rig.focus_action(avg_ally + Vector3.UP * 0.8)
 		if animator != null:
-			animator.play_action(Vector3.LEFT, true)
+			animator.play_action_auto(Vector3.LEFT, true, TacticsSpriteAnimator.CAST_FPS)
+		await get_tree().create_timer(0.48).timeout
 		_sfx.play_heal()
 		_vfx.play_ultimate_mia(ally_positions)
 		for u: Dictionary in _units:
@@ -1293,12 +1309,12 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	var victim: Node3D = target["node"]
 	var origin: Vector3 = actor.global_position
 	var direction: Vector3 = origin.direction_to(victim.global_position)
-	var caster: bool = use_skill and str(attacker["id"]) in ["lyra", "mia"]
+	var caster: bool = str(attacker["id"]) in ["lyra", "mia"]
 	var animator: TacticsSpriteAnimator = attacker["animator"]
 	var sheet_frames: int = animator.play_action(direction, caster) if animator != null else 0
 	var frames: int = sheet_frames if sheet_frames > 1 else 6
 	var contact: int = mini(CONTACT_FRAME, frames - 1)
-	var frame_time: float = 1.0 / TacticsSpriteAnimator.ACTION_FPS
+	var frame_time: float = 1.0 / (TacticsSpriteAnimator.CAST_FPS if caster else TacticsSpriteAnimator.ACTION_FPS)
 	var windup_time: float = contact * frame_time
 
 	if use_skill:
@@ -1466,8 +1482,11 @@ func _check_battle_end() -> bool:
 		_forecast_panel.visible = false
 		_tutorial_panel.visible = false
 		_set_commands_enabled(false)
+		GameState.flags["prologue_won"] = true
+		var lvs: Array[String] = GameState.grant_battle_rewards(120, 180, false)
+		var lv_note: String = ("  ·  升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
 		_sfx.play_victory()
-		_show_banner("◆  战 斗 胜 利  ◆", 1.8)
+		_show_banner("◆ 战斗胜利 · +120 EXP · +180 星币" + lv_note + " ◆", 2.1)
 		_finish_battle_deferred(true)
 		return true
 	if heroes_alive == 0:
@@ -1539,10 +1558,21 @@ func _update_hp_bar(u: Dictionary) -> void:
 	if fill != null:
 		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
 		fill.scale.x = maxf(0.001, ratio)
+		fill.position.x = -0.39 * (1.0 - ratio)
+
+func _transition_to_red_iron_town() -> void:
+	if ResourceLoader.exists("res://scenes/world/act1_red_iron_town.tscn"):
+		get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")
 
 func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	if node == null:
 		return
+	for u: Dictionary in _units:
+		if u.get("node", null) == node:
+			var anim: TacticsSpriteAnimator = u.get("animator", null) as TacticsSpriteAnimator
+			if anim != null:
+				anim.play_hurt(0.28)
+			break
 	var sprite: Sprite3D = node.get_node_or_null("Sprite3D") as Sprite3D
 	if sprite == null:
 		return

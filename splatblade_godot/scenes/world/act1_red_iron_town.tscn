@@ -1,0 +1,187 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="2_shadow_shader"]
+[ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="3_cam_script"]
+[ext_resource type="Script" path="res://scripts/Hd2dHeroController.gd" id="4_hero_script"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="5_story_mgr"]
+[ext_resource type="Script" path="res://scripts/RedIronTownBuilder.gd" id="6_town_builder"]
+[ext_resource type="Script" path="res://scripts/TownNpcController.gd" id="7_npc_ctrl"]
+[ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="8_font"]
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 24.0
+dof_blur_far_transition = 9.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 7.5
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.11
+
+[sub_resource type="ShaderMaterial" id="Mat_contact_shadow"]
+render_priority = 1
+shader = ExtResource("2_shadow_shader")
+
+[sub_resource type="PlaneMesh" id="Mesh_contact_shadow"]
+material = SubResource("Mat_contact_shadow")
+size = Vector2(1.05, 0.72)
+
+[sub_resource type="ParticleProcessMaterial" id="PartMat_embers"]
+emission_shape = 3
+emission_box_extents = Vector3(34, 3.6, 14)
+direction = Vector3(0.18, 0.75, 0)
+spread = 42.0
+initial_velocity_min = 0.35
+initial_velocity_max = 0.85
+gravity = Vector3(0, 0.12, 0)
+scale_min = 0.45
+scale_max = 1.15
+
+[sub_resource type="StandardMaterial3D" id="Mat_ember_quad"]
+shading_mode = 0
+albedo_color = Color(1.0, 0.68, 0.28, 0.9)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Mesh_ember_quad"]
+material = SubResource("Mat_ember_quad")
+size = Vector2(0.085, 0.085)
+
+[sub_resource type="ParticleProcessMaterial" id="PartMat_dust"]
+emission_shape = 1
+emission_sphere_radius = 0.16
+direction = Vector3(0, 1, 0)
+spread = 55.0
+initial_velocity_min = 0.35
+initial_velocity_max = 0.85
+gravity = Vector3(0, -0.4, 0)
+scale_min = 0.5
+scale_max = 1.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_dust_quad"]
+shading_mode = 0
+albedo_color = Color(0.82, 0.68, 0.56, 0.65)
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Mesh_dust_quad"]
+material = SubResource("Mat_dust_quad")
+size = Vector2(0.11, 0.11)
+
+[node name="Act1RedIronTown" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
+light_color = Color(1.0, 0.68, 0.40, 1)
+light_energy = 2.05
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.2
+directional_shadow_mode = 2
+directional_shadow_max_distance = 72.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
+light_color = Color(0.42, 0.52, 0.82, 1)
+light_energy = 0.52
+shadow_enabled = false
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("3_cam_script")
+target_path = NodePath("../Party/HeroAsh")
+explore_distance = 13.8
+explore_pitch_deg = 28.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+attributes = SubResource("CamAttr_tiltshift")
+fov = 34.0
+near = 0.2
+far = 180.0
+
+[node name="ForgeEmberParticles" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 2.0)
+amount = 110
+lifetime = 5.5
+process_material = SubResource("PartMat_embers")
+draw_pass_1 = SubResource("Mesh_ember_quad")
+
+[node name="TownEnvironment" type="Node3D" parent="."]
+script = ExtResource("6_town_builder")
+
+[node name="Party" type="Node3D" parent="."]
+
+[node name="HeroAsh" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.0, 2.2)
+script = ExtResource("4_hero_script")
+bridge_bounds_x = Vector2(-31.0, 31.0)
+bridge_bounds_z = Vector2(-6.0, 11.0)
+follower_lyra_path = NodePath("../HeroLyra")
+follower_mia_path = NodePath("../HeroMia")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="FootstepDust" type="GPUParticles3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+emitting = false
+amount = 14
+lifetime = 0.45
+process_material = SubResource("PartMat_dust")
+draw_pass_1 = SubResource("Mesh_dust_quad")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroLyra" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.0, 1.9)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroMia" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.0, 2.3)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("5_story_mgr")
+font_resource = ExtResource("8_font")
+
+[node name="TownNpcController" type="Node3D" parent="."]
+script = ExtResource("7_npc_ctrl")
+hero_path = NodePath("../Party/HeroAsh")
+camera_rig_path = NodePath("../CameraRig")
+story_manager_path = NodePath("../StoryDialogueManager")
+font_resource = ExtResource("8_font")
