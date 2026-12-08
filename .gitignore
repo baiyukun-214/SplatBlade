@@ -10,3 +10,10 @@ public/art/world-map/*.jpg
 splatblade_godot/.godot/
 splatblade_godot/captures/
 splatblade_godot/assets/sprites/raw_*.jpg
+splatblade_godot/assets/sprites/raw_*.jpg.import
+splatblade_godot/assets/portraits/raw_*.jpg
+splatblade_godot/assets/portraits/raw_*.jpg.import
+splatblade_godot/assets/textures/raw_*.jpg
+splatblade_godot/assets/textures/raw_*.jpg.import
+# Large third-party CC0 3D packs (~1GB: Kenney Retro Medieval + Quaternius Nature & Village)
+splatblade_godot/assets/models/

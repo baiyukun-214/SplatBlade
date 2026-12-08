@@ -14,17 +14,20 @@ class_name Hd2dHeroController
 @onready var ash_shadow: MeshInstance3D = get_node_or_null("ContactShadow") as MeshInstance3D
 
 var input_enabled := false
+var in_tactics := false
 var _time := 0.0
 var _walk_phase := 0.0
 var _velocity := Vector3.ZERO
+var _facing_dir := Vector3(1.0, 0.0, 0.0) # World-space facing direction for 4-dir camera-relative switching
 var _trail: Array[Vector3] = []
 var _volume_shader: Shader
 
 var _ash_idle_tex: Texture2D
+var _ash_4dir_tex: Texture2D # 4 frames: 0=Front, 1=Back, 2=RightSide, 3=3/4Front
 var _ash_walk_tex: Texture2D
 var _ash_mat: ShaderMaterial
 var _ash_walk_frames := 6
-var _ash_using_walk := false
+var _ash_mode := "idle" # "idle", "4dir", "walk"
 
 var _followers: Array[Dictionary] = []
 
@@ -32,10 +35,14 @@ func _ready() -> void:
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 
 	_ash_idle_tex = _load_tex("res://assets/sprites/hero_ash.png")
+	_ash_4dir_tex = _load_tex("res://assets/sprites/hero_ash_4dir.png")
 	_ash_walk_tex = _load_tex("res://assets/sprites/hero_ash_walk.png")
 	_ash_walk_frames = _detect_frame_count(_ash_walk_tex)
-	_ash_mat = _attach_volume_material(sprite, _ash_idle_tex, 1)
-	_set_sprite_state(sprite, _ash_mat, _ash_idle_tex, 1)
+
+	var init_tex: Texture2D = _ash_4dir_tex if _ash_4dir_tex != null else _ash_idle_tex
+	var init_frames: int = 4 if _ash_4dir_tex != null else 1
+	_ash_mat = _attach_volume_material(sprite, init_tex, init_frames)
+	_apply_ash_idle_or_4dir()
 
 	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 10)
 	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 20)
@@ -101,13 +108,78 @@ func _set_sprite_state(target_sprite: Sprite3D, mat: ShaderMaterial, tex: Textur
 		mat.set_shader_parameter("frame_count", float(frames))
 		mat.set_shader_parameter("current_frame", 0.0)
 
+func _apply_ash_idle_or_4dir() -> void:
+	if _ash_4dir_tex != null:
+		if _ash_mode != "4dir":
+			_ash_mode = "4dir"
+			_set_sprite_state(sprite, _ash_mat, _ash_4dir_tex, 4)
+		_update_camera_relative_4dir()
+	else:
+		if _ash_mode != "idle":
+			_ash_mode = "idle"
+			_set_sprite_state(sprite, _ash_mat, _ash_idle_tex, 1)
+
+func _update_camera_relative_4dir() -> void:
+	if _ash_4dir_tex == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cam_fwd: Vector3 = -cam.global_transform.basis.z
+	cam_fwd.y = 0.0
+	if cam_fwd.length_squared() < 0.001:
+		return
+	cam_fwd = cam_fwd.normalized()
+	var cam_right: Vector3 = cam.global_transform.basis.x
+	cam_right.y = 0.0
+	cam_right = cam_right.normalized()
+
+	var f_dot: float = _facing_dir.dot(cam_fwd)
+	var r_dot: float = _facing_dir.dot(cam_right)
+	var frame_idx: int = 3
+	if f_dot < -0.60:
+		# Character facing toward camera -> Front view
+		frame_idx = 0
+		sprite.flip_h = false
+	elif f_dot > 0.60:
+		# Character facing away from camera -> Back view (shows cloak back!)
+		frame_idx = 1
+		sprite.flip_h = false
+	else:
+		# Use rich 3/4 view (Frame 3) instead of skinny 90-degree side profile so Ash matches Lyra/Mia's volume
+		frame_idx = 3
+		sprite.flip_h = (r_dot < 0.0)
+
+	sprite.frame = frame_idx
+	if _ash_mat != null:
+		_ash_mat.set_shader_parameter("current_frame", float(frame_idx))
+
 func _process(delta: float) -> void:
 	_time += delta
+	if in_tactics:
+		return
+
 	var dir := Vector2.ZERO
 	if input_enabled:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
-	var desired_vel: Vector3 = Vector3(dir.x, 0.0, dir.y).normalized() * max_speed if dir.length_squared() > 0.001 else Vector3.ZERO
+	# Move relative to current camera yaw so WASD stays intuitive even when orbiting!
+	var world_dir := Vector3.ZERO
+	if dir.length_squared() > 0.001:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var cf: Vector3 = -cam.global_transform.basis.z
+			cf.y = 0.0
+			cf = cf.normalized()
+			var cr: Vector3 = cam.global_transform.basis.x
+			cr.y = 0.0
+			cr = cr.normalized()
+			world_dir = (cr * dir.x - cf * dir.y).normalized()
+		else:
+			world_dir = Vector3(dir.x, 0.0, dir.y).normalized()
+		_facing_dir = world_dir
+
+	var desired_vel: Vector3 = world_dir * max_speed if world_dir.length_squared() > 0.001 else Vector3.ZERO
 	var rate: float = acceleration if desired_vel.length_squared() > 0.001 else friction
 	_velocity = _velocity.move_toward(desired_vel, rate * delta)
 
@@ -118,14 +190,28 @@ func _process(delta: float) -> void:
 	if speed > 0.08:
 		global_position.x = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)
 		global_position.z = clampf(global_position.z + _velocity.z * delta, bridge_bounds_z.x, bridge_bounds_z.y)
-		if absf(_velocity.x) > 0.12:
-			sprite.flip_h = _velocity.x < 0.0
 
+		var cam := get_viewport().get_camera_3d()
+		var cam_fwd: Vector3 = -cam.global_transform.basis.z if cam != null else Vector3(0.0, 0.0, -1.0)
+		cam_fwd.y = 0.0
+		cam_fwd = cam_fwd.normalized()
+		var cam_right: Vector3 = cam.global_transform.basis.x if cam != null else Vector3(1.0, 0.0, 0.0)
+		cam_right.y = 0.0
+		cam_right = cam_right.normalized()
+
+		var f_dot: float = _facing_dir.dot(cam_fwd)
+		var r_dot: float = _facing_dir.dot(cam_right)
 		var speed_ratio: float = clampf(speed / max_speed, 0.25, 1.0)
-		if _ash_walk_tex != null:
-			if not _ash_using_walk:
-				_ash_using_walk = true
+
+		# Use 4-dir Front/Back sprite when walking straight toward/away from camera, else 6-frame side walk!
+		if _ash_4dir_tex != null and absf(f_dot) > 0.72:
+			_apply_ash_idle_or_4dir()
+			sprite.position.y = 0.72 + absf(sin(_time * 12.0)) * 0.065 * speed_ratio
+		elif _ash_walk_tex != null:
+			if _ash_mode != "walk":
+				_ash_mode = "walk"
 				_set_sprite_state(sprite, _ash_mat, _ash_walk_tex, _ash_walk_frames)
+			sprite.flip_h = (r_dot < 0.0)
 			var target_fps: float = (10.5 if _ash_walk_frames >= 6 else 8.2) * speed_ratio
 			_walk_phase += delta * target_fps
 			var frame_idx: int = int(floor(_walk_phase)) % _ash_walk_frames
@@ -138,16 +224,12 @@ func _process(delta: float) -> void:
 			if ash_shadow != null:
 				var s: float = 1.0 - maxf(0.0, stride_wave) * 0.12 * speed_ratio
 				ash_shadow.scale = Vector3(s, 1.0, s)
-		else:
-			sprite.position.y = 0.72 + absf(sin(_time * 12.0)) * 0.08
 
-		var target_lean: float = -clampf(_velocity.x / max_speed, -1.0, 1.0) * 0.045
+		var target_lean: float = -clampf(r_dot, -1.0, 1.0) * 0.04 * speed_ratio
 		sprite.rotation.z = lerpf(sprite.rotation.z, target_lean, 1.0 - exp(-12.0 * delta))
 		_record_trail()
 	else:
-		if _ash_using_walk:
-			_ash_using_walk = false
-			_set_sprite_state(sprite, _ash_mat, _ash_idle_tex, 1)
+		_apply_ash_idle_or_4dir()
 		sprite.position.y = lerpf(sprite.position.y, 0.72 + sin(_time * 3.0) * 0.018, 1.0 - exp(-10.0 * delta))
 		sprite.scale = sprite.scale.lerp(Vector3.ONE, 1.0 - exp(-12.0 * delta))
 		sprite.rotation.z = lerpf(sprite.rotation.z, 0.0, 1.0 - exp(-12.0 * delta))
@@ -165,7 +247,12 @@ func _record_trail() -> void:
 func _update_followers(delta: float) -> void:
 	if _trail.is_empty():
 		return
-	for f in _followers:
+	var cam := get_viewport().get_camera_3d()
+	var cam_right: Vector3 = cam.global_transform.basis.x if cam != null else Vector3(1.0, 0.0, 0.0)
+	cam_right.y = 0.0
+	cam_right = cam_right.normalized()
+
+	for f: Dictionary in _followers:
 		var node: Node3D = f["node"]
 		var sp: Sprite3D = f["sprite"]
 		var sh: MeshInstance3D = f["shadow"]
@@ -177,17 +264,17 @@ func _update_followers(delta: float) -> void:
 
 		if sp == null:
 			continue
-		var move_speed: float = node.global_position.distance_to(prev_pos) / maxf(delta, 0.001)
-		var dx: float = node.global_position.x - prev_pos.x
-		if absf(dx) > 0.003:
-			sp.flip_h = dx < 0.0
+		var move_vec: Vector3 = node.global_position - prev_pos
+		var move_speed: float = move_vec.length() / maxf(delta, 0.001)
+		if move_vec.length_squared() > 0.00001:
+			sp.flip_h = (move_vec.dot(cam_right) < 0.0)
 
 		var walk_tex: Texture2D = f["walk_tex"]
 		var walk_frames: int = f["walk_frames"]
 		if move_speed > 0.22:
 			var speed_ratio: float = clampf(move_speed / max_speed, 0.3, 1.0)
 			if walk_tex != null:
-				if not f["using_walk"]:
+				if not bool(f["using_walk"]):
 					f["using_walk"] = true
 					_set_sprite_state(sp, mat, walk_tex, walk_frames)
 				var fps: float = (10.2 if walk_frames >= 6 else 8.0) * speed_ratio
@@ -204,7 +291,7 @@ func _update_followers(delta: float) -> void:
 			else:
 				sp.position.y = 0.70 + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
 		else:
-			if f["using_walk"]:
+			if bool(f["using_walk"]):
 				f["using_walk"] = false
 				_set_sprite_state(sp, mat, f["idle_tex"], 1)
 			sp.position.y = lerpf(sp.position.y, 0.70 + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))

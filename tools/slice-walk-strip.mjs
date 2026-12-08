@@ -18,13 +18,13 @@ if (!fs.existsSync(INPUT)) {
 const { data, info } = await sharp(INPUT).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const { width, height } = info;
 
-// Flood-fill remove outer white background across the whole sheet
+// 1. Flood-fill remove outer white background across the whole sheet
 const visited = new Uint8Array(width * height);
 const queue = [];
 const isBg = (idx) => {
   const r = data[idx * 4], g = data[idx * 4 + 1], b = data[idx * 4 + 2];
   const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
-  return r > 232 && g > 232 && b > 232 && (maxC - minC) < 22;
+  return r > 230 && g > 230 && b > 230 && (maxC - minC) < 24;
 };
 
 for (let x = 0; x < width; x++) queue.push(x, (height - 1) * width + x);
@@ -59,7 +59,7 @@ function findSpans(counts, minLen) {
   return spans;
 }
 
-// 1. Find vertical row spans
+// 2. Find vertical row spans
 const rowOpaque = new Uint32Array(height);
 for (let y = 0; y < height; y++) {
   for (let x = 0; x < width; x++) {
@@ -72,7 +72,7 @@ if (rowSpans.length !== ROWS) {
   process.exit(1);
 }
 
-// 2. For each row, find horizontal column spans
+// 3. For each row, find horizontal column spans
 const boxes = [];
 for (const [ry0, ry1] of rowSpans) {
   const colOpaque = new Uint32Array(width);
@@ -91,7 +91,8 @@ for (const [ry0, ry1] of rowSpans) {
   }
 }
 
-// 3. Pack all frames bottom-aligned into a single horizontal strip (CELL * N x CELL)
+// 4. Clear enclosed pure-white background pockets inside each character (e.g. between staff, arm, skirt & boot)
+// Restrict to lower 68% of sprite height so eye/crystal highlights in the upper region stay intact
 const CELL = 128;
 const composites = [];
 
@@ -103,6 +104,20 @@ for (let i = 0; i < boxes.length; i++) {
   for (let y = 0; y < ch; y++) {
     data.copy(cropBuf, y * cw * 4, ((y0 + y) * width + x0) * 4, ((y0 + y) * width + x0 + cw) * 4);
   }
+
+  const minClearY = Math.floor(ch * 0.34);
+  for (let y = minClearY; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const idx = (y * cw + x) * 4;
+      if (cropBuf[idx + 3] === 0) continue;
+      const r = cropBuf[idx], g = cropBuf[idx + 1], b = cropBuf[idx + 2];
+      const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+      if (r > 236 && g > 236 && b > 236 && (maxC - minC) < 16) {
+        cropBuf[idx + 3] = 0;
+      }
+    }
+  }
+
   const frameBuf = await sharp(cropBuf, { raw: { width: cw, height: ch, channels: 4 } })
     .trim()
     .resize({ width: 112, height: 116, fit: 'inside', kernel: sharp.kernel.nearest })

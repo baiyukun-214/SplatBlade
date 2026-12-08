@@ -1,0 +1,19 @@
+{
+  "id": "prologue_ambush",
+  "title": "序章 · 桥头伏击",
+  "chronicle": [],
+  "dialogue": [
+    {
+      "speaker": "暗铁队长",
+      "portrait": "",
+      "side": "left",
+      "text": "站住！奉王庭密令，桥上那名携带星光灯的少女，立刻交出来！"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "text": "果然冲着米娅来的……莱拉，掩护侧翼！米娅，退到我身后！"
+    }
+  ]
+}

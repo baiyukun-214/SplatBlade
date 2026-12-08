@@ -1,7 +1,11 @@
-[gd_scene load_steps=72 format=3]
+[gd_scene load_steps=76 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="22_shadow_shader"]
+[ext_resource type="Script" path="res://scripts/AstralRelicSpin.gd" id="23_relic_spin"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="24_story_mgr"]
+[ext_resource type="Script" path="res://scripts/BridgeTacticsManager.gd" id="25_tactics_mgr"]
+[ext_resource type="Script" path="res://scripts/BridgeDioramaBuilder.gd" id="26_diorama"]
 [ext_resource type="Shader" path="res://shaders/hd2d_water.gdshader" id="2_water_shader"]
 [ext_resource type="Shader" path="res://shaders/hd2d_foliage.gdshader" id="3_foliage_shader"]
 [ext_resource type="Shader" path="res://shaders/hd2d_title_logo_glint.gdshader" id="4_glint_shader"]
@@ -209,8 +213,8 @@ radial_segments = 8
 size = Vector3(14.0, 5.5, 3.0)
 
 [sub_resource type="TorusMesh" id="Mesh_astral_arc"]
-inner_radius = 5.2
-outer_radius = 5.6
+inner_radius = 7.4
+outer_radius = 7.9
 
 [sub_resource type="StyleBoxFlat" id="Style_menu_panel"]
 content_margin_left = 28.0
@@ -336,6 +340,7 @@ process_material = SubResource("PartMat_stardust")
 draw_pass_1 = SubResource("Mesh_stardust_quad")
 
 [node name="Environment3D" type="Node3D" parent="."]
+script = ExtResource("26_diorama")
 
 [node name="BridgeDeck" type="MeshInstance3D" parent="Environment3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4, 0)
@@ -531,9 +536,10 @@ mesh = SubResource("Mesh_spire_side")
 surface_material_override/0 = SubResource("Mat_distant_castle")
 
 [node name="AstralRelicArc" type="MeshInstance3D" parent="Environment3D/DistantCapital"]
-transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 0, 8.2, -4.0)
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 0, 10.6, -4.0)
 mesh = SubResource("Mesh_astral_arc")
 surface_material_override/0 = SubResource("Mat_astral_arc")
+script = ExtResource("23_relic_spin")
 
 [node name="Foliage" type="Node3D" parent="Environment3D"]
 
@@ -735,10 +741,25 @@ shaded = true
 alpha_cut = 1
 texture_filter = 0
 
+[node name="BridgeTacticsManager" type="Node3D" parent="."]
+script = ExtResource("25_tactics_mgr")
+camera_rig_path = NodePath("../CameraRig")
+hero_controller_path = NodePath("../Party/HeroAsh")
+hero_lyra_path = NodePath("../Party/HeroLyra")
+hero_mia_path = NodePath("../Party/HeroMia")
+story_manager_path = NodePath("../StoryDialogueManager")
+font_resource = ExtResource("9_font")
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("24_story_mgr")
+font_resource = ExtResource("9_font")
+
 [node name="TitleOverlay" type="CanvasLayer" parent="."]
 script = ExtResource("8_title_script")
 camera_rig_path = NodePath("../CameraRig")
 hero_controller_path = NodePath("../Party/HeroAsh")
+party_root_path = NodePath("../Party")
+story_manager_path = NodePath("../StoryDialogueManager")
 
 [node name="TitleRoot" type="Control" parent="TitleOverlay"]
 texture_filter = 2
@@ -867,4 +888,4 @@ theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.07, 0.88)
 theme_override_constants/outline_size = 2
 theme_override_fonts/font = ExtResource("9_font")
 theme_override_font_sizes/font_size = 18
-text = "◆ 序章 · 护送米娅穿过黄昏边境石桥（WASD 移动 · T 切战术机位 · F12 截屏）"
+text = "◆ 序章 · 向西走向桥头哨站触发伏击战（或按 B 立刻开战 · T 切机位 · F12 截屏）"

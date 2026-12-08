@@ -5,17 +5,26 @@ uniform sampler2D sprite_tex : source_color, filter_nearest, repeat_disable;
 uniform float frame_count = 1.0;
 uniform float current_frame = 0.0;
 uniform vec3 rim_color : source_color = vec3(1.0, 0.78, 0.44);
-uniform float rim_strength = 0.42;
-uniform float normal_bend = 0.28;
+uniform float rim_strength = 0.48;
+uniform float normal_bend = 0.34;
+uniform float tilt_follow = 0.72;
+uniform float hit_flash = 0.0;
 
 void vertex() {
-	// Y-axis cylindrical billboard preserving node scale
-	mat4 modified_model_view = VIEW_MATRIX * mat4(
-		INV_VIEW_MATRIX[0],
-		vec4(0.0, 1.0, 0.0, 0.0),
-		vec4(INV_VIEW_MATRIX[2].x, 0.0, INV_VIEW_MATRIX[2].z, 0.0),
+	// Tilted HD-2D billboard (Triangle Strategy style): tracks camera yaw & tilts cleanly toward elevated camera
+	vec3 cam_right = normalize(INV_VIEW_MATRIX[0].xyz);
+	vec3 cam_up = normalize(INV_VIEW_MATRIX[1].xyz);
+	vec3 tilted_up = normalize(mix(vec3(0.0, 1.0, 0.0), cam_up, tilt_follow));
+	vec3 tilted_fwd = normalize(cross(cam_right, tilted_up));
+	tilted_up = normalize(cross(tilted_fwd, cam_right));
+
+	mat4 basis_mat = mat4(
+		vec4(cam_right, 0.0),
+		vec4(tilted_up, 0.0),
+		vec4(tilted_fwd, 0.0),
 		MODEL_MATRIX[3]
 	);
+	mat4 modified_model_view = VIEW_MATRIX * basis_mat;
 	modified_model_view[0] *= length(MODEL_MATRIX[0].xyz);
 	modified_model_view[1] *= length(MODEL_MATRIX[1].xyz);
 	modified_model_view[2] *= length(MODEL_MATRIX[2].xyz);
@@ -28,27 +37,35 @@ void fragment() {
 		discard;
 	}
 
-	// Local UV within the active animation frame (0..1)
 	float local_u = fract(UV.x * max(frame_count, 1.0));
 	float local_v = UV.y;
 
-	// Soft cylindrical view-space normal wrap so sunset & lantern lights wrap smoothly
+	// Cylindrical view-space normal bending for 3D volumetric shading
 	vec2 centered = vec2((local_u - 0.5) * 2.0, (0.5 - local_v) * 2.0);
-	vec3 bent_normal = normalize(vec3(centered.x * normal_bend, centered.y * (normal_bend * 0.6), 1.0));
-	NORMAL = normalize(mix(NORMAL, bent_normal, 0.45));
+	vec3 bent_normal = normalize(vec3(centered.x * normal_bend, centered.y * (normal_bend * 0.65), 1.0));
+	NORMAL = normalize(mix(NORMAL, bent_normal, 0.52));
 
-	// Delicate golden sunset rim light along the upper-right silhouette edge
+	// Subtle grounding AO gradient (feet slightly shaded into stone, head/shoulders slightly lifted)
+	float vertical_ao = mix(1.06, 0.84, smoothstep(0.25, 0.98, local_v));
+	vec3 base_col = tex.rgb * vertical_ao;
+
+	// Sunlit upper-edge rim highlight
 	vec2 tex_size = vec2(textureSize(sprite_tex, 0));
 	vec2 px = vec2(1.0) / max(tex_size, vec2(1.0));
-	float a_up = texture(sprite_tex, UV + vec2(0.0, -px.y * 1.5)).a;
-	float a_right = texture(sprite_tex, UV + vec2(px.x * 1.5, 0.0)).a;
-	float edge_mask = clamp((1.0 - a_up) * 0.72 + (1.0 - a_right) * 0.60, 0.0, 1.0);
-	float top_bias = smoothstep(0.90, 0.14, local_v);
+	float a_up = texture(sprite_tex, UV + vec2(0.0, -px.y * 1.6)).a;
+	float a_right = texture(sprite_tex, UV + vec2(px.x * 1.6, 0.0)).a;
+	float a_left = texture(sprite_tex, UV + vec2(-px.x * 1.6, 0.0)).a;
+	float edge_mask = clamp((1.0 - a_up) * 0.78 + (1.0 - a_right) * 0.62 + (1.0 - a_left) * 0.25, 0.0, 1.0);
+	float top_bias = smoothstep(0.92, 0.12, local_v);
 
-	ALBEDO = tex.rgb;
-	ROUGHNESS = 0.76;
-	SPECULAR = 0.22;
-	EMISSION = rim_color * edge_mask * top_bias * rim_strength;
+	vec3 final_albedo = mix(base_col, vec3(1.0, 0.98, 0.92), clamp(hit_flash, 0.0, 1.0));
+	vec3 rim_em = rim_color * edge_mask * top_bias * rim_strength;
+	vec3 flash_em = vec3(1.0, 0.95, 0.85) * clamp(hit_flash, 0.0, 1.0) * 1.4;
+
+	ALBEDO = final_albedo;
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.28;
+	EMISSION = rim_em + flash_em;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

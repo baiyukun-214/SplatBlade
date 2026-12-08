@@ -2,6 +2,8 @@ extends CanvasLayer
 
 @export var camera_rig_path: NodePath
 @export var hero_controller_path: NodePath
+@export var party_root_path: NodePath
+@export var story_manager_path: NodePath
 
 @onready var title_panel: Control = $TitleRoot
 @onready var explore_hud: Control = $ExploreHud
@@ -11,31 +13,65 @@ extends CanvasLayer
 
 var _camera_rig: Hd2dCameraRig
 var _hero: Hd2dHeroController
+var _party_root: Node3D
+var _story_mgr: StoryDialogueManager
 
 func _ready() -> void:
 	_camera_rig = get_node_or_null(camera_rig_path) as Hd2dCameraRig
 	_hero = get_node_or_null(hero_controller_path) as Hd2dHeroController
+	_party_root = get_node_or_null(party_root_path) as Node3D
+	_story_mgr = get_node_or_null(story_manager_path) as StoryDialogueManager
+
 	explore_hud.visible = false
+	# Keep the bridge mysterious & uninhabited during the Title Screen panorama
+	if _party_root != null:
+		_party_root.visible = false
+
 	btn_new_game.grab_focus()
-	btn_new_game.pressed.connect(_start_seamless_adventure)
-	btn_continue.pressed.connect(_start_seamless_adventure)
+	btn_new_game.pressed.connect(_start_new_expedition)
+	btn_continue.pressed.connect(_continue_directly)
 	btn_quit.pressed.connect(func(): get_tree().quit())
 
-func _start_seamless_adventure() -> void:
+	if _story_mgr != null:
+		_story_mgr.sequence_finished.connect(_on_prologue_finished)
+
+func _start_new_expedition() -> void:
 	btn_new_game.disabled = true
 	btn_continue.disabled = true
-	# Seamless one-shot push-in from Title Panorama to Explore Camera
+	var tw := create_tween()
+	tw.tween_property(title_panel, "modulate:a", 0.0, 0.75).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		title_panel.visible = false
+		if _party_root != null:
+			_party_root.visible = true
+		if _camera_rig != null:
+			_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
+		if _story_mgr != null:
+			_story_mgr.start_story("res://data/story/prologue_bridge.json")
+		else:
+			_on_prologue_finished()
+	)
+
+func _continue_directly() -> void:
+	btn_new_game.disabled = true
+	btn_continue.disabled = true
+	if _party_root != null:
+		_party_root.visible = true
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
 	var tw := create_tween()
-	tw.tween_property(title_panel, "modulate:a", 0.0, 0.85).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(title_panel, "modulate:a", 0.0, 0.75).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
 		title_panel.visible = false
-		explore_hud.visible = true
-		explore_hud.modulate.a = 0.0
-		if _hero != null:
-			_hero.input_enabled = true
+		_on_prologue_finished()
 	)
+
+func _on_prologue_finished() -> void:
+	explore_hud.visible = true
+	explore_hud.modulate.a = 0.0
+	if _hero != null:
+		_hero.input_enabled = true
+	var tw := create_tween()
 	tw.tween_property(explore_hud, "modulate:a", 1.0, 0.55)
 
 func _unhandled_input(event: InputEvent) -> void:
