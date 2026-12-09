@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdnpbx8qn8aqg"
-path="res://.godot/imported/boss_kain_attack.png-58ff5918a4cffa9dc79d23241187e9bb.ctex"
+uid="uid://do3o3bkoilmxr"
+path="res://.godot/imported/enemy_iron_heavy.png-b3e76b28e6d44d6c94d74c739954844e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/boss_kain_attack.png"
-dest_files=["res://.godot/imported/boss_kain_attack.png-58ff5918a4cffa9dc79d23241187e9bb.ctex"]
+source_file="res://assets/sprites/enemy_iron_heavy.png"
+dest_files=["res://.godot/imported/enemy_iron_heavy.png-b3e76b28e6d44d6c94d74c739954844e.ctex"]
 
 [params]
 

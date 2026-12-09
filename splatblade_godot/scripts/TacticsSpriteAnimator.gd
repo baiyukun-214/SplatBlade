@@ -34,6 +34,11 @@ var _original_hframes: int
 var _original_frame: int
 var _original_flip: bool
 var _original_pixel_size: float
+var _original_rot_z: float = 0.0
+var _use_procedural_action: bool = false
+var _proc_cast: bool = false
+var _proc_frame: int = 0
+var _facing_sign: float = 1.0
 
 func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> void:
 	_sprite = sprite
@@ -43,26 +48,31 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_original_frame = sprite.frame
 	_original_flip = sprite.flip_h
 	_original_pixel_size = sprite.pixel_size
+	_original_rot_z = sprite.rotation_degrees.z
 	_base_y = sprite.position.y
 	_base_scale = sprite.scale
 	_height = sprite.pixel_size * _original_texture.get_height() if _original_texture != null else 1.45
 	_facing = initial_facing.normalized()
-	_idle_time = randf() * 4.0
+	_idle_time = randf() * 6.28
 
 	var prefix: String = "res://assets/sprites/" + asset_stem
 	_idle = _load_texture(prefix + ".png")
 	var is_hd_base: bool = (_idle != null and _idle.get_height() >= 256)
-	_combat_idle = _filter_hd(_load_texture(prefix + "_combat_idle.png"), is_hd_base)
-	_directional = _filter_hd(_load_texture(prefix + "_4dir.png"), is_hd_base)
-	_walk = _filter_hd(_load_texture(prefix + "_walk.png"), is_hd_base)
-	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base)
-	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base)
-	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base)
+	# Preserve canonical 80x80 Octopath-style proportions for heroes, Kain & upgraded enemies
+	var block_legacy_chibi: bool = (_idle != null and _idle.get_height() <= 96 and (asset_stem == "hero_ash" or asset_stem == "hero_lyra" or asset_stem == "hero_mia" or asset_stem == "boss_kain" or asset_stem == "enemy_iron_heavy" or asset_stem == "enemy_astral_crossbow" or asset_stem == "enemy_raider"))
+	_combat_idle = _filter_hd(_load_texture(prefix + "_combat_idle.png"), is_hd_base, block_legacy_chibi)
+	_directional = _filter_hd(_load_texture(prefix + "_4dir.png"), is_hd_base, block_legacy_chibi)
+	_walk = _filter_hd(_load_texture(prefix + "_walk.png"), is_hd_base, block_legacy_chibi)
+	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base, block_legacy_chibi)
+	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base, block_legacy_chibi)
+	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base, block_legacy_chibi)
 	play_idle()
 
 func play_idle() -> void:
 	_pose = Pose.IDLE
 	_auto_action = false
+	_use_procedural_action = false
+	_sprite.rotation_degrees.z = _original_rot_z
 	# Prioritize dedicated combat stance -> Frame 0 of attack/cast sheet (weapon drawn & ready!) -> 4dir/idle
 	if _combat_idle != null:
 		_set_sheet(_combat_idle, _frame_count(_combat_idle))
@@ -79,10 +89,12 @@ func play_idle() -> void:
 func play_walk(direction: Vector3) -> void:
 	_face(direction)
 	_auto_action = false
+	_use_procedural_action = false
 	_pose = Pose.WALK
 	_walk_time = 0.0
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
+	_sprite.rotation_degrees.z = _original_rot_z
 	if _walk != null:
 		_set_sheet(_walk, _frame_count(_walk))
 	else:
@@ -95,12 +107,19 @@ func play_action(direction: Vector3, cast: bool) -> int:
 	_auto_action = false
 	# Fall back to _cast if _attack is absent (so Lyra & Mia also animate on basic attacks!)
 	var sheet: Texture2D = _cast if (cast and _cast != null) else (_attack if _attack != null else _cast)
-	if sheet == null:
-		play_idle()
-		return 0
 	_pose = Pose.ACTION
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
+	if sheet == null:
+		# Procedural HD-2D combat action (windup -> explosive strike/cast -> recovery) for crisp 1-frame Octopath sprites
+		_use_procedural_action = true
+		_proc_cast = cast
+		_proc_frame = 0
+		_set_sheet(_idle if _idle != null else _original_texture, 1)
+		_update_view(_sprite.get_viewport().get_camera_3d())
+		_apply_procedural_action_pose(0)
+		return 6
+	_use_procedural_action = false
 	var frames: int = _frame_count(sheet)
 	_set_sheet(sheet, frames)
 	_update_view(_sprite.get_viewport().get_camera_3d())
@@ -117,10 +136,55 @@ func play_action_auto(direction: Vector3, cast: bool, fps: float = CAST_FPS) -> 
 
 func set_action_frame(index: int) -> void:
 	if _pose == Pose.ACTION:
-		_set_frame(clampi(index, 0, _sprite.hframes - 1))
+		if _use_procedural_action:
+			_proc_frame = clampi(index, 0, 5)
+			_apply_procedural_action_pose(_proc_frame)
+		else:
+			_set_frame(clampi(index, 0, _sprite.hframes - 1))
+
+func _apply_procedural_action_pose(f: int) -> void:
+	# _facing_sign = +1 when facing right on screen, -1 when facing left
+	var fwd: float = -_facing_sign
+	if _proc_cast:
+		match f:
+			0, 1:
+				_sprite.scale = Vector3(_base_scale.x * 0.94, _base_scale.y * 1.08, _base_scale.z)
+				_sprite.position.y = _base_y + 0.06
+				_sprite.rotation_degrees.z = -fwd * 4.0
+			2, 3:
+				_sprite.scale = Vector3(_base_scale.x * 1.08, _base_scale.y * 1.14, _base_scale.z)
+				_sprite.position.y = _base_y + 0.16
+				_sprite.rotation_degrees.z = fwd * 7.5
+			_:
+				_sprite.scale = Vector3(_base_scale.x * 1.02, _base_scale.y * 0.98, _base_scale.z)
+				_sprite.position.y = _base_y + 0.04
+				_sprite.rotation_degrees.z = fwd * 3.0
+	else:
+		match f:
+			0:
+				_sprite.scale = Vector3(_base_scale.x * 0.92, _base_scale.y * 1.06, _base_scale.z)
+				_sprite.position.y = _base_y + 0.03
+				_sprite.rotation_degrees.z = -fwd * 8.5
+			1:
+				_sprite.scale = Vector3(_base_scale.x * 0.88, _base_scale.y * 1.10, _base_scale.z)
+				_sprite.position.y = _base_y + 0.06
+				_sprite.rotation_degrees.z = -fwd * 12.0
+			2, 3:
+				_sprite.scale = Vector3(_base_scale.x * 1.20, _base_scale.y * 0.86, _base_scale.z)
+				_sprite.position.y = _base_y - 0.05
+				_sprite.rotation_degrees.z = fwd * 14.5
+			4:
+				_sprite.scale = Vector3(_base_scale.x * 1.08, _base_scale.y * 0.94, _base_scale.z)
+				_sprite.position.y = _base_y - 0.02
+				_sprite.rotation_degrees.z = fwd * 8.0
+			_:
+				_sprite.scale = _base_scale
+				_sprite.position.y = _base_y
+				_sprite.rotation_degrees.z = fwd * 3.5
 
 func play_hurt(duration: float = 0.28) -> void:
 	_auto_action = false
+	_use_procedural_action = false
 	_hurt_timer = duration
 	if _hurt != null:
 		_set_sheet(_hurt, _frame_count(_hurt))
@@ -131,40 +195,63 @@ func play_hurt(duration: float = 0.28) -> void:
 func update(delta: float, camera: Camera3D) -> void:
 	if _hurt_timer > 0.0:
 		_hurt_timer = maxf(0.0, _hurt_timer - delta)
+		var hurt_ratio: float = clampf(_hurt_timer / 0.28, 0.0, 1.0)
 		if _hurt != null and _sprite.hframes > 1:
-			var frac: float = 1.0 - (_hurt_timer / 0.28)
+			var frac: float = 1.0 - hurt_ratio
 			_set_frame(clampi(floori(frac * float(_sprite.hframes)), 0, _sprite.hframes - 1))
-		elif _material != null:
-			_material.set_shader_parameter(&"hit_flash", clampf(_hurt_timer / 0.28, 0.0, 1.0) * 0.85)
+		else:
+			if _material != null:
+				_material.set_shader_parameter(&"hit_flash", hurt_ratio * 0.85)
+			# Crisp knockback stagger tilt & recoil squash
+			var recoil: float = sin(hurt_ratio * PI)
+			_sprite.rotation_degrees.z = _facing_sign * recoil * 15.0
+			_sprite.scale = Vector3(_base_scale.x * (1.0 - recoil * 0.12), _base_scale.y * (1.0 + recoil * 0.10), _base_scale.z)
 		if _hurt_timer <= 0.0:
 			if _material != null:
 				_material.set_shader_parameter(&"hit_flash", 0.0)
+			_sprite.rotation_degrees.z = _original_rot_z
 			play_idle()
 		_update_view(camera)
 		return
 	if _pose == Pose.ACTION and _auto_action:
 		_auto_action_time += delta
-		var idx: int = mini(floori(_auto_action_time * _auto_action_fps), _sprite.hframes - 1)
-		_set_frame(idx)
+		if _use_procedural_action:
+			var pidx: int = mini(floori(_auto_action_time * _auto_action_fps), 5)
+			_apply_procedural_action_pose(pidx)
+		else:
+			var idx: int = mini(floori(_auto_action_time * _auto_action_fps), _sprite.hframes - 1)
+			_set_frame(idx)
 	elif _pose == Pose.WALK:
 		_walk_time += delta
 		if _walk != null:
 			_set_frame(floori(_walk_time * WALK_FPS) % _sprite.hframes)
 		else:
-			var hop: float = absf(sin(_walk_time * 13.0))
-			_sprite.position.y = _base_y + hop * 0.085
-			_sprite.scale = Vector3(_base_scale.x * (1.0 - hop * 0.04), _base_scale.y * (1.0 + hop * 0.05), _base_scale.z)
+			var hop: float = absf(sin(_walk_time * 14.0))
+			var stride_tilt: float = -_facing_sign * (5.5 + sin(_walk_time * 14.0) * 3.5)
+			_sprite.position.y = _base_y + hop * 0.11
+			_sprite.scale = Vector3(_base_scale.x * (1.0 - hop * 0.05), _base_scale.y * (1.0 + hop * 0.07), _base_scale.z)
+			_sprite.rotation_degrees.z = stride_tilt
 	elif _pose == Pose.IDLE:
 		_idle_time += delta
-		var breath: float = sin(_idle_time * 4.4)
-		_sprite.scale = Vector3(_base_scale.x * (1.0 - breath * 0.028), _base_scale.y * (1.0 + breath * 0.032), _base_scale.z)
-		_sprite.position.y = _base_y + breath * 0.018
+		if _combat_idle == null and _attack == null and _cast == null:
+			# Lively JRPG combat-ready stance: lowered ready crouch, forward combat lean, rhythmic battle bounce
+			var bounce: float = sin(_idle_time * 5.6)
+			var ready_squat: float = 0.5 + 0.5 * bounce
+			_sprite.scale = Vector3(_base_scale.x * (1.03 - ready_squat * 0.055), _base_scale.y * (0.955 + ready_squat * 0.065), _base_scale.z)
+			_sprite.position.y = _base_y - 0.025 + ready_squat * 0.048
+			_sprite.rotation_degrees.z = -_facing_sign * (3.8 + bounce * 2.2)
+		else:
+			var breath: float = sin(_idle_time * 4.4)
+			_sprite.scale = Vector3(_base_scale.x * (1.0 - breath * 0.028), _base_scale.y * (1.0 + breath * 0.032), _base_scale.z)
+			_sprite.position.y = _base_y + breath * 0.018
 	_update_view(camera)
 
 func restore_exploration() -> void:
 	_auto_action = false
+	_use_procedural_action = false
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
+	_sprite.rotation_degrees.z = _original_rot_z
 	_set_sheet(_original_texture, _original_hframes)
 	_set_frame(_original_frame)
 	_sprite.flip_h = _original_flip
@@ -181,6 +268,7 @@ func _update_view(camera: Camera3D) -> void:
 	var basis: Basis = camera.global_transform.basis
 	var right: Vector3 = Vector3(basis.x.x, 0.0, basis.x.z).normalized()
 	var flip: bool = _facing.dot(right) < 0.0
+	_facing_sign = -1.0 if flip else 1.0
 	if _pose == Pose.IDLE and _combat_idle == null and _attack == null and _cast == null and _directional != null:
 		var towards: Vector3 = Vector3(basis.z.x, 0.0, basis.z.z).normalized()
 		var front: float = _facing.dot(towards)
@@ -223,9 +311,11 @@ static func _load_texture(path: String) -> Texture2D:
 static func _frame_count(sheet: Texture2D) -> int:
 	return maxi(1, roundi(float(sheet.get_width()) / float(sheet.get_height())))
 
-static func _filter_hd(tex: Texture2D, is_hd_base: bool) -> Texture2D:
+static func _filter_hd(tex: Texture2D, is_hd_base: bool, block_legacy_chibi: bool = false) -> Texture2D:
 	if tex == null:
 		return null
 	if is_hd_base and tex.get_height() < 256:
+		return null
+	if block_legacy_chibi and tex.get_height() > 96:
 		return null
 	return tex

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkxb5vdqh03pk"
-path="res://.godot/imported/boss_kain_walk.png-54eb96ba15d4ee874b4834e5ae480f69.ctex"
+uid="uid://d2qdns1xk2wdd"
+path="res://.godot/imported/enemy_iron_heavy_walk.png-9ad933fe6c60892a69bea8ab21c7c8d8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/boss_kain_walk.png"
-dest_files=["res://.godot/imported/boss_kain_walk.png-54eb96ba15d4ee874b4834e5ae480f69.ctex"]
+source_file="res://assets/sprites/enemy_iron_heavy_walk.png"
+dest_files=["res://.godot/imported/enemy_iron_heavy_walk.png-9ad933fe6c60892a69bea8ab21c7c8d8.ctex"]
 
 [params]
 

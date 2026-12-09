@@ -29,12 +29,12 @@
 
 [sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
 dof_blur_far_enabled = true
-dof_blur_far_distance = 24.0
-dof_blur_far_transition = 10.0
+dof_blur_far_distance = 36.0
+dof_blur_far_transition = 12.0
 dof_blur_near_enabled = true
-dof_blur_near_distance = 8.0
-dof_blur_near_transition = 4.5
-dof_blur_amount = 0.12
+dof_blur_near_distance = 7.5
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.06
 
 [sub_resource type="StandardMaterial3D" id="Mat_cobble"]
 albedo_texture = ExtResource("10_cobble_a")
@@ -47,24 +47,30 @@ uv1_triplanar = true
 texture_filter = 0
 
 [sub_resource type="StandardMaterial3D" id="Mat_stone_wall"]
+albedo_color = Color(0.56, 0.58, 0.62, 1)
 albedo_texture = ExtResource("13_wall_a")
+roughness = 0.88
 roughness_texture = ExtResource("15_wall_r")
+metallic_specular = 0.2
 normal_enabled = true
-normal_scale = 1.25
+normal_scale = 0.9
 normal_texture = ExtResource("14_wall_n")
 uv1_scale = Vector3(0.42, 0.42, 0.42)
 uv1_triplanar = true
-texture_filter = 0
+texture_filter = 3
 
 [sub_resource type="StandardMaterial3D" id="Mat_grass_bank"]
+albedo_color = Color(0.40, 0.46, 0.38, 1)
 albedo_texture = ExtResource("16_grass_a")
+roughness = 0.94
 roughness_texture = ExtResource("18_grass_r")
+metallic_specular = 0.15
 normal_enabled = true
-normal_scale = 1.0
+normal_scale = 0.8
 normal_texture = ExtResource("17_grass_n")
 uv1_scale = Vector3(0.32, 0.32, 0.32)
 uv1_triplanar = true
-texture_filter = 0
+texture_filter = 3
 
 [sub_resource type="StandardMaterial3D" id="Mat_wood"]
 albedo_texture = ExtResource("19_wood_a")
@@ -140,9 +146,9 @@ size = Vector3(2.2, 4.4, 6.0)
 size = Vector3(4.2, 1.1, 5.4)
 
 [sub_resource type="PlaneMesh" id="Mesh_river"]
-size = Vector2(90.0, 72.0)
-subdivide_width = 56
-subdivide_depth = 56
+size = Vector2(148.0, 112.0)
+subdivide_width = 72
+subdivide_depth = 72
 
 [sub_resource type="BoxMesh" id="Mesh_bank"]
 size = Vector3(20.0, 3.2, 32.0)
@@ -308,23 +314,29 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
-light_color = Color(1.0, 0.75, 0.48, 1)
-light_energy = 2.25
+light_color = Color(1.0, 0.88, 0.74, 1)
+light_energy = 1.08
 shadow_enabled = true
-shadow_bias = 0.04
-shadow_normal_bias = 1.2
+shadow_bias = 0.035
+shadow_normal_bias = 1.1
 directional_shadow_mode = 2
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 86.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
-light_color = Color(0.46, 0.58, 0.88, 1)
-light_energy = 0.55
+light_color = Color(0.54, 0.62, 0.78, 1)
+light_energy = 0.78
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("5_cam_script")
 target_path = NodePath("../Party/HeroAsh")
+explore_distance = 12.2
+explore_pitch_deg = 17.5
+explore_look_height = 1.35
+explore_dof_far_min = 36.0
+tactics_distance = 15.2
+tactics_pitch_deg = 28.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
@@ -888,4 +900,4 @@ theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.07, 0.88)
 theme_override_constants/outline_size = 2
 theme_override_fonts/font = ExtResource("9_font")
 theme_override_font_sizes/font_size = 18
-text = "◆ 序章 · 向西查看石栏边倒地的守桥卫兵，杀出边境石桥"
+text = "◆ 序章 · 沿边境石桥向西突围，警惕倒地的守卫与王庭追兵"

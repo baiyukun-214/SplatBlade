@@ -24,8 +24,15 @@ var _battle_completed: bool = false
 var _guard_event_done: bool = false
 var _resonance_event_done: bool = false
 var _story_event_busy: bool = false
+var _kain_ult_hit_spoken: bool = false
+var _kain_forced_ult_done: bool = false
 var _guard_marker: Node3D
 var _resonance_marker: Node3D
+var _story_emblems: Array[Dictionary] = []
+var _emblem_tex_cache: Dictionary = {}
+var _spark_tex: Texture2D
+var _beam_fade_tex: Texture2D
+var _boss_flash_rect: ColorRect
 var _camera_rig: Hd2dCameraRig
 var _hero_ash: Hd2dHeroController
 var _hero_lyra: Node3D
@@ -44,6 +51,10 @@ var _active_skill_mode: String = "attack"
 var _has_moved: bool = false
 var _tutorial_step: int = 1
 var _indicator_time: float = 0.0
+var _kain_aura_light: OmniLight3D
+var _kain_aura_ring_mat: StandardMaterial3D
+var _kain_aura_shroud_mat: StandardMaterial3D
+var _kain_aura_ring: MeshInstance3D
 
 var _grid_root: Node3D
 var _enemy_root: Node3D
@@ -139,7 +150,7 @@ func _ready() -> void:
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 	_shadow_shader = load("res://shaders/hd2d_contact_shadow.gdshader") as Shader
 
-	for id: String in ["ash", "lyra", "mia"]:
+	for id: String in ["ash", "lyra", "mia", "kain"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
@@ -524,6 +535,13 @@ func _build_tactics_ui() -> void:
 	ult_vbox.add_child(_ult_title_lbl)
 	ult_vbox.add_child(_ult_quote_lbl)
 
+	# Fullscreen Crimson / White Flash overlay for Kain's Ultimate & Defeat Transition
+	_boss_flash_rect = ColorRect.new()
+	_boss_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_flash_rect.color = Color(0.95, 0.14, 0.18, 0.0)
+	_boss_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_layer.add_child(_boss_flash_rect)
+
 func _make_panel_style(bg: Color, border: Color) -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = bg
@@ -590,24 +608,25 @@ func _is_in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.x < GRID_W and c.y >= 0 and c.y < GRID_H
 
 func _build_bridge_story_markers() -> void:
-	# Grounded Route A HD-2D props instead of glowing neon cylinders
-	_guard_marker = _make_grounded_story_marker(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.82, 0.44, 0.96), "[!] 倒地的守桥卫兵", true)
+	# Unified Red Iron Town style: 48x48 pixel diamond emblem + top-fading soft light beacon + crisp nameplate
+	_guard_marker = _make_grounded_story_marker(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.84, 0.38, 1.0), "main_quest", "！", "【主线】倒地的守桥卫兵", true)
 	add_child(_guard_marker)
-	_resonance_marker = _make_grounded_story_marker(Vector3(-4.0, 0.0, 0.0), Color(0.68, 0.92, 1.0, 0.96), "[✦] 圣骸紫雷共鸣", false)
+	_resonance_marker = _make_grounded_story_marker(Vector3(-4.0, 0.0, 0.0), Color(0.56, 0.88, 1.0, 1.0), "side_avail", "✦", "【异动】圣骸紫雷共鸣", false)
 	add_child(_resonance_marker)
 
-func _make_grounded_story_marker(pos: Vector3, col: Color, caption: String, is_guard: bool) -> Node3D:
-	var root := Node3D.new()
+func _make_grounded_story_marker(pos: Vector3, col: Color, emblem_kind: String, glyph: String, caption: String, is_guard: bool) -> Node3D:
+	var root: Node3D = Node3D.new()
 	root.position = pos
+
 	if is_guard:
-		# Fallen pixel guard sprite resting on the stone bridge
-		var sp := Sprite3D.new()
+		# Fallen pixel guard sprite + subtle ground contact halo
+		var sp: Sprite3D = Sprite3D.new()
 		var tex_path: String = "res://assets/sprites/npc_guard.png" if ResourceLoader.exists("res://assets/sprites/npc_guard.png") else "res://assets/sprites/enemy_raider.png"
 		if ResourceLoader.exists(tex_path):
 			var tex: Texture2D = load(tex_path) as Texture2D
 			sp.texture = tex
 			sp.pixel_size = 1.38 / float(maxi(tex.get_height(), 64))
-		sp.position = Vector3(0.0, 0.36, 0.0)
+		sp.position = Vector3(0.0, 0.34, 0.0)
 		sp.rotation_degrees = Vector3(0.0, 0.0, -68.0)
 		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		sp.shaded = true
@@ -616,48 +635,68 @@ func _make_grounded_story_marker(pos: Vector3, col: Color, caption: String, is_g
 		sp.modulate = Color(0.84, 0.80, 0.78, 1.0)
 		root.add_child(sp)
 	else:
-		# Delicate floating starlight crystal mote + subtle ground halo
-		var orb := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.14
-		sm.height = 0.28
-		var omat := StandardMaterial3D.new()
-		omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		omat.albedo_color = col
-		omat.emission_enabled = true
-		omat.emission = col
-		omat.emission_energy_multiplier = 1.9
-		sm.material = omat
-		orb.mesh = sm
-		orb.position = Vector3(0.0, 0.58, 0.0)
-		root.add_child(orb)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.34
-	tm.outer_radius = 0.42
-	ring.mesh = tm
-	ring.scale = Vector3(1.0, 0.18, 1.0)
-	ring.position = Vector3(0.0, 0.05, 0.0)
-	var rmat := StandardMaterial3D.new()
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.albedo_color = Color(col.r, col.g, col.b, 0.48)
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	ring.material_override = rmat
-	root.add_child(ring)
-	var glight := OmniLight3D.new()
+		# Rising starlight stardust motes instead of glowing smooth 3D sphere
+		_add_story_stardust(root, col, 14, Vector3(0.0, 0.25, 0.0))
+
+	# Soft floor glow shimmer disc + vertical top-fading additive light beacon
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(0.88, 0.88)
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_texture = _get_spark_tex()
+	dmat.albedo_color = Color(col.r, col.g, col.b, 0.28)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.material = dmat
+	disc.mesh = pm
+	disc.position = Vector3(0.0, 0.03, 0.0)
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
+
+	var col_mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = 0.22
+	cm.bottom_radius = 0.34
+	cm.height = 2.35
+	cm.radial_segments = 16
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var bmat: StandardMaterial3D = StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.albedo_texture = _get_beam_fade_tex()
+	bmat.albedo_color = Color(col.r, col.g, col.b, 0.34)
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cm.material = bmat
+	col_mi.mesh = cm
+	col_mi.position = Vector3(0.0, 1.18, 0.0)
+	col_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(col_mi)
+
+	var glight: OmniLight3D = OmniLight3D.new()
 	glight.position = Vector3(0.0, 0.65, 0.0)
 	glight.light_color = col
-	glight.light_energy = 1.1
+	glight.light_energy = 1.05
 	glight.omni_range = 3.2
 	root.add_child(glight)
-	var lbl := Label3D.new()
+
+	# 48x48 pixel diamond emblem badge above interaction point
+	var emb: Node3D = _build_emblem_badge(emblem_kind, glyph, col, 44, 0.0138)
+	var emb_y: float = 1.88 if is_guard else 1.76
+	emb.position = Vector3(0.0, emb_y, 0.0)
+	root.add_child(emb)
+	_story_emblems.append({"node": emb, "base_y": emb_y, "beam_mat": bmat, "col": col, "phase": randf() * 6.0})
+
+	var lbl: Label3D = Label3D.new()
 	lbl.text = caption
-	lbl.font_size = 30
-	lbl.outline_size = 8
+	lbl.font_size = 28
+	lbl.outline_size = 9
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	lbl.modulate = col
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 1.38, 0.0)
+	lbl.position = Vector3(0.0, emb_y - 0.50, 0.0)
 	root.add_child(lbl)
 	return root
 
@@ -681,7 +720,18 @@ func _trigger_bridge_story_beat(json_path: String, marker: Node3D, next_hint: St
 	_story_event_busy = false
 
 func _process(delta: float) -> void:
+	_indicator_time += delta
 	if state == BattleState.INACTIVE:
+		for se: Dictionary in _story_emblems:
+			var sn: Node3D = se["node"] as Node3D
+			var bmat: StandardMaterial3D = se["beam_mat"] as StandardMaterial3D
+			var scol: Color = se["col"] as Color
+			var ph: float = float(se["phase"])
+			if sn != null and sn.is_visible_in_tree():
+				sn.position.y = float(se["base_y"]) + sin(_indicator_time * 3.8 + ph) * 0.075
+				sn.scale = Vector3.ONE * (1.0 + sin(_indicator_time * 3.2 + ph) * 0.05)
+			if bmat != null:
+				bmat.albedo_color = Color(scol.r, scol.g, scol.b, 0.28 + sin(_indicator_time * 3.0 + ph) * 0.09)
 		if _hero_ash != null and _hero_ash.input_enabled and not _story_event_busy:
 			var hx: float = _hero_ash.global_position.x
 			if not _guard_event_done and hx < -1.8:
@@ -715,6 +765,18 @@ func _process(delta: float) -> void:
 			_active_ring.scale = Vector3(pulse, 0.25, pulse)
 			_active_pointer.position.y = 2.12 + sin(_indicator_time * 6.0) * 0.14
 			_active_pointer.rotation.y = _indicator_time * 2.8
+
+	# Gentle breathing pulse on Captain Kain's crimson-gold boss sword-aura
+	if _kain_aura_light != null and is_instance_valid(_kain_aura_light):
+		var boss_pulse: float = 0.5 + 0.5 * sin(_indicator_time * 3.1)
+		_kain_aura_light.light_energy = 1.45 + boss_pulse * 0.55
+		if _kain_aura_ring_mat != null:
+			_kain_aura_ring_mat.albedo_color = Color(1.0, 0.36, 0.22, 0.36 + boss_pulse * 0.20)
+		if _kain_aura_shroud_mat != null:
+			_kain_aura_shroud_mat.albedo_color = Color(1.0, 0.32, 0.20, 0.15 + boss_pulse * 0.09)
+		if _kain_aura_ring != null and is_instance_valid(_kain_aura_ring):
+			var aura_s: float = 0.96 + boss_pulse * 0.09
+			_kain_aura_ring.scale = Vector3(aura_s, 1.0, aura_s)
 
 	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
 		_update_mouse_hover(get_viewport().get_mouse_position())
@@ -756,8 +818,14 @@ func start_bridge_ambush() -> void:
 		return
 	var bgm: Node = get_node_or_null("/root/BgmManager")
 	if bgm != null and bgm.has_method("play_track"):
-		bgm.call("play_track", "battle")
+		bgm.call("play_track", "boss")
 	state = BattleState.ANIMATING
+	_kain_ult_hit_spoken = false
+	_kain_forced_ult_done = false
+	if _guard_marker != null:
+		_guard_marker.visible = false
+	if _resonance_marker != null:
+		_resonance_marker.visible = false
 	if _hero_ash != null:
 		_hero_ash.input_enabled = false
 		_hero_ash.in_tactics = true
@@ -765,17 +833,25 @@ func start_bridge_ambush() -> void:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 
 	_units.clear()
+	_kain_aura_light = null
+	_kain_aura_ring_mat = null
+	_kain_aura_shroud_mat = null
+	_kain_aura_ring = null
 	for child: Node in _enemy_root.get_children():
 		child.queue_free()
 
-	# Heroes start with 3 SP so Ultimate Skills (3 SP) can be experienced right away in prologue
+	# Heroes start with 3 SP so Ultimate Skills (3 SP) can take down vanguard guards in rounds 1-2
 	_add_unit("ash", "艾什", "碎星剑士", "player", _hero_ash, Vector2i(8, 2), GameState.get_hero_max_hp("ash"), 3, 4, 1, GameState.get_hero_atk("ash"), "碎星斩(击退)", 1, GameState.get_hero_atk("ash") + 8, true, false, "星陨断空斩", "以碎星之名——斩断前路！")
 	_add_unit("lyra", "莱拉", "元素术师", "player", _hero_lyra, Vector2i(9, 1), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 14, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
 	_add_unit("mia", "米娅", "星光咏者", "player", _hero_mia, Vector2i(10, 2), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 30 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
-	_spawn_enemy("raider_1", "星蚀矛兵·甲", Vector2i(2, 1), 42, 13)
-	_spawn_enemy("raider_2", "星蚀矛兵·乙", Vector2i(3, 2), 42, 13)
-	_spawn_enemy("raider_3", "暗铁队长", Vector2i(1, 2), 56, 16)
+	# 6-Unit Royal Starhunter Elite Formation on the western bridgehead (x = 0..4)
+	_spawn_enemy("heavy_1", "暗铁重卫·甲", "暗铁重卫", Vector2i(4, 1), 78, 16, 3, 1, "enemy_iron_heavy", "盾矛压制", 1, 20)
+	_spawn_enemy("heavy_2", "暗铁重卫·乙", "暗铁重卫", Vector2i(4, 2), 78, 16, 3, 1, "enemy_iron_heavy", "盾矛压制", 1, 20)
+	_spawn_enemy("captain", "暗铁队长", "王庭暗铁队长", Vector2i(2, 2), 92, 19, 3, 1, "enemy_raider", "暗铁裂斩", 1, 24)
+	_spawn_enemy("xbow_1", "星枢弩手·北", "星枢弩手", Vector2i(1, 0), 58, 15, 3, 3, "enemy_astral_crossbow", "星枢贯射", 3, 19)
+	_spawn_enemy("xbow_2", "星枢弩手·南", "星枢弩手", Vector2i(1, 3), 58, 15, 3, 3, "enemy_astral_crossbow", "星枢贯射", 3, 19)
+	_spawn_enemy("kain", "猎星队长 凯恩", "王庭猎星队长", Vector2i(0, 1), 420, 28, 4, 2, "boss_kain", "星蚀断刺", 2, 34, "★ 猎星断罪斩", "星钥不属于叛徒——在这道绯红余烬下跪伏吧！")
 
 	_grid_root.visible = true
 	_turn_idx = 0
@@ -789,20 +865,22 @@ func start_bridge_ambush() -> void:
 	_hud_root.visible = true
 	_tutorial_panel.visible = true
 	_sfx.play_ui_confirm()
-	_show_banner("◆  桥 头 伏 击 战  ◆", 1.25)
-	await get_tree().create_timer(1.3).timeout
+	_show_banner("◆  王 庭 猎 星 队 合 围  ◆", 1.35)
+	await get_tree().create_timer(1.4).timeout
 	_start_next_turn()
 
-func _add_unit(id: String, uname: String, role: String, team: String, node: Node3D, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "") -> void:
+func _add_unit(id: String, uname: String, role: String, team: String, node: Node3D, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "", sprite_stem: String = "") -> void:
 	var animator: TacticsSpriteAnimator
 	if node != null:
 		node.global_position = _grid_to_world(cell)
 		var sprite: Sprite3D = node.get_node_or_null("Sprite3D") as Sprite3D
 		if sprite != null:
-			var stem: String = "hero_" + id if team == "player" else "enemy_raider"
+			var resolved_stem: String = sprite_stem
+			if resolved_stem == "":
+				resolved_stem = ("hero_" + id) if team == "player" else "enemy_raider"
 			var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
-			animator = TacticsSpriteAnimator.new(sprite, stem, facing)
-	var hp_bar: Node3D = _attach_hp_bar(node, team == "player")
+			animator = TacticsSpriteAnimator.new(sprite, resolved_stem, facing)
+	var hp_bar: Node3D = _attach_hp_bar(node, team == "player", id == "kain")
 	_units.append({
 		"id": id,
 		"name": uname,
@@ -814,6 +892,7 @@ func _add_unit(id: String, uname: String, role: String, team: String, node: Node
 		"cell": cell,
 		"hp": hp,
 		"max_hp": hp,
+		"locked_min_hp": int(float(hp) * 0.35) if id == "kain" else 0,
 		"sp": sp,
 		"max_sp": 4,
 		"move": move_r,
@@ -829,15 +908,16 @@ func _add_unit(id: String, uname: String, role: String, team: String, node: Node
 		"alive": true,
 	})
 
-func _spawn_enemy(id: String, uname: String, cell: Vector2i, hp: int, dmg: int) -> void:
+func _spawn_enemy(id: String, uname: String, role_name: String, cell: Vector2i, hp: int, dmg: int, move_r: int = 3, atk_r: int = 1, sprite_stem: String = "enemy_raider", sk_name: String = "暗矛突刺", sk_r: int = 1, sk_pow: int = 18, ult_name: String = "", ult_quote: String = "") -> void:
 	var root: Node3D = Node3D.new()
 	root.name = id
 	_enemy_root.add_child(root)
 	root.global_position = _grid_to_world(cell)
 
+	var is_boss: bool = (id == "kain")
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_mesh: PlaneMesh = PlaneMesh.new()
-	sh_mesh.size = Vector2(1.05, 0.72)
+	sh_mesh.size = Vector2(1.25, 0.85) if is_boss else Vector2(1.05, 0.72)
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_mesh.material = sh_mat
@@ -848,31 +928,133 @@ func _spawn_enemy(id: String, uname: String, cell: Vector2i, hp: int, dmg: int) 
 
 	var sp: Sprite3D = Sprite3D.new()
 	sp.name = "Sprite3D"
-	sp.position = Vector3(0.0, 0.74, 0.0)
+	sp.position = Vector3(0.0, 0.84 if is_boss else 0.74, 0.0)
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp.shaded = true
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var tex_path: String = "res://assets/sprites/" + sprite_stem + ".png"
 	var tex: Texture2D = null
-	if ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
+	if ResourceLoader.exists(tex_path):
+		tex = load(tex_path) as Texture2D
+	elif ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
 		tex = load("res://assets/sprites/enemy_raider.png") as Texture2D
-	elif ResourceLoader.exists("res://assets/sprites/hero_ash.png"):
-		tex = load("res://assets/sprites/hero_ash.png") as Texture2D
 	if tex != null:
 		sp.texture = tex
-		sp.pixel_size = 1.52 / float(maxi(tex.get_height(), 64))
+		var target_h: float = 1.72 if is_boss else (1.58 if id == "captain" else 1.50)
+		sp.pixel_size = target_h / float(maxi(tex.get_height(), 64))
 		if _volume_shader != null:
 			var mat: ShaderMaterial = ShaderMaterial.new()
 			mat.shader = _volume_shader
 			mat.set_shader_parameter("sprite_tex", tex)
 			mat.set_shader_parameter("frame_count", 1.0)
-			mat.set_shader_parameter("rim_color", Vector3(0.95, 0.28, 0.42))
-			mat.set_shader_parameter("rim_strength", 0.55)
+			mat.set_shader_parameter("rim_color", Vector3(1.0, 0.38, 0.22) if is_boss else Vector3(0.75, 0.34, 0.46))
+			mat.set_shader_parameter("rim_strength", 0.78 if is_boss else 0.24)
 			sp.material_override = mat
 	root.add_child(sp)
+	if is_boss:
+		_attach_kain_boss_aura(root)
 
-	_add_unit(id, uname, "王庭暗铁卫", "enemy", root, cell, hp, 0, 3, 1, dmg, "暗矛突刺", 1, dmg + 4, false, false)
+	_add_unit(id, uname, role_name, "enemy", root, cell, hp, 0, move_r, atk_r, dmg, sk_name, sk_r, sk_pow, false, false, ult_name, ult_quote, sprite_stem)
+
+func _attach_kain_boss_aura(root: Node3D) -> void:
+	# 1. Ground crimson-gold aura halo (moves with Kain during dashes)
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(1.75, 1.75)
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_texture = _get_spark_tex()
+	dmat.albedo_color = Color(1.0, 0.36, 0.22, 0.44)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.material = dmat
+	disc.mesh = pm
+	disc.position = Vector3(0.0, 0.045, 0.0)
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
+	_kain_aura_ring = disc
+	_kain_aura_ring_mat = dmat
+
+	# Crisp inner crimson-gold swordmaster ring
+	var inner_ring: MeshInstance3D = MeshInstance3D.new()
+	var torus: TorusMesh = TorusMesh.new()
+	torus.inner_radius = 0.58
+	torus.outer_radius = 0.66
+	torus.rings = 28
+	torus.ring_segments = 10
+	inner_ring.mesh = torus
+	inner_ring.scale = Vector3(1.0, 0.20, 1.0)
+	inner_ring.position = Vector3(0.0, 0.06, 0.0)
+	inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1.0, 0.52, 0.24, 0.72)
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	inner_ring.material_override = rmat
+	root.add_child(inner_ring)
+
+	# 2. Subtle top-fading vertical crimson-amber sword-aura shroud
+	var shroud: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = 0.40
+	cm.bottom_radius = 0.64
+	cm.height = 1.95
+	cm.radial_segments = 20
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	smat.albedo_texture = _get_beam_fade_tex()
+	smat.albedo_color = Color(1.0, 0.32, 0.20, 0.20)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cm.material = smat
+	shroud.mesh = cm
+	shroud.position = Vector3(0.0, 0.98, 0.0)
+	shroud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(shroud)
+	_kain_aura_shroud_mat = smat
+
+	# 3. Rising crimson-gold sword-aura embers around armor & greatsword
+	var pt: GPUParticles3D = GPUParticles3D.new()
+	pt.position = Vector3(0.0, 0.38, 0.0)
+	pt.amount = 18
+	pt.lifetime = 1.45
+	var ppm: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	ppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	ppm.emission_sphere_radius = 0.48
+	ppm.direction = Vector3(0.0, 1.0, 0.0)
+	ppm.spread = 18.0
+	ppm.initial_velocity_min = 0.45
+	ppm.initial_velocity_max = 0.95
+	ppm.gravity = Vector3(0.0, 0.16, 0.0)
+	pt.process_material = ppm
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2(0.085, 0.085)
+	var pmat: StandardMaterial3D = StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.albedo_texture = _get_spark_tex()
+	pmat.albedo_color = Color(1.0, 0.50, 0.24, 0.92)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	qm.material = pmat
+	pt.draw_pass_1 = qm
+	root.add_child(pt)
+
+	# 4. Dynamic crimson-gold OmniLight3D illuminating surrounding cobblestones
+	var aura_light: OmniLight3D = OmniLight3D.new()
+	aura_light.position = Vector3(0.0, 0.85, 0.18)
+	aura_light.light_color = Color(1.0, 0.40, 0.24)
+	aura_light.light_energy = 1.65
+	aura_light.omni_range = 4.2
+	root.add_child(aura_light)
+	_kain_aura_light = aura_light
 
 func _start_next_turn() -> void:
 	if _check_battle_end():
@@ -930,7 +1112,12 @@ func _start_next_turn() -> void:
 	else:
 		state = BattleState.ENEMY_TURN
 		_set_commands_enabled(false)
-		_run_enemy_ai()
+		if str(_active_unit["id"]) == "kain" and _round_num >= 3 and not _kain_forced_ult_done:
+			_kain_forced_ult_done = true
+			await _execute_kain_ultimate(_active_unit, true)
+			_start_next_turn()
+		else:
+			_run_enemy_ai()
 
 func _update_tutorial_hint() -> void:
 	if not _tutorial_panel.visible:
@@ -989,7 +1176,8 @@ func _refresh_turn_bar() -> void:
 		icon.custom_minimum_size = Vector2(46, 46) if is_cur else Vector2(36, 36)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var pkey: String = str(u["id"]) if is_hero else "enemy"
+		var uid_i: String = str(u["id"])
+		var pkey: String = uid_i if _portraits.has(uid_i) else "enemy"
 		icon.texture = _portraits.get(pkey, null) as Texture2D
 		hbox.add_child(icon)
 
@@ -1014,7 +1202,8 @@ func _refresh_unit_card() -> void:
 	_unit_sp_lbl.text = str(sp_val) + "/" + str(_active_unit["max_sp"])
 
 	_unit_stats_lbl.text = "移动 " + str(_active_unit["move"]) + "  ·  射程 " + str(_active_unit["atk_range"]) + "  ·  攻击 " + str(_active_unit["atk_dmg"])
-	_unit_portrait.texture = _portraits.get(uid if is_hero else "enemy", null) as Texture2D
+	var pkey_c: String = uid if _portraits.has(uid) else "enemy"
+	_unit_portrait.texture = _portraits.get(pkey_c, null) as Texture2D
 
 	_btn_skill.text = "  " + str(_active_unit["skill_name"]) + " (2 SP)"
 	var sk_key: String = uid + "_skill"
@@ -1249,9 +1438,25 @@ func _move_unit_smooth(u: Dictionary, dest: Vector2i) -> void:
 
 func _play_ultimate_cutin(caster: Dictionary) -> void:
 	var uid: String = str(caster["id"])
-	_ult_portrait.texture = _portraits.get(uid, null) as Texture2D
+	_ult_portrait.texture = _portraits.get(uid, _portraits.get("enemy", null)) as Texture2D
 	_ult_title_lbl.text = str(caster.get("ult_name", "终极奥义"))
 	_ult_quote_lbl.text = "「" + str(caster.get("ult_quote", "")) + "」"
+
+	var band_style: StyleBoxFlat = _ult_band.get_theme_stylebox("panel") as StyleBoxFlat
+	if uid == "kain":
+		_ult_tag_lbl.text = "★  王 庭 猎 星 奥 义  ·  STARHUNTER JUDGMENT  ★"
+		_ult_tag_lbl.add_theme_color_override("font_color", Color(1.0, 0.56, 0.50, 0.98))
+		_ult_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32, 1.0))
+		if band_style != null:
+			band_style.bg_color = Color(0.14, 0.04, 0.06, 0.96)
+			band_style.border_color = Color(1.0, 0.34, 0.28, 0.98)
+	else:
+		_ult_tag_lbl.text = "★  终 极 奥 义  ·  ASTRAL BURST  ★"
+		_ult_tag_lbl.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.95))
+		_ult_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.48, 1.0))
+		if band_style != null:
+			band_style.bg_color = Color(0.07, 0.06, 0.14, 0.96)
+			band_style.border_color = Color(1.0, 0.84, 0.42, 0.98)
 
 	_ult_overlay.visible = true
 	_ult_backdrop.color.a = 0.0
@@ -1399,26 +1604,123 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 	if _camera_rig != null:
 		_camera_rig.clear_action_focus()
 
-func _deal_ultimate_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, knockback: bool) -> void:
+func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, from_ultimate: bool, knockback: bool, use_skill: bool) -> void:
 	var victim: Node3D = target["node"]
 	var hit_pos: Vector3 = victim.global_position
-	_vfx.play_hit_impact(hit_pos)
-	_flash_hit(victim, direction)
-	target["hp"] = maxi(0, int(target["hp"]) - power)
+	var uid: String = str(target["id"])
+	var min_hp: int = int(target.get("locked_min_hp", 0))
+	var old_hp: int = int(target["hp"])
+	var next_hp: int = maxi(min_hp, old_hp - power)
+	var actual_dmg: int = maxi(0, old_hp - next_hp)
+	target["hp"] = next_hp
 	_update_hp_bar(target)
-	_spawn_floating_text(hit_pos + Vector3.UP * 1.75, "★ -" + str(power) + "!", Color(1.0, 0.90, 0.34))
-	if int(target["hp"]) == 0:
+
+	var float_col: Color = Color(1.0, 0.90, 0.34) if from_ultimate else (Color(1.0, 0.86, 0.36) if use_skill else Color(1.0, 0.42, 0.34))
+	var prefix_txt: String = "★ -" if from_ultimate else "-"
+	var suffix_txt: String = "!" if (from_ultimate or use_skill) else ""
+	_spawn_floating_text(hit_pos + Vector3.UP * 1.70, prefix_txt + str(actual_dmg) + suffix_txt, float_col)
+
+	if uid == "kain" and next_hp <= min_hp and (from_ultimate or use_skill) and not _kain_ult_hit_spoken:
+		_kain_ult_hit_spoken = true
+		_spawn_floating_text(hit_pos + Vector3.UP * 2.25, "「雕虫小技，连星钥的皮毛都未触及！」", Color(1.0, 0.46, 0.40))
+		_show_banner("猎星队长 凯恩：「雕虫小技，连星钥的皮毛都未触及！」", 1.85, true)
+
+	if next_hp == 0:
 		target["alive"] = false
 		var defeat: Tween = create_tween()
-		defeat.tween_property(victim, "scale", Vector3.ONE * 0.01, 0.22)
-		defeat.tween_callback(victim.hide)
-	elif knockback:
+		if str(target["team"]) == "player":
+			# Hero falls down cleanly on bridge instead of vanishing
+			var sp_hero: Sprite3D = victim.get_node_or_null("Sprite3D") as Sprite3D
+			if sp_hero != null:
+				defeat.tween_property(sp_hero, "rotation_degrees:z", -74.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				defeat.parallel().tween_property(sp_hero, "position:y", 0.34, 0.28)
+		else:
+			defeat.tween_property(victim, "scale", Vector3.ONE * 0.01, 0.22)
+			defeat.tween_callback(victim.hide)
+	elif knockback and uid != "kain":
 		var offset: Vector2i = target["cell"] - attacker["cell"]
 		var dest: Vector2i = target["cell"] + offset.sign()
 		if _is_in_bounds(dest) and _get_unit_at(dest).is_empty():
 			target["cell"] = dest
 			var push: Tween = create_tween()
 			push.tween_property(victim, "global_position", _grid_to_world(dest), 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+func _deal_ultimate_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, knockback: bool) -> void:
+	var victim: Node3D = target["node"]
+	var hit_pos: Vector3 = victim.global_position
+	_vfx.play_hit_impact(hit_pos)
+	_flash_hit(victim, direction)
+	_apply_unit_damage(attacker, target, direction, power, true, knockback, true)
+
+func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
+	caster["sp"] = 0
+	_refresh_unit_card()
+	await _play_ultimate_cutin(caster)
+
+	var actor: Node3D = caster["node"]
+	var origin: Vector3 = actor.global_position
+	var animator: TacticsSpriteAnimator = caster["animator"]
+	var heroes: Array[Dictionary] = []
+	var avg_pos: Vector3 = Vector3.ZERO
+	for u: Dictionary in _units:
+		if bool(u["alive"]) and str(u["team"]) == "player":
+			heroes.append(u)
+			avg_pos += (u["node"] as Node3D).global_position
+	if heroes.is_empty():
+		return
+	avg_pos /= float(heroes.size())
+	var charge_dir: Vector3 = origin.direction_to(avg_pos)
+	if _camera_rig != null:
+		_camera_rig.focus_action(avg_pos + Vector3.UP * 0.85)
+
+	var dash_pos: Vector3 = avg_pos - charge_dir * 1.4
+	if animator != null:
+		animator.play_action(charge_dir, false)
+	var dash_tw: Tween = create_tween()
+	dash_tw.tween_property(actor, "global_position", dash_pos, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	await dash_tw.finished
+
+	if animator != null:
+		animator.set_action_frame(3)
+	_sfx.play_slash()
+	_sfx.play_boom()
+
+	# Fullscreen crimson sword-aura flash + heavy shake (kept translucent so cleave VFX stays razor-sharp)
+	if _boss_flash_rect != null:
+		_boss_flash_rect.color = Color(0.92, 0.14, 0.18, 0.34)
+		var f_tw: Tween = create_tween()
+		f_tw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _camera_rig != null:
+		_camera_rig.shake(0.82, 0.58)
+
+	for h: Dictionary in heroes:
+		var hnode: Node3D = h["node"] as Node3D
+		var hp_pos: Vector3 = hnode.global_position
+		_vfx.play_boss_cleave(hp_pos)
+		_flash_hit(hnode, charge_dir)
+		var dmg: int = 38
+		if scripted_finish:
+			var hid: String = str(h["id"])
+			if hid == "ash":
+				dmg = int(h["hp"]) + 24
+			else:
+				var keep_hp: int = clampi(int(float(h["max_hp"]) * 0.14), 8, 18)
+				dmg = maxi(18, int(h["hp"]) - keep_hp)
+		_apply_unit_damage(caster, h, charge_dir, dmg, true, false, true)
+
+	_prior_time_scale = Engine.time_scale
+	_holding_impact = true
+	Engine.time_scale = 0.0
+	await get_tree().create_timer(ULT_HITSTOP_SECONDS * 1.35, true, false, true).timeout
+	_release_hitstop()
+
+	var back_tw: Tween = create_tween()
+	back_tw.tween_property(actor, "global_position", origin, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back_tw.finished
+	if animator != null:
+		animator.play_idle()
+	if _camera_rig != null:
+		_camera_rig.clear_action_focus()
 
 func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) -> void:
 	var actor: Node3D = attacker["node"]
@@ -1509,21 +1811,7 @@ func _apply_strike(attacker: Dictionary, target: Dictionary, origin: Vector3, di
 	_flash_hit(victim, direction)
 	if _camera_rig != null:
 		_camera_rig.shake(shake, 0.24)
-	target["hp"] = maxi(0, int(target["hp"]) - power)
-	_update_hp_bar(target)
-	_spawn_floating_text(hit_pos + Vector3.UP * 1.65, "-" + str(power) + ("!" if use_skill else ""), Color(1.0, 0.86, 0.36) if use_skill else Color(1.0, 0.42, 0.34))
-	if int(target["hp"]) == 0:
-		target["alive"] = false
-		var defeat: Tween = create_tween()
-		defeat.tween_property(victim, "scale", Vector3.ONE * 0.01, 0.20)
-		defeat.tween_callback(victim.hide)
-	elif use_skill and bool(attacker["knockback"]):
-		var offset: Vector2i = target["cell"] - attacker["cell"]
-		var dest: Vector2i = target["cell"] + offset.sign()
-		if _is_in_bounds(dest) and _get_unit_at(dest).is_empty():
-			target["cell"] = dest
-			var push: Tween = create_tween()
-			push.tween_property(victim, "global_position", _grid_to_world(dest), 0.16).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	_apply_unit_damage(attacker, target, direction, power, false, use_skill and bool(attacker["knockback"]), use_skill)
 
 func _release_hitstop() -> void:
 	if _holding_impact:
@@ -1551,6 +1839,121 @@ func _spawn_floating_text(world_pos: Vector3, txt: String, col: Color) -> void:
 	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.68)
 	tw.tween_callback(func(): lbl.queue_free())
 
+# === Shared Red Iron Town Pixel Emblem & Top-Fading Light Beacon Helpers ===
+
+func _get_emblem_tex(kind: String) -> Texture2D:
+	if _emblem_tex_cache.has(kind):
+		return _emblem_tex_cache[kind] as Texture2D
+	var fill_c: Color = Color(0.38, 0.22, 0.05, 1.0)
+	var border_c: Color = Color(1.0, 0.88, 0.34, 1.0)
+	var glow_c: Color = Color(1.0, 0.78, 0.24, 1.0)
+	if kind == "side_avail":
+		fill_c = Color(0.08, 0.22, 0.44, 1.0)
+		border_c = Color(0.46, 0.90, 1.0, 1.0)
+		glow_c = Color(0.36, 0.82, 1.0, 1.0)
+	var sz: int = 48
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = 23.5
+	for py: int in range(sz):
+		for px: int in range(sz):
+			var md: float = absf(float(px) - half) + absf(float(py) - half)
+			var col: Color = Color(0.0, 0.0, 0.0, 0.0)
+			if md <= 13.5:
+				var grad: float = clampf(1.0 - (md / 13.5) * 0.42, 0.52, 1.05)
+				var top_lit: float = 1.12 if float(py) < half else 0.88
+				col = Color(minf(fill_c.r * grad * top_lit, 1.0), minf(fill_c.g * grad * top_lit, 1.0), minf(fill_c.b * grad * top_lit, 1.0), 0.96)
+			elif md <= 15.2:
+				col = Color(0.06, 0.05, 0.08, 1.0)
+			elif md <= 18.2:
+				var top_b: float = 1.10 if float(py) <= half else 0.78
+				col = Color(minf(border_c.r * top_b, 1.0), minf(border_c.g * top_b, 1.0), minf(border_c.b * top_b, 1.0), 1.0)
+			elif md <= 19.8:
+				col = Color(0.05, 0.04, 0.07, 0.92)
+			elif md <= 24.5:
+				var ga: float = clampf((24.5 - md) / 4.7, 0.0, 1.0)
+				col = Color(glow_c.r, glow_c.g, glow_c.b, pow(ga, 1.8) * 0.42)
+			img.set_pixel(px, py, col)
+	var tex: Texture2D = ImageTexture.create_from_image(img)
+	_emblem_tex_cache[kind] = tex
+	return tex
+
+func _build_emblem_badge(kind: String, glyph: String, glyph_col: Color, glyph_sz: int, px_sz: float) -> Node3D:
+	var holder: Node3D = Node3D.new()
+	var bg: Sprite3D = Sprite3D.new()
+	bg.texture = _get_emblem_tex(kind)
+	bg.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bg.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	bg.shaded = false
+	bg.pixel_size = px_sz
+	bg.render_priority = 1
+	holder.add_child(bg)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.text = glyph
+	lbl.font_size = glyph_sz
+	lbl.outline_size = 9
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
+	lbl.modulate = glyph_col
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.render_priority = 3
+	lbl.position = Vector3(0.0, 0.01, 0.02)
+	holder.add_child(lbl)
+	return holder
+
+func _get_spark_tex() -> Texture2D:
+	if _spark_tex != null:
+		return _spark_tex
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for py: int in range(16):
+		for px: int in range(16):
+			var d: float = absf(float(px) - 7.5) + absf(float(py) - 7.5)
+			var a: float = clampf(pow(maxf(0.0, 1.0 - d / 7.5), 1.6), 0.0, 1.0)
+			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+	_spark_tex = ImageTexture.create_from_image(img)
+	return _spark_tex
+
+func _get_beam_fade_tex() -> Texture2D:
+	if _beam_fade_tex != null:
+		return _beam_fade_tex
+	var img: Image = Image.create(4, 32, false, Image.FORMAT_RGBA8)
+	for py: int in range(32):
+		# uv.y = 0 at top -> alpha 0.0; bottom -> soft peak tapering at base
+		var fy: float = float(py) / 31.0
+		var alpha: float = clampf(pow(fy, 1.75) * smoothstep(0.0, 0.14, 1.0 - fy), 0.0, 1.0)
+		for px: int in range(4):
+			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, alpha))
+	_beam_fade_tex = ImageTexture.create_from_image(img)
+	return _beam_fade_tex
+
+func _add_story_stardust(parent: Node3D, col: Color, amount: int, origin: Vector3) -> GPUParticles3D:
+	var pt: GPUParticles3D = GPUParticles3D.new()
+	pt.position = origin
+	pt.amount = amount
+	pt.lifetime = 1.7
+	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.36
+	pm.direction = Vector3(0.0, 1.0, 0.0)
+	pm.spread = 16.0
+	pm.initial_velocity_min = 0.34
+	pm.initial_velocity_max = 0.72
+	pm.gravity = Vector3(0.0, 0.10, 0.0)
+	pt.process_material = pm
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2(0.09, 0.09)
+	var pmat: StandardMaterial3D = StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.albedo_texture = _get_spark_tex()
+	pmat.albedo_color = Color(col.r, col.g, col.b, 0.90)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	qm.material = pmat
+	pt.draw_pass_1 = qm
+	parent.add_child(pt)
+	return pt
+
 func _run_enemy_ai() -> void:
 	await get_tree().create_timer(0.48).timeout
 	var nearest: Dictionary = {}
@@ -1565,32 +1968,40 @@ func _run_enemy_ai() -> void:
 		_start_next_turn()
 		return
 
-	var reachable: Array[Vector2i] = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]))
-	var best_cell: Vector2i = _active_unit["cell"]
-	var best_cell_dist: int = best_dist
-	for c: Vector2i in reachable:
-		var d: int = absi(c.x - nearest["cell"].x) + absi(c.y - nearest["cell"].y)
-		if d < best_cell_dist:
-			best_cell_dist = d
-			best_cell = c
-	if best_cell != _active_unit["cell"]:
-		await _move_unit_smooth(_active_unit, best_cell)
+	var reach_rng: int = int(_active_unit["atk_range"])
+	if best_dist > reach_rng:
+		var reachable: Array[Vector2i] = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]))
+		var best_cell: Vector2i = _active_unit["cell"]
+		var best_cell_dist: int = best_dist
+		for c: Vector2i in reachable:
+			var d: int = absi(c.x - nearest["cell"].x) + absi(c.y - nearest["cell"].y)
+			if d < best_cell_dist:
+				best_cell_dist = d
+				best_cell = c
+		if best_cell != _active_unit["cell"]:
+			await _move_unit_smooth(_active_unit, best_cell)
 
 	var final_dist: int = absi(_active_unit["cell"].x - nearest["cell"].x) + absi(_active_unit["cell"].y - nearest["cell"].y)
-	if final_dist <= int(_active_unit["atk_range"]):
-		await _execute_action(_active_unit, nearest, false)
+	if final_dist <= reach_rng:
+		var use_sk: bool = (int(_active_unit["sp"]) >= 2 and str(_active_unit["id"]) == "kain")
+		await _execute_action(_active_unit, nearest, use_sk)
 	_start_next_turn()
 
 func _check_battle_end() -> bool:
 	var enemies_alive: int = 0
 	var heroes_alive: int = 0
+	var ash_down: bool = false
 	for u: Dictionary in _units:
-		if bool(u["alive"]):
-			if str(u["team"]) == "enemy":
+		if str(u["team"]) == "enemy":
+			if bool(u["alive"]):
 				enemies_alive += 1
-			else:
+		else:
+			if bool(u["alive"]) and int(u["hp"]) > 0:
 				heroes_alive += 1
-	if enemies_alive == 0:
+			elif str(u["id"]) == "ash":
+				ash_down = true
+
+	if ash_down or heroes_alive == 0 or enemies_alive == 0:
 		state = BattleState.VICTORY
 		_battle_completed = true
 		_active_indicator.visible = false
@@ -1598,22 +2009,22 @@ func _check_battle_end() -> bool:
 		_forecast_panel.visible = false
 		_tutorial_panel.visible = false
 		_set_commands_enabled(false)
-		GameState.flags["prologue_won"] = true
-		var lvs: Array[String] = GameState.grant_battle_rewards(120, 180, false)
-		var lv_note: String = ("  ·  升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
-		_sfx.play_victory()
-		_show_banner("◆ 战斗胜利 · +120 EXP · +180 星币" + lv_note + " ◆", 2.1)
+
+		# Dramatic defeat & white/crimson flash before mysterious rescue sequence
+		_sfx.play_boom()
+		if _camera_rig != null:
+			_camera_rig.shake(0.70, 0.50)
+		if _boss_flash_rect != null:
+			_boss_flash_rect.color = Color(1.0, 0.96, 0.92, 0.85)
+			var ftw: Tween = create_tween()
+			ftw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_show_banner("◆  剑 折 石 桥  ·  绝 境 降 临  ◆", 1.75)
 		_finish_battle_deferred(true)
-		return true
-	if heroes_alive == 0:
-		_active_indicator.visible = false
-		_show_banner("旅 团 撤 退 重 整", 1.6)
-		_finish_battle_deferred(false)
 		return true
 	return false
 
-func _finish_battle_deferred(won: bool) -> void:
-	await get_tree().create_timer(1.85).timeout
+func _finish_battle_deferred(trigger_aftermath: bool) -> void:
+	await get_tree().create_timer(1.65).timeout
 	_grid_root.visible = false
 	_hud_root.visible = false
 	_active_indicator.visible = false
@@ -1626,33 +2037,46 @@ func _finish_battle_deferred(won: bool) -> void:
 	var bgm: Node = get_node_or_null("/root/BgmManager")
 	if bgm != null and bgm.has_method("play_track"):
 		bgm.call("play_track", "title")
-	if won and _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_aftermath.json"):
-		_story_mgr.start_story("res://data/story/prologue_aftermath.json")
-		await _story_mgr.sequence_finished
-		_transition_to_red_iron_town()
-		return
-	state = BattleState.INACTIVE
+
 	for u: Dictionary in _units:
 		var animator: TacticsSpriteAnimator = u["animator"]
 		if animator != null and str(u["team"]) == "player":
 			animator.restore_exploration()
+		var sp_node: Node3D = u.get("node", null) as Node3D
+		if sp_node != null and str(u["team"]) == "player":
+			var spr: Sprite3D = sp_node.get_node_or_null("Sprite3D") as Sprite3D
+			if spr != null:
+				spr.rotation_degrees = Vector3.ZERO
+				spr.position.y = 0.72
+
+	if trigger_aftermath and _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_aftermath.json"):
+		_story_mgr.start_story("res://data/story/prologue_aftermath.json")
+		await _story_mgr.sequence_finished
+		GameState.flags["prologue_won"] = true
+		GameState.restore_full_party_status("逃离石桥·重整")
+		GameState.save_game()
+		_transition_to_red_iron_town()
+		return
+	state = BattleState.INACTIVE
 	if _hero_ash != null:
 		_hero_ash.in_tactics = false
 		_hero_ash.input_enabled = true
 
-func _attach_hp_bar(node: Node3D, is_player: bool) -> Node3D:
+func _attach_hp_bar(node: Node3D, is_player: bool, is_boss: bool = false) -> Node3D:
 	if node == null:
 		return null
 	var bar_root: Node3D = Node3D.new()
-	bar_root.position = Vector3(0.0, 1.56, 0.0)
+	bar_root.position = Vector3(0.0, 1.78 if is_boss else 1.56, 0.0)
 	node.add_child(bar_root)
+	var bw: float = 1.24 if is_boss else 0.84
+	var fw: float = bw - 0.06
 	var bg: MeshInstance3D = MeshInstance3D.new()
 	var bg_m: QuadMesh = QuadMesh.new()
-	bg_m.size = Vector2(0.84, 0.11)
+	bg_m.size = Vector2(bw, 0.14 if is_boss else 0.11)
 	var bg_mat: StandardMaterial3D = StandardMaterial3D.new()
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bg_mat.albedo_color = Color(0.06, 0.05, 0.09, 0.85)
+	bg_mat.albedo_color = Color(0.06, 0.05, 0.09, 0.88)
 	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bg_m.material = bg_mat
 	bg.mesh = bg_m
@@ -1660,15 +2084,16 @@ func _attach_hp_bar(node: Node3D, is_player: bool) -> Node3D:
 	var fill: MeshInstance3D = MeshInstance3D.new()
 	fill.name = "Fill"
 	var f_m: QuadMesh = QuadMesh.new()
-	f_m.size = Vector2(0.78, 0.065)
+	f_m.size = Vector2(fw, 0.09 if is_boss else 0.065)
 	var f_mat: StandardMaterial3D = StandardMaterial3D.new()
 	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	f_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	f_mat.albedo_color = Color(0.32, 0.90, 0.56, 1.0) if is_player else Color(0.95, 0.30, 0.28, 1.0)
+	f_mat.albedo_color = Color(0.32, 0.90, 0.56, 1.0) if is_player else (Color(0.96, 0.18, 0.24, 1.0) if is_boss else Color(0.95, 0.30, 0.28, 1.0))
 	f_m.material = f_mat
 	fill.mesh = f_m
 	fill.position = Vector3(0.0, 0.0, 0.01)
 	bar_root.add_child(fill)
+	bar_root.set_meta("half_w", fw * 0.5)
 	return bar_root
 
 func _update_hp_bar(u: Dictionary) -> void:
@@ -1678,8 +2103,9 @@ func _update_hp_bar(u: Dictionary) -> void:
 	var fill: MeshInstance3D = hb.get_node_or_null("Fill") as MeshInstance3D
 	if fill != null:
 		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
+		var hw: float = float(hb.get_meta("half_w", 0.39))
 		fill.scale.x = maxf(0.001, ratio)
-		fill.position.x = -0.39 * (1.0 - ratio)
+		fill.position.x = -hw * (1.0 - ratio)
 
 func _transition_to_red_iron_town() -> void:
 	if ResourceLoader.exists("res://scenes/world/act1_red_iron_town.tscn"):

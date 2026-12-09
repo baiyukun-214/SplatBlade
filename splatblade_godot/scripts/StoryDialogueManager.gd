@@ -290,20 +290,22 @@ func _build_ui() -> void:
 
 	_portrait_left = TextureRect.new()
 	_portrait_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_portrait_left.offset_left = 64
-	_portrait_left.offset_right = 504
-	_portrait_left.offset_top = -690
-	_portrait_left.offset_bottom = -280
+	_portrait_left.offset_left = 36
+	_portrait_left.offset_right = 676
+	_portrait_left.offset_top = -890
+	_portrait_left.offset_bottom = -250
+	_portrait_left.pivot_offset = Vector2(320.0, 640.0)
 	_portrait_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_dialogue_root.add_child(_portrait_left)
 
 	_portrait_right = TextureRect.new()
 	_portrait_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_portrait_right.offset_left = -504
-	_portrait_right.offset_right = -64
-	_portrait_right.offset_top = -690
-	_portrait_right.offset_bottom = -280
+	_portrait_right.offset_left = -676
+	_portrait_right.offset_right = -36
+	_portrait_right.offset_top = -890
+	_portrait_right.offset_bottom = -250
+	_portrait_right.pivot_offset = Vector2(320.0, 640.0)
 	_portrait_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait_right.flip_h = true
@@ -564,16 +566,21 @@ func _show_dialogue_line() -> void:
 	var pid: String = str(item.get("portrait", ""))
 	var side: String = str(item.get("side", "left"))
 	var tex: Texture2D = _portraits.get(pid, null)
+	var focus_tw := create_tween().set_parallel(true)
 	if side == "left":
 		if tex != null:
 			_portrait_left.texture = tex
 		_portrait_left.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_portrait_right.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_right.texture != null else Color(1, 1, 1, 0)
+		focus_tw.tween_property(_portrait_left, "scale", Vector2(1.04, 1.04), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_right, "scale", Vector2(0.95, 0.95), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		if tex != null:
 			_portrait_right.texture = tex
 		_portrait_right.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_portrait_left.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_left.texture != null else Color(1, 1, 1, 0)
+		focus_tw.tween_property(_portrait_right, "scale", Vector2(1.04, 1.04), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_left, "scale", Vector2(0.95, 0.95), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	_trigger_item_fx(item)
 

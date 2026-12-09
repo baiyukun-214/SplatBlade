@@ -749,7 +749,7 @@ func get_active_objective() -> String:
 		return "主线：随老铁匠巴尔多潜入红铁下层矿道（点右上角「传」前往）"
 	if bool(flags.get("prologue_won", false)):
 		return "主线：前往红铁镇大熔炉旁与老铁匠巴尔多交谈（也可探索镇上支线委托）。"
-	return "序章：沿边境石桥向西前进，击退王庭暗铁卫伏兵（按 B 可立即开战）。"
+	return "序章：沿边境石桥向西突围，应对王庭追兵（按 B 可立即开战）。"
 
 func get_scene_label(scene_path: String = "") -> String:
 	var target: String = scene_path if scene_path != "" else current_scene
