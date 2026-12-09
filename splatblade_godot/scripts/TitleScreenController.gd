@@ -35,8 +35,23 @@ var _parallax_3d: Vector2 = Vector2.ZERO
 var _test_parallax_locked: bool = false
 var _transitioning: bool = false
 
+# 移动端真机体感状态（静止不触发，仅在晃动超过防抖死区时激活 3D 视差）
+var _is_mobile: bool = false
+var _has_neutral_grav: bool = false
+var _neutral_grav: Vector3 = Vector3.ZERO
+var _filtered_grav: Vector3 = Vector3.ZERO
+var _prev_filtered_grav: Vector3 = Vector3.ZERO
+var _mobile_motion_hold: float = 0.0
+var _mobile_target_parallax: Vector2 = Vector2.ZERO
+
 const DEPTH_STRENGTH: float = 0.042
 const FOCUS_DEPTH: float = 0.52
+
+const MOBILE_GYRO_DEADZONE: float = 0.16
+const MOBILE_GRAV_DELTA_DEADZONE: float = 0.032
+const MOBILE_TILT_DEADZONE: float = 0.055
+const MOBILE_TILT_RANGE: float = 0.36
+const MOBILE_HOLD_SEC: float = 0.85
 
 var _menu_items: Array[Dictionary] = []
 var _selected_idx: int = 0
@@ -50,6 +65,7 @@ const COL_GOLD_LINE := Color(0.95, 0.79, 0.45, 0.92)
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_is_mobile = OS.has_feature("mobile") or OS.has_feature("ios") or OS.has_feature("android")
 
 	_sfx = SfxManager.new()
 	_sfx.name = "TitleSfx"
@@ -238,34 +254,94 @@ func _process(delta: float) -> void:
 	if _transitioning:
 		return
 
-	# 柔和呼吸微缩放 (基础缩放 1.06 彻底掩盖 3D 视差边缘采样，零黑边)
-	var breath_scale: float = 1.060 + 0.005 * sin(_time * 0.42)
+	# 手机真机静止时不附加额外呼吸缩放，PC 端保持极柔和呼吸感
+	var breath_scale: float = 1.060 if _is_mobile else (1.060 + 0.005 * sin(_time * 0.42))
 	_stage_pivot.scale = Vector2(breath_scale, breath_scale)
 	_stage_pivot.position = Vector2.ZERO
 
 	if not _test_parallax_locked:
-		var vp_size: Vector2 = get_viewport_rect().size
-		var m_pos: Vector2 = get_viewport().get_mouse_position()
-		var norm := Vector2.ZERO
-		if vp_size.x > 1.0 and vp_size.y > 1.0:
-			norm = Vector2(
-				clampf((m_pos.x / vp_size.x) - 0.5, -0.5, 0.5),
-				clampf((m_pos.y / vp_size.y) - 0.5, -0.5, 0.5)
+		if _is_mobile:
+			_step_mobile_motion_parallax(delta)
+		else:
+			var vp_size: Vector2 = get_viewport_rect().size
+			var m_pos: Vector2 = get_viewport().get_mouse_position()
+			var norm := Vector2.ZERO
+			if vp_size.x > 1.0 and vp_size.y > 1.0:
+				norm = Vector2(
+					clampf((m_pos.x / vp_size.x) - 0.5, -0.5, 0.5),
+					clampf((m_pos.y / vp_size.y) - 0.5, -0.5, 0.5)
+				)
+			# PC 端自动 3D 立体缓慢摇摆 + 鼠标精细视差微调
+			var auto_orbit := Vector2(sin(_time * 0.52) * 0.58, sin(_time * 0.34) * 0.28)
+			var mouse_part := Vector2(norm.x * 0.85, norm.y * 0.55)
+			var target_3d := Vector2(
+				clampf(auto_orbit.x + mouse_part.x, -1.0, 1.0),
+				clampf(auto_orbit.y + mouse_part.y, -1.0, 1.0)
 			)
-		# 自动 3D 立体缓慢摇摆 + 鼠标精细视差微调
-		var auto_orbit := Vector2(sin(_time * 0.52) * 0.58, sin(_time * 0.34) * 0.28)
-		var mouse_part := Vector2(norm.x * 0.85, norm.y * 0.55)
-		var target_3d := Vector2(
-			clampf(auto_orbit.x + mouse_part.x, -1.0, 1.0),
-			clampf(auto_orbit.y + mouse_part.y, -1.0, 1.0)
-		)
-		_parallax_3d = _parallax_3d.lerp(target_3d, 1.0 - exp(-5.0 * delta))
+			_parallax_3d = _parallax_3d.lerp(target_3d, 1.0 - exp(-5.0 * delta))
 
 	var key_mat := _key_art_rect.material as ShaderMaterial
 	if key_mat != null:
 		key_mat.set_shader_parameter("parallax_offset", _parallax_3d)
 	if _fx_layer != null:
 		_fx_layer.set_parallax_state(_parallax_3d, DEPTH_STRENGTH, FOCUS_DEPTH)
+
+func _sample_device_gravity() -> Vector3:
+	var g: Vector3 = Input.get_gravity()
+	if g.length() < 0.5:
+		g = Input.get_accelerometer()
+	if g.length() < 0.5:
+		return Vector3.ZERO
+	return g.normalized()
+
+func _map_landscape_tilt(delta_g: Vector3) -> Vector2:
+	var orient: DisplayServer.ScreenOrientation = DisplayServer.screen_get_orientation()
+	if orient == DisplayServer.SCREEN_LANDSCAPE:
+		return Vector2(-delta_g.y, delta_g.x + delta_g.z * 0.35)
+	elif orient == DisplayServer.SCREEN_REVERSE_LANDSCAPE:
+		return Vector2(delta_g.y, -delta_g.x + delta_g.z * 0.35)
+	return Vector2(delta_g.x, -delta_g.y + delta_g.z * 0.35)
+
+func _step_mobile_motion_parallax(delta: float) -> void:
+	var g_norm: Vector3 = _sample_device_gravity()
+	var gyro_mag: float = Input.get_gyroscope().length()
+
+	if g_norm.length() < 0.1:
+		_parallax_3d = _parallax_3d.lerp(Vector2.ZERO, 1.0 - exp(-5.0 * delta))
+		return
+
+	if not _has_neutral_grav:
+		_has_neutral_grav = true
+		_neutral_grav = g_norm
+		_filtered_grav = g_norm
+		_prev_filtered_grav = g_norm
+		_parallax_3d = Vector2.ZERO
+		return
+
+	_prev_filtered_grav = _filtered_grav
+	_filtered_grav = _filtered_grav.lerp(g_norm, 1.0 - exp(-14.0 * delta)).normalized()
+	var grav_delta: float = _filtered_grav.distance_to(_prev_filtered_grav)
+
+	# 只有真实晃动或旋转超过防抖死区才触发视差
+	if gyro_mag > MOBILE_GYRO_DEADZONE or grav_delta > MOBILE_GRAV_DELTA_DEADZONE:
+		_mobile_motion_hold = MOBILE_HOLD_SEC
+
+	if _mobile_motion_hold > 0.0:
+		_mobile_motion_hold = maxf(0.0, _mobile_motion_hold - delta)
+		var tilt: Vector2 = _map_landscape_tilt(_filtered_grav - _neutral_grav)
+		var tilt_len: float = tilt.length()
+		if tilt_len > MOBILE_TILT_DEADZONE:
+			var active_mag: float = clampf((tilt_len - MOBILE_TILT_DEADZONE) / MOBILE_TILT_RANGE, 0.0, 1.0)
+			_mobile_target_parallax = tilt.normalized() * active_mag
+		else:
+			_mobile_target_parallax = Vector2.ZERO
+		_parallax_3d = _parallax_3d.lerp(_mobile_target_parallax, 1.0 - exp(-8.5 * delta))
+	else:
+		# 静止无晃动：平滑回正并缓慢适应当前自然握持角度
+		_mobile_target_parallax = Vector2.ZERO
+		_parallax_3d = _parallax_3d.lerp(Vector2.ZERO, 1.0 - exp(-3.0 * delta))
+		if _parallax_3d.length() < 0.03:
+			_neutral_grav = _neutral_grav.lerp(_filtered_grav, 1.0 - exp(-1.5 * delta)).normalized()
 
 func set_test_parallax(offset: Vector2) -> void:
 	_test_parallax_locked = true
