@@ -27,6 +27,9 @@ func play_heal() -> void:
 func play_victory() -> void:
 	_play_tone_sequence([523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5], 0.11, 0.16, "triangle")
 
+func play_boom() -> void:
+	_play_noise_burst(0.55, 0.30, 140.0, 42.0)
+
 func _play_tone_sequence(freqs: Array, note_dur: float, vol: float, wave: String) -> void:
 	var total_samples: int = int(SAMPLE_RATE * note_dur * float(freqs.size()))
 	var pcm := PackedByteArray()

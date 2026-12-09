@@ -1,19 +1,47 @@
 {
   "id": "prologue_ambush",
-  "title": "序章 · 桥头伏击",
+  "title": "序章 · 猎星队长凯恩的拦截",
   "chronicle": [],
   "dialogue": [
     {
-      "speaker": "暗铁队长",
-      "portrait": "",
+      "speaker": "猎星队长 凯恩",
+      "portrait": "kain",
       "side": "left",
-      "text": "站住！奉王庭密令，桥上那名携带星光灯的少女，立刻交出来！"
+      "flash": "crimson",
+      "shake": 12.0,
+      "sfx": "boom",
+      "text": "到此为止了。三年前从边境守军叛逃的剑士艾什——如今竟敢夜闯王都黑曜祭坛，劫走王庭的「活体星钥」？"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "right",
-      "text": "果然冲着米娅来的……莱拉，掩护侧翼！米娅，退到我身后！"
+      "text": "凯恩……！你明知王庭要把米娅送上祭坛当燃料，连这点底线都不要了吗？"
+    },
+    {
+      "speaker": "猎星队长 凯恩",
+      "portrait": "kain",
+      "side": "left",
+      "text": "底线？当圣骸彻底崩塌、千年前的古魔破印而出时，你拿什么去救艾瑟兰千万子民？你救下的不过是一场更惨烈的毁灭。"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "right",
+      "text": "别听他诡辩，艾什！抽干边境地脉换王都苟延残喘，绝不是唯一的办法！"
+    },
+    {
+      "speaker": "猎星队长 凯恩",
+      "portrait": "kain",
+      "side": "left",
+      "text": "哼……大执政官还要我亲自去红铁矿区督办星髓采掘，没空陪你们耗在桥上。暗铁卫，截住他们——若你们连这关都过不去，就不配来红铁熔炉见我！"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "sfx": "slash",
+      "text": "休想逃走！莱拉掩护侧翼，米娅稳住星灯——先杀穿眼前的暗铁伏兵！"
     }
   ]
 }

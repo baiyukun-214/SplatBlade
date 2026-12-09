@@ -888,4 +888,4 @@ theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.07, 0.88)
 theme_override_constants/outline_size = 2
 theme_override_fonts/font = ExtResource("9_font")
 theme_override_font_sizes/font_size = 18
-text = "◆ 序章 · 向西走向桥头哨站触发伏击战（或按 B 立刻开战 · T 切机位 · F12 截屏）"
+text = "◆ 序章 · 向西查看石栏边倒地的守桥卫兵，杀出边境石桥"

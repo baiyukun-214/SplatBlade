@@ -1,0 +1,33 @@
+{
+  "id": "prologue_guard",
+  "title": "序章 · 濒死的守桥卫兵",
+  "chronicle": [],
+  "dialogue": [
+    {
+      "speaker": "濒死的守桥卫兵",
+      "portrait": "",
+      "side": "left",
+      "shake": 8.0,
+      "sfx": "chime",
+      "text": "呃……别、别往前走了……西桥头已经被他们接管了……"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "text": "稳住！是谁干的？连自己驻守边境的弟兄都下死手？"
+    },
+    {
+      "speaker": "濒死的守桥卫兵",
+      "portrait": "",
+      "side": "left",
+      "text": "是王庭……「猎星队」的紫徽密令……他们点名要那个提着星灯的女孩……说是「活体星钥」……快从河谷——"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "他已经没气了……手里还攥着半张沾血的王庭密令。艾什，退路早被骑兵封死了，我们只能从西桥头杀出去！"
+    }
+  ]
+}

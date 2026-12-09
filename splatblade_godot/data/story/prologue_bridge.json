@@ -1,18 +1,63 @@
 {
   "id": "prologue_border_bridge",
-  "title": "序章 · 边境石桥的黄昏",
+  "title": "序章 · 星骸裂隙与雨夜石桥",
   "chronicle": [
     {
-      "chapter_tag": "艾瑟兰编年史 · 纪元一千年",
-      "text": "千年前，天穹裂开——自星海坠落的「星穹圣骸」悬于艾瑟兰之巅，\n以不灭的辉光庇护了这片大陆整整十个世纪。"
+      "chapter_tag": "艾瑟兰编年史 · 纪元之前",
+      "cg": "cg_myth_continent",
+      "cam": "pan_right_zoom",
+      "sfx": "chime",
+      "text": "这片大陆名为「艾瑟兰」——地脉流淌星辉，孕育出晨星王都的圣山、\n南境炽热的红铁矿脉、北境冰封的霜湖，以及绵延千里的灰烬海岸。"
     },
     {
-      "chapter_tag": "晨星王都与边境",
-      "text": "圣骸正下方的晨星王都四季如春、繁华鼎盛；\n然而近十年间，远离王都的边境却悄然枯萎——\n红铁矿脉异变、霜湖提前封冻，灰烬海岸升起诡异的「星蚀」之雾。"
+      "chapter_tag": "太古灾劫 · 深渊古魔",
+      "cg": "cg_myth_demon",
+      "cam": "push_in_fast",
+      "flash": "crimson",
+      "shake": 22.0,
+      "sfx": "boom",
+      "tint": "crimson",
+      "text": "千年前，太古深渊的「古魔」撕裂血红苍穹。\n名为「星蚀」的黑潮吞噬旧纪元王城，整片大陆濒临毁灭。"
     },
     {
-      "chapter_tag": "命运的起点",
-      "text": "有人称这是神明的试炼，也有人低语，那是千年庇护期的代价。\n而一切改变大陆命运的远征，\n都始于边境石桥上一个看似寻常的黄昏……"
+      "chapter_tag": "七龙镇封 · 星穹圣骸",
+      "cg": "cg_myth_dragons",
+      "cam": "pull_out_epic",
+      "flash": "cyan",
+      "shake": 14.0,
+      "sfx": "cutin",
+      "tint": "cyan",
+      "text": "危亡之际，守望地脉的七头「星穹古龙」振翼齐鸣。\n以苍穹星龙瓦尔哈拉为首，七龙燃尽星辉将古魔封入巨晶「星穹圣骸」，随后力竭沉眠各地。"
+    },
+    {
+      "chapter_tag": "千年之后 · 圣骸崩裂",
+      "cg": "cg_prologue_relic",
+      "cam": "pan_up_zoom",
+      "flash": "cyan",
+      "shake": 16.0,
+      "sfx": "thunder",
+      "tint": "dark",
+      "text": "圣骸悬于晨星王都之巅，换来十个世纪的繁华。\n然而今夜——千年封印裂纹蔓延，古龙未醒，古魔的星蚀之雾已重现边境。"
+    },
+    {
+      "chapter_tag": "今夜 · 黑曜祭坛劫狱",
+      "cg": "cg_prologue_breakout",
+      "cam": "pull_out_epic",
+      "flash": "gold",
+      "shake": 20.0,
+      "sfx": "slash",
+      "tint": "crimson",
+      "text": "王庭为给圣骸续命，竟密谋以身怀「烬星灯」血脉的少女米娅献祭。\n前边境剑士艾什与学者莱拉夜闯黑曜祭坛，一剑斩断符文锁链，带她杀出重围！"
+    },
+    {
+      "chapter_tag": "序章 · 边境石桥",
+      "cg": "cg_prologue_bridge",
+      "cam": "pan_left_zoom",
+      "flash": "crimson",
+      "shake": 10.0,
+      "sfx": "thunder",
+      "tint": "dark",
+      "text": "身后王都哨塔升起三道绯红信号弹——「猎星队」铁骑已经咬尾追来。\n踏上这座雨夜边境石桥，前方便是离开王庭封锁线的最后一道关卡……"
     }
   ],
   "dialogue": [
@@ -20,37 +65,25 @@
       "speaker": "莱拉",
       "portrait": "lyra",
       "side": "left",
-      "text": "太阳快沉进河谷了。你看远方天际——晨星王都上空的星骸光环，今晚比往常更亮。"
+      "text": "呼……三道绯红信号弹。王庭出动了直属「猎星队」，我们最多只领先追兵半刻钟！"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "right",
-      "text": "越亮越让人心里发毛。上个月红铁矿区出事之前，天上也是这副颜色。"
+      "text": "只要冲过前面这座边境石桥、甩开追兵，就能借道南下红铁镇。米娅，还能跑吗？"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
-      "text": "……它在鸣响。从我们踏上石桥开始，圣骸的声音就一直在风里震颤。"
+      "text": "我、我撑得住……可是艾什，怀里的「烬星灯」从上桥开始就烫得吓人，好像有什么东西在桥另一头盯着我们……"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "right",
-      "text": "别怕，米娅。不管王都那些大人物在隐瞒什么，我和莱拉都会平安把你送到渡口。"
-    },
-    {
-      "speaker": "莱拉",
-      "portrait": "lyra",
-      "side": "left",
-      "text": "嘴上说得倒是轻松，艾什。前面桥头哨站的灯笼还亮着，但守桥的卫兵一个都不见踪影——"
-    },
-    {
-      "speaker": "莱拉",
-      "portrait": "lyra",
-      "side": "left",
-      "text": "先去西桥头看看情况吧。总觉得今晚的石桥，不会让我们安安静静地走过去。"
+      "text": "不对劲——西桥头哨站的灯笼还亮着，守桥卫兵却一个都没露面。前面石栏边好像倒着个人，过去看看！"
     }
   ]
 }

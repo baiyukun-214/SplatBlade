@@ -1,0 +1,34 @@
+{
+  "id": "prologue_resonance",
+  "title": "序章 · 烬星共鸣",
+  "chronicle": [],
+  "dialogue": [
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "flash": "cyan",
+      "shake": 18.0,
+      "sfx": "thunder",
+      "text": "啊——！天上的星骸……又裂开了一道口子！灯在剧烈震颤！"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "text": "米娅，抓住我的手！那道紫雷是怎么回事，连我的碎星剑都在嗡嗡作响！"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "text": "我听见了……圣骸根本不是在庇护边境！它正顺着地脉疯狂抽干四方的星髓……而且，在巨晶最深处，有一个声音在哭泣，另一个古老的声音正在苏醒……"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "难怪王庭拼了命也要把你抓回祭坛——只有你的「烬星灯」能听见圣骸内部的真相！小心，西桥头有铁甲脚步声！"
+    }
+  ]
+}

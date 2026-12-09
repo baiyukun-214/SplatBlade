@@ -21,6 +21,11 @@ enum BattleState { INACTIVE, PLAYER_COMMAND, PLAYER_MOVE, PLAYER_TARGET, ANIMATI
 
 var state: BattleState = BattleState.INACTIVE
 var _battle_completed: bool = false
+var _guard_event_done: bool = false
+var _resonance_event_done: bool = false
+var _story_event_busy: bool = false
+var _guard_marker: Node3D
+var _resonance_marker: Node3D
 var _camera_rig: Hd2dCameraRig
 var _hero_ash: Hd2dHeroController
 var _hero_lyra: Node3D
@@ -168,6 +173,7 @@ func _ready() -> void:
 	_build_3d_grid()
 	_build_active_indicator()
 	_build_tactics_ui()
+	_build_bridge_story_markers()
 
 func _init_grid_materials() -> void:
 	_tile_shader = load("res://shaders/hd2d_tactics_tile.gdshader") as Shader
@@ -583,12 +589,76 @@ func _world_to_grid(pos: Vector3) -> Vector2i:
 func _is_in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.x < GRID_W and c.y >= 0 and c.y < GRID_H
 
+func _build_bridge_story_markers() -> void:
+	_guard_marker = _make_story_beacon(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.48, 0.30, 0.92), "[!] 倒地的守桥卫兵")
+	add_child(_guard_marker)
+	_resonance_marker = _make_story_beacon(Vector3(-4.0, 0.0, 0.0), Color(0.55, 0.88, 1.0, 0.92), "[✦] 圣骸紫雷共鸣")
+	add_child(_resonance_marker)
+
+func _make_story_beacon(pos: Vector3, col: Color, caption: String) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	var pillar := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.22
+	cyl.bottom_radius = 0.36
+	cyl.height = 1.65
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	pillar.mesh = cyl
+	pillar.position = Vector3(0.0, 0.85, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.35)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pillar.material_override = mat
+	root.add_child(pillar)
+	var lbl := Label3D.new()
+	lbl.text = caption
+	lbl.font_size = 34
+	lbl.outline_size = 8
+	lbl.modulate = col
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = Vector3(0.0, 1.95, 0.0)
+	root.add_child(lbl)
+	return root
+
+func _set_bridge_quest_hint(txt: String) -> void:
+	var hint := get_node_or_null("../TitleOverlay/ExploreHud/QuestPanel/QuestHint") as Label
+	if hint != null:
+		hint.text = txt
+
+func _trigger_bridge_story_beat(json_path: String, marker: Node3D, next_hint: String) -> void:
+	_story_event_busy = true
+	if _hero_ash != null:
+		_hero_ash.input_enabled = false
+	if marker != null and is_instance_valid(marker):
+		marker.visible = false
+	if _story_mgr != null and FileAccess.file_exists(json_path):
+		_story_mgr.start_story(json_path)
+		await _story_mgr.sequence_finished
+	_set_bridge_quest_hint(next_hint)
+	if _hero_ash != null and state == BattleState.INACTIVE:
+		_hero_ash.input_enabled = true
+	_story_event_busy = false
+
 func _process(delta: float) -> void:
 	if state == BattleState.INACTIVE:
-		if _hero_ash != null and _hero_ash.input_enabled:
-			if not _battle_completed and _hero_ash.global_position.x < -5.8:
+		if _hero_ash != null and _hero_ash.input_enabled and not _story_event_busy:
+			var hx: float = _hero_ash.global_position.x
+			if not _guard_event_done and hx < -1.8:
+				_guard_event_done = true
+				_trigger_bridge_story_beat("res://data/story/prologue_guard.json", _guard_marker, "◆ 序章 · 继续向西穿行，留意米娅怀中烬星灯的异动")
+			elif not _resonance_event_done and hx < -3.8:
+				_resonance_event_done = true
+				_trigger_bridge_story_beat("res://data/story/prologue_resonance.json", _resonance_marker, "◆ 序章 · 前往西桥头哨站迎战王庭猎星队伏兵（或按 B 开战）")
+			elif not _battle_completed and hx < -5.8:
+				if _guard_marker != null: _guard_marker.visible = false
+				if _resonance_marker != null: _resonance_marker.visible = false
 				start_bridge_ambush()
-			elif _battle_completed and _hero_ash.global_position.x < -10.2:
+			elif _battle_completed and hx < -10.2:
 				_transition_to_red_iron_town()
 		return
 
@@ -1523,6 +1593,8 @@ func _finish_battle_deferred(won: bool) -> void:
 	if won and _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_aftermath.json"):
 		_story_mgr.start_story("res://data/story/prologue_aftermath.json")
 		await _story_mgr.sequence_finished
+		_transition_to_red_iron_town()
+		return
 	state = BattleState.INACTIVE
 	for u: Dictionary in _units:
 		var animator: TacticsSpriteAnimator = u["animator"]
