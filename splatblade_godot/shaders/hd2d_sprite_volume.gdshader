@@ -5,7 +5,7 @@ uniform sampler2D sprite_tex : source_color, filter_nearest, repeat_disable;
 uniform float frame_count = 1.0;
 uniform float current_frame = 0.0;
 uniform vec3 rim_color : source_color = vec3(1.0, 0.84, 0.56);
-uniform float rim_strength = 0.34;
+uniform float rim_strength = 0.20;
 uniform float normal_bend = 0.30;
 uniform float tilt_follow = 0.72;
 uniform float hit_flash = 0.0;
@@ -49,12 +49,12 @@ void fragment() {
 	float vertical_ao = mix(1.03, 0.88, smoothstep(0.28, 0.98, local_v));
 	vec3 base_col = tex.rgb * vertical_ao;
 
-	// Restrained warm-gold sunlit upper rim highlight (preserves dark pixel ink outlines)
+	// Restrained warm-gold sunlit upper rim highlight (preserves 1px dark pixel ink outlines on 80px grid)
 	vec2 tex_size = vec2(textureSize(sprite_tex, 0));
 	vec2 px = vec2(1.0) / max(tex_size, vec2(1.0));
-	float a_up = texture(sprite_tex, UV + vec2(0.0, -px.y * 1.4)).a;
-	float a_right = texture(sprite_tex, UV + vec2(px.x * 1.4, 0.0)).a;
-	float a_left = texture(sprite_tex, UV + vec2(-px.x * 1.4, 0.0)).a;
+	float a_up = texture(sprite_tex, UV + vec2(0.0, -px.y)).a;
+	float a_right = texture(sprite_tex, UV + vec2(px.x, 0.0)).a;
+	float a_left = texture(sprite_tex, UV + vec2(-px.x, 0.0)).a;
 	float edge_mask = clamp((1.0 - a_up) * 0.72 + (1.0 - a_right) * 0.52 + (1.0 - a_left) * 0.22, 0.0, 1.0);
 	float top_bias = smoothstep(0.90, 0.14, local_v);
 

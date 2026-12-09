@@ -33,11 +33,13 @@ window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/stretch/scale.mobile=1.32
 window/handheld/orientation=4
 
 [gui]
 
 theme/custom_font="res://assets/fonts/classical_serif.tres"
+theme/default_font_size=24
 
 [input_devices]
 

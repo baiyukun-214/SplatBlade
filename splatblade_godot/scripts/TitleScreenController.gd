@@ -147,20 +147,34 @@ func _setup_menu_rows() -> void:
 		{"id": "quit", "label": "退  出  游  戏", "enabled": true},
 	]
 
-	var empty_style := StyleBoxEmpty.new()
+	var row_style_normal := StyleBoxFlat.new()
+	row_style_normal.bg_color = Color(0.03, 0.05, 0.12, 0.42)
+	row_style_normal.border_color = Color(0.95, 0.79, 0.45, 0.18)
+	row_style_normal.set_border_width_all(1)
+	row_style_normal.set_corner_radius_all(8)
+	var row_style_hover := StyleBoxFlat.new()
+	row_style_hover.bg_color = Color(0.05, 0.08, 0.18, 0.72)
+	row_style_hover.border_color = Color(0.95, 0.79, 0.45, 0.78)
+	row_style_hover.set_border_width_all(1)
+	row_style_hover.set_corner_radius_all(8)
+	var row_style_disabled := StyleBoxFlat.new()
+	row_style_disabled.bg_color = Color(0.03, 0.05, 0.12, 0.22)
+	row_style_disabled.border_color = Color(0.62, 0.60, 0.58, 0.10)
+	row_style_disabled.set_border_width_all(1)
+	row_style_disabled.set_corner_radius_all(8)
 	for idx: int in range(defs.size()):
 		var cfg: Dictionary = defs[idx]
 		var enabled: bool = bool(cfg["enabled"])
 
 		var row := Control.new()
-		row.custom_minimum_size = Vector2(400.0, 48.0)
+		row.custom_minimum_size = Vector2(640.0, 84.0)
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		_menu_box.add_child(row)
 
 		# 左侧精致星剑指针 (自绘控件)
 		var pointer := _SwordPointer.new()
-		pointer.position = Vector2(68.0, 0.0)
-		pointer.size = Vector2(36.0, 48.0)
+		pointer.position = Vector2(56.0, 0.0)
+		pointer.size = Vector2(54.0, 84.0)
 		pointer.modulate.a = 0.0
 		row.add_child(pointer)
 
@@ -168,22 +182,22 @@ func _setup_menu_rows() -> void:
 		var underline := ColorRect.new()
 		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		underline.color = COL_GOLD_LINE
-		underline.position = Vector2(200.0, 44.0)
-		underline.size = Vector2(0.0, 1.5)
+		underline.position = Vector2(320.0, 74.0)
+		underline.size = Vector2(0.0, 2.0)
 		underline.modulate.a = 0.0
 		row.add_child(underline)
 
-		# 极简无边框按钮（彻底禁用白色焦点框）
+		# 宽大易触控按钮（保留古典无焦框质感 + 移动端大热区）
 		var btn := Button.new()
 		btn.set_anchors_preset(Control.PRESET_FULL_RECT)
 		btn.text = str(cfg["label"])
-		btn.flat = true
+		btn.flat = false
 		btn.disabled = not enabled
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 		if font_resource != null:
 			btn.add_theme_font_override("font", font_resource)
-		btn.add_theme_font_size_override("font_size", 24)
+		btn.add_theme_font_size_override("font_size", 38)
 		btn.add_theme_color_override("font_color", COL_NORMAL if enabled else COL_DISABLED)
 		btn.add_theme_color_override("font_hover_color", COL_SELECTED)
 		btn.add_theme_color_override("font_pressed_color", COL_SELECTED)
@@ -194,8 +208,12 @@ func _setup_menu_rows() -> void:
 		btn.add_theme_constant_override("shadow_offset_y", 2)
 		btn.add_theme_constant_override("shadow_outline_size", 5)
 
-		for st_name: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
-			btn.add_theme_stylebox_override(st_name, empty_style)
+		btn.add_theme_stylebox_override("normal", row_style_normal)
+		btn.add_theme_stylebox_override("hover", row_style_hover)
+		btn.add_theme_stylebox_override("pressed", row_style_hover)
+		btn.add_theme_stylebox_override("hover_pressed", row_style_hover)
+		btn.add_theme_stylebox_override("focus", row_style_hover)
+		btn.add_theme_stylebox_override("disabled", row_style_disabled)
 
 		btn.mouse_entered.connect(_on_row_hovered.bind(idx))
 		btn.pressed.connect(_activate_index.bind(idx))
@@ -229,6 +247,8 @@ func _setup_footer_labels() -> void:
 	if font_resource != null:
 		_footer_left.add_theme_font_override("font", font_resource)
 		_footer_right.add_theme_font_override("font", font_resource)
+	if _is_mobile:
+		_footer_right.text = "轻触按钮开始或继续旅途"
 
 func _play_intro_sequence() -> void:
 	_transition_curtain.visible = true
@@ -380,8 +400,8 @@ func _apply_selection_visuals(instant: bool) -> void:
 		var target_col: Color = COL_SELECTED if is_sel else (COL_NORMAL if enabled else COL_DISABLED)
 		var target_ptr_a: float = 1.0 if is_sel else 0.0
 		var target_line_a: float = 0.90 if is_sel else 0.0
-		var target_line_w: float = 200.0 if is_sel else 0.0
-		var target_line_x: float = 105.0 if is_sel else 205.0
+		var target_line_w: float = 340.0 if is_sel else 0.0
+		var target_line_x: float = 150.0 if is_sel else 320.0
 
 		if instant:
 			btn.position.x = target_btn_x
@@ -494,21 +514,21 @@ class _SwordPointer extends Control:
 
 	func _draw() -> void:
 		var cy: float = size.y * 0.5
-		var tip := Vector2(size.x - 4.0, cy)
-		var hilt := Vector2(12.0, cy)
-		var pommel := Vector2(5.0, cy)
+		var tip := Vector2(size.x - 6.0, cy)
+		var hilt := Vector2(18.0, cy)
+		var pommel := Vector2(7.0, cy)
 		var col_gold := Color(1.0, 0.92, 0.64, 0.95)
-		var col_glow := Color(1.0, 0.82, 0.42, 0.35)
+		var col_glow := Color(1.0, 0.82, 0.42, 0.38)
 		# 光晕
-		draw_line(pommel, tip, col_glow, 4.5, true)
+		draw_line(pommel, tip, col_glow, 6.5, true)
 		# 剑身三角菱刃
 		var blade := PackedVector2Array([
-			hilt + Vector2(0.0, -3.2),
+			hilt + Vector2(0.0, -4.8),
 			tip,
-			hilt + Vector2(0.0, 3.2),
+			hilt + Vector2(0.0, 4.8),
 		])
 		draw_colored_polygon(blade, col_gold)
 		# 剑格与剑柄
-		draw_line(hilt + Vector2(0.0, -6.5), hilt + Vector2(0.0, 6.5), col_gold, 1.8, true)
-		draw_line(pommel, hilt, col_gold, 2.0, true)
-		draw_circle(pommel, 2.2, col_gold)
+		draw_line(hilt + Vector2(0.0, -9.5), hilt + Vector2(0.0, 9.5), col_gold, 2.5, true)
+		draw_line(pommel, hilt, col_gold, 2.8, true)
+		draw_circle(pommel, 3.2, col_gold)

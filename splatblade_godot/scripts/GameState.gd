@@ -25,7 +25,7 @@ const SCENE_LABELS: Dictionary = {
 var gold: int = 240
 var current_scene: String = "res://scenes/world/m0_border_bridge.tscn"
 var interior_id: String = ""
-var town_return_pos: Vector3 = Vector3(0.6, 0.0, 2.2)
+var town_return_pos: Vector3 = Vector3(0.0, 0.0, 2.0)
 var pending_act1_battle: String = "act1_mine_rescue"
 var wilderness_encounter_mode: String = "mob" # "mob" | "dragon_boss"
 var wilderness_return_pos: Vector3 = Vector3(0.0, 0.0, 4.0)
@@ -122,7 +122,113 @@ const ITEM_CATALOG: Dictionary = {
 	},
 }
 
+const EQUIPMENT_CATALOG: Dictionary = {
+	"wpn_star_blade": {
+		"name": "碎星残剑", "slot": "weapon", "rarity": "rare",
+		"atk": 6, "hp": 0, "def": 0,
+		"icon": "res://assets/icons/warden_emberblade.webp",
+		"desc": "艾什随身携带的古老星铁断剑，剑脊仍残留微弱的碎星辉光。",
+	},
+	"wpn_red_iron_blade": {
+		"name": "红铁大剑", "slot": "weapon", "rarity": "epic",
+		"atk": 11, "hp": 12, "def": 1,
+		"icon": "res://assets/icons/rust_greatsword.webp",
+		"desc": "红铁镇大熔炉精炼的重型赤铁剑，势大力沉，斩击威力显著提升。",
+	},
+	"wpn_sky_staff": {
+		"name": "苍穹星杖", "slot": "weapon", "rarity": "rare",
+		"atk": 5, "hp": 6, "def": 0,
+		"icon": "res://assets/icons/starlight_astrolabe.webp",
+		"desc": "镶嵌晨星晶体的元素法杖，能稳定引导雷霆与冰霜魔力。",
+	},
+	"wpn_thunder_staff": {
+		"name": "雷纹星杖", "slot": "weapon", "rarity": "epic",
+		"atk": 10, "hp": 10, "def": 1,
+		"icon": "res://assets/icons/spell_chain_lightning.webp",
+		"desc": "以苍穹雷晶锻刻符文的高阶法杖，大幅强化远程术法威力。",
+	},
+	"wpn_ember_lantern": {
+		"name": "余烬星灯", "slot": "weapon", "rarity": "rare",
+		"atk": 4, "hp": 10, "def": 1,
+		"icon": "res://assets/icons/relic_star_lantern_charm.webp",
+		"desc": "米娅的祈祷提灯，灯火温暖柔和，能驱散星蚀侵染。",
+	},
+	"wpn_baldo_hammer": {
+		"name": "红铁战锤", "slot": "weapon", "rarity": "rare",
+		"atk": 9, "hp": 16, "def": 2,
+		"icon": "res://assets/icons/bram_warhammer.webp",
+		"desc": "老铁匠巴尔多亲手打造的锻造重锤，兼具破甲与护身之能。",
+	},
+	"wpn_frost_bow": {
+		"name": "霜林苍弓", "slot": "weapon", "rarity": "epic",
+		"atk": 10, "hp": 6, "def": 0,
+		"icon": "res://assets/icons/skill_lyra_bolt.webp",
+		"desc": "霜冻之湖冷杉木制成的长弓，箭矢自带寒霜穿透之力。",
+	},
+	"arm_traveler_leather": {
+		"name": "旅团皮甲", "slot": "armor", "rarity": "common",
+		"atk": 0, "hp": 12, "def": 2,
+		"icon": "res://assets/icons/status_shield.webp",
+		"desc": "轻便耐穿的边境远征皮甲，适合长途跋涉与近身格斗。",
+	},
+	"arm_red_iron_mail": {
+		"name": "红铁锁子甲", "slot": "armor", "rarity": "rare",
+		"atk": 1, "hp": 26, "def": 5,
+		"icon": "res://assets/icons/armor_citadel_chainmail.webp",
+		"desc": "以红铁细环编织的轻型锁甲，防护出众且不碍闪避。",
+	},
+	"arm_starweave_robe": {
+		"name": "星纹法袍", "slot": "armor", "rarity": "rare",
+		"atk": 2, "hp": 16, "def": 4,
+		"icon": "res://assets/icons/skill_sera_aegis.webp",
+		"desc": "织入银星丝线的术师长袍，可微幅增幅元素法术并抵御寒流。",
+	},
+	"arm_ember_cloak": {
+		"name": "余烬绒斗篷", "slot": "armor", "rarity": "common",
+		"atk": 0, "hp": 18, "def": 3,
+		"icon": "res://assets/icons/skill_sera_sanctuary.webp",
+		"desc": "内衬暖绒的旅人斗篷，抵御边境暮风与矿道潮气。",
+	},
+	"arm_forge_plate": {
+		"name": "熔炉重铠", "slot": "armor", "rarity": "epic",
+		"atk": 0, "hp": 36, "def": 7,
+		"icon": "res://assets/icons/skill_bram_shield.webp",
+		"desc": "厚重的赤铁锻钢护甲，是前排盾卫的坚实壁垒。",
+	},
+	"rel_border_charm": {
+		"name": "边境护符", "slot": "relic", "rarity": "common",
+		"atk": 2, "hp": 8, "def": 1,
+		"icon": "res://assets/icons/relic_star_lantern_charm.webp",
+		"desc": "边境守望者代代相传的青铜护身符，带来稳健的攻防加成。",
+	},
+	"rel_morningstar_crest": {
+		"name": "晨星纹章", "slot": "relic", "rarity": "rare",
+		"atk": 3, "hp": 10, "def": 1,
+		"icon": "res://assets/icons/relic_morningstar_seal.webp",
+		"desc": "星辉学院颁发的鎏金徽章，令术法与剑技更为凌厉。",
+	},
+	"rel_stardew_flask": {
+		"name": "星露吊坠", "slot": "relic", "rarity": "common",
+		"atk": 0, "hp": 16, "def": 2,
+		"icon": "res://assets/icons/relic_stardew_vial.webp",
+		"desc": "封存着一滴纯净星露的水晶坠饰，显著提升佩带者生命上限。",
+	},
+	"rel_forge_mirror": {
+		"name": "熔炉护心镜", "slot": "relic", "rarity": "epic",
+		"atk": 3, "hp": 22, "def": 3,
+		"icon": "res://assets/icons/starlight_oath_ring.webp",
+		"desc": "以高纯度星陨铁打磨的护心铜镜，兼具高额体力与攻击增幅。",
+	},
+	"rel_gale_feather": {
+		"name": "雪鸮羽坠", "slot": "relic", "rarity": "rare",
+		"atk": 4, "hp": 10, "def": 1,
+		"icon": "res://assets/icons/skill_lyra_bolt.webp",
+		"desc": "霜林雪鸮的银羽吊坠，令每一次出手更加迅疾精准。",
+	},
+}
+
 var dragon_pact_level: int = 0
+var owned_equipment: Array[String] = []
 var materials: Dictionary = {
 	"star_iron": 2,
 	"dragon_scale": 0,
@@ -231,22 +337,22 @@ func _build_autosave_toast() -> void:
 	add_child(_toast_layer)
 
 	_toast_panel = PanelContainer.new()
-	_toast_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_toast_panel.offset_left = -330
-	_toast_panel.offset_right = -24
-	_toast_panel.offset_top = -62
-	_toast_panel.offset_bottom = -20
+	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_panel.offset_left = -260
+	_toast_panel.offset_right = 260
+	_toast_panel.offset_top = 86
+	_toast_panel.offset_bottom = 126
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.05, 0.05, 0.10, 0.88)
 	st.border_color = Color(0.95, 0.80, 0.44, 0.84)
 	st.set_border_width_all(1)
-	st.set_corner_radius_all(4)
-	st.content_margin_left = 14
-	st.content_margin_right = 14
-	st.content_margin_top = 6
-	st.content_margin_bottom = 6
+	st.set_corner_radius_all(14)
+	st.content_margin_left = 16
+	st.content_margin_right = 16
+	st.content_margin_top = 4
+	st.content_margin_bottom = 4
 	_toast_panel.add_theme_stylebox_override("panel", st)
 	_toast_panel.visible = false
 	_toast_layer.add_child(_toast_panel)
@@ -256,7 +362,7 @@ func _build_autosave_toast() -> void:
 	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
-	_toast_lbl.add_theme_font_size_override("font_size", 15)
+	_toast_lbl.add_theme_font_size_override("font_size", 18)
 	if ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		_toast_lbl.add_theme_font_override("font", load("res://assets/fonts/classical_serif.tres") as Font)
 	_toast_panel.add_child(_toast_lbl)
@@ -335,7 +441,7 @@ func reset_new_game(save_after: bool = false) -> void:
 		"mq_mine": {
 			"type": "main",
 			"title": "主线 · 封锁的红铁矿道",
-			"desc": "与大熔炉旁的老铁匠巴尔多交谈，随后按 [F3] 潜入下层矿道击退王庭监矿官。",
+			"desc": "与大熔炉旁的老铁匠巴尔多交谈，随后经由右上角「传」潜入下层矿道击退王庭监矿官。",
 			"status": "active",
 			"reward_gold": 350,
 			"reward_exp": 260,
@@ -381,6 +487,12 @@ func reset_new_game(save_after: bool = false) -> void:
 			"reward_exp": 120,
 		},
 	}
+	owned_equipment = [
+		"wpn_star_blade", "wpn_red_iron_blade", "wpn_sky_staff", "wpn_thunder_staff",
+		"wpn_ember_lantern", "wpn_baldo_hammer", "wpn_frost_bow",
+		"arm_traveler_leather", "arm_red_iron_mail", "arm_starweave_robe", "arm_ember_cloak", "arm_forge_plate",
+		"rel_border_charm", "rel_morningstar_crest", "rel_stardew_flask", "rel_forge_mirror", "rel_gale_feather",
+	]
 	party = {
 		"ash": {
 			"id": "ash",
@@ -389,12 +501,14 @@ func reset_new_game(save_after: bool = false) -> void:
 			"recruited": true,
 			"level": 1,
 			"exp": 0,
-			"base_hp": 68,
-			"base_atk": 18,
+			"base_hp": 62,
+			"base_atk": 12,
+			"base_def": 6,
 			"weapon_name": "碎星残剑",
 			"weapon_icon": "res://assets/icons/warden_emberblade.webp",
 			"weapon_level": 0,
 			"relic_name": "边境护符",
+			"equipped": {"weapon": "wpn_star_blade", "armor": "arm_traveler_leather", "relic": "rel_border_charm"},
 			"skill_desc": "碎星斩(击退) · 奥义：星陨断空斩",
 		},
 		"lyra": {
@@ -404,12 +518,14 @@ func reset_new_game(save_after: bool = false) -> void:
 			"recruited": true,
 			"level": 1,
 			"exp": 0,
-			"base_hp": 48,
-			"base_atk": 14,
+			"base_hp": 42,
+			"base_atk": 9,
+			"base_def": 4,
 			"weapon_name": "苍穹星杖",
 			"weapon_icon": "res://assets/icons/starlight_astrolabe.webp",
 			"weapon_level": 0,
 			"relic_name": "晨星纹章",
+			"equipped": {"weapon": "wpn_sky_staff", "armor": "arm_starweave_robe", "relic": "rel_morningstar_crest"},
 			"skill_desc": "苍雷术(远程) · 奥义：天穹极雷葬",
 		},
 		"mia": {
@@ -419,12 +535,14 @@ func reset_new_game(save_after: bool = false) -> void:
 			"recruited": true,
 			"level": 1,
 			"exp": 0,
-			"base_hp": 46,
-			"base_atk": 10,
+			"base_hp": 40,
+			"base_atk": 6,
+			"base_def": 4,
 			"weapon_name": "余烬星灯",
 			"weapon_icon": "res://assets/icons/relic_star_lantern_charm.webp",
 			"weapon_level": 0,
-			"relic_name": "星露瓶",
+			"relic_name": "星露吊坠",
+			"equipped": {"weapon": "wpn_ember_lantern", "armor": "arm_ember_cloak", "relic": "rel_stardew_flask"},
 			"skill_desc": "星光愈合 · 奥义：星穹圣光降临",
 		},
 		"baldo": {
@@ -434,12 +552,14 @@ func reset_new_game(save_after: bool = false) -> void:
 			"recruited": false,
 			"level": 2,
 			"exp": 0,
-			"base_hp": 92,
-			"base_atk": 17,
+			"base_hp": 76,
+			"base_atk": 10,
+			"base_def": 9,
 			"weapon_name": "红铁战锤",
 			"weapon_icon": "res://assets/icons/bram_warhammer.webp",
 			"weapon_level": 0,
-			"relic_name": "熔炉重盾",
+			"relic_name": "熔炉护心镜",
+			"equipped": {"weapon": "wpn_baldo_hammer", "armor": "arm_forge_plate", "relic": ""},
 			"skill_desc": "裂地重锤(击退) · 奥义：熔岩锻魂破",
 		},
 		"luna": {
@@ -449,12 +569,14 @@ func reset_new_game(save_after: bool = false) -> void:
 			"recruited": false,
 			"level": 3,
 			"exp": 0,
-			"base_hp": 58,
-			"base_atk": 19,
+			"base_hp": 52,
+			"base_atk": 11,
+			"base_def": 5,
 			"weapon_name": "霜林苍弓",
 			"weapon_icon": "res://assets/icons/skill_lyra_bolt.webp",
 			"weapon_level": 0,
 			"relic_name": "雪鸮羽坠",
+			"equipped": {"weapon": "wpn_frost_bow", "armor": "", "relic": "rel_gale_feather"},
 			"skill_desc": "贯霜长箭(远程狙击) · 奥义：苍风雪鸮星雨",
 		},
 	}
@@ -483,13 +605,78 @@ func complete_side_quest(qid: String) -> Array[String]:
 	var e: int = int(quests[qid].get("reward_exp", 50))
 	return grant_battle_rewards(e, g, false)
 
+func get_hero_equipped_id(hero_id: String, slot: String) -> String:
+	if not party.has(hero_id):
+		return ""
+	var eq: Dictionary = party[hero_id].get("equipped", {}) as Dictionary
+	return str(eq.get(slot, ""))
+
+func get_equipment_owner(equip_id: String) -> String:
+	for hid: String in party.keys():
+		var eq: Dictionary = party[hid].get("equipped", {}) as Dictionary
+		for slot: String in eq.keys():
+			if str(eq[slot]) == equip_id:
+				return hid
+	return ""
+
+func _get_equip_stat_sum(hero_id: String, stat_key: String) -> int:
+	if not party.has(hero_id):
+		return 0
+	var eq: Dictionary = party[hero_id].get("equipped", {}) as Dictionary
+	var total: int = 0
+	for slot: String in ["weapon", "armor", "relic"]:
+		var eid: String = str(eq.get(slot, ""))
+		if eid != "" and EQUIPMENT_CATALOG.has(eid):
+			total += int((EQUIPMENT_CATALOG[eid] as Dictionary).get(stat_key, 0))
+	return total
+
+func equip_item(hero_id: String, equip_id: String) -> String:
+	if not party.has(hero_id) or not EQUIPMENT_CATALOG.has(equip_id):
+		return "无法装备该物品"
+	var meta: Dictionary = EQUIPMENT_CATALOG[equip_id] as Dictionary
+	var slot: String = str(meta.get("slot", "weapon"))
+	var prev_owner: String = get_equipment_owner(equip_id)
+	if prev_owner != "" and prev_owner != hero_id:
+		var peq: Dictionary = party[prev_owner].get("equipped", {}) as Dictionary
+		peq[slot] = ""
+		party[prev_owner]["equipped"] = peq
+		_sync_hero_equip_labels(prev_owner)
+	var eq: Dictionary = party[hero_id].get("equipped", {}) as Dictionary
+	eq[slot] = equip_id
+	party[hero_id]["equipped"] = eq
+	_sync_hero_equip_labels(hero_id)
+	auto_save("更换装备")
+	return "✓ " + str(party[hero_id]["name"]) + " 已装备【" + str(meta["name"]) + "】！"
+
+func unequip_slot(hero_id: String, slot: String) -> String:
+	if not party.has(hero_id):
+		return ""
+	var eq: Dictionary = party[hero_id].get("equipped", {}) as Dictionary
+	var old_id: String = str(eq.get(slot, ""))
+	if old_id == "":
+		return "该栏位未装备物品"
+	eq[slot] = ""
+	party[hero_id]["equipped"] = eq
+	_sync_hero_equip_labels(hero_id)
+	auto_save("卸下装备")
+	return "已卸下【" + str(EQUIPMENT_CATALOG.get(old_id, {}).get("name", old_id)) + "】"
+
+func _sync_hero_equip_labels(hero_id: String) -> void:
+	if not party.has(hero_id):
+		return
+	var eq: Dictionary = party[hero_id].get("equipped", {}) as Dictionary
+	var wid: String = str(eq.get("weapon", ""))
+	var rid: String = str(eq.get("relic", ""))
+	party[hero_id]["weapon_name"] = str(EQUIPMENT_CATALOG[wid]["name"]) if (wid != "" and EQUIPMENT_CATALOG.has(wid)) else "未装备"
+	party[hero_id]["relic_name"] = str(EQUIPMENT_CATALOG[rid]["name"]) if (rid != "" and EQUIPMENT_CATALOG.has(rid)) else "未装备"
+
 func get_hero_max_hp(id: String) -> int:
 	if not party.has(id):
 		return 50
 	var h: Dictionary = party[id]
 	var lv: int = int(h["level"])
 	var wlv: int = int(h["weapon_level"])
-	return int(h["base_hp"]) + (lv - 1) * 8 + wlv * 8
+	return int(h["base_hp"]) + (lv - 1) * 8 + wlv * 8 + _get_equip_stat_sum(id, "hp")
 
 func get_hero_atk(id: String) -> int:
 	if not party.has(id):
@@ -497,7 +684,14 @@ func get_hero_atk(id: String) -> int:
 	var h: Dictionary = party[id]
 	var lv: int = int(h["level"])
 	var wlv: int = int(h["weapon_level"])
-	return int(h["base_atk"]) + (lv - 1) * 3 + wlv * 4
+	return int(h["base_atk"]) + (lv - 1) * 3 + wlv * 4 + _get_equip_stat_sum(id, "atk")
+
+func get_hero_def(id: String) -> int:
+	if not party.has(id):
+		return 4
+	var h: Dictionary = party[id]
+	var lv: int = int(h["level"])
+	return int(h.get("base_def", 5)) + (lv - 1) * 2 + _get_equip_stat_sum(id, "def")
 
 func get_forge_cost(id: String) -> int:
 	if not party.has(id):
@@ -552,7 +746,7 @@ func get_active_objective() -> String:
 	if bool(flags.get("mine_cleared", false)):
 		return "第一幕终章：按 [F4] 深入红铁熔炉核心，迎战王庭【猎星队长 凯恩】！"
 	if bool(flags.get("baldo_met", false)):
-		return "主线：按 [F3] 随老铁匠巴尔多潜入红铁下层矿道，夺取高地击败王庭监矿官！"
+		return "主线：随老铁匠巴尔多潜入红铁下层矿道（点右上角「传」前往）"
 	if bool(flags.get("prologue_won", false)):
 		return "主线：前往红铁镇大熔炉旁与老铁匠巴尔多交谈（也可探索镇上支线委托）。"
 	return "序章：沿边境石桥向西前进，击退王庭暗铁卫伏兵（按 B 可立即开战）。"
@@ -691,6 +885,7 @@ func _write_save_file(path: String, reason: String, show_toast: bool) -> void:
 		"current_scene": current_scene,
 		"hero_pos": [saved_hero_pos.x, saved_hero_pos.y, saved_hero_pos.z] if has_saved_hero_pos else [],
 		"dragon_pact_level": dragon_pact_level,
+		"owned_equipment": owned_equipment,
 		"materials": materials,
 		"bag_items": bag_items,
 		"flags": flags,
@@ -747,6 +942,12 @@ func load_game() -> bool:
 	gold = int(d.get("gold", 240))
 	current_scene = str(d.get("current_scene", "res://scenes/world/m0_border_bridge.tscn"))
 	dragon_pact_level = int(d.get("dragon_pact_level", 0))
+	if d.has("owned_equipment") and typeof(d["owned_equipment"]) == TYPE_ARRAY:
+		owned_equipment.clear()
+		for eq_id: Variant in (d["owned_equipment"] as Array):
+			var sid: String = str(eq_id)
+			if EQUIPMENT_CATALOG.has(sid) and not owned_equipment.has(sid):
+				owned_equipment.append(sid)
 	if d.has("materials") and typeof(d["materials"]) == TYPE_DICTIONARY:
 		for mk: String in (d["materials"] as Dictionary).keys():
 			materials[mk] = int(d["materials"][mk])
@@ -768,6 +969,10 @@ func load_game() -> bool:
 				quests[qk] = d["quests"][qk]
 	if d.has("party") and typeof(d["party"]) == TYPE_DICTIONARY:
 		for pk: String in (d["party"] as Dictionary).keys():
-			party[pk] = d["party"][pk]
+			if party.has(pk) and typeof(d["party"][pk]) == TYPE_DICTIONARY:
+				for field: String in (d["party"][pk] as Dictionary).keys():
+					party[pk][field] = d["party"][pk][field]
+			else:
+				party[pk] = d["party"][pk]
 	_session_started = true
 	return true

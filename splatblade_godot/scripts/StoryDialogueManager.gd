@@ -173,7 +173,7 @@ func _build_ui() -> void:
 	_chronicle_tag = Label.new()
 	_chronicle_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chronicle_tag.add_theme_color_override("font_color", Color(0.92, 0.78, 0.48, 0.94))
-	_chronicle_tag.add_theme_font_size_override("font_size", 28)
+	_chronicle_tag.add_theme_font_size_override("font_size", 30)
 	if font_resource != null:
 		_chronicle_tag.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_tag)
@@ -218,7 +218,7 @@ func _build_ui() -> void:
 	_cg_tag_lbl = Label.new()
 	_cg_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cg_tag_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.98))
-	_cg_tag_lbl.add_theme_font_size_override("font_size", 24)
+	_cg_tag_lbl.add_theme_font_size_override("font_size", 28)
 	if font_resource != null:
 		_cg_tag_lbl.add_theme_font_override("font", font_resource)
 	sub_vbox.add_child(_cg_tag_lbl)
@@ -244,7 +244,7 @@ func _build_ui() -> void:
 	_chronicle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_chronicle_hint.text = "点击画面继续  ·  Esc 跳过"
 	_chronicle_hint.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68, 0.88))
-	_chronicle_hint.add_theme_font_size_override("font_size", 20)
+	_chronicle_hint.add_theme_font_size_override("font_size", 24)
 	if font_resource != null:
 		_chronicle_hint.add_theme_font_override("font", font_resource)
 	_chronicle_root.add_child(_chronicle_hint)
@@ -264,7 +264,7 @@ func _build_ui() -> void:
 	skip_style.set_corner_radius_all(8)
 	_btn_skip.add_theme_stylebox_override("normal", skip_style)
 	_btn_skip.add_theme_color_override("font_color", Color(0.98, 0.90, 0.72, 0.98))
-	_btn_skip.add_theme_font_size_override("font_size", 22)
+	_btn_skip.add_theme_font_size_override("font_size", 26)
 	if font_resource != null:
 		_btn_skip.add_theme_font_override("font", font_resource)
 	_btn_skip.pressed.connect(_finish_all)
@@ -292,7 +292,7 @@ func _build_ui() -> void:
 	_portrait_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_portrait_left.offset_left = 64
 	_portrait_left.offset_right = 504
-	_portrait_left.offset_top = -720
+	_portrait_left.offset_top = -690
 	_portrait_left.offset_bottom = -280
 	_portrait_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -302,7 +302,7 @@ func _build_ui() -> void:
 	_portrait_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_portrait_right.offset_left = -504
 	_portrait_right.offset_right = -64
-	_portrait_right.offset_top = -720
+	_portrait_right.offset_top = -690
 	_portrait_right.offset_bottom = -280
 	_portrait_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -356,7 +356,7 @@ func _build_ui() -> void:
 	_next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_next_hint.text = "▼ 点击继续"
 	_next_hint.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.92))
-	_next_hint.add_theme_font_size_override("font_size", 22)
+	_next_hint.add_theme_font_size_override("font_size", 26)
 	if font_resource != null:
 		_next_hint.add_theme_font_override("font", font_resource)
 	dbox.add_child(_next_hint)

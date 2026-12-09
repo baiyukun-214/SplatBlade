@@ -317,13 +317,13 @@ func _build_ui() -> void:
 	_boss_bar_panel.add_child(bv)
 	var btop: HBoxContainer = HBoxContainer.new()
 	bv.add_child(btop)
-	_boss_name_lbl = _make_label("★ BOSS · 猎星队长 凯恩", 18, Color(1.0, 0.86, 0.54, 1.0))
+	_boss_name_lbl = _make_label("★ BOSS · 猎星队长 凯恩", 23, Color(1.0, 0.86, 0.54, 1.0))
 	_boss_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_boss_phase_lbl = _make_label("PHASE I · 猎星之刃", 15, Color(1.0, 0.58, 0.52, 0.98))
-	_boss_hp_lbl = _make_label("180 / 180", 15, Color(0.98, 0.92, 0.88, 1.0))
+	_boss_phase_lbl = _make_label("PHASE I · 猎星之刃", 20, Color(1.0, 0.58, 0.52, 0.98))
+	_boss_hp_lbl = _make_label("180 / 180", 20, Color(0.98, 0.92, 0.88, 1.0))
 	btop.add_child(_boss_name_lbl)
 	btop.add_child(_boss_phase_lbl)
-	btop.add_child(_make_label("   ", 14, Color.WHITE))
+	btop.add_child(_make_label("   ", 20, Color.WHITE))
 	btop.add_child(_boss_hp_lbl)
 	_boss_hp_bar = _make_progress_bar(Color(0.88, 0.20, 0.32, 1.0), 14)
 	_boss_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -344,7 +344,7 @@ func _build_ui() -> void:
 	top_hbox.add_theme_constant_override("separation", 10)
 	top_panel.add_child(top_hbox)
 
-	_round_lbl = _make_label("回合 1\nBoss 战", 13, Color(0.98, 0.80, 0.46, 0.96))
+	_round_lbl = _make_label("回合 1\nBoss 战", 19, Color(0.98, 0.80, 0.46, 0.96))
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_hbox.add_child(_round_lbl)
 
@@ -362,7 +362,7 @@ func _build_ui() -> void:
 	tip_panel.offset_bottom = 180
 	tip_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.14, 0.06, 0.05, 0.86), Color(1.0, 0.54, 0.24, 0.80)))
 	_hud_root.add_child(tip_panel)
-	_tip_lbl = _make_label("◆ 熔炉机制：赤红熔岩格每回合/击退入格造成 -10 灼烧 · 凯恩半血觉醒二阶段 · F2 回红铁镇 · F5 霜冻之湖", 15, Color(1.0, 0.90, 0.72, 1.0))
+	_tip_lbl = _make_label("◆ 熔炉机制：赤红熔岩格每回合/击退入格造成 -10 灼烧 · 凯恩半血觉醒二阶段 · F2 回红铁镇 · F5 霜冻之湖", 20, Color(1.0, 0.90, 0.72, 1.0))
 	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tip_panel.add_child(_tip_lbl)
@@ -381,10 +381,10 @@ func _build_ui() -> void:
 	var f_vbox: VBoxContainer = VBoxContainer.new()
 	f_vbox.add_theme_constant_override("separation", 5)
 	_forecast_panel.add_child(f_vbox)
-	_forecast_title_lbl = _make_label("", 19, Color(1.0, 0.88, 0.56, 1.0))
+	_forecast_title_lbl = _make_label("", 23, Color(1.0, 0.88, 0.56, 1.0))
 	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.26, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 15, Color(0.92, 0.90, 0.86, 0.95))
-	_forecast_dmg_lbl = _make_label("", 16, Color(1.0, 0.78, 0.42, 1.0))
+	_forecast_hp_lbl = _make_label("", 20, Color(0.92, 0.90, 0.86, 0.95))
+	_forecast_dmg_lbl = _make_label("", 21, Color(1.0, 0.78, 0.42, 1.0))
 	f_vbox.add_child(_forecast_title_lbl)
 	f_vbox.add_child(_forecast_hp_bar)
 	f_vbox.add_child(_forecast_hp_lbl)
@@ -417,8 +417,8 @@ func _build_ui() -> void:
 
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 10)
-	_unit_name_lbl = _make_label("", 22, Color(1.0, 0.90, 0.58, 1.0))
-	_unit_role_lbl = _make_label("", 15, Color(0.76, 0.74, 0.70, 0.92))
+	_unit_name_lbl = _make_label("", 26, Color(1.0, 0.90, 0.58, 1.0))
+	_unit_role_lbl = _make_label("", 20, Color(0.76, 0.74, 0.70, 0.92))
 	name_row.add_child(_unit_name_lbl)
 	name_row.add_child(_unit_role_lbl)
 	info_box.add_child(name_row)
@@ -427,8 +427,8 @@ func _build_ui() -> void:
 	hp_row.add_theme_constant_override("separation", 8)
 	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.52, 1.0), 14)
 	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_lbl = _make_label("", 15, Color(0.95, 0.94, 0.90, 1.0))
-	hp_row.add_child(_make_label("HP", 14, Color(0.65, 0.96, 0.75, 1.0)))
+	_unit_hp_lbl = _make_label("", 20, Color(0.95, 0.94, 0.90, 1.0))
+	hp_row.add_child(_make_label("HP", 20, Color(0.65, 0.96, 0.75, 1.0)))
 	hp_row.add_child(_unit_hp_bar)
 	hp_row.add_child(_unit_hp_lbl)
 	info_box.add_child(hp_row)
@@ -437,13 +437,13 @@ func _build_ui() -> void:
 	sp_row.add_theme_constant_override("separation", 8)
 	_unit_sp_bar = _make_progress_bar(Color(0.32, 0.76, 1.0, 1.0), 12)
 	_unit_sp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_sp_lbl = _make_label("", 15, Color(0.68, 0.90, 1.0, 1.0))
-	sp_row.add_child(_make_label("SP", 14, Color(0.60, 0.88, 1.0, 1.0)))
+	_unit_sp_lbl = _make_label("", 20, Color(0.68, 0.90, 1.0, 1.0))
+	sp_row.add_child(_make_label("SP", 20, Color(0.60, 0.88, 1.0, 1.0)))
 	sp_row.add_child(_unit_sp_bar)
 	sp_row.add_child(_unit_sp_lbl)
 	info_box.add_child(sp_row)
 
-	_unit_stats_lbl = _make_label("", 14, Color(0.84, 0.80, 0.72, 0.92))
+	_unit_stats_lbl = _make_label("", 20, Color(0.84, 0.80, 0.72, 0.92))
 	info_box.add_child(_unit_stats_lbl)
 
 	# 5. Command Menu
@@ -531,9 +531,9 @@ func _build_ui() -> void:
 	uv.alignment = BoxContainer.ALIGNMENT_CENTER
 	uv.add_theme_constant_override("separation", 10)
 	uh.add_child(uv)
-	uv.add_child(_make_label("★  终 极 奥 义  ·  ASTRAL BURST  ★", 18, Color(0.78, 0.90, 1.0, 0.95)))
+	uv.add_child(_make_label("★  终 极 奥 义  ·  ASTRAL BURST  ★", 23, Color(0.78, 0.90, 1.0, 0.95)))
 	_ult_title_lbl = _make_label("", 48, Color(1.0, 0.88, 0.46, 1.0))
-	_ult_quote_lbl = _make_label("", 22, Color(0.96, 0.94, 0.88, 0.96))
+	_ult_quote_lbl = _make_label("", 26, Color(0.96, 0.94, 0.88, 0.96))
 	uv.add_child(_ult_title_lbl)
 	uv.add_child(_ult_quote_lbl)
 
@@ -580,13 +580,13 @@ func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.expand_icon = true
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(0, 54)
 	if icon_tex != null:
 		b.icon = icon_tex
 	b.add_theme_color_override("font_color", Color(0.96, 0.93, 0.86, 1.0))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.52, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.44, 0.42, 0.65))
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 23)
 	if font_resource != null:
 		b.add_theme_font_override("font", font_resource)
 	return b

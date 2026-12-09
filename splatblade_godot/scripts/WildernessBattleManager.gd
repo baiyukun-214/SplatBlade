@@ -252,9 +252,9 @@ func _build_ui() -> void:
 	_boss_panel.add_child(bv)
 	var bh: HBoxContainer = HBoxContainer.new()
 	bv.add_child(bh)
-	var btitle: Label = _make_label("🐉 世界 BOSS · 苍穹星龙 瓦尔哈拉（古龙试炼）", 18, Color(0.72, 0.96, 1.0, 1.0))
+	var btitle: Label = _make_label("🐉 世界 BOSS · 苍穹星龙 瓦尔哈拉（古龙试炼）", 23, Color(0.72, 0.96, 1.0, 1.0))
 	btitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_boss_hp_lbl = _make_label("320 / 320", 15, Color(0.95, 0.98, 1.0, 1.0))
+	_boss_hp_lbl = _make_label("320 / 320", 20, Color(0.95, 0.98, 1.0, 1.0))
 	bh.add_child(btitle)
 	bh.add_child(_boss_hp_lbl)
 	_boss_hp_bar = _make_progress_bar(Color(0.32, 0.80, 1.0, 1.0), 14)
@@ -275,7 +275,7 @@ func _build_ui() -> void:
 	th.alignment = BoxContainer.ALIGNMENT_CENTER
 	th.add_theme_constant_override("separation", 10)
 	top_panel.add_child(th)
-	_round_lbl = _make_label("回合 1\n野外遭遇", 13, Color(0.84, 0.94, 1.0, 0.96))
+	_round_lbl = _make_label("回合 1\n野外遭遇", 19, Color(0.84, 0.94, 1.0, 0.96))
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	th.add_child(_round_lbl)
 	_turn_bar_box = HBoxContainer.new()
@@ -284,7 +284,7 @@ func _build_ui() -> void:
 	th.add_child(_turn_bar_box)
 
 	# Dragon-Aegis Buff Strip
-	_buff_lbl = _make_label("", 16, Color(1.0, 0.90, 0.46, 1.0))
+	_buff_lbl = _make_label("", 21, Color(1.0, 0.90, 0.46, 1.0))
 	_buff_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_buff_lbl.offset_left = -360
 	_buff_lbl.offset_right = 360
@@ -306,10 +306,10 @@ func _build_ui() -> void:
 	var fv: VBoxContainer = VBoxContainer.new()
 	fv.add_theme_constant_override("separation", 5)
 	_forecast_panel.add_child(fv)
-	_forecast_title_lbl = _make_label("", 18, Color(0.84, 0.96, 1.0, 1.0))
+	_forecast_title_lbl = _make_label("", 23, Color(0.84, 0.96, 1.0, 1.0))
 	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.30, 0.36, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 15, Color(0.92, 0.94, 0.98, 0.95))
-	_forecast_dmg_lbl = _make_label("", 16, Color(1.0, 0.84, 0.42, 1.0))
+	_forecast_hp_lbl = _make_label("", 20, Color(0.92, 0.94, 0.98, 0.95))
+	_forecast_dmg_lbl = _make_label("", 21, Color(1.0, 0.84, 0.42, 1.0))
 	fv.add_child(_forecast_title_lbl)
 	fv.add_child(_forecast_hp_bar)
 	fv.add_child(_forecast_hp_lbl)
@@ -339,8 +339,8 @@ func _build_ui() -> void:
 	lh.add_child(ib)
 	var nr: HBoxContainer = HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 10)
-	_unit_name_lbl = _make_label("", 22, Color(1.0, 0.90, 0.58, 1.0))
-	_unit_role_lbl = _make_label("", 15, Color(0.78, 0.84, 0.92, 0.92))
+	_unit_name_lbl = _make_label("", 26, Color(1.0, 0.90, 0.58, 1.0))
+	_unit_role_lbl = _make_label("", 20, Color(0.78, 0.84, 0.92, 0.92))
 	nr.add_child(_unit_name_lbl)
 	nr.add_child(_unit_role_lbl)
 	ib.add_child(nr)
@@ -348,8 +348,8 @@ func _build_ui() -> void:
 	hr.add_theme_constant_override("separation", 8)
 	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.54, 1.0), 14)
 	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_lbl = _make_label("", 15, Color(0.95, 0.96, 1.0, 1.0))
-	hr.add_child(_make_label("HP", 14, Color(0.65, 0.96, 0.75, 1.0)))
+	_unit_hp_lbl = _make_label("", 20, Color(0.95, 0.96, 1.0, 1.0))
+	hr.add_child(_make_label("HP", 20, Color(0.65, 0.96, 0.75, 1.0)))
 	hr.add_child(_unit_hp_bar)
 	hr.add_child(_unit_hp_lbl)
 	ib.add_child(hr)
@@ -357,12 +357,12 @@ func _build_ui() -> void:
 	sr.add_theme_constant_override("separation", 8)
 	_unit_sp_bar = _make_progress_bar(Color(0.32, 0.78, 1.0, 1.0), 12)
 	_unit_sp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_sp_lbl = _make_label("", 15, Color(0.68, 0.92, 1.0, 1.0))
-	sr.add_child(_make_label("SP", 14, Color(0.60, 0.88, 1.0, 1.0)))
+	_unit_sp_lbl = _make_label("", 20, Color(0.68, 0.92, 1.0, 1.0))
+	sr.add_child(_make_label("SP", 20, Color(0.60, 0.88, 1.0, 1.0)))
 	sr.add_child(_unit_sp_bar)
 	sr.add_child(_unit_sp_lbl)
 	ib.add_child(sr)
-	_unit_stats_lbl = _make_label("", 14, Color(0.86, 0.88, 0.94, 0.92))
+	_unit_stats_lbl = _make_label("", 20, Color(0.86, 0.88, 0.94, 0.92))
 	ib.add_child(_unit_stats_lbl)
 
 	# Command Menu (Includes dedicated 🐉 Dragon Pact Summon Skill!)
@@ -401,7 +401,7 @@ func _build_ui() -> void:
 	_banner_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.07, 0.14, 0.94), Color(0.64, 0.92, 1.0, 0.90)))
 	_banner_panel.visible = false
 	_hud_root.add_child(_banner_panel)
-	_banner_lbl = _make_label("", 26, Color(0.84, 0.96, 1.0, 1.0))
+	_banner_lbl = _make_label("", 28, Color(0.84, 0.96, 1.0, 1.0))
 	_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banner_panel.add_child(_banner_lbl)
@@ -444,9 +444,9 @@ func _build_ui() -> void:
 	uv.alignment = BoxContainer.ALIGNMENT_CENTER
 	uv.add_theme_constant_override("separation", 10)
 	uh.add_child(uv)
-	uv.add_child(_make_label("🐉  古 龙 共 鸣  ·  DRAGON PACT  🐉", 18, Color(0.68, 0.96, 1.0, 0.98)))
+	uv.add_child(_make_label("🐉  古 龙 共 鸣  ·  DRAGON PACT  🐉", 23, Color(0.68, 0.96, 1.0, 0.98)))
 	_ult_title_lbl = _make_label("苍穹星龙 · 瓦尔哈拉降临", 44, Color(1.0, 0.90, 0.50, 1.0))
-	_ult_quote_lbl = _make_label("「星穹古龙回应了契约——苍穹龙息打击全敌，并赐予全队龙威护佑！」", 20, Color(0.94, 0.98, 1.0, 0.96))
+	_ult_quote_lbl = _make_label("「星穹古龙回应了契约——苍穹龙息打击全敌，并赐予全队龙威护佑！」", 24, Color(0.94, 0.98, 1.0, 0.96))
 	uv.add_child(_ult_title_lbl)
 	uv.add_child(_ult_quote_lbl)
 
@@ -493,13 +493,13 @@ func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.expand_icon = true
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(0, 54)
 	if icon_tex != null:
 		b.icon = icon_tex
 	b.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0, 1.0))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.90, 0.52, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.46, 0.50, 0.65))
-	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_font_size_override("font_size", 23)
 	if font_resource != null:
 		b.add_theme_font_override("font", font_resource)
 	return b

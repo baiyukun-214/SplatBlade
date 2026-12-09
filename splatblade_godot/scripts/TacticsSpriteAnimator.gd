@@ -51,12 +51,13 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 
 	var prefix: String = "res://assets/sprites/" + asset_stem
 	_idle = _load_texture(prefix + ".png")
-	_combat_idle = _load_texture(prefix + "_combat_idle.png")
-	_directional = _load_texture(prefix + "_4dir.png")
-	_walk = _load_texture(prefix + "_walk.png")
-	_attack = _load_texture(prefix + "_attack.png")
-	_cast = _load_texture(prefix + "_cast.png")
-	_hurt = _load_texture(prefix + "_hurt.png")
+	var is_hd_base: bool = (_idle != null and _idle.get_height() >= 256)
+	_combat_idle = _filter_hd(_load_texture(prefix + "_combat_idle.png"), is_hd_base)
+	_directional = _filter_hd(_load_texture(prefix + "_4dir.png"), is_hd_base)
+	_walk = _filter_hd(_load_texture(prefix + "_walk.png"), is_hd_base)
+	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base)
+	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base)
+	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base)
 	play_idle()
 
 func play_idle() -> void:
@@ -78,14 +79,14 @@ func play_idle() -> void:
 func play_walk(direction: Vector3) -> void:
 	_face(direction)
 	_auto_action = false
-	if _walk == null:
-		play_idle()
-		return
 	_pose = Pose.WALK
 	_walk_time = 0.0
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
-	_set_sheet(_walk, _frame_count(_walk))
+	if _walk != null:
+		_set_sheet(_walk, _frame_count(_walk))
+	else:
+		_set_sheet(_idle if _idle != null else _original_texture, 1)
 	_update_view(_sprite.get_viewport().get_camera_3d())
 
 # The battle timeline owns attack frames so contact, hitstop and recovery share a clock.
@@ -119,12 +120,13 @@ func set_action_frame(index: int) -> void:
 		_set_frame(clampi(index, 0, _sprite.hframes - 1))
 
 func play_hurt(duration: float = 0.28) -> void:
-	if _hurt == null:
-		return
 	_auto_action = false
 	_hurt_timer = duration
-	_set_sheet(_hurt, _frame_count(_hurt))
-	_set_frame(0)
+	if _hurt != null:
+		_set_sheet(_hurt, _frame_count(_hurt))
+		_set_frame(0)
+	elif _material != null:
+		_material.set_shader_parameter(&"hit_flash", 0.85)
 
 func update(delta: float, camera: Camera3D) -> void:
 	if _hurt_timer > 0.0:
@@ -132,7 +134,11 @@ func update(delta: float, camera: Camera3D) -> void:
 		if _hurt != null and _sprite.hframes > 1:
 			var frac: float = 1.0 - (_hurt_timer / 0.28)
 			_set_frame(clampi(floori(frac * float(_sprite.hframes)), 0, _sprite.hframes - 1))
+		elif _material != null:
+			_material.set_shader_parameter(&"hit_flash", clampf(_hurt_timer / 0.28, 0.0, 1.0) * 0.85)
 		if _hurt_timer <= 0.0:
+			if _material != null:
+				_material.set_shader_parameter(&"hit_flash", 0.0)
 			play_idle()
 		_update_view(camera)
 		return
@@ -142,7 +148,12 @@ func update(delta: float, camera: Camera3D) -> void:
 		_set_frame(idx)
 	elif _pose == Pose.WALK:
 		_walk_time += delta
-		_set_frame(floori(_walk_time * WALK_FPS) % _sprite.hframes)
+		if _walk != null:
+			_set_frame(floori(_walk_time * WALK_FPS) % _sprite.hframes)
+		else:
+			var hop: float = absf(sin(_walk_time * 13.0))
+			_sprite.position.y = _base_y + hop * 0.085
+			_sprite.scale = Vector3(_base_scale.x * (1.0 - hop * 0.04), _base_scale.y * (1.0 + hop * 0.05), _base_scale.z)
 	elif _pose == Pose.IDLE:
 		_idle_time += delta
 		var breath: float = sin(_idle_time * 4.4)
@@ -211,3 +222,10 @@ static func _load_texture(path: String) -> Texture2D:
 
 static func _frame_count(sheet: Texture2D) -> int:
 	return maxi(1, roundi(float(sheet.get_width()) / float(sheet.get_height())))
+
+static func _filter_hd(tex: Texture2D, is_hd_base: bool) -> Texture2D:
+	if tex == null:
+		return null
+	if is_hd_base and tex.get_height() < 256:
+		return null
+	return tex

@@ -11,10 +11,24 @@ var _gold_lbl: Label
 var _quest_lbl: Label
 var _status_lbl: Label
 var _tab_party_btn: Button
+var _tab_equip_btn: Button
 var _tab_bag_btn: Button
 var _party_panel: Control
+var _equip_panel: VBoxContainer
 var _bag_panel: Control
 var _cards_box: VBoxContainer
+
+# Equipment Tab UI nodes
+var _equip_hero_id: String = "ash"
+var _equip_slot: String = "weapon" # "weapon" | "armor" | "relic"
+var _equip_hero_bar: HBoxContainer
+var _equip_hero_pic: TextureRect
+var _equip_hero_title: Label
+var _equip_hero_stats: Label
+var _equip_slots_box: VBoxContainer
+var _equip_forge_btn: Button
+var _equip_list_title: Label
+var _equip_list_box: VBoxContainer
 
 # Backpack UI nodes
 var _bag_grid: GridContainer
@@ -32,7 +46,7 @@ var _font: Font
 var _portraits: Dictionary = {}
 var _icon_cache: Dictionary = {}
 var _is_open: bool = false
-var _active_tab: String = "party" # "party" | "bag"
+var _active_tab: String = "party" # "party" | "equip" | "bag"
 
 func _ready() -> void:
 	layer = 30
@@ -103,46 +117,52 @@ func _build_ui() -> void:
 	_root.add_child(bg)
 
 	var frame: PanelContainer = PanelContainer.new()
-	frame.set_anchors_preset(Control.PRESET_CENTER)
-	frame.offset_left = -720
-	frame.offset_right = 720
-	frame.offset_top = -450
-	frame.offset_bottom = 450
+	frame.anchor_left = 0.13
+	frame.anchor_right = 0.87
+	frame.anchor_top = 0.10
+	frame.anchor_bottom = 0.90
+	frame.offset_left = 0
+	frame.offset_right = 0
+	frame.offset_top = 0
+	frame.offset_bottom = 0
 	frame.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.055, 0.095, 0.96), Color(0.92, 0.74, 0.42, 0.92), 2))
 	_root.add_child(frame)
 
 	var main_v: VBoxContainer = VBoxContainer.new()
-	main_v.add_theme_constant_override("separation", 14)
+	main_v.add_theme_constant_override("separation", 10)
 	frame.add_child(main_v)
 
 	# Header: Core Currency (Gold) + Primary Material (Star Iron) ONLY
 	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 14)
+	header.add_theme_constant_override("separation", 12)
 	main_v.add_child(header)
-	var title: Label = _make_lbl("❖  碎 星 旅 团  ·  远 征 行 囊", 32, Color(1.0, 0.88, 0.52, 1.0))
+	var title: Label = _make_lbl("❖  碎星旅团 · 远征行囊", 28, Color(1.0, 0.88, 0.52, 1.0))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	_gold_lbl = _make_lbl("星币：240 G   ·   星陨铁 ×2", 25, Color(1.0, 0.86, 0.42, 1.0))
+	_gold_lbl = _make_lbl("星币：240 G  ·  星陨铁 ×2", 24, Color(1.0, 0.86, 0.42, 1.0))
 	header.add_child(_gold_lbl)
 
-	# Top Tab Switcher Row ([Tab] Party vs [B] Backpack)
+	# Top Tab Switcher Row (Party / Equipment / Backpack)
 	var tab_row: HBoxContainer = HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 12)
+	tab_row.add_theme_constant_override("separation", 10)
 	main_v.add_child(tab_row)
-	_tab_party_btn = _make_btn("⚔  编队与熔炉锻造", 280, 52)
-	_tab_bag_btn = _make_btn("🎒  远征背包", 240, 52)
+	_tab_party_btn = _make_btn("◆ 编队总览", 168, 46)
+	_tab_equip_btn = _make_btn("❖ 装备配置", 168, 46)
+	_tab_bag_btn = _make_btn("✦ 远征背包", 168, 46)
 	_tab_party_btn.pressed.connect(func() -> void: open_tab("party"))
+	_tab_equip_btn.pressed.connect(func() -> void: open_tab("equip"))
 	_tab_bag_btn.pressed.connect(func() -> void: open_tab("bag"))
 	tab_row.add_child(_tab_party_btn)
+	tab_row.add_child(_tab_equip_btn)
 	tab_row.add_child(_tab_bag_btn)
 
-	_quest_lbl = _make_lbl("", 19, Color(0.86, 0.85, 0.80, 0.92))
+	_quest_lbl = _make_lbl("", 21, Color(0.86, 0.85, 0.80, 0.92))
 	_quest_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quest_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_quest_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tab_row.add_child(_quest_lbl)
 
-	# Body Container switching between Party Panel & Backpack Panel
+	# Body Container switching between Party, Equipment & Backpack Panels
 	var body: Control = Control.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_v.add_child(body)
@@ -154,8 +174,88 @@ func _build_ui() -> void:
 
 	_cards_box = VBoxContainer.new()
 	_cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cards_box.add_theme_constant_override("separation", 12)
+	_cards_box.add_theme_constant_override("separation", 10)
 	_party_panel.add_child(_cards_box)
+
+	# --- PANEL 1.5: Dedicated Equipment Configuration Page ---
+	_equip_panel = VBoxContainer.new()
+	_equip_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_equip_panel.add_theme_constant_override("separation", 10)
+	body.add_child(_equip_panel)
+
+	_equip_hero_bar = HBoxContainer.new()
+	_equip_hero_bar.add_theme_constant_override("separation", 10)
+	_equip_panel.add_child(_equip_hero_bar)
+
+	var eq_split: HBoxContainer = HBoxContainer.new()
+	eq_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	eq_split.add_theme_constant_override("separation", 14)
+	_equip_panel.add_child(eq_split)
+
+	# Left: Hero Summary + 3 Interactive Equipment Slots + Direct Forge Button
+	var eq_left: PanelContainer = PanelContainer.new()
+	eq_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eq_left.size_flags_stretch_ratio = 1.0
+	eq_left.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.085, 0.14, 0.94), Color(0.76, 0.62, 0.36, 0.78), 1))
+	eq_split.add_child(eq_left)
+
+	var eq_lv: VBoxContainer = VBoxContainer.new()
+	eq_lv.add_theme_constant_override("separation", 10)
+	eq_left.add_child(eq_lv)
+
+	var eq_head: HBoxContainer = HBoxContainer.new()
+	eq_head.add_theme_constant_override("separation", 14)
+	eq_lv.add_child(eq_head)
+	_equip_hero_pic = TextureRect.new()
+	_equip_hero_pic.custom_minimum_size = Vector2(76, 76)
+	_equip_hero_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_equip_hero_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	eq_head.add_child(_equip_hero_pic)
+	var eq_ht: VBoxContainer = VBoxContainer.new()
+	eq_ht.alignment = BoxContainer.ALIGNMENT_CENTER
+	eq_ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eq_head.add_child(eq_ht)
+	_equip_hero_title = _make_lbl("", 24, Color(1.0, 0.90, 0.56, 1.0))
+	_equip_hero_stats = _make_lbl("", 20, Color(0.76, 0.90, 1.0, 0.96))
+	eq_ht.add_child(_equip_hero_title)
+	eq_ht.add_child(_equip_hero_stats)
+
+	_equip_slots_box = VBoxContainer.new()
+	_equip_slots_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_equip_slots_box.add_theme_constant_override("separation", 8)
+	eq_lv.add_child(_equip_slots_box)
+
+	_equip_forge_btn = _make_btn("★ 熔炉强化当前武器", 220, 46)
+	_equip_forge_btn.pressed.connect(func() -> void:
+		if GameState.forge_upgrade_weapon(_equip_hero_id):
+			var hname: String = str(GameState.party[_equip_hero_id]["name"])
+			_status_lbl.text = "★ 熔炉锻造成功！" + hname + "武器强化至 +" + str(GameState.party[_equip_hero_id]["weapon_level"]) + "（攻击+4、HP+8）"
+			_refresh_ui()
+	)
+	eq_lv.add_child(_equip_forge_btn)
+
+	# Right: Owned Armory List for Selected Slot
+	var eq_right: PanelContainer = PanelContainer.new()
+	eq_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eq_right.size_flags_stretch_ratio = 1.25
+	eq_right.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.08, 0.13, 0.92), Color(0.68, 0.56, 0.34, 0.72), 1))
+	eq_split.add_child(eq_right)
+
+	var eq_rv: VBoxContainer = VBoxContainer.new()
+	eq_rv.add_theme_constant_override("separation", 8)
+	eq_right.add_child(eq_rv)
+
+	_equip_list_title = _make_lbl("可选装备列表", 22, Color(1.0, 0.88, 0.52, 1.0))
+	eq_rv.add_child(_equip_list_title)
+
+	var eq_scroll: ScrollContainer = ScrollContainer.new()
+	eq_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	eq_rv.add_child(eq_scroll)
+
+	_equip_list_box = VBoxContainer.new()
+	_equip_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_equip_list_box.add_theme_constant_override("separation", 8)
+	eq_scroll.add_child(_equip_list_box)
 
 	# --- PANEL 2: Expedition Backpack ---
 	_bag_panel = VBoxContainer.new()
@@ -191,32 +291,32 @@ func _build_ui() -> void:
 
 	var grid_scroll: ScrollContainer = ScrollContainer.new()
 	grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_scroll.size_flags_stretch_ratio = 1.45
+	grid_scroll.size_flags_stretch_ratio = 1.35
 	bag_split.add_child(grid_scroll)
 
 	_bag_grid = GridContainer.new()
-	_bag_grid.columns = 3
+	_bag_grid.columns = 2
 	_bag_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bag_grid.add_theme_constant_override("h_separation", 12)
-	_bag_grid.add_theme_constant_override("v_separation", 12)
+	_bag_grid.add_theme_constant_override("h_separation", 10)
+	_bag_grid.add_theme_constant_override("v_separation", 10)
 	grid_scroll.add_child(_bag_grid)
 
 	# Right Inspector Card
 	var detail_card: PanelContainer = PanelContainer.new()
 	detail_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_card.size_flags_stretch_ratio = 0.85
+	detail_card.size_flags_stretch_ratio = 0.90
 	detail_card.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.085, 0.14, 0.94), Color(0.76, 0.62, 0.36, 0.78), 1))
 	bag_split.add_child(detail_card)
 
 	var dv: VBoxContainer = VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 12)
+	dv.add_theme_constant_override("separation", 10)
 	detail_card.add_child(dv)
 
 	var d_top: HBoxContainer = HBoxContainer.new()
-	d_top.add_theme_constant_override("separation", 16)
+	d_top.add_theme_constant_override("separation", 14)
 	dv.add_child(d_top)
 	_detail_icon = TextureRect.new()
-	_detail_icon.custom_minimum_size = Vector2(92, 92)
+	_detail_icon.custom_minimum_size = Vector2(78, 78)
 	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	d_top.add_child(_detail_icon)
@@ -225,25 +325,27 @@ func _build_ui() -> void:
 	d_titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_top.add_child(d_titles)
 	_detail_name = _make_lbl("", 26, Color(1.0, 0.90, 0.56, 1.0))
-	_detail_meta = _make_lbl("", 18, Color(0.72, 0.88, 1.0, 0.92))
+	_detail_meta = _make_lbl("", 21, Color(0.72, 0.88, 1.0, 0.92))
 	d_titles.add_child(_detail_name)
 	d_titles.add_child(_detail_meta)
 
-	_detail_desc = _make_lbl("", 21, Color(0.92, 0.90, 0.86, 0.95))
+	_detail_desc = _make_lbl("", 22, Color(0.92, 0.90, 0.86, 0.95))
 	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dv.add_child(_detail_desc)
 
 	var act_row: HBoxContainer = HBoxContainer.new()
-	act_row.add_theme_constant_override("separation", 12)
+	act_row.add_theme_constant_override("separation", 10)
 	dv.add_child(act_row)
-	_btn_use_item = _make_btn("使用物品", 184, 52)
+	_btn_use_item = _make_btn("使用物品", 160, 46)
+	_btn_use_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_use_item.pressed.connect(func() -> void:
 		var msg: String = GameState.use_bag_item(_selected_item_id)
 		_status_lbl.text = msg
 		_refresh_ui()
 	)
-	_btn_sell_item = _make_btn("出售换星币", 184, 52)
+	_btn_sell_item = _make_btn("出售换星币", 160, 46)
+	_btn_sell_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_sell_item.pressed.connect(func() -> void:
 		var msg: String = GameState.sell_bag_item(_selected_item_id)
 		_status_lbl.text = msg
@@ -255,14 +357,14 @@ func _build_ui() -> void:
 	# Footer Actions (BGM Toggle / Wilderness / AutoSave / Save / Close)
 	var foot: HBoxContainer = HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
-	foot.add_theme_constant_override("separation", 10)
+	foot.add_theme_constant_override("separation", 8)
 	main_v.add_child(foot)
 
-	_status_lbl = _make_lbl("点击上方标签切换编队锻造与背包", 18, Color(0.76, 0.88, 1.0, 0.92))
+	_status_lbl = _make_lbl("轻触标签切换编队与背包", 20, Color(0.76, 0.88, 1.0, 0.92))
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_status_lbl)
 
-	var btn_bgm: Button = _make_btn("♪ 音乐", 124, 48)
+	var btn_bgm: Button = _make_btn("♪ 音乐", 104, 44)
 	btn_bgm.pressed.connect(func() -> void:
 		var bgm: Node = get_node_or_null("/root/BgmManager")
 		if bgm != null and bgm.has_method("toggle_mute"):
@@ -272,14 +374,14 @@ func _build_ui() -> void:
 	)
 	foot.add_child(btn_bgm)
 
-	var btn_wild: Button = _make_btn("⚔ 野外", 128, 48)
+	var btn_wild: Button = _make_btn("◆ 野外", 104, 44)
 	btn_wild.pressed.connect(func() -> void:
 		toggle_menu()
 		get_tree().change_scene_to_file("res://scenes/world/act_wilderness_frontier.tscn")
 	)
 	foot.add_child(btn_wild)
 
-	var btn_auto: Button = _make_btn("✦ 自动存档：开", 178, 48)
+	var btn_auto: Button = _make_btn("✦ 自动存档：开", 164, 44)
 	btn_auto.pressed.connect(func() -> void:
 		GameState.autosave_enabled = not GameState.autosave_enabled
 		btn_auto.text = "✦ 自动存档：开" if GameState.autosave_enabled else "✦ 自动存档：关"
@@ -287,14 +389,14 @@ func _build_ui() -> void:
 	)
 	foot.add_child(btn_auto)
 
-	var btn_save: Button = _make_btn("◆ 保存", 122, 48)
+	var btn_save: Button = _make_btn("◆ 保存", 104, 44)
 	btn_save.pressed.connect(func() -> void:
 		GameState.save_game()
 		_status_lbl.text = "✓ 已手动保存至本地存档！"
 	)
 	foot.add_child(btn_save)
 
-	var btn_close: Button = _make_btn("关 闭", 122, 48)
+	var btn_close: Button = _make_btn("关 闭", 104, 44)
 	btn_close.pressed.connect(toggle_menu)
 	foot.add_child(btn_close)
 
@@ -303,18 +405,176 @@ func _refresh_ui() -> void:
 	_gold_lbl.text = "星币：" + str(GameState.gold) + " G   ·   主材 星陨铁 ×" + str(iron_cnt)
 
 	var pact_lv: int = GameState.dragon_pact_level
-	var pact_txt: String = ("🐉 龙契 Lv." + str(pact_lv)) if pact_lv > 0 else "🐉 龙契未觉醒"
+	var pact_txt: String = ("✦ 龙契 Lv." + str(pact_lv)) if pact_lv > 0 else "✦ 龙契未觉醒"
 	_quest_lbl.text = pact_txt + "   |   " + GameState.get_scene_label()
 
 	_party_panel.visible = (_active_tab == "party")
+	_equip_panel.visible = (_active_tab == "equip")
 	_bag_panel.visible = (_active_tab == "bag")
 	_tab_party_btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62, 1.0) if _active_tab == "party" else Color(0.72, 0.74, 0.80, 0.85))
+	_tab_equip_btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62, 1.0) if _active_tab == "equip" else Color(0.72, 0.74, 0.80, 0.85))
 	_tab_bag_btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62, 1.0) if _active_tab == "bag" else Color(0.72, 0.74, 0.80, 0.85))
 
 	if _active_tab == "party":
 		_refresh_party_view()
+	elif _active_tab == "equip":
+		_refresh_equip_view()
 	else:
 		_refresh_bag_view()
+
+func _slot_label(slot: String) -> String:
+	if slot == "weapon":
+		return "主手武器"
+	if slot == "armor":
+		return "护甲防具"
+	return "星辉饰品"
+
+func _format_equip_stats(meta: Dictionary) -> String:
+	var parts: Array[String] = []
+	var atk_v: int = int(meta.get("atk", 0))
+	var hp_v: int = int(meta.get("hp", 0))
+	var def_v: int = int(meta.get("def", 0))
+	if atk_v > 0:
+		parts.append("攻击 +" + str(atk_v))
+	if hp_v > 0:
+		parts.append("HP +" + str(hp_v))
+	if def_v > 0:
+		parts.append("防御 +" + str(def_v))
+	return " · ".join(parts) if not parts.is_empty() else "无额外加成"
+
+func _refresh_equip_view() -> void:
+	if not GameState.party.has(_equip_hero_id) or not bool(GameState.party[_equip_hero_id]["recruited"]):
+		_equip_hero_id = "ash"
+
+	for c: Node in _equip_hero_bar.get_children():
+		c.queue_free()
+	for hid: String in ["ash", "lyra", "mia", "baldo", "luna"]:
+		if not GameState.party.has(hid) or not bool(GameState.party[hid]["recruited"]):
+			continue
+		var h: Dictionary = GameState.party[hid]
+		var is_cur: bool = (hid == _equip_hero_id)
+		var hb: Button = _make_btn(str(h["name"]) + " · " + str(h["role"]), 196, 42)
+		hb.add_theme_color_override("font_color", Color(1.0, 0.94, 0.56, 1.0) if is_cur else Color(0.76, 0.78, 0.84, 0.88))
+		if is_cur:
+			hb.add_theme_stylebox_override("normal", _make_style(Color(0.22, 0.17, 0.10, 0.98), Color(1.0, 0.86, 0.44, 1.0), 2))
+		hb.pressed.connect(func() -> void:
+			_equip_hero_id = hid
+			_refresh_equip_view()
+		)
+		_equip_hero_bar.add_child(hb)
+
+	var cur_h: Dictionary = GameState.party[_equip_hero_id]
+	_equip_hero_pic.texture = _portraits.get(_equip_hero_id, null) as Texture2D
+	_equip_hero_title.text = str(cur_h["name"]) + " · " + str(cur_h["role"]) + "  Lv." + str(cur_h["level"])
+	_equip_hero_stats.text = "HP " + str(GameState.get_hero_max_hp(_equip_hero_id)) + "   ·   攻击 " + str(GameState.get_hero_atk(_equip_hero_id)) + "   ·   防御 " + str(GameState.get_hero_def(_equip_hero_id))
+
+	for c: Node in _equip_slots_box.get_children():
+		c.queue_free()
+	for slot: String in ["weapon", "armor", "relic"]:
+		var eid: String = GameState.get_hero_equipped_id(_equip_hero_id, slot)
+		var meta: Dictionary = GameState.EQUIPMENT_CATALOG.get(eid, {}) as Dictionary
+		var is_sel: bool = (slot == _equip_slot)
+		var card: PanelContainer = PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _make_style(
+			Color(0.16, 0.14, 0.22, 0.96) if is_sel else Color(0.08, 0.08, 0.13, 0.90),
+			Color(1.0, 0.88, 0.48, 1.0) if is_sel else Color(0.56, 0.46, 0.28, 0.72),
+			2 if is_sel else 1
+		))
+		var click_b: Button = Button.new()
+		click_b.flat = true
+		click_b.set_anchors_preset(Control.PRESET_FULL_RECT)
+		click_b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		click_b.pressed.connect(func() -> void:
+			_equip_slot = slot
+			_refresh_equip_view()
+		)
+		card.add_child(click_b)
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+
+		var ic: TextureRect = TextureRect.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.custom_minimum_size = Vector2(52, 52)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture = _load_icon(str(meta.get("icon", ""))) if not meta.is_empty() else null
+		row.add_child(ic)
+
+		var tv: VBoxContainer = VBoxContainer.new()
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(tv)
+		var wlv: int = int(cur_h.get("weapon_level", 0))
+		var title_str: String = _slot_label(slot) + "：" + (str(meta.get("name", "未装备")) if not meta.is_empty() else "未装备")
+		if slot == "weapon" and wlv > 0 and not meta.is_empty():
+			title_str += " +" + str(wlv)
+		var l1: Label = _make_lbl(title_str, 21, Color(1.0, 0.90, 0.56, 1.0) if not meta.is_empty() else Color(0.62, 0.64, 0.70, 0.80))
+		l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l2: Label = _make_lbl(_format_equip_stats(meta) if not meta.is_empty() else "点击右侧军械库选择装备", 18, Color(0.76, 0.86, 0.96, 0.90))
+		l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(l1)
+		tv.add_child(l2)
+		_equip_slots_box.add_child(card)
+
+	var cost: int = GameState.get_forge_cost(_equip_hero_id)
+	var cur_wlv: int = int(cur_h.get("weapon_level", 0))
+	_equip_forge_btn.text = ("★ 熔炉强化武器 (" + str(cost) + "G)") if cur_wlv < 5 else "★ 武器已锻至巅峰"
+	_equip_forge_btn.disabled = (cur_wlv >= 5 or GameState.gold < cost)
+
+	_equip_list_title.text = "✦ 可选" + _slot_label(_equip_slot) + "（点击一键换装）"
+	for c: Node in _equip_list_box.get_children():
+		c.queue_free()
+	var cur_eq_id: String = GameState.get_hero_equipped_id(_equip_hero_id, _equip_slot)
+	for eid: String in GameState.owned_equipment:
+		var meta: Dictionary = GameState.EQUIPMENT_CATALOG.get(eid, {}) as Dictionary
+		if meta.is_empty() or str(meta.get("slot", "")) != _equip_slot:
+			continue
+		var owner_id: String = GameState.get_equipment_owner(eid)
+		var is_mine: bool = (eid == cur_eq_id)
+		var r_col: Color = _rarity_color(str(meta.get("rarity", "common")))
+
+		var item_card: PanelContainer = PanelContainer.new()
+		item_card.add_theme_stylebox_override("panel", _make_style(
+			Color(0.15, 0.14, 0.22, 0.96) if is_mine else Color(0.09, 0.09, 0.14, 0.90),
+			Color(1.0, 0.90, 0.50, 1.0) if is_mine else r_col,
+			2 if is_mine else 1
+		))
+		var irow: HBoxContainer = HBoxContainer.new()
+		irow.add_theme_constant_override("separation", 12)
+		item_card.add_child(irow)
+
+		var iic: TextureRect = TextureRect.new()
+		iic.custom_minimum_size = Vector2(54, 54)
+		iic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		iic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		iic.texture = _load_icon(str(meta.get("icon", "")))
+		irow.add_child(iic)
+
+		var iv: VBoxContainer = VBoxContainer.new()
+		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iv.alignment = BoxContainer.ALIGNMENT_CENTER
+		irow.add_child(iv)
+		var owner_tag: String = ""
+		if is_mine:
+			owner_tag = "  [当前已装备]"
+		elif owner_id != "" and GameState.party.has(owner_id):
+			owner_tag = "  [" + str(GameState.party[owner_id]["name"]) + "装备中]"
+		iv.add_child(_make_lbl(str(meta.get("name", eid)) + owner_tag, 21, r_col))
+		iv.add_child(_make_lbl(_format_equip_stats(meta), 18, Color(0.86, 0.90, 0.96, 0.92)))
+
+		var act_btn: Button = _make_btn("卸下" if is_mine else "装备", 96, 42)
+		act_btn.pressed.connect(func() -> void:
+			if is_mine:
+				_status_lbl.text = GameState.unequip_slot(_equip_hero_id, _equip_slot)
+			else:
+				_status_lbl.text = GameState.equip_item(_equip_hero_id, eid)
+			_refresh_ui()
+		)
+		irow.add_child(act_btn)
+		_equip_list_box.add_child(item_card)
 
 func _refresh_party_view() -> void:
 	for c: Node in _cards_box.get_children():
@@ -373,7 +633,8 @@ func _build_bag_slot(item_id: String, meta: Dictionary, cnt: int) -> PanelContai
 	var is_sel: bool = (item_id == _selected_item_id)
 	var r_col: Color = _rarity_color(str(meta.get("rarity", "common")))
 	var slot: PanelContainer = PanelContainer.new()
-	slot.custom_minimum_size = Vector2(236, 102)
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot.custom_minimum_size = Vector2(260, 92)
 	slot.add_theme_stylebox_override("panel", _make_style(
 		Color(0.14, 0.13, 0.22, 0.96) if is_sel else Color(0.09, 0.085, 0.14, 0.90),
 		Color(1.0, 0.92, 0.56, 1.0) if is_sel else r_col,
@@ -409,9 +670,9 @@ func _build_bag_slot(item_id: String, meta: Dictionary, cnt: int) -> PanelContai
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
 
-	var nm: Label = _make_lbl(str(meta.get("name", item_id)), 20, r_col)
+	var nm: Label = _make_lbl(str(meta.get("name", item_id)), 24, r_col)
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var qty: Label = _make_lbl("持有 ×" + str(cnt), 17, Color(0.92, 0.92, 0.94, 0.92) if cnt > 0 else Color(0.55, 0.56, 0.60, 0.72))
+	var qty: Label = _make_lbl("持有 ×" + str(cnt), 22, Color(0.92, 0.92, 0.94, 0.92) if cnt > 0 else Color(0.55, 0.56, 0.60, 0.72))
 	qty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nm)
 	v.add_child(qty)
@@ -441,7 +702,7 @@ func _refresh_item_detail() -> void:
 		_btn_use_item.disabled = (cnt <= 0)
 	elif _selected_item_id == "dragon_scale":
 		var need: int = maxi(1, GameState.dragon_pact_level) * 2
-		_btn_use_item.text = "🐉 强化龙契 (×" + str(need) + ")"
+		_btn_use_item.text = "✦ 强化龙契 (×" + str(need) + ")"
 		_btn_use_item.disabled = (cnt < need or not bool(GameState.flags.get("dragon_pact_unlocked", false)) or GameState.dragon_pact_level >= 5)
 	else:
 		_btn_use_item.text = "不可直接使用"
@@ -478,9 +739,9 @@ func _build_hero_row(h: Dictionary) -> PanelContainer:
 	var atk_val: int = GameState.get_hero_atk(id)
 	var next_exp: int = int(h["level"]) * 120
 
-	info.add_child(_make_lbl(str(h["name"]) + "  ·  " + str(h["role"]) + "   Lv." + str(h["level"]) + "  (EXP " + str(h["exp"]) + "/" + str(next_exp) + ")", 24, Color(1.0, 0.90, 0.56, 1.0)))
-	info.add_child(_make_lbl("最大 HP " + str(hp_val) + "   ·   攻击力 " + str(atk_val) + "   ·   武器：" + w_tag + "   ·   饰品：" + str(h["relic_name"]), 19, Color(0.92, 0.90, 0.86, 0.96)))
-	info.add_child(_make_lbl(str(h["skill_desc"]), 18, Color(0.72, 0.82, 0.96, 0.90)))
+	info.add_child(_make_lbl(str(h["name"]) + "  ·  " + str(h["role"]) + "   Lv." + str(h["level"]) + "  (EXP " + str(h["exp"]) + "/" + str(next_exp) + ")", 26, Color(1.0, 0.90, 0.56, 1.0)))
+	info.add_child(_make_lbl("最大 HP " + str(hp_val) + "   ·   攻击力 " + str(atk_val) + "   ·   武器：" + w_tag + "   ·   饰品：" + str(h["relic_name"]), 23, Color(0.92, 0.90, 0.86, 0.96)))
+	info.add_child(_make_lbl(str(h["skill_desc"]), 23, Color(0.72, 0.82, 0.96, 0.90)))
 
 	# Baldo's Forge Upgrade Button
 	var cost: int = GameState.get_forge_cost(id)
@@ -519,9 +780,23 @@ func _make_btn(txt: String, min_w: int = 180, min_h: int = 48) -> Button:
 	var b: Button = Button.new()
 	b.text = txt
 	b.custom_minimum_size = Vector2(min_w, min_h)
-	b.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.80, 1.0))
-	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_color_override("font_color", Color(0.98, 0.92, 0.72, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.97, 0.84, 1.0))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.86, 0.44, 1.0))
+	b.add_theme_color_override("font_disabled_color", Color(0.48, 0.48, 0.52, 0.72))
+	b.add_theme_font_size_override("font_size", 22)
 	if _font != null:
 		b.add_theme_font_override("font", _font)
+	var st_n: StyleBoxFlat = _make_style(Color(0.11, 0.12, 0.18, 0.96), Color(0.76, 0.60, 0.30, 0.86), 2)
+	var st_h: StyleBoxFlat = _make_style(Color(0.22, 0.17, 0.10, 0.98), Color(1.0, 0.84, 0.44, 1.0), 2)
+	var st_d: StyleBoxFlat = _make_style(Color(0.08, 0.08, 0.11, 0.72), Color(0.32, 0.30, 0.28, 0.55), 1)
+	for s: StyleBoxFlat in [st_n, st_h, st_d]:
+		s.content_margin_left = 14
+		s.content_margin_right = 14
+		s.content_margin_top = 6
+		s.content_margin_bottom = 6
+	b.add_theme_stylebox_override("normal", st_n)
+	b.add_theme_stylebox_override("hover", st_h)
+	b.add_theme_stylebox_override("pressed", st_h)
+	b.add_theme_stylebox_override("disabled", st_d)
 	return b

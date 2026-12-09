@@ -303,7 +303,7 @@ func _build_ui() -> void:
 	top_hbox.add_theme_constant_override("separation", 12)
 	top_panel.add_child(top_hbox)
 
-	_round_lbl = _make_label("回合 1\n高低差战棋", 14, Color(0.98, 0.80, 0.46, 0.96))
+	_round_lbl = _make_label("回合 1\n高低差战棋", 20, Color(0.98, 0.80, 0.46, 0.96))
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_hbox.add_child(_round_lbl)
 
@@ -321,7 +321,7 @@ func _build_ui() -> void:
 	tip_panel.offset_bottom = 132
 	tip_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.12, 0.08, 0.05, 0.86), Color(1.0, 0.74, 0.36, 0.80)))
 	_hud_root.add_child(tip_panel)
-	_tip_lbl = _make_label("◆ 高低差规则：高打低 +20% 伤害且远程 +1 射程 · 击退坠落高台额外 +12 摔伤 · Q/E 旋转视角 · F2 回红铁镇", 16, Color(1.0, 0.92, 0.72, 1.0))
+	_tip_lbl = _make_label("◆ 高低差规则：高打低 +20% 伤害且远程 +1 射程 · 击退坠落高台额外 +12 摔伤 · Q/E 旋转视角 · F2 回红铁镇", 21, Color(1.0, 0.92, 0.72, 1.0))
 	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tip_panel.add_child(_tip_lbl)
@@ -340,10 +340,10 @@ func _build_ui() -> void:
 	var f_vbox: VBoxContainer = VBoxContainer.new()
 	f_vbox.add_theme_constant_override("separation", 5)
 	_forecast_panel.add_child(f_vbox)
-	_forecast_title_lbl = _make_label("", 19, Color(1.0, 0.88, 0.56, 1.0))
+	_forecast_title_lbl = _make_label("", 23, Color(1.0, 0.88, 0.56, 1.0))
 	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.26, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 15, Color(0.92, 0.90, 0.86, 0.95))
-	_forecast_dmg_lbl = _make_label("", 16, Color(1.0, 0.78, 0.42, 1.0))
+	_forecast_hp_lbl = _make_label("", 20, Color(0.92, 0.90, 0.86, 0.95))
+	_forecast_dmg_lbl = _make_label("", 21, Color(1.0, 0.78, 0.42, 1.0))
 	f_vbox.add_child(_forecast_title_lbl)
 	f_vbox.add_child(_forecast_hp_bar)
 	f_vbox.add_child(_forecast_hp_lbl)
@@ -376,8 +376,8 @@ func _build_ui() -> void:
 
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 10)
-	_unit_name_lbl = _make_label("", 22, Color(1.0, 0.90, 0.58, 1.0))
-	_unit_role_lbl = _make_label("", 15, Color(0.76, 0.74, 0.70, 0.92))
+	_unit_name_lbl = _make_label("", 26, Color(1.0, 0.90, 0.58, 1.0))
+	_unit_role_lbl = _make_label("", 20, Color(0.76, 0.74, 0.70, 0.92))
 	name_row.add_child(_unit_name_lbl)
 	name_row.add_child(_unit_role_lbl)
 	info_box.add_child(name_row)
@@ -386,8 +386,8 @@ func _build_ui() -> void:
 	hp_row.add_theme_constant_override("separation", 8)
 	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.52, 1.0), 14)
 	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_lbl = _make_label("", 15, Color(0.95, 0.94, 0.90, 1.0))
-	hp_row.add_child(_make_label("HP", 14, Color(0.65, 0.96, 0.75, 1.0)))
+	_unit_hp_lbl = _make_label("", 20, Color(0.95, 0.94, 0.90, 1.0))
+	hp_row.add_child(_make_label("HP", 20, Color(0.65, 0.96, 0.75, 1.0)))
 	hp_row.add_child(_unit_hp_bar)
 	hp_row.add_child(_unit_hp_lbl)
 	info_box.add_child(hp_row)
@@ -396,13 +396,13 @@ func _build_ui() -> void:
 	sp_row.add_theme_constant_override("separation", 8)
 	_unit_sp_bar = _make_progress_bar(Color(0.32, 0.76, 1.0, 1.0), 12)
 	_unit_sp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_sp_lbl = _make_label("", 15, Color(0.68, 0.90, 1.0, 1.0))
-	sp_row.add_child(_make_label("SP", 14, Color(0.60, 0.88, 1.0, 1.0)))
+	_unit_sp_lbl = _make_label("", 20, Color(0.68, 0.90, 1.0, 1.0))
+	sp_row.add_child(_make_label("SP", 20, Color(0.60, 0.88, 1.0, 1.0)))
 	sp_row.add_child(_unit_sp_bar)
 	sp_row.add_child(_unit_sp_lbl)
 	info_box.add_child(sp_row)
 
-	_unit_stats_lbl = _make_label("", 14, Color(0.84, 0.80, 0.72, 0.92))
+	_unit_stats_lbl = _make_label("", 20, Color(0.84, 0.80, 0.72, 0.92))
 	info_box.add_child(_unit_stats_lbl)
 
 	# 5. Bottom-Right Command Menu
@@ -490,9 +490,9 @@ func _build_ui() -> void:
 	uv.alignment = BoxContainer.ALIGNMENT_CENTER
 	uv.add_theme_constant_override("separation", 10)
 	uh.add_child(uv)
-	uv.add_child(_make_label("★  终 极 奥 义  ·  ASTRAL BURST  ★", 18, Color(0.78, 0.90, 1.0, 0.95)))
+	uv.add_child(_make_label("★  终 极 奥 义  ·  ASTRAL BURST  ★", 23, Color(0.78, 0.90, 1.0, 0.95)))
 	_ult_title_lbl = _make_label("", 48, Color(1.0, 0.88, 0.46, 1.0))
-	_ult_quote_lbl = _make_label("", 22, Color(0.96, 0.94, 0.88, 0.96))
+	_ult_quote_lbl = _make_label("", 26, Color(0.96, 0.94, 0.88, 0.96))
 	uv.add_child(_ult_title_lbl)
 	uv.add_child(_ult_quote_lbl)
 
@@ -539,13 +539,13 @@ func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.expand_icon = true
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(0, 54)
 	if icon_tex != null:
 		b.icon = icon_tex
 	b.add_theme_color_override("font_color", Color(0.96, 0.93, 0.86, 1.0))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.52, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.44, 0.42, 0.65))
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 23)
 	if font_resource != null:
 		b.add_theme_font_override("font", font_resource)
 	return b

@@ -27,23 +27,37 @@ var _ash_4dir_tex: Texture2D # 4 frames: 0=Front, 1=Back, 2=RightSide, 3=3/4Fron
 var _ash_walk_tex: Texture2D
 var _ash_mat: ShaderMaterial
 var _ash_walk_frames := 6
-var _ash_mode := "idle" # "idle", "4dir", "walk"
+var _ash_mode := "" # "idle", "4dir", "walk"
 var _terrain_mode := "" # "wilderness" | "town" | "frostlake" | ""
 
 var _followers: Array[Dictionary] = []
+var _party_lantern_light: OmniLight3D
 
 func _ready() -> void:
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 
 	_ash_idle_tex = _load_tex("res://assets/sprites/hero_ash.png")
-	_ash_4dir_tex = _load_tex("res://assets/sprites/hero_ash_4dir.png")
-	_ash_walk_tex = _load_tex("res://assets/sprites/hero_ash_walk.png")
+	var raw_4dir: Texture2D = _load_tex("res://assets/sprites/hero_ash_4dir.png")
+	var raw_walk: Texture2D = _load_tex("res://assets/sprites/hero_ash_walk.png")
+	# Use directional / walk sheets ONLY when their frame height strictly matches idle_tex (prevents falling back to legacy 128px chibi sheets)
+	_ash_4dir_tex = raw_4dir if (raw_4dir != null and _ash_idle_tex != null and raw_4dir.get_height() == _ash_idle_tex.get_height()) else null
+	_ash_walk_tex = raw_walk if (raw_walk != null and _ash_idle_tex != null and raw_walk.get_height() == _ash_idle_tex.get_height()) else null
 	_ash_walk_frames = _detect_frame_count(_ash_walk_tex)
 
 	var init_tex: Texture2D = _ash_4dir_tex if _ash_4dir_tex != null else _ash_idle_tex
 	var init_frames: int = 4 if _ash_4dir_tex != null else 1
 	_ash_mat = _attach_volume_material(sprite, init_tex, init_frames)
 	_apply_ash_idle_or_4dir()
+
+	# Warm lantern ground glow following the party (simulates Mia's handheld lantern grounding sprites onto cobblestone)
+	_party_lantern_light = OmniLight3D.new()
+	_party_lantern_light.position = Vector3(-0.35, 0.55, 0.36)
+	_party_lantern_light.light_color = Color(1.0, 0.78, 0.42, 1.0)
+	_party_lantern_light.light_energy = 1.10
+	_party_lantern_light.omni_range = 4.2
+	_party_lantern_light.omni_attenuation = 1.50
+	_party_lantern_light.shadow_enabled = false
+	add_child(_party_lantern_light)
 
 	var env_root: Node = get_parent().get_parent() if (get_parent() != null and get_parent().get_parent() != null) else get_tree().current_scene
 	if env_root != null:
@@ -56,11 +70,11 @@ func _ready() -> void:
 
 	global_position.y = _sample_ground_y(global_position)
 
-	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 10)
-	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 20)
+	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 9)
+	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 18)
 
 	for i in range(44):
-		var pt: Vector3 = global_position - Vector3(float(i) * 0.08, 0.0, 0.0)
+		var pt: Vector3 = global_position - Vector3(float(i) * 0.135, 0.0, 0.0)
 		pt.y = _sample_ground_y(pt)
 		_trail.append(pt)
 
@@ -88,7 +102,8 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	var sp := node.get_node_or_null("Sprite3D") as Sprite3D
 	var sh := node.get_node_or_null("ContactShadow") as MeshInstance3D
 	var idle_tex := _load_tex(idle_path)
-	var walk_tex := _load_tex(walk_path)
+	var raw_walk_tex := _load_tex(walk_path)
+	var walk_tex: Texture2D = raw_walk_tex if (raw_walk_tex != null and idle_tex != null and raw_walk_tex.get_height() == idle_tex.get_height()) else null
 	var mat := _attach_volume_material(sp, idle_tex, 1)
 	_set_sprite_state(sp, mat, idle_tex, 1)
 	_followers.append({
@@ -133,7 +148,10 @@ func _set_sprite_state(target_sprite: Sprite3D, mat: ShaderMaterial, tex: Textur
 	target_sprite.texture = tex
 	target_sprite.hframes = frames
 	target_sprite.frame = 0
-	target_sprite.pixel_size = 1.45 / float(maxi(tex.get_height(), 64))
+	target_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	target_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	var target_h: float = 1.62
+	target_sprite.pixel_size = target_h / float(maxi(tex.get_height(), 32))
 	if mat != null:
 		mat.set_shader_parameter("sprite_tex", tex)
 		mat.set_shader_parameter("frame_count", float(frames))
@@ -187,6 +205,8 @@ func _update_camera_relative_4dir() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _party_lantern_light != null:
+		_party_lantern_light.light_energy = 1.10 + sin(_time * 4.2) * 0.08
 	if in_tactics:
 		return
 
@@ -277,6 +297,16 @@ func _process(delta: float) -> void:
 			if ash_shadow != null:
 				var s: float = 1.0 - maxf(0.0, stride_wave) * 0.12 * speed_ratio
 				ash_shadow.scale = Vector3(s, 1.0, s)
+		else:
+			# Route A single-sheet HD-2D crisp procedural stride
+			_apply_ash_idle_or_4dir()
+			sprite.flip_h = (r_dot < 0.0)
+			var hd_wave: float = absf(sin(_time * 13.5))
+			sprite.position.y = 0.72 + hd_wave * 0.068 * speed_ratio
+			sprite.scale = Vector3(1.0 - hd_wave * 0.03 * speed_ratio, 1.0 + hd_wave * 0.038 * speed_ratio, 1.0)
+			if ash_shadow != null:
+				var s_hd: float = 1.0 - hd_wave * 0.14 * speed_ratio
+				ash_shadow.scale = Vector3(s_hd, 1.0, s_hd)
 
 		var target_lean: float = -clampf(r_dot, -1.0, 1.0) * 0.04 * speed_ratio
 		sprite.rotation.z = lerpf(sprite.rotation.z, target_lean, 1.0 - exp(-12.0 * delta))

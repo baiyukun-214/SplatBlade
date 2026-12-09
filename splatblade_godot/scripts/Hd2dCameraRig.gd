@@ -8,6 +8,8 @@ enum Mode { TITLE, EXPLORE, TACTICS }
 @export var title_look_offset := Vector3(5.5, 3.8, -22.0)
 @export var explore_distance := 12.2
 @export var explore_pitch_deg := 27.0
+@export var explore_look_height := 0.85
+@export var explore_dof_far_min := 18.0
 @export var tactics_distance := 14.8
 @export var tactics_pitch_deg := 32.0
 @export var transition_speed := 4.4
@@ -120,7 +122,7 @@ func _process(delta: float) -> void:
 		desired_pos = title_offset + drift
 		desired_look = title_look_offset + Vector3(sin(_time * 0.14) * 0.45, 0.0, 0.0)
 	else:
-		var focus_center: Vector3 = _action_focus_pos if _action_focus_active else (_tactics_focus_pos if mode == Mode.TACTICS else anchor + Vector3(0.0, 0.85, 0.0))
+		var focus_center: Vector3 = _action_focus_pos if _action_focus_active else (_tactics_focus_pos if mode == Mode.TACTICS else anchor + Vector3(0.0, explore_look_height, 0.0))
 		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale
 		if _action_focus_active:
 			base_dist = base_dist * 0.66
@@ -161,5 +163,9 @@ func _update_tilt_shift_dof(focus_point: Vector3) -> void:
 	if attrs == null:
 		return
 	var focus_dist: float = camera.global_position.distance_to(focus_point)
-	attrs.dof_blur_far_distance = focus_dist + (10.5 if mode == Mode.TITLE else 7.5)
-	attrs.dof_blur_near_distance = maxf(2.2, focus_dist - 5.8)
+	if mode == Mode.EXPLORE:
+		attrs.dof_blur_far_distance = maxf(explore_dof_far_min, focus_dist + 20.0)
+		attrs.dof_blur_near_distance = maxf(1.8, focus_dist - 7.5)
+	else:
+		attrs.dof_blur_far_distance = focus_dist + (10.5 if mode == Mode.TITLE else 7.5)
+		attrs.dof_blur_near_distance = maxf(2.2, focus_dist - 5.8)
