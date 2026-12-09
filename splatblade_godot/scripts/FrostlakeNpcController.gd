@@ -1,10 +1,10 @@
 extends Node3D
 class_name FrostlakeNpcController
 
-# Manages Act II Chapter 2 Frostlake Ferry Village:
-# - NPCs: Luna the Frostlake Ranger, Old Ferryman Torin, Northern Merchant
+# Manages Act II Chapter 2 Frostlake Ferry Village (Mobile-first clean HUD, zero overlap with MobileTouchOverlay):
+# - NPCs: Luna the Frostlake Ranger, Old Ferryman Torin, Master Smith Baldo
 # - 2 Snowbound Exploration Chests
-# - Main Quest tracker leading into Frostlake Ice-Tile Tactics Battle ([F6] or East Gate)
+# - Interactive East Ferry Pier departure point -> launches Frostlake Ice-Field Battle (touch-friendly, no F6 required!)
 
 @export var hero_path: NodePath
 @export var camera_rig_path: NodePath
@@ -22,12 +22,12 @@ var _npcs: Array[Dictionary] = []
 var _chests: Array[Dictionary] = []
 var _nearest_npc: Dictionary = {}
 var _nearest_chest: Dictionary = {}
+var _near_departure: bool = false
+var _departure_pos: Vector3 = Vector3(11.5, 0.0, -7.8)
 var _talking: bool = false
 var _time: float = 0.0
 
 var _ui_layer: CanvasLayer
-var _location_lbl: Label
-var _quest_lbl: Label
 var _prompt_panel: PanelContainer
 var _prompt_lbl: Label
 var _toast_panel: PanelContainer
@@ -56,16 +56,16 @@ func _ready() -> void:
 
 	_spawn_npcs()
 	_spawn_chests()
+	_spawn_pier_departure_marker()
 	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
 	cp.setup(_hero, "霜冻之湖·星辉石碑", Vector3(-6.2, 0.0, 1.8))
 	add_child(cp)
 	_build_hud()
-	_refresh_hud()
 	call_deferred("_play_arrival_if_needed")
 
 func _spawn_npcs() -> void:
 	_add_npc("luna", "苍风游侠 露娜", Vector3(4.5, 0.0, -1.8), "res://assets/sprites/hero_luna.png", Color(0.55, 0.92, 1.0), "res://data/story/act2_luna.json", true)
-	_add_npc("torin", "老渡夫 托林", Vector3(10.8, 0.0, -4.6), "res://assets/sprites/npc_gareth.png", Color(0.75, 0.85, 1.0), "res://data/story/act2_torin.json", false)
+	_add_npc("torin", "老渡夫 托林", Vector3(10.8, 0.0, -4.4), "res://assets/sprites/npc_gareth.png", Color(0.75, 0.85, 1.0), "res://data/story/act2_torin.json", false)
 	_add_npc("baldo_camp", "老铁匠 巴尔多", Vector3(-3.8, 0.0, 0.6), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.36), "res://data/story/act1_baldo.json", false)
 
 func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_tint: Color, story_file: String, is_main: bool) -> void:
@@ -102,14 +102,15 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 			mat.set_shader_parameter("sprite_tex", tex)
 			mat.set_shader_parameter("frame_count", 1.0)
 			mat.set_shader_parameter("rim_color", Vector3(rim_tint.r, rim_tint.g, rim_tint.b))
-			mat.set_shader_parameter("rim_strength", 0.72)
+			mat.set_shader_parameter("rim_strength", 0.36)
 			sp.material_override = mat
 	root.add_child(sp)
 
 	var tag: Label3D = Label3D.new()
 	tag.text = uname
-	tag.font_size = 30
-	tag.outline_size = 6
+	tag.font_size = 28
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
 	tag.modulate = Color(0.84, 0.96, 1.0, 0.98)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = Vector3(0.0, 1.66, 0.0)
@@ -119,6 +120,7 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 	badge.text = "！" if (is_main and not bool(GameState.flags.get("act2_frostlake_cleared", false))) else ""
 	badge.font_size = 56
 	badge.outline_size = 10
+	badge.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
 	badge.modulate = Color(0.54, 0.94, 1.0, 1.0)
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.position = Vector3(0.0, 2.08, 0.0)
@@ -135,7 +137,7 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 	})
 
 func _spawn_chests() -> void:
-	_add_chest("chest_frost_pier", "冰湖渡口补给箱", Vector3(11.6, 0.0, -7.2), 180, 70)
+	_add_chest("chest_frost_pier", "冰湖渡口补给箱", Vector3(11.6, 0.0, -6.4), 180, 70)
 	_add_chest("chest_frost_pine", "雪松林遗迹箱", Vector3(-13.8, 0.0, 2.4), 220, 90)
 
 func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_e: int) -> void:
@@ -161,8 +163,9 @@ func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_
 
 	var lbl: Label3D = Label3D.new()
 	lbl.text = "★ " + cname
-	lbl.font_size = 26
-	lbl.outline_size = 6
+	lbl.font_size = 24
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
 	lbl.modulate = Color(0.68, 0.96, 1.0, 0.95)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.position = Vector3(0.0, 1.05, 0.0)
@@ -173,80 +176,79 @@ func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_
 		root.visible = false
 	_chests.append({"id": cid, "name": cname, "node": root, "gold": reward_g, "exp": reward_e, "opened": opened})
 
+func _spawn_pier_departure_marker() -> void:
+	var root: Node3D = Node3D.new()
+	root.name = "FrostlakeDepartureMarker"
+	root.position = _departure_pos
+	add_child(root)
+
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = 0.56
+	tm.outer_radius = 0.70
+	ring.mesh = tm
+	ring.scale = Vector3(1.0, 0.22, 1.0)
+	ring.position = Vector3(0.0, 0.08, 0.0)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.48, 0.94, 1.0, 0.86)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring.material_override = mat
+	root.add_child(ring)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.text = "⚔ 踏上冰封湖面 · 前往寒渊古塔"
+	lbl.font_size = 26
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
+	lbl.modulate = Color(0.64, 0.96, 1.0, 0.98)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.position = Vector3(0.0, 1.45, 0.0)
+	root.add_child(lbl)
+
 func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.layer = 12
 	add_child(_ui_layer)
 
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.07, 0.13, 0.88)
-	style.border_color = Color(0.52, 0.86, 1.0, 0.82)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
+	style.bg_color = Color(0.04, 0.07, 0.13, 0.90)
+	style.border_color = Color(0.52, 0.86, 1.0, 0.88)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 20
+	style.content_margin_right = 20
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 
-	var loc_panel: PanelContainer = PanelContainer.new()
-	loc_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	loc_panel.offset_left = 24
-	loc_panel.offset_right = 610
-	loc_panel.offset_top = 18
-	loc_panel.offset_bottom = 96
-	loc_panel.add_theme_stylebox_override("panel", style)
-	_ui_layer.add_child(loc_panel)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
-	loc_panel.add_child(vbox)
-	_location_lbl = _make_label("◆  第二幕 · 霜冻之湖渡口（极光雪原）", 20, Color(0.76, 0.96, 1.0, 1.0))
-	var hint_lbl: Label = _make_label("WASD 探索 · F 对话/开箱 · Tab 编队 · F6 冰湖战棋 · F2 回红铁镇 · F4 熔炉Boss · F9 静音", 13, Color(0.86, 0.92, 0.98, 0.94))
-	vbox.add_child(_location_lbl)
-	vbox.add_child(hint_lbl)
-
-	var q_panel: PanelContainer = PanelContainer.new()
-	q_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	q_panel.offset_left = -395
-	q_panel.offset_right = -24
-	q_panel.offset_top = 18
-	q_panel.offset_bottom = 128
-	q_panel.add_theme_stylebox_override("panel", style)
-	_ui_layer.add_child(q_panel)
-
-	var qv: VBoxContainer = VBoxContainer.new()
-	qv.add_theme_constant_override("separation", 6)
-	q_panel.add_child(qv)
-	qv.add_child(_make_label("◆  第二章主线追踪", 17, Color(0.68, 0.94, 1.0, 1.0)))
-	_quest_lbl = _make_label("", 14, Color(0.92, 0.96, 1.0, 0.95))
-	_quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	qv.add_child(_quest_lbl)
-
+	# Clean Mobile Bottom-Center Prompt (top corners belong exclusively to MobileTouchOverlay)
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -260
-	_prompt_panel.offset_right = 260
-	_prompt_panel.offset_top = -94
-	_prompt_panel.offset_bottom = -46
+	_prompt_panel.offset_left = -290
+	_prompt_panel.offset_right = 290
+	_prompt_panel.offset_top = -92
+	_prompt_panel.offset_bottom = -36
 	_prompt_panel.add_theme_stylebox_override("panel", style)
 	_prompt_panel.visible = false
 	_ui_layer.add_child(_prompt_panel)
 
-	_prompt_lbl = _make_label("", 19, Color(0.82, 0.98, 1.0, 1.0))
+	_prompt_lbl = _make_label("", 22, Color(0.84, 0.98, 1.0, 1.0))
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt_lbl)
 
+	# Clean Mobile Top-Center Toast Banner
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -340
-	_toast_panel.offset_right = 340
-	_toast_panel.offset_top = 110
-	_toast_panel.offset_bottom = 166
+	_toast_panel.offset_left = -350
+	_toast_panel.offset_right = 350
+	_toast_panel.offset_top = 24
+	_toast_panel.offset_bottom = 80
 	_toast_panel.add_theme_stylebox_override("panel", style)
 	_toast_panel.visible = false
 	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_label("", 22, Color(0.76, 0.96, 1.0, 1.0))
+	_toast_lbl = _make_label("", 23, Color(0.76, 0.96, 1.0, 1.0))
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_panel.add_child(_toast_lbl)
@@ -268,18 +270,9 @@ func _show_toast(txt: String) -> void:
 	_toast_panel.modulate.a = 0.0
 	_toast_tween = create_tween()
 	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.20)
-	_toast_tween.tween_interval(2.2)
+	_toast_tween.tween_interval(2.4)
 	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.30)
 	_toast_tween.tween_callback(_toast_panel.hide)
-
-func _refresh_hud() -> void:
-	var cleared: bool = bool(GameState.flags.get("act2_frostlake_cleared", false))
-	if cleared:
-		_quest_lbl.text = "★ 第二章 · 霜冻之湖的守林人 [已完成]\n露娜已正式加入碎星旅团！按 [Tab] 查看编队。"
-	elif bool(GameState.flags.get("luna_met", false)):
-		_quest_lbl.text = "★ 第二章 · 霜冻之湖的守林人 [进行中]\n按 [F6] 随露娜踏上冰封湖面，净除星蚀冰灵！"
-	else:
-		_quest_lbl.text = "★ 第二章 · 霜冻之湖的守林人 [进行中]\n前往石塔前与苍风游侠【露娜】交谈。"
 
 func _play_arrival_if_needed() -> void:
 	if _hero != null:
@@ -291,6 +284,7 @@ func _play_arrival_if_needed() -> void:
 		_talking = false
 	if _hero != null:
 		_hero.input_enabled = true
+	_show_toast("❖  第二幕 · 霜冻之湖渡口（极光雪原）")
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -315,8 +309,16 @@ func _process(delta: float) -> void:
 			break
 	if not _nearest_chest.is_empty():
 		_nearest_npc = {}
+		_near_departure = false
 		_prompt_panel.visible = true
-		_prompt_lbl.text = "按 [F] 或 [Space] 开启【" + str(_nearest_chest["name"]) + "】"
+		_prompt_lbl.text = "互动开启【" + str(_nearest_chest["name"]) + "】"
+		return
+
+	_near_departure = _hero.global_position.distance_to(_departure_pos) < 2.4
+	if _near_departure:
+		_nearest_npc = {}
+		_prompt_panel.visible = true
+		_prompt_lbl.text = "互动出发：踏上冰封湖面迎战星蚀冰灵"
 		return
 
 	_nearest_npc = {}
@@ -328,7 +330,7 @@ func _process(delta: float) -> void:
 			_nearest_npc = npc
 	if not _nearest_npc.is_empty():
 		_prompt_panel.visible = true
-		_prompt_lbl.text = "按 [F] 或 [Space] 与 " + str(_nearest_npc["name"]) + " 对话"
+		_prompt_lbl.text = "与 " + str(_nearest_npc["name"]) + " 对话"
 	else:
 		_prompt_panel.visible = false
 
@@ -359,6 +361,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE:
 				if not _nearest_chest.is_empty():
 					_open_chest(_nearest_chest)
+				elif _near_departure:
+					_sfx.play_ui_confirm()
+					get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_battle.tscn")
 				elif not _nearest_npc.is_empty():
 					_talk_to_npc(_nearest_npc)
 
@@ -386,8 +391,7 @@ func _talk_to_npc(npc: Dictionary) -> void:
 	if str(npc["id"]) == "luna":
 		GameState.flags["luna_met"] = true
 		GameState.save_game()
-		_refresh_hud()
-		_show_toast("★ 主线推进：按 [F6] 随露娜踏上冰封湖面迎战星蚀冰灵！")
+		_show_toast("★ 主线推进：前往东侧木栈道尽头，随露娜踏上冰封湖面！")
 
 	_talking = false
 	if _hero != null:

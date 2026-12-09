@@ -287,57 +287,73 @@ func _build_ui() -> void:
 
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top_panel.offset_left = -560
-	top_panel.offset_right = 560
-	top_panel.offset_top = 12
-	top_panel.offset_bottom = 84
-	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.90), Color(0.56, 0.88, 1.0, 0.82)))
+	top_panel.offset_left = -640
+	top_panel.offset_right = 640
+	top_panel.offset_top = 14
+	top_panel.offset_bottom = 96
+	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.92), Color(0.56, 0.88, 1.0, 0.86)))
 	_hud_root.add_child(top_panel)
 
 	var top_hbox: HBoxContainer = HBoxContainer.new()
 	top_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_hbox.add_theme_constant_override("separation", 10)
+	top_hbox.add_theme_constant_override("separation", 12)
 	top_panel.add_child(top_hbox)
 
-	_round_lbl = _make_label("回合 1\n冰原战棋", 14, Color(0.74, 0.96, 1.0, 0.96))
+	_round_lbl = _make_label("回合 1\n冰原战棋", 18, Color(0.74, 0.96, 1.0, 0.96))
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_hbox.add_child(_round_lbl)
 
 	_turn_bar_box = HBoxContainer.new()
 	_turn_bar_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_turn_bar_box.add_theme_constant_override("separation", 6)
+	_turn_bar_box.add_theme_constant_override("separation", 8)
 	top_hbox.add_child(_turn_bar_box)
+
+	var retreat_btn: Button = Button.new()
+	retreat_btn.text = "↩ 撤回渡口"
+	retreat_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	retreat_btn.offset_left = 20
+	retreat_btn.offset_top = 18
+	retreat_btn.offset_right = 172
+	retreat_btn.offset_bottom = 72
+	retreat_btn.add_theme_font_size_override("font_size", 20)
+	retreat_btn.add_theme_color_override("font_color", Color(0.84, 0.95, 1.0, 0.96))
+	if font_resource != null:
+		retreat_btn.add_theme_font_override("font", font_resource)
+	retreat_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.05, 0.09, 0.16, 0.90), Color(0.56, 0.88, 1.0, 0.78)))
+	retreat_btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.10, 0.18, 0.28, 0.96), Color(0.74, 0.96, 1.0, 0.96)))
+	retreat_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn"))
+	_hud_root.add_child(retreat_btn)
 
 	var tip_panel: PanelContainer = PanelContainer.new()
 	tip_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	tip_panel.offset_left = -520
-	tip_panel.offset_right = 520
-	tip_panel.offset_top = 92
-	tip_panel.offset_bottom = 132
-	tip_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.10, 0.18, 0.88), Color(0.56, 0.92, 1.0, 0.82)))
+	tip_panel.offset_left = -560
+	tip_panel.offset_right = 560
+	tip_panel.offset_top = 104
+	tip_panel.offset_bottom = 148
+	tip_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.10, 0.18, 0.90), Color(0.56, 0.92, 1.0, 0.84)))
 	_hud_root.add_child(tip_panel)
-	_tip_lbl = _make_label("◆ 冰湖机制：冰面击退多滑 1 格 · 雷/霜技命中冰面敌人触发【碎冰 -10】 · 露娜高台狙击 +1 射程 · F5 回渡口", 15, Color(0.84, 0.96, 1.0, 1.0))
+	_tip_lbl = _make_label("◆ 冰湖机制：冰面击退多滑 1 格 · 雷/霜技命中冰面触发【碎冰 -10】 · 露娜高台狙击 +1 射程", 18, Color(0.86, 0.97, 1.0, 1.0))
 	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tip_panel.add_child(_tip_lbl)
 
 	_forecast_panel = PanelContainer.new()
 	_forecast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_forecast_panel.offset_left = -360
+	_forecast_panel.offset_left = -410
 	_forecast_panel.offset_right = -24
-	_forecast_panel.offset_top = 94
-	_forecast_panel.offset_bottom = 232
-	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.92), Color(0.56, 0.88, 1.0, 0.82)))
+	_forecast_panel.offset_top = 104
+	_forecast_panel.offset_bottom = 266
+	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.94), Color(0.56, 0.88, 1.0, 0.86)))
 	_forecast_panel.visible = false
 	_hud_root.add_child(_forecast_panel)
 
 	var f_vbox: VBoxContainer = VBoxContainer.new()
-	f_vbox.add_theme_constant_override("separation", 5)
+	f_vbox.add_theme_constant_override("separation", 6)
 	_forecast_panel.add_child(f_vbox)
-	_forecast_title_lbl = _make_label("", 19, Color(0.76, 0.96, 1.0, 1.0))
-	_forecast_hp_bar = _make_progress_bar(Color(0.86, 0.34, 0.96, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 15, Color(0.92, 0.94, 0.98, 0.95))
-	_forecast_dmg_lbl = _make_label("", 16, Color(0.66, 0.94, 1.0, 1.0))
+	_forecast_title_lbl = _make_label("", 22, Color(0.76, 0.96, 1.0, 1.0))
+	_forecast_hp_bar = _make_progress_bar(Color(0.86, 0.34, 0.96, 1.0), 18)
+	_forecast_hp_lbl = _make_label("", 18, Color(0.92, 0.94, 0.98, 0.96))
+	_forecast_dmg_lbl = _make_label("", 19, Color(0.66, 0.94, 1.0, 1.0))
 	f_vbox.add_child(_forecast_title_lbl)
 	f_vbox.add_child(_forecast_hp_bar)
 	f_vbox.add_child(_forecast_hp_lbl)
@@ -345,18 +361,18 @@ func _build_ui() -> void:
 
 	_left_panel = PanelContainer.new()
 	_left_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_left_panel.offset_left = 28
-	_left_panel.offset_right = 470
-	_left_panel.offset_top = -182
-	_left_panel.offset_bottom = -22
-	_left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.92), Color(0.56, 0.88, 1.0, 0.82)))
+	_left_panel.offset_left = 24
+	_left_panel.offset_right = 540
+	_left_panel.offset_top = -224
+	_left_panel.offset_bottom = -20
+	_left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.94), Color(0.56, 0.88, 1.0, 0.86)))
 	_hud_root.add_child(_left_panel)
 
 	var l_hbox: HBoxContainer = HBoxContainer.new()
-	l_hbox.add_theme_constant_override("separation", 16)
+	l_hbox.add_theme_constant_override("separation", 18)
 	_left_panel.add_child(l_hbox)
 	_unit_portrait = TextureRect.new()
-	_unit_portrait.custom_minimum_size = Vector2(110, 110)
+	_unit_portrait.custom_minimum_size = Vector2(136, 136)
 	_unit_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_unit_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	l_hbox.add_child(_unit_portrait)
@@ -364,52 +380,52 @@ func _build_ui() -> void:
 	var info_box: VBoxContainer = VBoxContainer.new()
 	info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_box.add_theme_constant_override("separation", 5)
+	info_box.add_theme_constant_override("separation", 7)
 	l_hbox.add_child(info_box)
 
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 10)
-	_unit_name_lbl = _make_label("", 22, Color(0.76, 0.96, 1.0, 1.0))
-	_unit_role_lbl = _make_label("", 15, Color(0.78, 0.84, 0.92, 0.92))
+	_unit_name_lbl = _make_label("", 26, Color(0.76, 0.96, 1.0, 1.0))
+	_unit_role_lbl = _make_label("", 18, Color(0.80, 0.86, 0.94, 0.94))
 	name_row.add_child(_unit_name_lbl)
 	name_row.add_child(_unit_role_lbl)
 	info_box.add_child(name_row)
 
 	var hp_row: HBoxContainer = HBoxContainer.new()
-	hp_row.add_theme_constant_override("separation", 8)
-	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.56, 1.0), 14)
+	hp_row.add_theme_constant_override("separation", 10)
+	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.56, 1.0), 18)
 	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_lbl = _make_label("", 15, Color(0.95, 0.94, 0.90, 1.0))
-	hp_row.add_child(_make_label("HP", 14, Color(0.65, 0.96, 0.75, 1.0)))
+	_unit_hp_lbl = _make_label("", 18, Color(0.95, 0.94, 0.90, 1.0))
+	hp_row.add_child(_make_label("HP", 17, Color(0.65, 0.96, 0.75, 1.0)))
 	hp_row.add_child(_unit_hp_bar)
 	hp_row.add_child(_unit_hp_lbl)
 	info_box.add_child(hp_row)
 
 	var sp_row: HBoxContainer = HBoxContainer.new()
-	sp_row.add_theme_constant_override("separation", 8)
-	_unit_sp_bar = _make_progress_bar(Color(0.36, 0.82, 1.0, 1.0), 12)
+	sp_row.add_theme_constant_override("separation", 10)
+	_unit_sp_bar = _make_progress_bar(Color(0.36, 0.82, 1.0, 1.0), 15)
 	_unit_sp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_sp_lbl = _make_label("", 15, Color(0.68, 0.94, 1.0, 1.0))
-	sp_row.add_child(_make_label("SP", 14, Color(0.60, 0.90, 1.0, 1.0)))
+	_unit_sp_lbl = _make_label("", 18, Color(0.68, 0.94, 1.0, 1.0))
+	sp_row.add_child(_make_label("SP", 17, Color(0.60, 0.90, 1.0, 1.0)))
 	sp_row.add_child(_unit_sp_bar)
 	sp_row.add_child(_unit_sp_lbl)
 	info_box.add_child(sp_row)
 
-	_unit_stats_lbl = _make_label("", 14, Color(0.84, 0.88, 0.94, 0.92))
+	_unit_stats_lbl = _make_label("", 18, Color(0.86, 0.90, 0.96, 0.94))
 	info_box.add_child(_unit_stats_lbl)
 
 	var cmd_panel: PanelContainer = PanelContainer.new()
 	cmd_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cmd_panel.offset_left = -390
-	cmd_panel.offset_right = -28
-	cmd_panel.offset_top = -292
-	cmd_panel.offset_bottom = -22
-	cmd_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.92), Color(0.56, 0.88, 1.0, 0.82)))
+	cmd_panel.offset_left = -440
+	cmd_panel.offset_right = -24
+	cmd_panel.offset_top = -362
+	cmd_panel.offset_bottom = -20
+	cmd_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.13, 0.94), Color(0.56, 0.88, 1.0, 0.86)))
 	_hud_root.add_child(cmd_panel)
 
 	var cmd_box: VBoxContainer = VBoxContainer.new()
 	cmd_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	cmd_box.add_theme_constant_override("separation", 5)
+	cmd_box.add_theme_constant_override("separation", 7)
 	cmd_panel.add_child(cmd_box)
 
 	_btn_move = _make_cmd_button("移 动 (高低差限 1 阶)", _icons.get("move", null) as Texture2D)
@@ -433,7 +449,7 @@ func _build_ui() -> void:
 	_banner_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.16, 0.94), Color(0.62, 0.92, 1.0, 0.90)))
 	_banner_panel.visible = false
 	_hud_root.add_child(_banner_panel)
-	_banner_lbl = _make_label("", 28, Color(0.80, 0.96, 1.0, 1.0))
+	_banner_lbl = _make_label("", 32, Color(0.80, 0.96, 1.0, 1.0))
 	_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banner_panel.add_child(_banner_lbl)
@@ -526,16 +542,19 @@ func _make_label(txt: String, sz: int, col: Color) -> Label:
 func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	var b: Button = Button.new()
 	b.text = "  " + txt
-	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.expand_icon = true
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(0, 56)
 	if icon_tex != null:
 		b.icon = icon_tex
-	b.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 1.0))
-	b.add_theme_color_override("font_hover_color", Color(0.68, 0.96, 1.0, 1.0))
+	b.add_theme_stylebox_override("normal", _make_panel_style(Color(0.06, 0.11, 0.19, 0.85), Color(0.42, 0.72, 0.92, 0.45)))
+	b.add_theme_stylebox_override("hover", _make_panel_style(Color(0.11, 0.20, 0.34, 0.95), Color(0.68, 0.94, 1.0, 0.92)))
+	b.add_theme_stylebox_override("pressed", _make_panel_style(Color(0.15, 0.28, 0.44, 0.98), Color(0.80, 0.98, 1.0, 1.0)))
+	b.add_theme_stylebox_override("disabled", _make_panel_style(Color(0.04, 0.06, 0.10, 0.55), Color(0.24, 0.30, 0.38, 0.30)))
+	b.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(0.72, 0.98, 1.0, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.42, 0.46, 0.52, 0.65))
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 24)
 	if font_resource != null:
 		b.add_theme_font_override("font", font_resource)
 	return b
@@ -604,11 +623,11 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 			mat.set_shader_parameter("sprite_tex", tex)
 			mat.set_shader_parameter("frame_count", 1.0)
 			if id == "luna":
-				mat.set_shader_parameter("rim_color", Vector3(0.55, 0.94, 1.0))
-				mat.set_shader_parameter("rim_strength", 0.85)
+				mat.set_shader_parameter("rim_color", Vector3(0.58, 0.90, 1.0))
+				mat.set_shader_parameter("rim_strength", 0.42)
 			elif team == "enemy":
-				mat.set_shader_parameter("rim_color", Vector3(0.72, 0.36, 1.0))
-				mat.set_shader_parameter("rim_strength", 0.72)
+				mat.set_shader_parameter("rim_color", Vector3(0.70, 0.40, 0.96))
+				mat.set_shader_parameter("rim_strength", 0.40)
 			sp_node.material_override = mat
 	root.add_child(sp_node)
 
@@ -849,12 +868,12 @@ func _refresh_turn_bar() -> void:
 		hbox.add_theme_constant_override("separation", 5)
 		slot.add_child(hbox)
 		var icon: TextureRect = TextureRect.new()
-		icon.custom_minimum_size = Vector2(30, 30) if is_cur else Vector2(22, 22)
+		icon.custom_minimum_size = Vector2(38, 38) if is_cur else Vector2(28, 28)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture = _portraits.get(str(u["id"]) if is_hero else "enemy", _portraits.get("enemy", null)) as Texture2D
 		hbox.add_child(icon)
-		var lbl: Label = _make_label(("▶ " if is_cur else "") + str(u["name"]), 14 if is_cur else 12, Color(0.82, 0.98, 1.0, 1.0) if is_cur else (Color(0.88, 0.94, 1.0, 0.92) if is_hero else Color(0.92, 0.68, 1.0, 0.92)))
+		var lbl: Label = _make_label(("▶ " if is_cur else "") + str(u["name"]), 18 if is_cur else 15, Color(0.82, 0.98, 1.0, 1.0) if is_cur else (Color(0.88, 0.94, 1.0, 0.92) if is_hero else Color(0.92, 0.68, 1.0, 0.92)))
 		hbox.add_child(lbl)
 		_turn_bar_box.add_child(slot)
 
