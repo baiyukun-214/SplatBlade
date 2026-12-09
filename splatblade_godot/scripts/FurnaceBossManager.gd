@@ -36,6 +36,7 @@ var _has_moved: bool = false
 var _indicator_time: float = 0.0
 var _boss_phase: int = 1
 var _phase2_triggered: bool = false
+var _extra_lava_cells: Array[Vector2i] = []
 
 var _grid_root: Node3D
 var _unit_root: Node3D
@@ -129,8 +130,12 @@ func _ready() -> void:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
-	if ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
-		_portraits["enemy"] = load("res://assets/sprites/enemy_raider.png") as Texture2D
+	for estem: String in ["enemy_raider", "enemy_spy_assassin", "enemy_spy_mage", "enemy_crossbow", "enemy_shield_guard"]:
+		var ep: String = "res://assets/sprites/" + estem + ".png"
+		if ResourceLoader.exists(ep):
+			_portraits[estem] = load(ep) as Texture2D
+	if _portraits.has("enemy_raider"):
+		_portraits["enemy"] = _portraits["enemy_raider"]
 
 	var icon_map: Dictionary = {
 		"ash_skill": "res://assets/icons/skill_ash_slash.webp",
@@ -598,10 +603,12 @@ func _start_boss_battle() -> void:
 	_spawn_unit("lyra", "莱拉", "元素术师", "player", "hero_lyra", Vector2i(9, 1), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 15, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
 	_spawn_unit("mia", "米娅", "星光咏者", "player", "hero_mia", Vector2i(9, 4), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 36 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
-	# Boss Captain Kain + 2 Royal Guards on the West Furnace Altar
-	_spawn_unit("kain", "猎星队长 凯恩", "王庭第一剑客 [BOSS]", "enemy", "boss_kain", Vector2i(1, 2), 180, 0, 4, 1, 20, "星蚀十字斩", 2, 26, false, false, "星穹裁决", "为了艾瑟兰的存续——挡路者斩！", true)
+	# Boss Captain Kain + 4 Varied Royal Guards on the West Furnace Altar
+	_spawn_unit("kain", "猎星队长 凯恩", "王庭第一剑客 [BOSS]", "enemy", "boss_kain", Vector2i(1, 2), 195, 0, 4, 1, 20, "星蚀十字斩", 2, 26, false, false, "星穹裁决", "为了艾瑟兰的存续——挡路者斩！", true)
 	_spawn_unit("royal_lancer", "王庭禁卫枪兵", "精锐前卫", "enemy", "enemy_raider", Vector2i(3, 2), 54, 0, 3, 1, 14, "贯甲突刺", 1, 18, false, false)
-	_spawn_unit("royal_archer", "王庭星弩手", "高台狙击", "enemy", "enemy_raider", Vector2i(2, 4), 44, 0, 3, 3, 13, "星蚀箭", 3, 17, false, false)
+	_spawn_unit("royal_shield", "暗铁重盾卫", "重装护卫", "enemy", "enemy_shield_guard", Vector2i(3, 3), 66, 0, 2, 1, 14, "塔盾猛击", 1, 18, true, false)
+	_spawn_unit("royal_archer", "高台星弩手", "高台狙击", "enemy", "enemy_crossbow", Vector2i(2, 4), 44, 0, 3, 3, 13, "星蚀破甲弩", 3, 17, false, false)
+	_spawn_unit("royal_mage", "星枢秘术士", "星蚀术师", "enemy", "enemy_spy_mage", Vector2i(2, 1), 42, 0, 3, 3, 14, "紫星裂魂术", 3, 19, false, false)
 
 	_refresh_boss_bar()
 
@@ -668,6 +675,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var hp_bar: Node3D = _attach_hp_bar(root, team == "player", is_boss)
 	_units.append({
 		"id": id,
+		"asset_stem": asset_stem,
 		"name": uname,
 		"role": role,
 		"team": team,
@@ -744,16 +752,27 @@ func _check_boss_phase2() -> void:
 			await _story_mgr.sequence_finished
 		_hud_root.visible = true
 
-		# Spawn 1 reinforcement Royal Guard on the West altar if free
-		var spawn_cell: Vector2i = Vector2i(0, 3)
-		if not _get_unit_at(spawn_cell).is_empty():
-			spawn_cell = Vector2i(0, 1)
-		if _get_unit_at(spawn_cell).is_empty():
-			_spawn_unit("royal_reinforce", "禁卫援军", "星穹近卫", "enemy", "enemy_raider", spawn_cell, 48, 0, 3, 1, 15, "暗剑斩", 1, 18, false, false)
+		# Spawn 2 elite reinforcements (Assassin + Spy Mage) on the West altar
+		var reinforce_defs: Array = [
+			["royal_reinforce_1", "星枢暗影刺客", "增援刺客", "enemy_spy_assassin", Vector2i(0, 3), 46, 4, 1, 16, "影袭双刃", 1, 20],
+			["royal_reinforce_2", "星枢秘术增援", "增援术士", "enemy_spy_mage", Vector2i(0, 1), 42, 3, 3, 14, "紫雷星芒", 3, 18],
+		]
+		for rd: Array in reinforce_defs:
+			var sc: Vector2i = rd[4] as Vector2i
+			if not _get_unit_at(sc).is_empty():
+				sc = Vector2i(1, 0) if _get_unit_at(Vector2i(1, 0)).is_empty() else Vector2i(1, 5)
+			if _get_unit_at(sc).is_empty():
+				_spawn_unit(str(rd[0]), str(rd[1]), str(rd[2]), "enemy", str(rd[3]), sc, int(rd[5]), 0, int(rd[6]), int(rd[7]), int(rd[8]), str(rd[9]), int(rd[10]), int(rd[11]), false, false)
+
+		# Phase II Lava Fissure Spread across central magma bridge
+		for lc: Vector2i in [Vector2i(3, 1), Vector2i(3, 4), Vector2i(4, 2), Vector2i(4, 3)]:
+			if not (lc in _extra_lava_cells):
+				_extra_lava_cells.append(lc)
+				_set_tile_mat(lc, _mat_tile_lava)
 
 		_play_bgm("boss_phase2")
-		_show_banner("★ 凯恩觉醒 · PHASE II 星穹解放（攻击+5 · 解锁十字范围斩 · 援军抵达）★", 2.0)
-		await get_tree().create_timer(2.0).timeout
+		_show_banner("★ 凯恩觉醒 · PHASE II 星穹解放（双援军抵达 · 熔岩裂隙扩散 · 解锁十字斩）★", 2.2)
+		await get_tree().create_timer(2.2).timeout
 
 func _process(delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -890,11 +909,14 @@ func _get_unit_at(cell: Vector2i) -> Dictionary:
 			return u
 	return {}
 
+func _is_lava_tile(c: Vector2i) -> bool:
+	return RedIronFurnaceBossBuilder.is_lava_cell(c) or (c in _extra_lava_cells)
+
 func _apply_lava_burn_if_standing(u: Dictionary) -> void:
 	if u.is_empty() or not bool(u["alive"]):
 		return
 	var c: Vector2i = u["cell"]
-	if RedIronFurnaceBossBuilder.is_lava_cell(c):
+	if _is_lava_tile(c):
 		var pos: Vector3 = (u["node"] as Node3D).global_position
 		_vfx.play_hit_impact(pos)
 		u["hp"] = maxi(0, int(u["hp"]) - LAVA_BURN_DAMAGE)
@@ -993,7 +1015,7 @@ func _refresh_turn_bar() -> void:
 		icon.custom_minimum_size = Vector2(30, 30) if is_cur else Vector2(22, 22)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var pkey: String = str(u["id"]) if (is_hero or is_boss) else "enemy"
+		var pkey: String = str(u["id"]) if (is_hero or is_boss) else str(u.get("asset_stem", "enemy"))
 		icon.texture = _portraits.get(pkey, _portraits.get("enemy", null)) as Texture2D
 		hbox.add_child(icon)
 		var lbl: Label = _make_label(("▶ " if is_cur else "") + str(u["name"]), 14 if is_cur else 12, Color(1.0, 0.92, 0.60, 1.0) if is_cur else (Color(0.96, 0.68, 1.0, 0.96) if is_boss else (Color(0.88, 0.92, 0.98, 0.92) if is_hero else Color(0.98, 0.62, 0.58, 0.92))))
@@ -1016,7 +1038,8 @@ func _refresh_unit_card() -> void:
 	_unit_sp_lbl.text = str(sp_val) + "/" + str(_active_unit["max_sp"])
 	var eff_rng: int = _get_effective_range(_active_unit, int(_active_unit["atk_range"]))
 	_unit_stats_lbl.text = "移动 " + str(_active_unit["move"]) + "  ·  射程 " + str(eff_rng) + "  ·  攻击 " + str(_active_unit["atk_dmg"])
-	_unit_portrait.texture = _portraits.get(uid if (is_hero or is_boss) else "enemy", _portraits.get("enemy", null)) as Texture2D
+	var ckey: String = uid if (is_hero or is_boss) else str(_active_unit.get("asset_stem", "enemy"))
+	_unit_portrait.texture = _portraits.get(ckey, _portraits.get("enemy", null)) as Texture2D
 	_btn_skill.text = "  " + str(_active_unit["skill_name"]) + " (2 SP)"
 	if _icons.has(uid + "_skill"):
 		_btn_skill.icon = _icons[uid + "_skill"] as Texture2D
@@ -1101,7 +1124,7 @@ func _clear_tile_highlights() -> void:
 	for x: int in range(RedIronFurnaceBossBuilder.GRID_W):
 		for z: int in range(RedIronFurnaceBossBuilder.GRID_H):
 			var c: Vector2i = Vector2i(x, z)
-			_set_tile_mat(c, _mat_tile_lava if RedIronFurnaceBossBuilder.is_lava_cell(c) else _mat_tile_base)
+			_set_tile_mat(c, _mat_tile_lava if _is_lava_tile(c) else _mat_tile_base)
 	_hover_cursor.visible = false
 
 func _update_forecast_card(cell: Vector2i) -> void:
@@ -1140,7 +1163,7 @@ func _update_forecast_card(cell: Vector2i) -> void:
 					var drop: int = t_elev - RedIronFurnaceBossBuilder.get_cell_elevation(push_dest)
 					if drop > 0:
 						extra_note += " [坠落-" + str(drop * 12) + "]"
-					if RedIronFurnaceBossBuilder.is_lava_cell(push_dest):
+					if _is_lava_tile(push_dest):
 						extra_note += " [熔岩-10!]"
 			_forecast_dmg_lbl.text = "预计伤害：-" + str(dmg) + " " + elev_note + extra_note
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36, 1.0))
@@ -1451,7 +1474,7 @@ func _apply_damage_and_knockback(attacker: Dictionary, target: Dictionary, direc
 				var push: Tween = create_tween()
 				push.tween_property(victim, "global_position", dest_world, 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 				var drop: int = prev_elev - dest_elev
-				var hit_lava: bool = RedIronFurnaceBossBuilder.is_lava_cell(dest)
+				var hit_lava: bool = _is_lava_tile(dest)
 				if drop > 0 or hit_lava:
 					push.tween_callback(func() -> void:
 						var extra: int = drop * 12 + (LAVA_BURN_DAMAGE if hit_lava else 0)
@@ -1514,7 +1537,7 @@ func _run_enemy_ai() -> void:
 		for c: Vector2i in reachable:
 			var d: int = absi(c.x - nearest["cell"].x) + absi(c.y - nearest["cell"].y)
 			var elev_bonus: float = float(RedIronFurnaceBossBuilder.get_cell_elevation(c)) * 0.8
-			var lava_penalty: float = -8.0 if RedIronFurnaceBossBuilder.is_lava_cell(c) else 0.0
+			var lava_penalty: float = -8.0 if _is_lava_tile(c) else 0.0
 			var score: float = -float(d) + elev_bonus + lava_penalty
 			if score > best_score:
 				best_score = score

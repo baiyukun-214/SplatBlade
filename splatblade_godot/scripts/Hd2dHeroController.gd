@@ -67,6 +67,8 @@ func _ready() -> void:
 func _sample_ground_y(pos: Vector3) -> float:
 	if _terrain_mode == "wilderness":
 		return WildernessFrontierBuilder.get_ground_y(pos)
+	elif _terrain_mode == "town":
+		return RedIronTownBuilder.get_ground_y(pos)
 	return 0.0
 
 func _is_pos_walkable(pos: Vector3) -> bool:
@@ -189,13 +191,17 @@ func _process(delta: float) -> void:
 		return
 
 	var dir := Vector2.ZERO
+	var sprinting: bool = false
 	if input_enabled:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		sprinting = Input.is_key_pressed(KEY_SHIFT)
 		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
 		if touch_ui != null:
 			var v_move: Vector2 = touch_ui.get("virtual_move") as Vector2
 			if v_move.length_squared() > dir.length_squared():
 				dir = v_move
+			if bool(touch_ui.get("virtual_sprint")):
+				sprinting = true
 
 	# Move relative to current camera yaw so WASD stays intuitive even when orbiting!
 	var world_dir := Vector3.ZERO
@@ -213,7 +219,8 @@ func _process(delta: float) -> void:
 			world_dir = Vector3(dir.x, 0.0, dir.y).normalized()
 		_facing_dir = world_dir
 
-	var desired_vel: Vector3 = world_dir * max_speed if world_dir.length_squared() > 0.001 else Vector3.ZERO
+	var cur_max_speed: float = max_speed * (1.42 if sprinting else 1.0)
+	var desired_vel: Vector3 = world_dir * cur_max_speed if world_dir.length_squared() > 0.001 else Vector3.ZERO
 	var rate: float = acceleration if desired_vel.length_squared() > 0.001 else friction
 	_velocity = _velocity.move_toward(desired_vel, rate * delta)
 

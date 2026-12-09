@@ -2,7 +2,7 @@
   "dialogue": [
     {
       "speaker": "吟游诗人 洛林",
-      "portrait": "lyra",
+      "portrait": "lorin",
       "side": "right",
       "text": "『千年前星穹坠落，时间停驻于晨星之巅；当熔炉的余烬熄灭，旧纪元的钟摆将再度响起……』"
     },
@@ -14,7 +14,7 @@
     },
     {
       "speaker": "吟游诗人 洛林",
-      "portrait": "lyra",
+      "portrait": "lorin",
       "side": "right",
       "text": "哈哈，只是边境酒馆里的老歌罢了。不过顺便提一句，昨晚我瞧见个穿深蓝斗篷的家伙鬼鬼祟祟在东侧旅店木桶后塞了什么东西，瓦格纳统帅应该很感兴趣。"
     }

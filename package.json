@@ -1,35 +1,13 @@
 {
-  "name": "splatblade",
-  "version": "0.1.0",
+  "name": "splatblade-godot-tools",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "SplatBlade: a 2.5D pixel-art floating-island boss rush rendered with Gaussian splats.",
+  "description": "Asset generation and sprite-slicing utilities for SplatBlade (Godot 4).",
   "engines": {
     "node": ">=22"
   },
-  "scripts": {
-    "dev": "node tools/ensure-assets.mjs && vite --host",
-    "build": "node tools/ensure-assets.mjs && tsc && vite build",
-    "preview": "vite preview --host",
-    "typecheck": "tsc",
-    "bake": "tsx tools/bake-arena.ts",
-    "convert": "tsx tools/convert-model.ts"
-  },
-  "dependencies": {
-    "@sparkjsdev/spark": "2.4.0",
-    "three": "0.187.0"
-  },
   "devDependencies": {
-    "@gltf-transform/core": "4.5.1",
-    "@gltf-transform/extensions": "4.5.1",
-    "@gltf-transform/functions": "4.5.1",
-    "@types/node": "^22.20.7",
-    "@types/three": "0.187.0",
-    "draco3dgltf": "1.5.9",
-    "meshoptimizer": "1.3.0",
-    "sharp": "0.35.5",
-    "tsx": "^4.23.15",
-    "typescript": "~6.0.3",
-    "vite": "^8.4.1"
+    "sharp": "0.35.5"
   }
 }

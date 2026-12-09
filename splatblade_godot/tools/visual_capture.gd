@@ -6,16 +6,21 @@ func _initialize() -> void:
 	call_deferred("_run_capture")
 
 func _run_capture() -> void:
+	# 1. Title Screen View (from standalone title_screen.tscn)
+	var title_packed := load("res://scenes/title/title_screen.tscn") as PackedScene
+	var title_scene := title_packed.instantiate()
+	root.add_child(title_scene)
+	await _wait_frames(35)
+	_save_frame("m0_01_title_panorama.png")
+	title_scene.queue_free()
+	await _wait_frames(3)
+
 	var packed := load("res://scenes/world/m0_border_bridge.tscn") as PackedScene
 	var scene := packed.instantiate()
 	root.add_child(scene)
 
 	var cam_rig := scene.get_node_or_null("CameraRig") as Hd2dCameraRig
 	var title_ui := scene.get_node_or_null("TitleOverlay")
-
-	# 1. Title Panorama View
-	await _wait_frames(15)
-	_save_frame("m0_01_title_panorama.png")
 
 	# 2. Explore View (hide title overlay, push camera in)
 	if title_ui != null:

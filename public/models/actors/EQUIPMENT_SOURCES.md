@@ -1,6 +1,0 @@
-# Equipment sources
-
-- The guard and patrol use Kay Lousberg’s CC0 Skeleton Warrior. The patrol uses a KayKit Adventurers sword and includes a reduced set of idle and walk clips. [KayKit Skeletons](https://kaylousberg.itch.io/kaykit-skeletons) · [Skeleton Warrior source](https://github.com/euuuuuuan/cairnfall-public/blob/main/assets/vendor/kaykit_skeletons/Skeleton_Warrior.glb)
-
-- The Ruin Warden's `2H_Axe` comes from the Barbarian model in Kay Lousberg's CC0 Adventurers pack. SplatBlade uses the source hand attachment and adds a grip and cutting-edge socket. [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) · [Pack license](LICENSE-KayKit.txt)
-- Kael's `2H_Bow` uses the longbow from Kay Lousberg's CC0 Fantasy Weapons Bits pack. The donor GLB supplied the bow geometry, embedded texture and hand attachment. SplatBlade uses Kael's own rig, outfit and quiver and places the arrow origin beside the grip. [KayKit Fantasy Weapons Bits](https://kaylousberg.itch.io/fantasy-weapons-bits) · [Donor GLB](https://github.com/sion-rgb/tactical-slash/blob/8bf8d835cb7afa7cb3f4d893b0966c6b4e9b7727/assets/characters/player/player_archer.glb) · [Donor attribution](https://github.com/sion-rgb/tactical-slash/blob/8bf8d835cb7afa7cb3f4d893b0966c6b4e9b7727/THIRD_PARTY_ASSETS.md)

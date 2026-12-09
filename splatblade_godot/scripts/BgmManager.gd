@@ -20,6 +20,7 @@ const TRACKS: Dictionary = {
 }
 
 const SCENE_TRACK_MAP: Dictionary = {
+	"title_screen.tscn": "title",
 	"m0_border_bridge.tscn": "title",
 	"act1_red_iron_town.tscn": "town",
 	"act1_town_interior.tscn": "interior",

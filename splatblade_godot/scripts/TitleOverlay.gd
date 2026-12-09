@@ -22,24 +22,25 @@ func _ready() -> void:
 	_party_root = get_node_or_null(party_root_path) as Node3D
 	_story_mgr = get_node_or_null(story_manager_path) as StoryDialogueManager
 
+	# m0_border_bridge 现在已从标题页解耦，仅作为序章探索与战棋场景
+	title_panel.visible = false
 	explore_hud.visible = false
-	# Keep the bridge mysterious & uninhabited during the Title Screen panorama
 	if _party_root != null:
-		_party_root.visible = false
-
-	if GameState.has_save():
-		var summary: String = GameState.get_latest_save_summary()
-		if summary != "":
-			btn_continue.text = "继续旅途（" + summary + "）"
-		btn_continue.grab_focus()
-	else:
-		btn_new_game.grab_focus()
-	btn_new_game.pressed.connect(_start_new_expedition)
-	btn_continue.pressed.connect(_continue_directly)
-	btn_quit.pressed.connect(func(): get_tree().quit())
+		_party_root.visible = true
+	if _camera_rig != null:
+		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
 
 	if _story_mgr != null:
 		_story_mgr.sequence_finished.connect(_on_prologue_finished)
+
+	if GameState.pending_prologue_intro:
+		GameState.pending_prologue_intro = false
+		if _story_mgr != null:
+			_story_mgr.call_deferred("start_story", "res://data/story/prologue_bridge.json")
+		else:
+			call_deferred("_on_prologue_finished")
+	else:
+		call_deferred("_on_prologue_finished")
 
 func _start_new_expedition() -> void:
 	btn_new_game.disabled = true

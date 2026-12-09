@@ -1,0 +1,216 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/TitleScreenController.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/TitleFxLayer.gd" id="2_fx"]
+[ext_resource type="Script" path="res://scripts/TitleAstrolabeCanvas.gd" id="3_astrolabe"]
+[ext_resource type="Texture2D" path="res://assets/textures/title_key_art.png" id="4_key_art"]
+[ext_resource type="Texture2D" path="res://assets/textures/title_logo_splatblade.png" id="5_logo_tex"]
+[ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="6_font"]
+[ext_resource type="Shader" path="res://shaders/hd2d_title_living_canvas.gdshader" id="7_living_sh"]
+[ext_resource type="Shader" path="res://shaders/hd2d_title_logo_glint.gdshader" id="8_glint_sh"]
+[ext_resource type="Shader" path="res://shaders/hd2d_title_storm_rain.gdshader" id="9_rain_sh"]
+[ext_resource type="Texture2D" path="res://assets/textures/title_key_art_depth.png" id="10_depth_tex"]
+
+[node name="TitleScreen" type="Control"]
+texture_filter = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ctrl")
+key_art_texture = ExtResource("4_key_art")
+depth_map_texture = ExtResource("10_depth_tex")
+logo_texture = ExtResource("5_logo_tex")
+font_resource = ExtResource("6_font")
+living_canvas_shader = ExtResource("7_living_sh")
+logo_glint_shader = ExtResource("8_glint_sh")
+storm_rain_shader = ExtResource("9_rain_sh")
+
+[node name="StagePivot" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="KeyArtRect" type="TextureRect" parent="StagePivot"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="FxLayer" type="Control" parent="StagePivot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_fx")
+key_art_rect_path = NodePath("../KeyArtRect")
+storm_rain_rect_path = NodePath("../StormRainOverlay")
+
+[node name="StormRainOverlay" type="ColorRect" parent="StagePivot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="UiLayer" type="Control" parent="."]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MenuBackdropMist" type="TextureRect" parent="UiLayer"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 345.0
+offset_right = 280.0
+offset_bottom = 608.0
+grow_horizontal = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="TitleHeader" type="Control" parent="UiLayer"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -520.0
+offset_top = 24.0
+offset_right = 520.0
+offset_bottom = 354.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Astrolabe" type="Control" parent="UiLayer/TitleHeader"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_astrolabe")
+
+[node name="LogoTex" type="TextureRect" parent="UiLayer/TitleHeader"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MenuContainer" type="VBoxContainer" parent="UiLayer"]
+texture_filter = 2
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 372.0
+offset_right = 200.0
+offset_bottom = 532.0
+grow_horizontal = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="SaveHintLabel" type="Label" parent="UiLayer"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 536.0
+offset_right = 260.0
+offset_bottom = 566.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.95, 0.87, 0.68, 0.92)
+theme_override_colors/font_shadow_color = Color(0.02, 0.03, 0.08, 0.94)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+
+[node name="FooterLeft" type="Label" parent="UiLayer"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 36.0
+offset_top = -42.0
+offset_right = 340.0
+offset_bottom = -18.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.92, 0.88, 0.80, 0.78)
+theme_override_colors/font_shadow_color = Color(0.02, 0.03, 0.08, 0.92)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 4
+theme_override_font_sizes/font_size = 14
+text = "v0.2 · 晨星纪元"
+
+[node name="FooterRight" type="Label" parent="UiLayer"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -400.0
+offset_top = -42.0
+offset_right = -36.0
+offset_bottom = -18.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.92, 0.88, 0.80, 0.78)
+theme_override_colors/font_shadow_color = Color(0.02, 0.03, 0.08, 0.92)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 4
+theme_override_font_sizes/font_size = 14
+text = "↑↓ 选择   ·   Enter 确认   ·   F9 静音"
+horizontal_alignment = 2
+
+[node name="TransitionCurtain" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.07, 1.0)

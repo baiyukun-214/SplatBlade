@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="碎星远征 SplatBlade"
 config/description="HD-2D Tactical RPG — Chronicles of Aethelan"
-run/main_scene="res://scenes/world/m0_border_bridge.tscn"
+run/main_scene="res://scenes/title/title_screen.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
@@ -33,6 +33,10 @@ window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
+
+[gui]
+
+theme/custom_font="res://assets/fonts/classical_serif.tres"
 
 [input_devices]
 

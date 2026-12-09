@@ -46,6 +46,9 @@ func _ready() -> void:
 	_root.visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
+	var cur: Node = get_tree().current_scene
+	if cur != null and cur.scene_file_path.ends_with("title_screen.tscn"):
+		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:

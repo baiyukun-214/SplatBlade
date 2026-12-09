@@ -41,10 +41,13 @@ func _ready() -> void:
 	_hide_all()
 
 func _load_portraits() -> void:
-	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth", "kain", "luna", "dragon"]:
+	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth", "kain", "luna", "dragon", "martha", "atie", "lorin"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
+		var sp_fallback: String = "res://assets/sprites/npc_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
+		elif ResourceLoader.exists(sp_fallback):
+			_portraits[id] = load(sp_fallback) as Texture2D
 
 func _build_ui() -> void:
 	# --- 1. Grand Worldbuilding Chronicle Overlay ---

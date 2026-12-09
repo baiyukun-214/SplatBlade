@@ -1,7 +1,9 @@
-[gd_resource type="SystemFont" format=3]
+[gd_resource type="FontVariation" load_steps=2 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/classical_serif.ttf" id="1_ttf"]
 
 [resource]
-font_names = PackedStringArray("Songti SC", "STSong", "Noto Serif CJK SC", "PingFang SC", "Hiragino Sans GB")
-font_weight = 600
-subpixel_positioning = 1
-multichannel_signed_distance_field = false
+base_font = ExtResource("1_ttf")
+variation_opentype = {
+2003265652: 600
+}

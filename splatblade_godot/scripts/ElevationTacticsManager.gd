@@ -25,6 +25,7 @@ var _sfx: SfxManager
 var _vfx: Hd2dCombatVfx
 
 var _units: Array[Dictionary] = []
+var _battle_id: String = "act1_mine_rescue"
 var _turn_idx: int = 0
 var _prior_time_scale: float = 1.0
 var _holding_impact: bool = false
@@ -121,8 +122,12 @@ func _ready() -> void:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
-	if ResourceLoader.exists("res://assets/sprites/enemy_raider.png"):
-		_portraits["enemy"] = load("res://assets/sprites/enemy_raider.png") as Texture2D
+	for estem: String in ["enemy_raider", "enemy_spy_assassin", "enemy_spy_mage", "enemy_crossbow", "enemy_shield_guard", "enemy_mine_beetle", "enemy_lava_slime", "enemy_crystal_fiend", "boss_lava_colossus"]:
+		var ep: String = "res://assets/sprites/" + estem + ".png"
+		if ResourceLoader.exists(ep):
+			_portraits[estem] = load(ep) as Texture2D
+	if _portraits.has("enemy_raider"):
+		_portraits["enemy"] = _portraits["enemy_raider"]
 
 	var icon_map: Dictionary = {
 		"ash_skill": "res://assets/icons/skill_ash_slash.webp",
@@ -546,6 +551,8 @@ func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	return b
 
 func _start_mine_battle() -> void:
+	_battle_id = GameState.pending_act1_battle if GameState.pending_act1_battle != "" else "act1_mine_rescue"
+	GameState.pending_act1_battle = "act1_mine_rescue"
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 
@@ -555,23 +562,52 @@ func _start_mine_battle() -> void:
 	_spawn_unit("lyra", "莱拉", "元素术师", "player", "hero_lyra", Vector2i(8, 2), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 14, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
 	_spawn_unit("mia", "米娅", "星光咏者", "player", "hero_mia", Vector2i(8, 4), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 32 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
-	# 4 Enemies holding the West High-Ground & Central Pit!
-	_spawn_unit("guard_1", "暗铁矛兵", "矿道先锋", "enemy", "enemy_raider", Vector2i(3, 3), 46, 0, 3, 1, 13, "暗矛突刺", 1, 16, false, false)
-	_spawn_unit("guard_2", "高台弩手", "王庭狙击手", "enemy", "enemy_raider", Vector2i(1, 1), 38, 0, 3, 3, 12, "破甲箭", 3, 15, false, false)
-	_spawn_unit("guard_3", "暗铁重卫", "高台护卫", "enemy", "enemy_raider", Vector2i(2, 2), 52, 0, 3, 1, 14, "铁盾撞击", 1, 18, true, false)
-	_spawn_unit("captain", "王庭监矿官", "精英队长", "enemy", "enemy_raider", Vector2i(1, 2), 68, 0, 3, 2, 16, "星蚀裁决", 2, 20, false, false)
+	var banner_title: String = "◆  红铁下层矿道 · 高地营救战  ◆"
+	if _battle_id == "act1_spy_ambush":
+		banner_title = "◆  东区暗巷 · 星枢密探截击战  ◆"
+		_spawn_unit("spy_1", "星枢密探刺客", "暗巷影刃", "enemy", "enemy_spy_assassin", Vector2i(4, 2), 40, 0, 4, 1, 14, "影袭双匕", 1, 18, false, false)
+		_spawn_unit("spy_2", "星枢密探刺客", "暗巷影刃", "enemy", "enemy_spy_assassin", Vector2i(4, 4), 40, 0, 4, 1, 14, "影袭双匕", 1, 18, false, false)
+		_spawn_unit("spy_3", "星枢秘术士", "星蚀法术", "enemy", "enemy_spy_mage", Vector2i(2, 1), 38, 0, 3, 3, 13, "紫星射线", 3, 17, false, false)
+		_spawn_unit("spy_4", "星枢秘术士", "星蚀法术", "enemy", "enemy_spy_mage", Vector2i(2, 4), 38, 0, 3, 3, 13, "紫星射线", 3, 17, false, false)
+		_spawn_unit("spy_5", "暗铁重盾卫", "伏击前卫", "enemy", "enemy_shield_guard", Vector2i(3, 3), 56, 0, 2, 1, 13, "铁盾撞击", 1, 16, true, false)
+		_spawn_unit("spy_6", "高台星弩手", "高台伏击", "enemy", "enemy_crossbow", Vector2i(1, 2), 36, 0, 3, 3, 12, "暗箭狙击", 3, 16, false, false)
+	elif _battle_id == "act1_vent_swarm":
+		banner_title = "◆  通风井口 · 星蚀魔物清剿战（可重复刷级）  ◆"
+		_spawn_unit("mob_1", "星蚀矿虫", "矿脉甲虫", "enemy", "enemy_mine_beetle", Vector2i(4, 2), 36, 0, 4, 1, 11, "毒螯撕咬", 1, 14, false, false)
+		_spawn_unit("mob_2", "星蚀矿虫", "矿脉甲虫", "enemy", "enemy_mine_beetle", Vector2i(4, 4), 36, 0, 4, 1, 11, "毒螯撕咬", 1, 14, false, false)
+		_spawn_unit("mob_3", "星蚀矿虫", "矿脉甲虫", "enemy", "enemy_mine_beetle", Vector2i(3, 3), 38, 0, 4, 1, 11, "甲壳冲撞", 1, 15, false, false)
+		_spawn_unit("mob_4", "赤铁熔岩史莱姆", "熔岩魔物", "enemy", "enemy_lava_slime", Vector2i(3, 1), 44, 0, 3, 2, 12, "炽热飞溅", 2, 16, false, false)
+		_spawn_unit("mob_5", "赤铁熔岩史莱姆", "熔岩魔物", "enemy", "enemy_lava_slime", Vector2i(3, 4), 44, 0, 3, 2, 12, "炽热飞溅", 2, 16, false, false)
+		_spawn_unit("mob_6", "星晶岩魔", "结晶石灵", "enemy", "enemy_crystal_fiend", Vector2i(1, 2), 58, 0, 2, 2, 15, "星晶震荡", 2, 19, true, false)
+		_spawn_unit("mob_7", "星晶岩魔", "结晶石灵", "enemy", "enemy_crystal_fiend", Vector2i(1, 3), 58, 0, 2, 2, 15, "星晶震荡", 2, 19, true, false)
+	elif _battle_id == "act1_colossus_bounty":
+		banner_title = "★  布告栏精英悬赏 · 星蚀熔岩巨像  ★"
+		_spawn_unit("colossus", "精英 · 星蚀熔岩巨像", "火山矿脉霸主 [精英]", "enemy", "boss_lava_colossus", Vector2i(1, 2), 155, 0, 2, 2, 20, "熔岩崩裂重拳", 2, 26, true, false, "", "", true)
+		_spawn_unit("col_b1", "星蚀矿虫", "巨像伴生虫", "enemy", "enemy_mine_beetle", Vector2i(3, 1), 38, 0, 4, 1, 12, "毒螯撕咬", 1, 15, false, false)
+		_spawn_unit("col_b2", "星蚀矿虫", "巨像伴生虫", "enemy", "enemy_mine_beetle", Vector2i(3, 4), 38, 0, 4, 1, 12, "毒螯撕咬", 1, 15, false, false)
+		_spawn_unit("col_s1", "赤铁熔岩史莱姆", "熔岩幼体", "enemy", "enemy_lava_slime", Vector2i(2, 3), 46, 0, 3, 2, 13, "岩浆喷吐", 2, 17, false, false)
+		_spawn_unit("col_f1", "星晶岩魔", "护卫石魔", "enemy", "enemy_crystal_fiend", Vector2i(2, 1), 62, 0, 2, 2, 15, "晶刺冲击", 2, 19, true, false)
+	else:
+		# Upgraded act1_mine_rescue: 7 mixed Royal units with distinct class sprites!
+		_spawn_unit("guard_1", "暗铁矛兵", "矿道先锋", "enemy", "enemy_raider", Vector2i(4, 3), 46, 0, 3, 1, 13, "暗矛突刺", 1, 16, false, false)
+		_spawn_unit("guard_2", "暗铁重盾卫", "隘口盾墙", "enemy", "enemy_shield_guard", Vector2i(3, 2), 58, 0, 2, 1, 14, "塔盾撞击", 1, 18, true, false)
+		_spawn_unit("guard_3", "暗铁重盾卫", "高台盾卫", "enemy", "enemy_shield_guard", Vector2i(3, 4), 56, 0, 2, 1, 14, "塔盾撞击", 1, 18, true, false)
+		_spawn_unit("guard_4", "高台星弩手", "王庭狙击手", "enemy", "enemy_crossbow", Vector2i(1, 1), 38, 0, 3, 3, 12, "破甲星弩", 3, 16, false, false)
+		_spawn_unit("guard_5", "高台星弩手", "王庭狙击手", "enemy", "enemy_crossbow", Vector2i(1, 4), 38, 0, 3, 3, 12, "破甲星弩", 3, 16, false, false)
+		_spawn_unit("guard_6", "星枢秘术士", "矿道督战", "enemy", "enemy_spy_mage", Vector2i(2, 3), 42, 0, 3, 3, 13, "星蚀雷箭", 3, 18, false, false)
+		_spawn_unit("captain", "王庭监矿官", "精英队长", "enemy", "enemy_raider", Vector2i(1, 2), 72, 0, 3, 2, 16, "星蚀裁决", 2, 20, false, false, "", "", true)
 
-	if _story_mgr != null and FileAccess.file_exists("res://data/story/act1_mine_intro.json"):
+	if _battle_id == "act1_mine_rescue" and _story_mgr != null and FileAccess.file_exists("res://data/story/act1_mine_intro.json"):
 		_story_mgr.start_story("res://data/story/act1_mine_intro.json")
 		await _story_mgr.sequence_finished
 
 	_hud_root.visible = true
 	_sfx.play_ui_confirm()
-	_show_banner("◆  红铁下层矿道 · 高地争夺战  ◆", 1.3)
-	await get_tree().create_timer(1.35).timeout
+	_show_banner(banner_title, 1.4)
+	await get_tree().create_timer(1.45).timeout
 	_start_next_turn()
 
-func _spawn_unit(id: String, uname: String, role: String, team: String, asset_stem: String, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "") -> void:
+func _spawn_unit(id: String, uname: String, role: String, team: String, asset_stem: String, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "", is_elite: bool = false) -> void:
 	var root: Node3D = Node3D.new()
 	root.name = id
 	_unit_root.add_child(root)
@@ -592,7 +628,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	# Sprite3D
 	var sp_node: Sprite3D = Sprite3D.new()
 	sp_node.name = "Sprite3D"
-	sp_node.position = Vector3(0.0, 0.74, 0.0)
+	sp_node.position = Vector3(0.0, 0.92 if is_elite else 0.74, 0.0)
 	sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp_node.shaded = true
@@ -602,7 +638,8 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
 	if tex != null:
 		sp_node.texture = tex
-		sp_node.pixel_size = 1.50 / float(maxi(tex.get_height(), 64))
+		var target_h: float = 1.88 if asset_stem == "boss_lava_colossus" else (1.66 if is_elite else 1.50)
+		sp_node.pixel_size = target_h / float(maxi(tex.get_height(), 64))
 		if _volume_shader != null:
 			var mat: ShaderMaterial = ShaderMaterial.new()
 			mat.shader = _volume_shader
@@ -611,6 +648,9 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 			if id == "baldo":
 				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.68, 0.28))
 				mat.set_shader_parameter("rim_strength", 0.75)
+			elif is_elite:
+				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.45, 0.18))
+				mat.set_shader_parameter("rim_strength", 0.92)
 			elif team == "enemy":
 				mat.set_shader_parameter("rim_color", Vector3(0.95, 0.28, 0.42))
 				mat.set_shader_parameter("rim_strength", 0.55)
@@ -620,8 +660,11 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 	var animator: TacticsSpriteAnimator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
 	var hp_bar: Node3D = _attach_hp_bar(root, team == "player")
+	if is_elite:
+		hp_bar.position.y = 1.92
 	_units.append({
 		"id": id,
+		"asset_stem": asset_stem,
 		"name": uname,
 		"role": role,
 		"team": team,
@@ -873,7 +916,7 @@ func _refresh_turn_bar() -> void:
 		icon.custom_minimum_size = Vector2(32, 32) if is_cur else Vector2(24, 24)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var pkey: String = str(u["id"]) if is_hero else "enemy"
+		var pkey: String = str(u["id"]) if is_hero else str(u.get("asset_stem", "enemy"))
 		icon.texture = _portraits.get(pkey, _portraits.get("enemy", null)) as Texture2D
 		hbox.add_child(icon)
 		var lbl: Label = _make_label(("▶ " if is_cur else "") + str(u["name"]), 15 if is_cur else 13, Color(1.0, 0.92, 0.60, 1.0) if is_cur else (Color(0.88, 0.92, 0.98, 0.92) if is_hero else Color(0.98, 0.62, 0.58, 0.92)))
@@ -895,7 +938,8 @@ func _refresh_unit_card() -> void:
 	_unit_sp_lbl.text = str(sp_val) + "/" + str(_active_unit["max_sp"])
 	var eff_rng: int = _get_effective_range(_active_unit, int(_active_unit["atk_range"]))
 	_unit_stats_lbl.text = "移动 " + str(_active_unit["move"]) + "  ·  射程 " + str(eff_rng) + "  ·  攻击 " + str(_active_unit["atk_dmg"])
-	_unit_portrait.texture = _portraits.get(uid if is_hero else "enemy", _portraits.get("enemy", null)) as Texture2D
+	var ckey: String = uid if is_hero else str(_active_unit.get("asset_stem", "enemy"))
+	_unit_portrait.texture = _portraits.get(ckey, _portraits.get("enemy", null)) as Texture2D
 	_btn_skill.text = "  " + str(_active_unit["skill_name"]) + " (2 SP)"
 	if _icons.has(uid + "_skill"):
 		_btn_skill.icon = _icons[uid + "_skill"] as Texture2D
@@ -1397,11 +1441,32 @@ func _check_battle_end() -> bool:
 		_clear_tile_highlights()
 		_forecast_panel.visible = false
 		_set_commands_enabled(false)
-		GameState.flags["mine_cleared"] = true
-		var lvs: Array[String] = GameState.grant_battle_rewards(260, 350, true)
-		var lv_note: String = (" · 升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
 		_sfx.play_victory()
-		_show_banner("◆ 矿道夺还 · +260 EXP · +350 星币 · 巴尔多入队" + lv_note + " ◆", 2.2)
+		if _battle_id == "act1_spy_ambush":
+			GameState.flags["spy_ambush_cleared"] = true
+			GameState.set_quest_status("sq_spy", "ready")
+			var lvs_s: Array[String] = GameState.grant_battle_rewards(180, 220, false)
+			var mat_s: String = GameState.add_materials({"star_iron": 1})
+			var lv_s: String = (" · 升级：" + ", ".join(lvs_s)) if not lvs_s.is_empty() else ""
+			_show_banner("◆ 密探击溃 · 截获蜡封密函 · +180 EXP · +220 星币 · " + mat_s + lv_s + " ◆", 2.4)
+		elif _battle_id == "act1_vent_swarm":
+			GameState.flags["vent_swarm_cleared"] = true
+			var lvs_v: Array[String] = GameState.grant_battle_rewards(210, 260, false)
+			var mat_v: String = GameState.add_materials({"star_iron": 2})
+			var lv_v: String = (" · 升级：" + ", ".join(lvs_v)) if not lvs_v.is_empty() else ""
+			_show_banner("◆ 井口魔物肃清 · +210 EXP · +260 星币 · " + mat_v + lv_v + " ◆", 2.3)
+		elif _battle_id == "act1_colossus_bounty":
+			GameState.flags["colossus_bounty_cleared"] = true
+			var lvs_c: Array[String] = GameState.grant_battle_rewards(360, 500, false)
+			var mat_c: String = GameState.add_materials({"molten_core": 1, "star_iron": 3})
+			var lv_c: String = (" · 升级：" + ", ".join(lvs_c)) if not lvs_c.is_empty() else ""
+			_show_banner("★ 精英悬赏达成 · 击破星蚀熔岩巨像 · +360 EXP · +500 星币 · " + mat_c + lv_c + " ★", 2.5)
+		else:
+			GameState.flags["mine_cleared"] = true
+			var lvs: Array[String] = GameState.grant_battle_rewards(280, 380, true)
+			var mat_m: String = GameState.add_materials({"star_iron": 2})
+			var lv_note: String = (" · 升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
+			_show_banner("◆ 矿道夺还 · +280 EXP · +380 星币 · " + mat_m + " · 巴尔多入队" + lv_note + " ◆", 2.4)
 		_finish_mine_victory()
 		return true
 	if heroes_alive == 0:
@@ -1412,9 +1477,9 @@ func _check_battle_end() -> bool:
 	return false
 
 func _finish_mine_victory() -> void:
-	await get_tree().create_timer(1.9).timeout
+	await get_tree().create_timer(2.1).timeout
 	_hud_root.visible = false
-	if _story_mgr != null and FileAccess.file_exists("res://data/story/act1_mine_victory.json"):
+	if _battle_id == "act1_mine_rescue" and _story_mgr != null and FileAccess.file_exists("res://data/story/act1_mine_victory.json"):
 		_story_mgr.start_story("res://data/story/act1_mine_victory.json")
 		await _story_mgr.sequence_finished
 	get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")

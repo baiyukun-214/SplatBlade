@@ -79,7 +79,7 @@ shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
 directional_shadow_mode = 2
-directional_shadow_max_distance = 72.0
+directional_shadow_max_distance = 115.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
@@ -97,11 +97,11 @@ explore_pitch_deg = 28.0
 attributes = SubResource("CamAttr_tiltshift")
 fov = 34.0
 near = 0.2
-far = 180.0
+far = 220.0
 
 [node name="ForgeEmberParticles" type="GPUParticles3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 2.0)
-amount = 110
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 4.0)
+amount = 140
 lifetime = 5.5
 process_material = SubResource("PartMat_embers")
 draw_pass_1 = SubResource("Mesh_ember_quad")
@@ -114,8 +114,8 @@ script = ExtResource("6_town_builder")
 [node name="HeroAsh" type="Node3D" parent="Party"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.0, 2.2)
 script = ExtResource("4_hero_script")
-bridge_bounds_x = Vector2(-31.0, 31.0)
-bridge_bounds_z = Vector2(-6.0, 11.0)
+bridge_bounds_x = Vector2(-47.5, 47.5)
+bridge_bounds_z = Vector2(-13.2, 23.0)
 follower_lyra_path = NodePath("../HeroLyra")
 follower_mia_path = NodePath("../HeroMia")
 

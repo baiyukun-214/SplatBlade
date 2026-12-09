@@ -26,6 +26,7 @@ var gold: int = 240
 var current_scene: String = "res://scenes/world/m0_border_bridge.tscn"
 var interior_id: String = ""
 var town_return_pos: Vector3 = Vector3(0.6, 0.0, 2.2)
+var pending_act1_battle: String = "act1_mine_rescue"
 var wilderness_encounter_mode: String = "mob" # "mob" | "dragon_boss"
 var wilderness_return_pos: Vector3 = Vector3(0.0, 0.0, 4.0)
 var saved_hero_pos: Vector3 = Vector3.ZERO
@@ -36,6 +37,7 @@ var _autosave_timer: float = 0.0
 var _last_autosave_msec: int = -99999
 var _last_tracked_scene: String = ""
 var _session_started: bool = false
+var pending_prologue_intro: bool = false
 
 const ITEM_CATALOG: Dictionary = {
 	"star_iron": {
@@ -61,6 +63,14 @@ const ITEM_CATALOG: Dictionary = {
 		"icon": "res://assets/icons/skill_silas_chill.webp",
 		"sell_price": 55,
 		"desc": "凝结了极地星光的冰晶核心，可高价出售换取星币或用于高阶冰霜锻造。",
+	},
+	"molten_core": {
+		"name": "星蚀熔核",
+		"category": "material",
+		"rarity": "epic",
+		"icon": "res://assets/icons/skill_bram_quake.webp",
+		"sell_price": 120,
+		"desc": "击败精英魔物【星蚀熔岩巨像】掉落的高纯度赤铁熔核，蕴含沸腾星火，是顶级锻造与换取重金的珍稀核心。",
 	},
 	"stardew_vial": {
 		"name": "星露回复瓶",
@@ -102,6 +112,14 @@ const ITEM_CATALOG: Dictionary = {
 		"sell_price": 0,
 		"desc": "艾什随身携带的古老星盘信物，能感应星辉检查点与古龙共鸣的方位。",
 	},
+	"red_iron_map": {
+		"name": "红铁镇手绘舆图",
+		"category": "key",
+		"rarity": "rare",
+		"icon": "res://assets/icons/ach_perfect_forge.webp",
+		"sell_price": 0,
+		"desc": "老铁匠巴尔多赠予的羊皮卷手绘街区图，标有红铁镇四大街区、可入室内建筑与快速传送坐标。",
+	},
 }
 
 var dragon_pact_level: int = 0
@@ -109,6 +127,7 @@ var materials: Dictionary = {
 	"star_iron": 2,
 	"dragon_scale": 0,
 	"frost_core": 0,
+	"molten_core": 0,
 }
 var bag_items: Dictionary = {
 	"stardew_vial": 3,
@@ -121,6 +140,10 @@ var bag_items: Dictionary = {
 var flags: Dictionary = {
 	"prologue_won": false,
 	"baldo_met": false,
+	"red_iron_map_unlocked": false,
+	"spy_ambush_cleared": false,
+	"vent_swarm_cleared": false,
+	"colossus_bounty_cleared": false,
 	"mine_cleared": false,
 	"act1_boss_cleared": false,
 	"luna_met": false,
@@ -153,6 +176,10 @@ func _process(delta: float) -> void:
 		return
 
 	# Detect scene changes & auto-save on entering any non-title scene
+	if sf == "res://scenes/title/title_screen.tscn":
+		_last_tracked_scene = sf
+		_autosave_timer = 0.0
+		return
 	if sf != _last_tracked_scene:
 		_last_tracked_scene = sf
 		if sf != "res://scenes/world/m0_border_bridge.tscn":

@@ -611,7 +611,7 @@ func _process(delta: float) -> void:
 			_active_pointer.rotation.y = _indicator_time * 2.8
 
 	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
-		_update_mouse_hover()
+		_update_mouse_hover(get_viewport().get_mouse_position())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == BattleState.INACTIVE:
@@ -638,7 +638,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-				_update_mouse_hover_3d()
+				_update_mouse_hover(mb.position)
 				if _is_in_bounds(_hovered_cell):
 					_on_cell_clicked(_hovered_cell)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -1022,11 +1022,10 @@ func _clear_tile_highlights() -> void:
 			_set_tile_mat(Vector2i(x, z), _mat_tile_base)
 	_hover_cursor.visible = false
 
-func _update_mouse_hover() -> void:
+func _update_mouse_hover(mpos: Vector2) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var mpos: Vector2 = get_viewport().get_mouse_position()
 	var ray_orig: Vector3 = cam.project_ray_origin(mpos)
 	var ray_dir: Vector3 = cam.project_ray_normal(mpos)
 	if absf(ray_dir.y) < 0.001:

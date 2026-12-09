@@ -1,0 +1,438 @@
+extends Control
+class_name TitleScreenController
+
+# 《碎星远征》独立电影级动态标题页主控：
+# - M1 中轴极简无框古典排版（零黑盒、零原生白色焦点框）
+# - 2.5D 鼠标视差 + 呼吸微缩放 + 推镜向中央边境石桥云雾转场
+# - 键盘 ↑↓ / W S / Enter / Space 与鼠标悬停/点击无缝联动
+
+@export var key_art_texture: Texture2D
+@export var depth_map_texture: Texture2D
+@export var logo_texture: Texture2D
+@export var font_resource: Font
+@export var living_canvas_shader: Shader
+@export var logo_glint_shader: Shader
+@export var storm_rain_shader: Shader
+
+@onready var _stage_pivot: Control = $StagePivot
+@onready var _key_art_rect: TextureRect = $StagePivot/KeyArtRect
+@onready var _fx_layer: TitleFxLayer = $StagePivot/FxLayer
+@onready var _storm_rain_rect: ColorRect = $StagePivot/StormRainOverlay
+@onready var _ui_layer: Control = $UiLayer
+@onready var _menu_mist: TextureRect = $UiLayer/MenuBackdropMist
+@onready var _title_header: Control = $UiLayer/TitleHeader
+@onready var _astrolabe: TitleAstrolabeCanvas = $UiLayer/TitleHeader/Astrolabe
+@onready var _logo_tex: TextureRect = $UiLayer/TitleHeader/LogoTex
+@onready var _menu_box: VBoxContainer = $UiLayer/MenuContainer
+@onready var _save_hint_lbl: Label = $UiLayer/SaveHintLabel
+@onready var _footer_left: Label = $UiLayer/FooterLeft
+@onready var _footer_right: Label = $UiLayer/FooterRight
+@onready var _transition_curtain: ColorRect = $TransitionCurtain
+
+var _sfx: SfxManager
+var _time: float = 0.0
+var _parallax_3d: Vector2 = Vector2.ZERO
+var _test_parallax_locked: bool = false
+var _transitioning: bool = false
+
+const DEPTH_STRENGTH: float = 0.042
+const FOCUS_DEPTH: float = 0.52
+
+var _menu_items: Array[Dictionary] = []
+var _selected_idx: int = 0
+var _has_save: bool = false
+
+const COL_NORMAL := Color(0.89, 0.85, 0.77, 0.80)
+const COL_DISABLED := Color(0.62, 0.60, 0.58, 0.36)
+const COL_SELECTED := Color(1.0, 0.92, 0.66, 1.0)
+const COL_GOLD_LINE := Color(0.95, 0.79, 0.45, 0.92)
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+	_sfx = SfxManager.new()
+	_sfx.name = "TitleSfx"
+	add_child(_sfx)
+
+	_setup_textures_and_shaders()
+	_setup_mist_backdrop()
+	_setup_menu_rows()
+	_setup_footer_labels()
+
+	_update_pivots()
+	resized.connect(_update_pivots)
+
+	# 电影感黑幕缓揭 + 标题与菜单优雅浮现
+	_play_intro_sequence()
+
+func _setup_textures_and_shaders() -> void:
+	_stage_pivot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_ui_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+	if key_art_texture != null:
+		_key_art_rect.texture = key_art_texture
+	_key_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	if living_canvas_shader != null:
+		var mat := ShaderMaterial.new()
+		mat.shader = living_canvas_shader
+		if depth_map_texture != null:
+			mat.set_shader_parameter("depth_map", depth_map_texture)
+		mat.set_shader_parameter("depth_strength", DEPTH_STRENGTH)
+		mat.set_shader_parameter("focus_depth", FOCUS_DEPTH)
+		_key_art_rect.material = mat
+
+	if storm_rain_shader != null:
+		var rmat := ShaderMaterial.new()
+		rmat.shader = storm_rain_shader
+		_storm_rain_rect.material = rmat
+
+	if logo_texture != null:
+		_logo_tex.texture = logo_texture
+	_logo_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	if logo_glint_shader != null:
+		var lmat := ShaderMaterial.new()
+		lmat.shader = logo_glint_shader
+		_logo_tex.material = lmat
+
+	# 重新绑定 FxLayer 材质引用，确保它拿到刚刚赋值的 ShaderMaterial
+	_fx_layer._ready()
+
+func _setup_mist_backdrop() -> void:
+	# 在 M1 无框菜单背后铺一层柔和径向墨蓝透明羽化，无任何盒边感，只为提升字迹对比度
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.03, 0.05, 0.12, 0.64),
+		Color(0.03, 0.05, 0.12, 0.30),
+		Color(0.03, 0.05, 0.12, 0.0),
+	])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 512
+	gtex.height = 256
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	_menu_mist.texture = gtex
+	_menu_mist.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+func _get_game_state() -> Node:
+	return get_node_or_null("/root/GameState")
+
+func _setup_menu_rows() -> void:
+	var gs: Node = _get_game_state()
+	_has_save = (gs != null and bool(gs.call("has_save")))
+	var save_summary: String = str(gs.call("get_latest_save_summary")) if _has_save else ""
+
+	var defs: Array[Dictionary] = [
+		{"id": "continue", "label": "继  续  旅  途", "enabled": _has_save},
+		{"id": "new", "label": "新  的  远  征", "enabled": true},
+		{"id": "quit", "label": "退  出  游  戏", "enabled": true},
+	]
+
+	var empty_style := StyleBoxEmpty.new()
+	for idx: int in range(defs.size()):
+		var cfg: Dictionary = defs[idx]
+		var enabled: bool = bool(cfg["enabled"])
+
+		var row := Control.new()
+		row.custom_minimum_size = Vector2(400.0, 48.0)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		_menu_box.add_child(row)
+
+		# 左侧精致星剑指针 (自绘控件)
+		var pointer := _SwordPointer.new()
+		pointer.position = Vector2(68.0, 0.0)
+		pointer.size = Vector2(36.0, 48.0)
+		pointer.modulate.a = 0.0
+		row.add_child(pointer)
+
+		# 底部居中渐隐细金流光底线
+		var underline := ColorRect.new()
+		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		underline.color = COL_GOLD_LINE
+		underline.position = Vector2(200.0, 44.0)
+		underline.size = Vector2(0.0, 1.5)
+		underline.modulate.a = 0.0
+		row.add_child(underline)
+
+		# 极简无边框按钮（彻底禁用白色焦点框）
+		var btn := Button.new()
+		btn.set_anchors_preset(Control.PRESET_FULL_RECT)
+		btn.text = str(cfg["label"])
+		btn.flat = true
+		btn.disabled = not enabled
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
+		if font_resource != null:
+			btn.add_theme_font_override("font", font_resource)
+		btn.add_theme_font_size_override("font_size", 24)
+		btn.add_theme_color_override("font_color", COL_NORMAL if enabled else COL_DISABLED)
+		btn.add_theme_color_override("font_hover_color", COL_SELECTED)
+		btn.add_theme_color_override("font_pressed_color", COL_SELECTED)
+		btn.add_theme_color_override("font_focus_color", COL_SELECTED)
+		btn.add_theme_color_override("font_disabled_color", COL_DISABLED)
+		btn.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.08, 0.90))
+		btn.add_theme_constant_override("shadow_offset_x", 0)
+		btn.add_theme_constant_override("shadow_offset_y", 2)
+		btn.add_theme_constant_override("shadow_outline_size", 5)
+
+		for st_name: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+			btn.add_theme_stylebox_override(st_name, empty_style)
+
+		btn.mouse_entered.connect(_on_row_hovered.bind(idx))
+		btn.pressed.connect(_activate_index.bind(idx))
+		row.add_child(btn)
+
+		_menu_items.append({
+			"id": str(cfg["id"]),
+			"enabled": enabled,
+			"row": row,
+			"btn": btn,
+			"pointer": pointer,
+			"underline": underline,
+			"tween": null,
+		})
+
+	if _has_save and save_summary != "":
+		_save_hint_lbl.text = "当前存档 · " + save_summary
+		_save_hint_lbl.visible = true
+	else:
+		_save_hint_lbl.text = "未检测到旅途存档"
+		_save_hint_lbl.visible = true
+		_save_hint_lbl.modulate.a = 0.45
+
+	if font_resource != null:
+		_save_hint_lbl.add_theme_font_override("font", font_resource)
+
+	_selected_idx = 0 if _has_save else 1
+	_apply_selection_visuals(true)
+
+func _setup_footer_labels() -> void:
+	if font_resource != null:
+		_footer_left.add_theme_font_override("font", font_resource)
+		_footer_right.add_theme_font_override("font", font_resource)
+
+func _play_intro_sequence() -> void:
+	_transition_curtain.visible = true
+	_transition_curtain.color = Color(0.02, 0.03, 0.07, 1.0)
+	_title_header.modulate.a = 0.0
+	_menu_box.modulate.a = 0.0
+	_menu_mist.modulate.a = 0.0
+	_save_hint_lbl.modulate.a = 0.0
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_transition_curtain, "color:a", 0.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_title_header, "modulate:a", 1.0, 0.90).set_delay(0.18).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_menu_mist, "modulate:a", 1.0, 0.80).set_delay(0.32).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_menu_box, "modulate:a", 1.0, 0.75).set_delay(0.38).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_save_hint_lbl, "modulate:a", 0.92 if _has_save else 0.50, 0.70).set_delay(0.45)
+
+func _update_pivots() -> void:
+	if not _transitioning:
+		_stage_pivot.pivot_offset = size * 0.5
+
+func _process(delta: float) -> void:
+	_time += delta
+	if _transitioning:
+		return
+
+	# 柔和呼吸微缩放 (基础缩放 1.06 彻底掩盖 3D 视差边缘采样，零黑边)
+	var breath_scale: float = 1.060 + 0.005 * sin(_time * 0.42)
+	_stage_pivot.scale = Vector2(breath_scale, breath_scale)
+	_stage_pivot.position = Vector2.ZERO
+
+	if not _test_parallax_locked:
+		var vp_size: Vector2 = get_viewport_rect().size
+		var m_pos: Vector2 = get_viewport().get_mouse_position()
+		var norm := Vector2.ZERO
+		if vp_size.x > 1.0 and vp_size.y > 1.0:
+			norm = Vector2(
+				clampf((m_pos.x / vp_size.x) - 0.5, -0.5, 0.5),
+				clampf((m_pos.y / vp_size.y) - 0.5, -0.5, 0.5)
+			)
+		# 自动 3D 立体缓慢摇摆 + 鼠标精细视差微调
+		var auto_orbit := Vector2(sin(_time * 0.52) * 0.58, sin(_time * 0.34) * 0.28)
+		var mouse_part := Vector2(norm.x * 0.85, norm.y * 0.55)
+		var target_3d := Vector2(
+			clampf(auto_orbit.x + mouse_part.x, -1.0, 1.0),
+			clampf(auto_orbit.y + mouse_part.y, -1.0, 1.0)
+		)
+		_parallax_3d = _parallax_3d.lerp(target_3d, 1.0 - exp(-5.0 * delta))
+
+	var key_mat := _key_art_rect.material as ShaderMaterial
+	if key_mat != null:
+		key_mat.set_shader_parameter("parallax_offset", _parallax_3d)
+	if _fx_layer != null:
+		_fx_layer.set_parallax_state(_parallax_3d, DEPTH_STRENGTH, FOCUS_DEPTH)
+
+func set_test_parallax(offset: Vector2) -> void:
+	_test_parallax_locked = true
+	_parallax_3d = Vector2(clampf(offset.x, -1.0, 1.0), clampf(offset.y, -1.0, 1.0))
+	var key_mat := _key_art_rect.material as ShaderMaterial
+	if key_mat != null:
+		key_mat.set_shader_parameter("parallax_offset", _parallax_3d)
+	if _fx_layer != null:
+		_fx_layer.set_parallax_state(_parallax_3d, DEPTH_STRENGTH, FOCUS_DEPTH)
+
+func _on_row_hovered(idx: int) -> void:
+	if _transitioning or idx < 0 or idx >= _menu_items.size():
+		return
+	if not bool(_menu_items[idx]["enabled"]):
+		return
+	if _selected_idx != idx:
+		_selected_idx = idx
+		if _sfx != null:
+			_sfx.play_ui_move()
+		_apply_selection_visuals(false)
+
+func _apply_selection_visuals(instant: bool) -> void:
+	for i: int in range(_menu_items.size()):
+		var item: Dictionary = _menu_items[i]
+		var enabled: bool = bool(item["enabled"])
+		var is_sel: bool = (i == _selected_idx) and enabled
+		var btn: Button = item["btn"] as Button
+		var pointer: Control = item["pointer"] as Control
+		var underline: ColorRect = item["underline"] as ColorRect
+
+		var old_tw: Tween = item["tween"] as Tween
+		if old_tw != null:
+			old_tw.kill()
+
+		var target_btn_x: float = 10.0 if is_sel else 0.0
+		var target_col: Color = COL_SELECTED if is_sel else (COL_NORMAL if enabled else COL_DISABLED)
+		var target_ptr_a: float = 1.0 if is_sel else 0.0
+		var target_line_a: float = 0.90 if is_sel else 0.0
+		var target_line_w: float = 200.0 if is_sel else 0.0
+		var target_line_x: float = 105.0 if is_sel else 205.0
+
+		if instant:
+			btn.position.x = target_btn_x
+			btn.add_theme_color_override("font_color", target_col)
+			pointer.modulate.a = target_ptr_a
+			underline.modulate.a = target_line_a
+			underline.size.x = target_line_w
+			underline.position.x = target_line_x
+		else:
+			btn.add_theme_color_override("font_color", target_col)
+			var tw := create_tween().set_parallel(true)
+			tw.tween_property(btn, "position:x", target_btn_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(pointer, "modulate:a", target_ptr_a, 0.18)
+			tw.tween_property(underline, "modulate:a", target_line_a, 0.20)
+			tw.tween_property(underline, "size:x", target_line_w, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(underline, "position:x", target_line_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			item["tween"] = tw
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("capture_benchmark"):
+		_capture_manual_screenshot()
+		return
+
+	if _transitioning:
+		return
+
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo:
+			if ke.physical_keycode == KEY_UP or ke.physical_keycode == KEY_W:
+				_move_selection(-1)
+				get_viewport().set_input_as_handled()
+			elif ke.physical_keycode == KEY_DOWN or ke.physical_keycode == KEY_S:
+				_move_selection(1)
+				get_viewport().set_input_as_handled()
+			elif ke.physical_keycode == KEY_ENTER or ke.physical_keycode == KEY_KP_ENTER or ke.physical_keycode == KEY_SPACE:
+				_activate_index(_selected_idx)
+				get_viewport().set_input_as_handled()
+
+func _move_selection(dir: int) -> void:
+	var count: int = _menu_items.size()
+	for step: int in range(1, count + 1):
+		var cand: int = posmod(_selected_idx + dir * step, count)
+		if bool(_menu_items[cand]["enabled"]):
+			if cand != _selected_idx:
+				_selected_idx = cand
+				if _sfx != null:
+					_sfx.play_ui_move()
+				_apply_selection_visuals(false)
+			return
+
+func _activate_index(idx: int) -> void:
+	if _transitioning or idx < 0 or idx >= _menu_items.size():
+		return
+	var item: Dictionary = _menu_items[idx]
+	if not bool(item["enabled"]):
+		return
+
+	var act_id: String = str(item["id"])
+	if act_id == "quit":
+		if _sfx != null:
+			_sfx.play_ui_confirm()
+		get_tree().quit()
+		return
+
+	_transitioning = true
+	if _sfx != null:
+		_sfx.play_ui_confirm()
+
+	var target_scene: String = "res://scenes/world/m0_border_bridge.tscn"
+	var gs: Node = _get_game_state()
+	if act_id == "new":
+		if gs != null:
+			gs.call("reset_new_game", true)
+			gs.call("mark_session_started")
+			gs.set("pending_prologue_intro", true)
+	elif act_id == "continue":
+		if gs != null and bool(gs.call("has_save")) and bool(gs.call("load_game")):
+			gs.set("pending_prologue_intro", false)
+			var resume_sc: String = str(gs.call("get_safe_resume_scene"))
+			if resume_sc != "" and ResourceLoader.exists(resume_sc):
+				target_scene = resume_sc
+
+	# 推镜向中央边境石桥 (0.495, 0.605) 并伴随星金云雾优雅转场
+	_stage_pivot.pivot_offset = Vector2(size.x * 0.495, size.y * 0.605)
+	_transition_curtain.color = Color(0.06, 0.08, 0.16, 0.0)
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_ui_layer, "position:y", -28.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_stage_pivot, "scale", Vector2(1.48, 1.48), 1.05).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_stage_pivot, "position", Vector2.ZERO, 0.85).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_transition_curtain, "color", Color(0.88, 0.78, 0.58, 0.96), 0.75).set_delay(0.32).set_trans(Tween.TRANS_SINE)
+	tw.chain().tween_callback(func() -> void:
+		get_tree().change_scene_to_file(target_scene)
+	)
+
+func get_fx_layer() -> TitleFxLayer:
+	return _fx_layer
+
+func _capture_manual_screenshot() -> void:
+	var img := get_viewport().get_texture().get_image()
+	var path := "res://captures/title_" + str(Time.get_ticks_msec()) + ".png"
+	img.save_png(ProjectSettings.globalize_path(path))
+	print("[Title Capture] Saved ", path)
+
+class _SwordPointer extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var cy: float = size.y * 0.5
+		var tip := Vector2(size.x - 4.0, cy)
+		var hilt := Vector2(12.0, cy)
+		var pommel := Vector2(5.0, cy)
+		var col_gold := Color(1.0, 0.92, 0.64, 0.95)
+		var col_glow := Color(1.0, 0.82, 0.42, 0.35)
+		# 光晕
+		draw_line(pommel, tip, col_glow, 4.5, true)
+		# 剑身三角菱刃
+		var blade := PackedVector2Array([
+			hilt + Vector2(0.0, -3.2),
+			tip,
+			hilt + Vector2(0.0, 3.2),
+		])
+		draw_colored_polygon(blade, col_gold)
+		# 剑格与剑柄
+		draw_line(hilt + Vector2(0.0, -6.5), hilt + Vector2(0.0, 6.5), col_gold, 1.8, true)
+		draw_line(pommel, hilt, col_gold, 2.0, true)
+		draw_circle(pommel, 2.2, col_gold)
