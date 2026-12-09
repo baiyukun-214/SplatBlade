@@ -3,10 +3,9 @@ class_name TownNpcController
 
 # Manages sprawling 6-district Act I Red Iron Town (~96m x 40m walkable hub):
 # - 6 unique Story NPCs (Baldo, Wagner, Gareth, Martha, Atie, Lorin — zero reused hero sprites!)
-# - 14 lively patrolling & standing Townsfolk / Guards with walk-cycle animation & ambient Chinese speech bubbles (20 total NPCs)
-# - Diegetic Map-Gift unlock: talking to Baldo grants 【红铁镇手绘舆图】 + 1-screen tutorial & unlocks circular parchment minimap
-# - 3 interactive Side Quest Pickups, 5 Exploration Chests, 3 Enterable Building Doorways
-# - Clean minimal bottom prompt + toast banner (no duplicate top-left/top-right boxes clashing with compact gilded HUD)
+# - 14 lively patrolling & standing Townsfolk / Guards with walk-cycle animation & crisp outlined speech bubbles
+# - Fixed Bounty Board position (aligned with actual board at (8.2, 0, -3.4)) & Wagner offset (no door label overlap)
+# - Mobile-readable interactive prompt, toast banner, and Bounty Board modal
 
 @export var hero_path: NodePath
 @export var camera_rig_path: NodePath
@@ -31,7 +30,7 @@ var _nearest_pickup: Dictionary = {}
 var _nearest_chest: Dictionary = {}
 var _nearest_door: Dictionary = {}
 var _near_bounty_board: bool = false
-var _bounty_pos: Vector3 = Vector3(4.2, 0.0, -3.2)
+var _bounty_pos: Vector3 = Vector3(8.2, 0.0, -3.4)
 var _bounty_open: bool = false
 var _chests_found: int = 0
 var _talking: bool = false
@@ -86,23 +85,22 @@ func _ready() -> void:
 
 func _spawn_town_npcs() -> void:
 	# 1. Central Great Forge Plaza: 老铁匠 巴尔多
-	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-3.2, 0.0, -1.8), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.68, 0.32), "mq_mine", "res://data/story/act1_baldo.json", "")
-	# 2. North Elevated Guild Terrace (+1.85m!): 铁腕统帅 瓦格纳
-	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(1.8, 1.85, -9.2), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.36, 0.32), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
+	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-3.2, 0.0, -1.8), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.38), "mq_mine", "res://data/story/act1_baldo.json", "")
+	# 2. North Elevated Guild Terrace (+1.85m!): 铁腕统帅 瓦格纳 (offset left of Guild Hall door to avoid label overlap)
+	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(-0.6, 1.85, -9.2), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.48, 0.38), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
 	# 3. East Steam Workshop Quarter: 蒸汽工匠 加雷斯
 	_add_npc("gareth", "蒸汽工匠 加雷斯", Vector3(23.2, 0.0, -2.4), "res://assets/sprites/npc_gareth.png", Color(0.76, 0.90, 1.0), "sq_valve", "res://data/story/act1_gareth.json", "res://data/story/act1_gareth_done.json")
-	# 4. East Ember-Lantern Tavern: 旅店老板娘 玛莎 (dedicated npc_martha.png!)
+	# 4. East Ember-Lantern Tavern: 旅店老板娘 玛莎
 	var martha_sp: String = "res://assets/sprites/npc_martha.png" if ResourceLoader.exists("res://assets/sprites/npc_martha.png") else "res://assets/sprites/hero_mia.png"
 	_add_npc("martha", "旅店老板娘 玛莎", Vector3(15.2, 0.0, -2.6), martha_sp, Color(1.0, 0.84, 0.58), "sq_berry", "res://data/story/act1_innkeeper.json", "res://data/story/act1_martha_done.json")
-	# 5. West Ore Market District: 矿工 阿铁 (dedicated npc_atie.png!)
+	# 5. West Ore Market District: 矿工 阿铁
 	var atie_sp: String = "res://assets/sprites/npc_atie.png" if ResourceLoader.exists("res://assets/sprites/npc_atie.png") else "res://assets/sprites/hero_baldo.png"
 	_add_npc("miner", "矿工 阿铁", Vector3(-16.2, 0.0, -1.6), atie_sp, Color(0.95, 0.78, 0.52), "", "res://data/story/act1_miner.json", "")
-	# 6. South Starberry Lakeside Campfire: 吟游诗人 洛林 (dedicated npc_lorin.png!)
+	# 6. South Starberry Lakeside Campfire: 吟游诗人 洛林
 	var lorin_sp: String = "res://assets/sprites/npc_lorin.png" if ResourceLoader.exists("res://assets/sprites/npc_lorin.png") else "res://assets/sprites/hero_luna.png"
 	_add_npc("bard", "吟游诗人 洛林", Vector3(10.2, 0.0, 19.6), lorin_sp, Color(0.56, 0.92, 0.74), "", "res://data/story/act1_bard.json", "")
 
 func _spawn_lively_citizens() -> void:
-	# 14 patrolling & standing Red Iron Town citizens/guards spread across all 6 districts (20 total NPCs!)
 	var defs: Array = [
 		["guard_w", "西门红铁卫兵", "npc_guard", Vector3(-44.0, 0.0, 1.2), Vector3(-32.0, 0.0, 1.2), 1.40, ["西门商路一切安好。", "王庭最近查得很紧……", "带好武器再出城。"]],
 		["guard_c", "广场守卫", "npc_guard", Vector3(3.0, 0.0, -1.0), Vector3(10.0, 0.0, -1.0), 1.25, ["大熔炉的火绝不能灭。", "有悬赏任务去看布告栏。"]],
@@ -164,18 +162,19 @@ func _add_citizen(cid: String, uname: String, sprite_key: String, pos_a: Vector3
 			mat.set_shader_parameter("sprite_tex", idle_tex)
 			mat.set_shader_parameter("frame_count", 1.0)
 			mat.set_shader_parameter("current_frame", 0.0)
-			mat.set_shader_parameter("rim_strength", 0.45)
+			mat.set_shader_parameter("rim_strength", 0.30)
 			sp.material_override = mat
 	root.add_child(sp)
 
-	# Ambient speech bubble Label3D (only appears briefly every ~7–14s when nearby)
+	# Ambient speech bubble Label3D (crisp warm cream text with bold dark outline)
 	var bubble: Label3D = Label3D.new()
 	bubble.text = ""
-	bubble.font_size = 22
-	bubble.outline_size = 6
+	bubble.font_size = 26
+	bubble.outline_size = 10
+	bubble.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	bubble.modulate = Color(1.0, 0.96, 0.84, 0.0)
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bubble.position = Vector3(0.0, 1.72, 0.0)
+	bubble.position = Vector3(0.0, 1.78, 0.0)
 	root.add_child(bubble)
 
 	_citizens.append({
@@ -233,15 +232,16 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 			mat.set_shader_parameter("sprite_tex", tex)
 			mat.set_shader_parameter("frame_count", 1.0)
 			mat.set_shader_parameter("rim_color", Vector3(rim_tint.r, rim_tint.g, rim_tint.b))
-			mat.set_shader_parameter("rim_strength", 0.62)
+			mat.set_shader_parameter("rim_strength", 0.36)
 			sp.material_override = mat
 	root.add_child(sp)
 
 	var tag: Label3D = Label3D.new()
 	tag.text = uname
 	tag.font_size = 28
-	tag.outline_size = 6
-	tag.modulate = Color(1.0, 0.92, 0.72, 0.95)
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
+	tag.modulate = Color(1.0, 0.92, 0.72, 0.96)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = Vector3(0.0, 1.66, 0.0)
 	root.add_child(tag)
@@ -250,6 +250,7 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 	badge.text = ""
 	badge.font_size = 54
 	badge.outline_size = 10
+	badge.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.position = Vector3(0.0, 2.08, 0.0)
 	root.add_child(badge)
@@ -302,7 +303,8 @@ func _add_pickup(quest_id: String, item_name: String, pos: Vector3, glow_col: Co
 	var lbl: Label3D = Label3D.new()
 	lbl.text = "✦ " + item_name
 	lbl.font_size = 26
-	lbl.outline_size = 6
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	lbl.modulate = glow_col
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.position = Vector3(0.0, 1.15, 0.0)
@@ -347,7 +349,8 @@ func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_
 	var lbl: Label3D = Label3D.new()
 	lbl.text = "★ " + cname
 	lbl.font_size = 24
-	lbl.outline_size = 6
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	lbl.modulate = Color(1.0, 0.88, 0.42, 0.95)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.position = Vector3(0.0, 1.05, 0.0)
@@ -395,7 +398,8 @@ func _add_door(room_id: String, title: String, pos: Vector3) -> void:
 	var lbl: Label3D = Label3D.new()
 	lbl.text = "▲ 进入 " + title
 	lbl.font_size = 24
-	lbl.outline_size = 6
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
 	lbl.modulate = Color(1.0, 0.90, 0.52, 0.95)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.position = Vector3(0.0, 1.25, 0.0)
@@ -409,11 +413,12 @@ func _spawn_bounty_board_marker() -> void:
 	add_child(root)
 	var lbl: Label3D = Label3D.new()
 	lbl.text = "⚔ 悬赏与讨伐布告栏"
-	lbl.font_size = 26
-	lbl.outline_size = 6
-	lbl.modulate = Color(1.0, 0.78, 0.36, 0.96)
+	lbl.font_size = 28
+	lbl.outline_size = 8
+	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 1.0)
+	lbl.modulate = Color(1.0, 0.84, 0.42, 0.98)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 1.85, 0.0)
+	lbl.position = Vector3(0.0, 2.05, 0.0)
 	root.add_child(lbl)
 
 func _build_town_hud() -> void:
@@ -422,73 +427,73 @@ func _build_town_hud() -> void:
 	add_child(_ui_layer)
 
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.055, 0.09, 0.88)
-	style.border_color = Color(0.90, 0.72, 0.38, 0.86)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	style.bg_color = Color(0.06, 0.055, 0.09, 0.90)
+	style.border_color = Color(0.90, 0.72, 0.38, 0.88)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 
-	# Compact Bottom-Center Interactive Prompt
+	# Mobile-Readable Bottom-Center Interactive Prompt
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -200
-	_prompt_panel.offset_right = 200
-	_prompt_panel.offset_top = -72
-	_prompt_panel.offset_bottom = -34
+	_prompt_panel.offset_left = -280
+	_prompt_panel.offset_right = 280
+	_prompt_panel.offset_top = -92
+	_prompt_panel.offset_bottom = -36
 	_prompt_panel.add_theme_stylebox_override("panel", style)
 	_prompt_panel.visible = false
 	_ui_layer.add_child(_prompt_panel)
 
-	_prompt_lbl = _make_label("", 15, Color(1.0, 0.92, 0.58, 1.0))
+	_prompt_lbl = _make_label("", 22, Color(1.0, 0.92, 0.58, 1.0))
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt_lbl)
 
-	# Compact Top-Center District & Reward Toast Banner
+	# Mobile-Readable Top-Center District & Reward Toast Banner
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -260
-	_toast_panel.offset_right = 260
-	_toast_panel.offset_top = 22
-	_toast_panel.offset_bottom = 60
+	_toast_panel.offset_left = -340
+	_toast_panel.offset_right = 340
+	_toast_panel.offset_top = 24
+	_toast_panel.offset_bottom = 78
 	_toast_panel.add_theme_stylebox_override("panel", style)
 	_toast_panel.visible = false
 	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_label("", 16, Color(1.0, 0.90, 0.50, 1.0))
+	_toast_lbl = _make_label("", 23, Color(1.0, 0.90, 0.50, 1.0))
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_panel.add_child(_toast_lbl)
 
-	# Bounty Board Modal (Act I 5-Battle Hub)
+	# Mobile-Readable Bounty Board Modal (Act I 5-Battle Hub)
 	_bounty_panel = PanelContainer.new()
 	_bounty_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_bounty_panel.offset_left = -260
-	_bounty_panel.offset_right = 260
-	_bounty_panel.offset_top = -185
-	_bounty_panel.offset_bottom = 185
+	_bounty_panel.offset_left = -390
+	_bounty_panel.offset_right = 390
+	_bounty_panel.offset_top = -265
+	_bounty_panel.offset_bottom = 265
 	var b_st: StyleBoxFlat = StyleBoxFlat.new()
 	b_st.bg_color = Color(0.06, 0.05, 0.09, 0.96)
 	b_st.border_color = Color(0.95, 0.78, 0.40, 0.92)
 	b_st.set_border_width_all(2)
-	b_st.set_corner_radius_all(8)
-	b_st.content_margin_left = 18
-	b_st.content_margin_right = 18
-	b_st.content_margin_top = 14
-	b_st.content_margin_bottom = 14
+	b_st.set_corner_radius_all(10)
+	b_st.content_margin_left = 24
+	b_st.content_margin_right = 24
+	b_st.content_margin_top = 18
+	b_st.content_margin_bottom = 18
 	_bounty_panel.add_theme_stylebox_override("panel", b_st)
 	_bounty_panel.visible = false
 	_ui_layer.add_child(_bounty_panel)
 
 	var bv: VBoxContainer = VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 8)
+	bv.add_theme_constant_override("separation", 12)
 	_bounty_panel.add_child(bv)
-	var btitle: Label = _make_label("⚔  红铁镇 · 悬赏与讨伐布告栏", 20, Color(1.0, 0.88, 0.50, 1.0))
+	var btitle: Label = _make_label("⚔  红铁镇 · 悬赏与讨伐布告栏", 28, Color(1.0, 0.88, 0.50, 1.0))
 	btitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(btitle)
-	var bsub: Label = _make_label("选择要出击的红铁镇战区（战后自动返回广场）：", 13, Color(0.84, 0.80, 0.72, 0.92))
+	var bsub: Label = _make_label("选择要出击的红铁镇战区（战后自动返回广场）：", 19, Color(0.84, 0.80, 0.72, 0.92))
 	bsub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(bsub)
 
@@ -501,8 +506,8 @@ func _build_town_hud() -> void:
 	for ent: Array in entries:
 		var btn: Button = Button.new()
 		btn.text = str(ent[0])
-		btn.custom_minimum_size = Vector2(0, 44)
-		btn.add_theme_font_size_override("font_size", 15)
+		btn.custom_minimum_size = Vector2(0, 58)
+		btn.add_theme_font_size_override("font_size", 21)
 		btn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0))
 		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.86, 0.44, 1.0))
 		if font_resource != null:
@@ -514,8 +519,8 @@ func _build_town_hud() -> void:
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "关 闭"
-	close_btn.custom_minimum_size = Vector2(0, 38)
-	close_btn.add_theme_font_size_override("font_size", 15)
+	close_btn.custom_minimum_size = Vector2(0, 50)
+	close_btn.add_theme_font_size_override("font_size", 21)
 	if font_resource != null:
 		close_btn.add_theme_font_override("font", font_resource)
 	close_btn.pressed.connect(_close_bounty_board)
@@ -614,7 +619,6 @@ func _update_citizens(delta: float) -> void:
 		var mat: ShaderMaterial = cz["mat"] as ShaderMaterial
 		var spd: float = float(cz["speed"])
 
-		# Patrol-pause-turn AI
 		if spd > 0.05:
 			var pt: float = float(cz["pause_timer"])
 			if pt > 0.0:
@@ -662,15 +666,16 @@ func _update_citizens(delta: float) -> void:
 		else:
 			sp.position.y = 0.70 + sin(_time * 2.4 + float(cz["walk_phase"])) * 0.015
 
-		# Ambient speech bubbles when hero is reasonably close
 		var bubble: Label3D = cz["bubble"] as Label3D
 		var bshow: float = float(cz["bubble_show"])
 		if bshow > 0.0:
 			cz["bubble_show"] = bshow - delta
-			var alpha: float = clampf(minf(bshow, 3.2 - bshow) * 2.2, 0.0, 0.94)
+			var alpha: float = clampf(minf(bshow, 3.2 - bshow) * 2.2, 0.0, 0.96)
 			bubble.modulate = Color(1.0, 0.96, 0.84, alpha)
+			bubble.outline_modulate = Color(0.05, 0.04, 0.08, alpha)
 		else:
 			bubble.modulate.a = 0.0
+			bubble.outline_modulate.a = 0.0
 			var btimer: float = float(cz["bubble_timer"]) - delta
 			cz["bubble_timer"] = btimer
 			if btimer <= 0.0:
@@ -739,7 +744,7 @@ func _process(delta: float) -> void:
 		return
 
 	# Priority 3: Bounty Board (Plaza)
-	_near_bounty_board = _hero.global_position.distance_to(_bounty_pos) < 2.2
+	_near_bounty_board = _hero.global_position.distance_to(_bounty_pos) < 2.3
 	if _near_bounty_board:
 		_nearest_door = {}
 		_nearest_npc = {}
@@ -760,7 +765,7 @@ func _process(delta: float) -> void:
 		_prompt_lbl.text = "互动进入【" + str(_nearest_door["title"]) + "】"
 		return
 
-	# Priority 4: Town NPCs
+	# Priority 5: Town NPCs
 	_nearest_npc = {}
 	var best_d: float = 2.6
 	for npc: Dictionary in _npcs:

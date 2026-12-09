@@ -307,41 +307,41 @@ func _build_tactics_ui() -> void:
 	_hud_root.visible = false
 	_ui_layer.add_child(_hud_root)
 
-	# --- 1. Top Turn-Order Timeline Bar ---
+	# --- 1. Top Turn-Order Timeline Bar (Mobile-Readable) ---
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top_panel.offset_left = -520
-	top_panel.offset_right = 520
+	top_panel.offset_left = -640
+	top_panel.offset_right = 640
 	top_panel.offset_top = 14
-	top_panel.offset_bottom = 86
-	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.86), Color(0.88, 0.74, 0.46, 0.72)))
+	top_panel.offset_bottom = 104
+	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.90), Color(0.88, 0.74, 0.46, 0.80)))
 	_hud_root.add_child(top_panel)
 
 	var top_hbox: HBoxContainer = HBoxContainer.new()
 	top_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_hbox.add_theme_constant_override("separation", 14)
+	top_hbox.add_theme_constant_override("separation", 16)
 	top_panel.add_child(top_hbox)
 
-	_round_lbl = _make_label("回合 1\n行动顺位", 15, Color(0.95, 0.82, 0.52, 0.95))
+	_round_lbl = _make_label("回合 1\n行动顺位", 20, Color(0.95, 0.82, 0.52, 0.98))
 	_round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_hbox.add_child(_round_lbl)
 
 	_turn_bar_box = HBoxContainer.new()
 	_turn_bar_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_turn_bar_box.add_theme_constant_override("separation", 8)
+	_turn_bar_box.add_theme_constant_override("separation", 10)
 	top_hbox.add_child(_turn_bar_box)
 
 	# --- 2. Contextual First-Battle Tutorial Coach Strip ---
 	_tutorial_panel = PanelContainer.new()
 	_tutorial_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_tutorial_panel.offset_left = -460
-	_tutorial_panel.offset_right = 460
-	_tutorial_panel.offset_top = 96
-	_tutorial_panel.offset_bottom = 138
-	_tutorial_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.09, 0.05, 0.86), Color(1.0, 0.84, 0.44, 0.80)))
+	_tutorial_panel.offset_left = -560
+	_tutorial_panel.offset_right = 560
+	_tutorial_panel.offset_top = 112
+	_tutorial_panel.offset_bottom = 166
+	_tutorial_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.09, 0.05, 0.90), Color(1.0, 0.84, 0.44, 0.84)))
 	_hud_root.add_child(_tutorial_panel)
 
-	_tutorial_lbl = _make_label("", 17, Color(1.0, 0.94, 0.76, 1.0))
+	_tutorial_lbl = _make_label("", 22, Color(1.0, 0.94, 0.76, 1.0))
 	_tutorial_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tutorial_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tutorial_panel.add_child(_tutorial_lbl)
@@ -349,22 +349,22 @@ func _build_tactics_ui() -> void:
 	# --- 3. Top-Right Target & Damage Forecast Card ---
 	_forecast_panel = PanelContainer.new()
 	_forecast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_forecast_panel.offset_left = -340
-	_forecast_panel.offset_right = -28
-	_forecast_panel.offset_top = 96
-	_forecast_panel.offset_bottom = 228
-	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.05, 0.10, 0.90), Color(0.96, 0.48, 0.42, 0.78)))
+	_forecast_panel.offset_left = -440
+	_forecast_panel.offset_right = -32
+	_forecast_panel.offset_top = 114
+	_forecast_panel.offset_bottom = 278
+	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.05, 0.10, 0.94), Color(0.96, 0.48, 0.42, 0.85)))
 	_forecast_panel.visible = false
 	_hud_root.add_child(_forecast_panel)
 
 	var f_vbox: VBoxContainer = VBoxContainer.new()
-	f_vbox.add_theme_constant_override("separation", 6)
+	f_vbox.add_theme_constant_override("separation", 8)
 	_forecast_panel.add_child(f_vbox)
 
-	_forecast_title_lbl = _make_label("", 20, Color(1.0, 0.88, 0.56, 1.0))
-	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.26, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 15, Color(0.92, 0.90, 0.86, 0.95))
-	_forecast_dmg_lbl = _make_label("", 17, Color(1.0, 0.78, 0.42, 1.0))
+	_forecast_title_lbl = _make_label("", 25, Color(1.0, 0.88, 0.56, 1.0))
+	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.26, 1.0), 18)
+	_forecast_hp_lbl = _make_label("", 20, Color(0.92, 0.90, 0.86, 0.98))
+	_forecast_dmg_lbl = _make_label("", 22, Color(1.0, 0.78, 0.42, 1.0))
 	f_vbox.add_child(_forecast_title_lbl)
 	f_vbox.add_child(_forecast_hp_bar)
 	f_vbox.add_child(_forecast_hp_lbl)
@@ -373,19 +373,19 @@ func _build_tactics_ui() -> void:
 	# --- 4. Bottom-Left Active Unit Status Card ---
 	_left_panel = PanelContainer.new()
 	_left_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_left_panel.offset_left = 30
-	_left_panel.offset_right = 460
-	_left_panel.offset_top = -182
-	_left_panel.offset_bottom = -24
-	_left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.90), Color(0.88, 0.74, 0.46, 0.78)))
+	_left_panel.offset_left = 36
+	_left_panel.offset_right = 560
+	_left_panel.offset_top = -234
+	_left_panel.offset_bottom = -26
+	_left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.94), Color(0.88, 0.74, 0.46, 0.85)))
 	_hud_root.add_child(_left_panel)
 
 	var l_hbox: HBoxContainer = HBoxContainer.new()
-	l_hbox.add_theme_constant_override("separation", 16)
+	l_hbox.add_theme_constant_override("separation", 18)
 	_left_panel.add_child(l_hbox)
 
 	_unit_portrait = TextureRect.new()
-	_unit_portrait.custom_minimum_size = Vector2(112, 112)
+	_unit_portrait.custom_minimum_size = Vector2(142, 142)
 	_unit_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_unit_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	l_hbox.add_child(_unit_portrait)
@@ -393,53 +393,53 @@ func _build_tactics_ui() -> void:
 	var info_box: VBoxContainer = VBoxContainer.new()
 	info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_box.add_theme_constant_override("separation", 5)
+	info_box.add_theme_constant_override("separation", 7)
 	l_hbox.add_child(info_box)
 
 	var name_row: HBoxContainer = HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 10)
-	_unit_name_lbl = _make_label("", 22, Color(1.0, 0.90, 0.58, 1.0))
-	_unit_role_lbl = _make_label("", 15, Color(0.76, 0.74, 0.70, 0.92))
+	name_row.add_theme_constant_override("separation", 12)
+	_unit_name_lbl = _make_label("", 28, Color(1.0, 0.90, 0.58, 1.0))
+	_unit_role_lbl = _make_label("", 20, Color(0.76, 0.74, 0.70, 0.94))
 	name_row.add_child(_unit_name_lbl)
 	name_row.add_child(_unit_role_lbl)
 	info_box.add_child(name_row)
 
 	var hp_row: HBoxContainer = HBoxContainer.new()
-	hp_row.add_theme_constant_override("separation", 8)
-	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.52, 1.0), 14)
+	hp_row.add_theme_constant_override("separation", 10)
+	_unit_hp_bar = _make_progress_bar(Color(0.28, 0.86, 0.52, 1.0), 18)
 	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_lbl = _make_label("", 15, Color(0.95, 0.94, 0.90, 1.0))
-	hp_row.add_child(_make_label("HP", 14, Color(0.65, 0.96, 0.75, 1.0)))
+	_unit_hp_lbl = _make_label("", 20, Color(0.95, 0.94, 0.90, 1.0))
+	hp_row.add_child(_make_label("HP", 18, Color(0.65, 0.96, 0.75, 1.0)))
 	hp_row.add_child(_unit_hp_bar)
 	hp_row.add_child(_unit_hp_lbl)
 	info_box.add_child(hp_row)
 
 	var sp_row: HBoxContainer = HBoxContainer.new()
-	sp_row.add_theme_constant_override("separation", 8)
-	_unit_sp_bar = _make_progress_bar(Color(0.32, 0.76, 1.0, 1.0), 12)
+	sp_row.add_theme_constant_override("separation", 10)
+	_unit_sp_bar = _make_progress_bar(Color(0.32, 0.76, 1.0, 1.0), 16)
 	_unit_sp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_sp_lbl = _make_label("", 15, Color(0.68, 0.90, 1.0, 1.0))
-	sp_row.add_child(_make_label("SP", 14, Color(0.60, 0.88, 1.0, 1.0)))
+	_unit_sp_lbl = _make_label("", 20, Color(0.68, 0.90, 1.0, 1.0))
+	sp_row.add_child(_make_label("SP", 18, Color(0.60, 0.88, 1.0, 1.0)))
 	sp_row.add_child(_unit_sp_bar)
 	sp_row.add_child(_unit_sp_lbl)
 	info_box.add_child(sp_row)
 
-	_unit_stats_lbl = _make_label("", 14, Color(0.84, 0.80, 0.72, 0.92))
+	_unit_stats_lbl = _make_label("", 18, Color(0.84, 0.80, 0.72, 0.94))
 	info_box.add_child(_unit_stats_lbl)
 
-	# --- 5. Bottom-Right Iconified Tactical Command Menu (5 Buttons incl. Ultimate) ---
+	# --- 5. Bottom-Right Iconified Tactical Command Menu (5 Large Mobile-Friendly Buttons) ---
 	var cmd_panel: PanelContainer = PanelContainer.new()
 	cmd_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cmd_panel.offset_left = -390
-	cmd_panel.offset_right = -30
-	cmd_panel.offset_top = -292
-	cmd_panel.offset_bottom = -24
-	cmd_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.90), Color(0.88, 0.74, 0.46, 0.78)))
+	cmd_panel.offset_left = -456
+	cmd_panel.offset_right = -36
+	cmd_panel.offset_top = -366
+	cmd_panel.offset_bottom = -26
+	cmd_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.05, 0.09, 0.94), Color(0.88, 0.74, 0.46, 0.85)))
 	_hud_root.add_child(cmd_panel)
 
 	var cmd_box: VBoxContainer = VBoxContainer.new()
 	cmd_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	cmd_box.add_theme_constant_override("separation", 5)
+	cmd_box.add_theme_constant_override("separation", 8)
 	cmd_panel.add_child(cmd_box)
 
 	_btn_move = _make_cmd_button("移 动", _icons.get("move", null) as Texture2D)
@@ -567,13 +567,13 @@ func _make_cmd_button(txt: String, icon_tex: Texture2D) -> Button:
 	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.expand_icon = true
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(0, 56)
 	if icon_tex != null:
 		b.icon = icon_tex
 	b.add_theme_color_override("font_color", Color(0.96, 0.93, 0.86, 1.0))
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.52, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.44, 0.42, 0.65))
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 25)
 	if font_resource != null:
 		b.add_theme_font_override("font", font_resource)
 	return b
@@ -590,38 +590,74 @@ func _is_in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.x < GRID_W and c.y >= 0 and c.y < GRID_H
 
 func _build_bridge_story_markers() -> void:
-	_guard_marker = _make_story_beacon(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.48, 0.30, 0.92), "[!] 倒地的守桥卫兵")
+	# Grounded Route A HD-2D props instead of glowing neon cylinders
+	_guard_marker = _make_grounded_story_marker(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.82, 0.44, 0.96), "[!] 倒地的守桥卫兵", true)
 	add_child(_guard_marker)
-	_resonance_marker = _make_story_beacon(Vector3(-4.0, 0.0, 0.0), Color(0.55, 0.88, 1.0, 0.92), "[✦] 圣骸紫雷共鸣")
+	_resonance_marker = _make_grounded_story_marker(Vector3(-4.0, 0.0, 0.0), Color(0.68, 0.92, 1.0, 0.96), "[✦] 圣骸紫雷共鸣", false)
 	add_child(_resonance_marker)
 
-func _make_story_beacon(pos: Vector3, col: Color, caption: String) -> Node3D:
+func _make_grounded_story_marker(pos: Vector3, col: Color, caption: String, is_guard: bool) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
-	var pillar := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.22
-	cyl.bottom_radius = 0.36
-	cyl.height = 1.65
-	cyl.cap_top = false
-	cyl.cap_bottom = false
-	pillar.mesh = cyl
-	pillar.position = Vector3(0.0, 0.85, 0.0)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.35)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pillar.material_override = mat
-	root.add_child(pillar)
+	if is_guard:
+		# Fallen pixel guard sprite resting on the stone bridge
+		var sp := Sprite3D.new()
+		var tex_path: String = "res://assets/sprites/npc_guard.png" if ResourceLoader.exists("res://assets/sprites/npc_guard.png") else "res://assets/sprites/enemy_raider.png"
+		if ResourceLoader.exists(tex_path):
+			var tex: Texture2D = load(tex_path) as Texture2D
+			sp.texture = tex
+			sp.pixel_size = 1.38 / float(maxi(tex.get_height(), 64))
+		sp.position = Vector3(0.0, 0.36, 0.0)
+		sp.rotation_degrees = Vector3(0.0, 0.0, -68.0)
+		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sp.shaded = true
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		sp.modulate = Color(0.84, 0.80, 0.78, 1.0)
+		root.add_child(sp)
+	else:
+		# Delicate floating starlight crystal mote + subtle ground halo
+		var orb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.14
+		sm.height = 0.28
+		var omat := StandardMaterial3D.new()
+		omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		omat.albedo_color = col
+		omat.emission_enabled = true
+		omat.emission = col
+		omat.emission_energy_multiplier = 1.9
+		sm.material = omat
+		orb.mesh = sm
+		orb.position = Vector3(0.0, 0.58, 0.0)
+		root.add_child(orb)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.34
+	tm.outer_radius = 0.42
+	ring.mesh = tm
+	ring.scale = Vector3(1.0, 0.18, 1.0)
+	ring.position = Vector3(0.0, 0.05, 0.0)
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(col.r, col.g, col.b, 0.48)
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring.material_override = rmat
+	root.add_child(ring)
+	var glight := OmniLight3D.new()
+	glight.position = Vector3(0.0, 0.65, 0.0)
+	glight.light_color = col
+	glight.light_energy = 1.1
+	glight.omni_range = 3.2
+	root.add_child(glight)
 	var lbl := Label3D.new()
 	lbl.text = caption
-	lbl.font_size = 34
+	lbl.font_size = 30
 	lbl.outline_size = 8
 	lbl.modulate = col
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 1.95, 0.0)
+	lbl.position = Vector3(0.0, 1.38, 0.0)
 	root.add_child(lbl)
 	return root
 
@@ -950,7 +986,7 @@ func _refresh_turn_bar() -> void:
 		slot.add_child(hbox)
 
 		var icon: TextureRect = TextureRect.new()
-		icon.custom_minimum_size = Vector2(36, 36) if is_cur else Vector2(28, 28)
+		icon.custom_minimum_size = Vector2(46, 46) if is_cur else Vector2(36, 36)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var pkey: String = str(u["id"]) if is_hero else "enemy"
@@ -958,7 +994,7 @@ func _refresh_turn_bar() -> void:
 		hbox.add_child(icon)
 
 		var tag_txt: String = ("▶ " if is_cur else "") + str(u["name"])
-		var lbl: Label = _make_label(tag_txt, 16 if is_cur else 14, Color(1.0, 0.92, 0.60, 1.0) if is_cur else (Color(0.88, 0.92, 0.98, 0.92) if is_hero else Color(0.98, 0.62, 0.58, 0.92)))
+		var lbl: Label = _make_label(tag_txt, 22 if is_cur else 18, Color(1.0, 0.92, 0.60, 1.0) if is_cur else (Color(0.88, 0.92, 0.98, 0.92) if is_hero else Color(0.98, 0.62, 0.58, 0.92)))
 		hbox.add_child(lbl)
 		_turn_bar_box.add_child(slot)
 

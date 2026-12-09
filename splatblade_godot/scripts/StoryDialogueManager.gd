@@ -147,33 +147,33 @@ func _build_ui() -> void:
 	# Cinema letterbox bars for Manga CG mode
 	_cg_letterbox_top = ColorRect.new()
 	_cg_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_cg_letterbox_top.offset_bottom = 52
+	_cg_letterbox_top.offset_bottom = 64
 	_cg_letterbox_top.color = Color(0.015, 0.015, 0.03, 0.96)
 	_cg_letterbox_top.visible = false
 	_chronicle_root.add_child(_cg_letterbox_top)
 
 	_cg_letterbox_bot = ColorRect.new()
 	_cg_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cg_letterbox_bot.offset_top = -172
-	_cg_letterbox_bot.color = Color(0.015, 0.015, 0.03, 0.88)
+	_cg_letterbox_bot.offset_top = -236
+	_cg_letterbox_bot.color = Color(0.015, 0.015, 0.03, 0.90)
 	_cg_letterbox_bot.visible = false
 	_chronicle_root.add_child(_cg_letterbox_bot)
 
 	# Classic centered chronicle container (used when no CG is assigned)
 	_chronicle_center_box = VBoxContainer.new()
 	_chronicle_center_box.set_anchors_preset(Control.PRESET_CENTER)
-	_chronicle_center_box.offset_left = -520
-	_chronicle_center_box.offset_right = 520
-	_chronicle_center_box.offset_top = -130
-	_chronicle_center_box.offset_bottom = 130
+	_chronicle_center_box.offset_left = -640
+	_chronicle_center_box.offset_right = 640
+	_chronicle_center_box.offset_top = -170
+	_chronicle_center_box.offset_bottom = 170
 	_chronicle_center_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_chronicle_center_box.add_theme_constant_override("separation", 24)
 	_chronicle_root.add_child(_chronicle_center_box)
 
 	_chronicle_tag = Label.new()
 	_chronicle_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chronicle_tag.add_theme_color_override("font_color", Color(0.92, 0.78, 0.48, 0.92))
-	_chronicle_tag.add_theme_font_size_override("font_size", 22)
+	_chronicle_tag.add_theme_color_override("font_color", Color(0.92, 0.78, 0.48, 0.94))
+	_chronicle_tag.add_theme_font_size_override("font_size", 28)
 	if font_resource != null:
 		_chronicle_tag.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_tag)
@@ -182,43 +182,43 @@ func _build_ui() -> void:
 	_chronicle_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chronicle_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chronicle_text.add_theme_color_override("font_color", Color(0.97, 0.94, 0.88, 1.0))
-	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.9))
-	_chronicle_text.add_theme_constant_override("outline_size", 3)
-	_chronicle_text.add_theme_constant_override("line_spacing", 12)
-	_chronicle_text.add_theme_font_size_override("font_size", 32)
+	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.92))
+	_chronicle_text.add_theme_constant_override("outline_size", 4)
+	_chronicle_text.add_theme_constant_override("line_spacing", 14)
+	_chronicle_text.add_theme_font_size_override("font_size", 38)
 	if font_resource != null:
 		_chronicle_text.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_text)
 
-	# Cinema bottom subtitle band (used when Manga CG is active)
+	# Cinema bottom subtitle band (used when Manga CG is active — mobile-readable 32px)
 	_cg_subtitle_panel = PanelContainer.new()
 	_cg_subtitle_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_cg_subtitle_panel.offset_left = 72
 	_cg_subtitle_panel.offset_right = -72
-	_cg_subtitle_panel.offset_top = -162
-	_cg_subtitle_panel.offset_bottom = -36
+	_cg_subtitle_panel.offset_top = -224
+	_cg_subtitle_panel.offset_bottom = -42
 	var sub_style := StyleBoxFlat.new()
-	sub_style.bg_color = Color(0.03, 0.03, 0.06, 0.78)
-	sub_style.border_color = Color(0.90, 0.76, 0.46, 0.55)
+	sub_style.bg_color = Color(0.03, 0.03, 0.06, 0.84)
+	sub_style.border_color = Color(0.90, 0.76, 0.46, 0.62)
 	sub_style.border_width_top = 2
-	sub_style.set_corner_radius_all(4)
-	sub_style.content_margin_left = 28
-	sub_style.content_margin_right = 28
-	sub_style.content_margin_top = 12
-	sub_style.content_margin_bottom = 12
+	sub_style.set_corner_radius_all(6)
+	sub_style.content_margin_left = 34
+	sub_style.content_margin_right = 34
+	sub_style.content_margin_top = 16
+	sub_style.content_margin_bottom = 16
 	_cg_subtitle_panel.add_theme_stylebox_override("panel", sub_style)
 	_cg_subtitle_panel.visible = false
 	_chronicle_root.add_child(_cg_subtitle_panel)
 
 	var sub_vbox := VBoxContainer.new()
 	sub_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	sub_vbox.add_theme_constant_override("separation", 6)
+	sub_vbox.add_theme_constant_override("separation", 8)
 	_cg_subtitle_panel.add_child(sub_vbox)
 
 	_cg_tag_lbl = Label.new()
 	_cg_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cg_tag_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.96))
-	_cg_tag_lbl.add_theme_font_size_override("font_size", 18)
+	_cg_tag_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.98))
+	_cg_tag_lbl.add_theme_font_size_override("font_size", 24)
 	if font_resource != null:
 		_cg_tag_lbl.add_theme_font_override("font", font_resource)
 	sub_vbox.add_child(_cg_tag_lbl)
@@ -228,23 +228,23 @@ func _build_ui() -> void:
 	_cg_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cg_sub_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.91, 1.0))
 	_cg_sub_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.95))
-	_cg_sub_lbl.add_theme_constant_override("outline_size", 3)
-	_cg_sub_lbl.add_theme_constant_override("line_spacing", 8)
-	_cg_sub_lbl.add_theme_font_size_override("font_size", 25)
+	_cg_sub_lbl.add_theme_constant_override("outline_size", 4)
+	_cg_sub_lbl.add_theme_constant_override("line_spacing", 10)
+	_cg_sub_lbl.add_theme_font_size_override("font_size", 32)
 	if font_resource != null:
 		_cg_sub_lbl.add_theme_font_override("font", font_resource)
 	sub_vbox.add_child(_cg_sub_lbl)
 
 	_chronicle_hint = Label.new()
 	_chronicle_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_chronicle_hint.offset_left = -380
-	_chronicle_hint.offset_right = -36
-	_chronicle_hint.offset_top = -32
+	_chronicle_hint.offset_left = -460
+	_chronicle_hint.offset_right = -44
+	_chronicle_hint.offset_top = -38
 	_chronicle_hint.offset_bottom = -8
 	_chronicle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_chronicle_hint.text = "点击画面继续  ·  Esc 跳过"
-	_chronicle_hint.add_theme_color_override("font_color", Color(0.84, 0.78, 0.66, 0.82))
-	_chronicle_hint.add_theme_font_size_override("font_size", 15)
+	_chronicle_hint.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68, 0.88))
+	_chronicle_hint.add_theme_font_size_override("font_size", 20)
 	if font_resource != null:
 		_chronicle_hint.add_theme_font_override("font", font_resource)
 	_chronicle_root.add_child(_chronicle_hint)
@@ -252,25 +252,25 @@ func _build_ui() -> void:
 	# Touch-friendly Skip button (top-right, ideal for iPhone/iPad)
 	_btn_skip = Button.new()
 	_btn_skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_btn_skip.offset_left = -126
-	_btn_skip.offset_right = -20
-	_btn_skip.offset_top = 10
-	_btn_skip.offset_bottom = 44
+	_btn_skip.offset_left = -184
+	_btn_skip.offset_right = -32
+	_btn_skip.offset_top = 14
+	_btn_skip.offset_bottom = 62
 	_btn_skip.text = "跳过 ⏭"
 	var skip_style := StyleBoxFlat.new()
-	skip_style.bg_color = Color(0.08, 0.08, 0.12, 0.75)
-	skip_style.border_color = Color(0.88, 0.74, 0.46, 0.65)
-	skip_style.set_border_width_all(1)
-	skip_style.set_corner_radius_all(4)
+	skip_style.bg_color = Color(0.08, 0.08, 0.12, 0.84)
+	skip_style.border_color = Color(0.88, 0.74, 0.46, 0.78)
+	skip_style.set_border_width_all(2)
+	skip_style.set_corner_radius_all(8)
 	_btn_skip.add_theme_stylebox_override("normal", skip_style)
-	_btn_skip.add_theme_color_override("font_color", Color(0.95, 0.88, 0.72, 0.95))
-	_btn_skip.add_theme_font_size_override("font_size", 16)
+	_btn_skip.add_theme_color_override("font_color", Color(0.98, 0.90, 0.72, 0.98))
+	_btn_skip.add_theme_font_size_override("font_size", 22)
 	if font_resource != null:
 		_btn_skip.add_theme_font_override("font", font_resource)
 	_btn_skip.pressed.connect(_finish_all)
 	_chronicle_root.add_child(_btn_skip)
 
-	# --- 2. Cinematic Letterbox + Portrait Dialogue Overlay ---
+	# --- 2. Cinematic Letterbox + Portrait Dialogue Overlay (Mobile-First Readable Layout) ---
 	_dialogue_root = Control.new()
 	_dialogue_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dialogue_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -278,32 +278,32 @@ func _build_ui() -> void:
 
 	_letterbox_top = ColorRect.new()
 	_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_letterbox_top.offset_bottom = 54
+	_letterbox_top.offset_bottom = 58
 	_letterbox_top.color = Color(0.02, 0.02, 0.04, 0.94)
 	_dialogue_root.add_child(_letterbox_top)
 
 	_letterbox_bot = ColorRect.new()
 	_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_letterbox_bot.offset_top = -54
+	_letterbox_bot.offset_top = -58
 	_letterbox_bot.color = Color(0.02, 0.02, 0.04, 0.94)
 	_dialogue_root.add_child(_letterbox_bot)
 
 	_portrait_left = TextureRect.new()
 	_portrait_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_portrait_left.offset_left = 72
-	_portrait_left.offset_right = 472
-	_portrait_left.offset_top = -590
-	_portrait_left.offset_bottom = -190
+	_portrait_left.offset_left = 64
+	_portrait_left.offset_right = 504
+	_portrait_left.offset_top = -720
+	_portrait_left.offset_bottom = -280
 	_portrait_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_dialogue_root.add_child(_portrait_left)
 
 	_portrait_right = TextureRect.new()
 	_portrait_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_portrait_right.offset_left = -472
-	_portrait_right.offset_right = -72
-	_portrait_right.offset_top = -590
-	_portrait_right.offset_bottom = -190
+	_portrait_right.offset_left = -504
+	_portrait_right.offset_right = -64
+	_portrait_right.offset_top = -720
+	_portrait_right.offset_bottom = -280
 	_portrait_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait_right.flip_h = true
@@ -311,31 +311,31 @@ func _build_ui() -> void:
 
 	var dialog_panel := PanelContainer.new()
 	dialog_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dialog_panel.offset_left = 120
-	dialog_panel.offset_right = -120
-	dialog_panel.offset_top = -232
-	dialog_panel.offset_bottom = -40
+	dialog_panel.offset_left = 88
+	dialog_panel.offset_right = -88
+	dialog_panel.offset_top = -304
+	dialog_panel.offset_bottom = -34
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.09, 0.90)
-	style.border_color = Color(0.88, 0.74, 0.46, 0.78)
+	style.bg_color = Color(0.045, 0.045, 0.085, 0.94)
+	style.border_color = Color(0.90, 0.76, 0.46, 0.86)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(5)
-	style.content_margin_left = 34
-	style.content_margin_right = 34
-	style.content_margin_top = 18
-	style.content_margin_bottom = 18
-	style.shadow_color = Color(0, 0, 0, 0.65)
-	style.shadow_size = 16
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 40
+	style.content_margin_right = 40
+	style.content_margin_top = 22
+	style.content_margin_bottom = 20
+	style.shadow_color = Color(0, 0, 0, 0.72)
+	style.shadow_size = 18
 	dialog_panel.add_theme_stylebox_override("panel", style)
 	_dialogue_root.add_child(dialog_panel)
 
 	var dbox := VBoxContainer.new()
-	dbox.add_theme_constant_override("separation", 10)
+	dbox.add_theme_constant_override("separation", 12)
 	dialog_panel.add_child(dbox)
 
 	_speaker_label = Label.new()
-	_speaker_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.52, 1.0))
-	_speaker_label.add_theme_font_size_override("font_size", 25)
+	_speaker_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52, 1.0))
+	_speaker_label.add_theme_font_size_override("font_size", 34)
 	if font_resource != null:
 		_speaker_label.add_theme_font_override("font", font_resource)
 	dbox.add_child(_speaker_label)
@@ -343,18 +343,20 @@ func _build_ui() -> void:
 	_body_label = Label.new()
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89, 1.0))
-	_body_label.add_theme_constant_override("line_spacing", 8)
-	_body_label.add_theme_font_size_override("font_size", 23)
+	_body_label.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 1.0))
+	_body_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.90))
+	_body_label.add_theme_constant_override("outline_size", 2)
+	_body_label.add_theme_constant_override("line_spacing", 10)
+	_body_label.add_theme_font_size_override("font_size", 32)
 	if font_resource != null:
 		_body_label.add_theme_font_override("font", font_resource)
 	dbox.add_child(_body_label)
 
 	_next_hint = Label.new()
 	_next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_next_hint.text = "▼ 继续"
-	_next_hint.add_theme_color_override("font_color", Color(0.94, 0.80, 0.50, 0.88))
-	_next_hint.add_theme_font_size_override("font_size", 16)
+	_next_hint.text = "▼ 点击继续"
+	_next_hint.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.92))
+	_next_hint.add_theme_font_size_override("font_size", 22)
 	if font_resource != null:
 		_next_hint.add_theme_font_override("font", font_resource)
 	dbox.add_child(_next_hint)

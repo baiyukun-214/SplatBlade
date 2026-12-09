@@ -81,12 +81,10 @@ func _continue_directly() -> void:
 	)
 
 func _on_prologue_finished() -> void:
-	explore_hud.visible = true
-	explore_hud.modulate.a = 0.0
+	# Keep legacy ExploreHud permanently hidden — MobileTouchOverlay provides the unified gilded HUD & quest tracker
+	explore_hud.visible = false
 	if _hero != null:
 		_hero.input_enabled = true
-	var tw := create_tween()
-	tw.tween_property(explore_hud, "modulate:a", 1.0, 0.55)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("capture_benchmark"):

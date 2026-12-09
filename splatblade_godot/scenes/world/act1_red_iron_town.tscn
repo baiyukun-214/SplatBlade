@@ -73,8 +73,8 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
-light_color = Color(1.0, 0.68, 0.40, 1)
-light_energy = 2.05
+light_color = Color(1.0, 0.80, 0.58, 1)
+light_energy = 1.52
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -83,8 +83,8 @@ directional_shadow_max_distance = 115.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
-light_color = Color(0.42, 0.52, 0.82, 1)
-light_energy = 0.52
+light_color = Color(0.46, 0.58, 0.86, 1)
+light_energy = 0.64
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
