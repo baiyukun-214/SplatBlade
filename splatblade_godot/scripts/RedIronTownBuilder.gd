@@ -14,7 +14,6 @@ var _scene_cache: Dictionary = {}
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_base_energies: Array[float] = []
 var _molten_mat: StandardMaterial3D
-var _canal_shader_mat: ShaderMaterial
 var _cobble_shader_mat: ShaderMaterial
 var _time: float = 0.0
 
@@ -1649,14 +1648,12 @@ func _build_central_great_forge() -> void:
 	root.add_child(stone_basin)
 
 	var basin_water: MeshInstance3D = MeshInstance3D.new()
-	var bw_bm: BoxMesh = BoxMesh.new()
-	bw_bm.size = Vector3(0.84, 0.06, 0.52)
-	var water_mat: StandardMaterial3D = StandardMaterial3D.new()
-	water_mat.albedo_color = Color(0.20, 0.40, 0.50, 0.92)
-	water_mat.roughness = 0.28
-	bw_bm.material = water_mat
-	basin_water.mesh = bw_bm
-	basin_water.position = Vector3(-2.3, 0.52, 0.9)
+	var basin_surface := PlaneMesh.new()
+	basin_surface.size = Vector2(0.88, 0.54)
+	basin_surface.material = preload("res://assets/materials/quench_water.tres")
+	basin_water.mesh = basin_surface
+	basin_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	basin_water.position = Vector3(-2.3, 0.545, 0.9)
 	root.add_child(basin_water)
 
 	var forge_light: OmniLight3D = OmniLight3D.new()
@@ -2003,27 +2000,15 @@ func _build_south_canal_and_lakeside_park() -> void:
 	root.name = "SouthCanalAndPark"
 	add_child(root)
 
-	# World-space transparent-depth canal water using rewritten hd2d_water.gdshader
-	var canal: MeshInstance3D = MeshInstance3D.new()
-	var cm: PlaneMesh = PlaneMesh.new()
+	var canal := MeshInstance3D.new()
+	var cm := PlaneMesh.new()
 	cm.size = Vector2(116.0, 5.5)
-	cm.subdivide_width = 48
-	cm.subdivide_depth = 8
-	if ResourceLoader.exists("res://shaders/hd2d_water.gdshader"):
-		_canal_shader_mat = ShaderMaterial.new()
-		_canal_shader_mat.shader = load("res://shaders/hd2d_water.gdshader") as Shader
-		_canal_shader_mat.set_shader_parameter("shallow_color", Vector3(0.08, 0.20, 0.26))
-		_canal_shader_mat.set_shader_parameter("deep_color", Vector3(0.018, 0.052, 0.112))
-		_canal_shader_mat.set_shader_parameter("sunset_glint_color", Vector3(0.98, 0.72, 0.36))
-		_canal_shader_mat.set_shader_parameter("canal_center_z", 12.6)
-		_canal_shader_mat.set_shader_parameter("canal_half_width", 2.6)
-		_canal_shader_mat.set_shader_parameter("wave_speed", 0.48)
-		cm.material = _canal_shader_mat
-	else:
-		var fallback_mat: StandardMaterial3D = StandardMaterial3D.new()
-		fallback_mat.albedo_color = Color(0.08, 0.18, 0.26, 0.85)
-		fallback_mat.roughness = 0.14
-		cm.material = fallback_mat
+	var canal_material := ShaderMaterial.new()
+	canal_material.shader = preload("res://shaders/hd2d_water.gdshader")
+	# Visible water stops at the inner faces of the two damp masonry strips.
+	canal_material.set_shader_parameter("shore_rect", Vector4(0.0, 0.0, 58.0, 2.37))
+	cm.material = canal_material
+	canal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	canal.mesh = cm
 	canal.position = Vector3(0.0, -0.24, 12.6)
 	root.add_child(canal)

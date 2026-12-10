@@ -549,12 +549,18 @@ func _build_smithy_interior(root: Node3D) -> void:
 	_add_box(Vector3(1.18, 0.44, 0.12), Vector3(0.0, 0.36, 0.33), _mat_stone, trough)
 	_add_box(Vector3(0.12, 0.44, 0.54), Vector3(-0.53, 0.36, 0.0), _mat_stone, trough)
 	_add_box(Vector3(0.12, 0.44, 0.54), Vector3(0.53, 0.36, 0.0), _mat_stone, trough)
-	_add_box(Vector3(1.22, 0.04, 0.80), Vector3(0.0, 0.50, 0.0), _mat_iron, trough)
-	var water_mat: StandardMaterial3D = StandardMaterial3D.new()
-	water_mat.albedo_color = Color(0.08, 0.18, 0.24, 0.92)
-	water_mat.roughness = 0.14
-	water_mat.metallic_specular = 0.52
-	_add_box(Vector3(0.94, 0.04, 0.54), Vector3(0.0, 0.47, 0.0), water_mat, trough)
+	for z in [-0.37, 0.37]:
+		_add_box(Vector3(1.22, 0.04, 0.06), Vector3(0.0, 0.50, z), _mat_iron, trough)
+	for x in [-0.58, 0.58]:
+		_add_box(Vector3(0.06, 0.04, 0.68), Vector3(x, 0.50, 0.0), _mat_iron, trough)
+	var water_surface := PlaneMesh.new()
+	water_surface.size = Vector2(0.94, 0.54)
+	water_surface.material = preload("res://assets/materials/quench_water.tres")
+	var water := MeshInstance3D.new()
+	water.mesh = water_surface
+	water.position.y = 0.47
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trough.add_child(water)
 
 	# 2 Steel Weapon Racks along walls + Heavy Oak Forging Workbench
 	_add_weapon_rack(Vector3(-4.8, 0.0, -3.5), 0.0, root)

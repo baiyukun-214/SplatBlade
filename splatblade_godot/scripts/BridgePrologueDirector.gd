@@ -1,13 +1,11 @@
 extends Node
 class_name BridgePrologueDirector
 
-# Commercial Live-Engine Cold Entry Director for m0_border_bridge:
-# 1. Smoothly dollies Camera3D from east-facing rain-bridge vista (framing DistantCapital) to HeroAsh
-# 2. Launches 3 real-time 3D Crimson Signal Flares in the eastern night sky with particle trails + dynamic red light
-# 3. Reveals the gilded Prologue Chapter Title Card (auto-fades, zero click needed)
-# 4. Runs Ash / Lyra / Mia onto the west bridgehead before triggering the tight 2-line dialogue
-# 5. Triggers Mia's warm golden Ember Lantern 3D light pulse during her line
-# 6. Displays Ash's non-blocking Walk & Talk bark as the player takes their first steps west
+# The east wall sends two signals. The west watchtower answers across the party's route.
+const EAST_SHOT_POS := Vector3(3.0, 3.1, 16.0)
+const EAST_SHOT_LOOK := Vector3(4.2, 3.9, -16.0)
+const WEST_SHOT_POS := Vector3(0.6, 4.0, 18.0)
+const WEST_SHOT_LOOK := Vector3(-8.8, 4.9, -6.0)
 
 var _camera_rig: Hd2dCameraRig
 var _hero: Hd2dHeroController
@@ -27,11 +25,8 @@ var _bark_speaker: Label
 var _bark_body: Label
 var _bark_tween: Tween
 
-var _walk_bark_armed := false
-var _walk_bark_trigger_x := -1.15
-var _walk_bark_speaker := "艾什"
-var _walk_bark_text := ""
 var _live_entry_running := false
+var _entry_animators: Array[TacticsSpriteAnimator] = []
 var _tex_flare_core: ImageTexture
 var _tex_soft_puff: ImageTexture
 
@@ -100,7 +95,7 @@ func _build_overlay_ui() -> void:
 		_title_sub.add_theme_font_override("font", _font)
 	_title_box.add_child(_title_sub)
 
-	# --- Non-blocking Walk & Talk Bark Banner ---
+	# Short line over the live scene as Ash recognises the reply.
 	_bark_panel = PanelContainer.new()
 	_bark_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_bark_panel.offset_left = -460
@@ -154,86 +149,77 @@ func _on_chronicle_finished(story_data: Dictionary) -> void:
 		BgmManager.start_ambience("rain_bridge", 1.2)
 		BgmManager.duck_bgm(-2.5, 1.0)
 
-	# Arm Walk & Talk bark for when player takes their first steps after dialogue
-	if story_data.has("walk_bark") and typeof(story_data["walk_bark"]) == TYPE_DICTIONARY:
-		var wb: Dictionary = story_data["walk_bark"]
-		_walk_bark_armed = true
-		_walk_bark_trigger_x = float(wb.get("trigger_x", -1.15))
-		_walk_bark_speaker = str(wb.get("speaker", "艾什"))
-		_walk_bark_text = str(wb.get("text", ""))
+	if _hero == null or _camera_rig == null or _party_root == null:
+		_finish_live_entry()
+		return
+	var lyra := _party_root.get_node("HeroLyra") as Node3D
+	var mia := _party_root.get_node("HeroMia") as Node3D
+	var live_cfg: Dictionary = story_data["live_entry"]
+	var second_at := float(live_cfg["second_signal_at"])
+	var reply_at := float(live_cfg["reply_at"])
+	var title_at := float(live_cfg["title_card_at"])
+	var arrival := _hero.global_position
+	var rest := _camera_rig.get_explore_rest_pose()
+	_hero.input_enabled = false
+	# While input is locked the exploration controller still moves the followers.
+	# Stage the whole party here, then seed their follow path at their final marks.
+	_hero.set_process(false)
+	_camera_rig.start_cinematic_override(EAST_SHOT_POS, EAST_SHOT_LOOK)
+	var pan := create_tween()
+	pan.tween_interval(second_at + 0.30)
+	pan.tween_method(_pan_camera.bind(EAST_SHOT_POS, EAST_SHOT_LOOK, WEST_SHOT_POS, WEST_SHOT_LOOK),
+			0.0, 1.0, reply_at - second_at - 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pan.tween_interval(1.22)
+	pan.tween_method(_pan_camera.bind(WEST_SHOT_POS, WEST_SHOT_LOOK, rest["pos"], rest["look"]),
+			0.0, 1.0, title_at - reply_at).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	var live_cfg: Dictionary = story_data.get("live_entry", {})
-	var dolly_dur: float = float(live_cfg.get("dolly_duration", 4.8))
-	var flares_count: int = int(live_cfg.get("flares_count", 3))
-	var title_at: float = float(live_cfg.get("title_card_at", 2.1))
-	var run_in_at: float = float(live_cfg.get("party_run_in_at", 2.3))
+	var entry := create_tween().set_parallel(true)
+	var ash_anim := _stage_runner(_hero, "hero_ash", arrival, entry, second_at + 0.24)
+	var lyra_anim := _stage_runner(lyra, "hero_lyra", arrival + Vector3(1.2, 0.0, -0.35), entry, second_at + 0.52)
+	var mia_anim := _stage_runner(mia, "hero_mia", arrival + Vector3(1.55, 0.0, 0.38), entry, second_at + 0.64)
+	# Lyra looks back towards the first launch. Ash turns across Mia's path on the second.
+	entry.tween_callback(lyra_anim.play_walk.bind(Vector3.RIGHT)).set_delay(0.90)
+	entry.tween_callback(func() -> void:
+		ash_anim.play_action(Vector3.RIGHT, false)
+		ash_anim.set_action_frame(1)
+	).set_delay(second_at + 0.25)
+	entry.tween_callback(func() -> void:
+		mia_anim.play_walk(Vector3.LEFT)
+		mia_anim.play_idle()
+		ash_anim.play_walk(Vector3.LEFT)
+		ash_anim.play_idle()
+	).set_delay(reply_at + 0.40)
+	entry.tween_callback(_spawn_crimson_flare.bind(0)).set_delay(float(live_cfg["first_signal_at"]))
+	entry.tween_callback(_spawn_crimson_flare.bind(1)).set_delay(second_at)
+	entry.tween_callback(_spawn_crimson_flare.bind(2)).set_delay(reply_at)
+	entry.tween_callback(_show_entry_line.bind(str(live_cfg["reply_line"]))).set_delay(reply_at + 0.76)
+	entry.tween_callback(_show_title_card.bind(str(story_data["title"]), str(story_data["subtitle_en"]))).set_delay(title_at)
+	pan.tween_callback(_finish_live_entry)
 
-	var title_str: String = str(story_data.get("title", "序章 · 边境石桥"))
-	var sub_str: String = str(story_data.get("subtitle_en", "PROLOGUE  ·  THE BORDER BRIDGE"))
+func _pan_camera(t: float, from_pos: Vector3, from_look: Vector3, to_pos: Vector3, to_look: Vector3) -> void:
+	_camera_rig.set_cinematic_pose(from_pos.lerp(to_pos, t), from_look.lerp(to_look, t))
 
-	# Position party slightly east so they jog onto the bridgehead during the dolly
-	var ash_final_pos: Vector3 = _hero.global_position if _hero != null else Vector3(-0.8, 0.0, 0.25)
-	var lyra_node: Node3D = _party_root.get_node_or_null("HeroLyra") as Node3D if _party_root != null else null
-	var mia_node: Node3D = _party_root.get_node_or_null("HeroMia") as Node3D if _party_root != null else null
-	var lyra_final: Vector3 = lyra_node.global_position if lyra_node != null else Vector3(-2.3, 0.0, -0.25)
-	var mia_final: Vector3 = mia_node.global_position if mia_node != null else Vector3(-3.7, 0.0, 0.3)
+func _stage_runner(actor: Node3D, stem: String, mark: Vector3, entry: Tween, duration: float) -> TacticsSpriteAnimator:
+	var animator := TacticsSpriteAnimator.new(actor.get_node("Sprite3D") as Sprite3D, stem, Vector3.LEFT)
+	_entry_animators.append(animator)
+	animator.play_walk(Vector3.LEFT * 3.0)
+	actor.global_position = mark + Vector3(3.4, 0.0, 0.0)
+	entry.tween_property(actor, "global_position", mark, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	entry.tween_callback(animator.play_idle).set_delay(duration)
+	return animator
 
+func _finish_live_entry() -> void:
+	for animator in _entry_animators:
+		animator.restore_exploration()
+	_entry_animators.clear()
 	if _hero != null:
-		_hero.input_enabled = false
-		_hero.global_position = ash_final_pos + Vector3(3.2, 0.0, 0.0)
-	if lyra_node != null:
-		lyra_node.global_position = lyra_final + Vector3(3.2, 0.0, 0.0)
-	if mia_node != null:
-		mia_node.global_position = mia_final + Vector3(3.2, 0.0, 0.0)
-
-	# Start east-facing elevated camera framing DistantCapital + wet bridge + river
-	var rest_pose: Dictionary = _camera_rig.get_explore_rest_pose() if _camera_rig != null else {"pos": Vector3(-0.8, 5.2, 11.8), "look": Vector3(-0.8, 1.35, 0.25)}
-	# Compute rest pose relative to Ash's FINAL arrival position
-	var end_look: Vector3 = ash_final_pos + Vector3(0.0, 1.35, 0.0)
-	var end_pos: Vector3 = rest_pose["pos"] - (rest_pose["look"] - end_look)
-	var start_pos := Vector3(11.8, 6.4, 14.5)
-	var start_look := Vector3(8.5, 4.4, -22.0)
-
+		_hero.reseed_follower_trail()
+		_hero.set_process(true)
 	if _camera_rig != null:
-		_camera_rig.start_cinematic_override(start_pos, start_look)
-		var cam_tw := create_tween()
-		cam_tw.tween_method(
-			func(t: float) -> void:
-				var p: Vector3 = start_pos.lerp(end_pos, t)
-				var l: Vector3 = start_look.lerp(end_look, t)
-				_camera_rig.set_cinematic_pose(p, l),
-			0.0,
-			1.0,
-			dolly_dur
-		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-
-	# Schedule 3 real-time Crimson Signal Flares in the distant eastern skyline
-	for i: int in range(flares_count):
-		var delay: float = 0.55 + float(i) * 0.52
-		get_tree().create_timer(delay).timeout.connect(_spawn_crimson_flare.bind(i))
-
-	# Schedule Prologue Chapter Title Card reveal
-	get_tree().create_timer(title_at).timeout.connect(_show_title_card.bind(title_str, sub_str))
-
-	# Schedule party jog-in onto bridgehead
-	get_tree().create_timer(run_in_at).timeout.connect(func() -> void:
-		var run_tw := create_tween().set_parallel(true)
-		if _hero != null:
-			run_tw.tween_property(_hero, "global_position", ash_final_pos, 1.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		if lyra_node != null:
-			run_tw.tween_property(lyra_node, "global_position", lyra_final, 1.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		if mia_node != null:
-			run_tw.tween_property(mia_node, "global_position", mia_final, 1.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	)
-
-	# Hand over smoothly to the 2-line arrival dialogue right as dolly finishes
-	get_tree().create_timer(dolly_dur + 0.15).timeout.connect(func() -> void:
-		if _camera_rig != null:
-			_camera_rig.end_cinematic_override()
-		_live_entry_running = false
-		if _story_mgr != null:
-			_story_mgr.resume_dialogue_phase()
-	)
+		_camera_rig.end_cinematic_override()
+	_live_entry_running = false
+	if _story_mgr != null:
+		_story_mgr.resume_dialogue_phase()
 
 func _ensure_vfx_textures() -> void:
 	if _tex_flare_core == null:
@@ -270,30 +256,29 @@ func _ensure_vfx_textures() -> void:
 		_tex_soft_puff = ImageTexture.create_from_image(pimg)
 
 func _spawn_crimson_flare(idx: int) -> void:
-	var scene_root: Node = get_tree().current_scene
+	var scene_root := _party_root.get_parent()
 	if scene_root == null:
 		return
 
 	_ensure_vfx_textures()
-	if _sfx != null:
-		_sfx.play_flare_launch()
 
-	var x_offsets: Array[float] = [5.2, 9.6, 14.0]
-	var z_offsets: Array[float] = [-29.0, -34.0, -27.5]
-	var drift_x: Array[float] = [-1.4, 0.6, 1.6]
-	var base_pos := Vector3(x_offsets[idx % x_offsets.size()], 0.4, z_offsets[idx % z_offsets.size()])
-	var apex_pos := base_pos + Vector3(drift_x[idx % drift_x.size()], 10.6 + float(idx) * 1.0, randf_range(-1.0, 1.0))
-	var ctrl_pos := base_pos.lerp(apex_pos, 0.52) + Vector3(-drift_x[idx % drift_x.size()] * 0.65, 3.2, 0.0)
-	var fall_pos := apex_pos + Vector3(drift_x[idx % drift_x.size()] * 0.55 - 1.2, -3.4, 0.4)
+	# Third launch is at the lantern parapet of WestHighland's watchtower.
+	var launches := [Vector3(6.1, 1.2, -32.5), Vector3(11.5, 2.0, -31.0), Vector3(-15.2, 7.25, -2.0)]
+	var rises := [Vector3(-0.70, 8.0, 0.0), Vector3(-0.90, 9.1, 0.0), Vector3(-0.45, 4.0, 0.0)]
+	var base_pos: Vector3 = launches[idx]
+	_sfx.play_flare_launch(idx == 2, base_pos)
+	var apex_pos: Vector3 = base_pos + rises[idx]
+	var fall_pos := apex_pos + Vector3(-0.6, -1.0, 0.0)
 
 	var flare_root := Node3D.new()
+	flare_root.name = "WatchtowerReply" if idx == 2 else "CapitalSignal%d" % (idx + 1)
 	scene_root.add_child(flare_root)
 	flare_root.global_position = base_pos
 
-	# 1. Luminous pyrotechnic starburst flare core (replaces plain solid red SphereMesh!)
+	# Luminous core, narrow tail and a short world-space trail.
 	var core_sprite := Sprite3D.new()
 	core_sprite.texture = _tex_flare_core
-	core_sprite.pixel_size = 0.024
+	core_sprite.pixel_size = 0.015 if idx == 2 else 0.021
 	core_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	core_sprite.shaded = false
 	core_sprite.modulate = Color(1.35, 0.48, 0.42, 1.0)
@@ -314,10 +299,10 @@ func _spawn_crimson_flare(idx: int) -> void:
 	# 2. Elongated blazing comet streak tail during ascent
 	var streak_sprite := Sprite3D.new()
 	streak_sprite.texture = _tex_flare_core
-	streak_sprite.pixel_size = 0.022
+	streak_sprite.pixel_size = core_sprite.pixel_size
 	streak_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	streak_sprite.position = Vector3(0.0, -1.1, 0.0)
-	streak_sprite.scale = Vector3(0.42, 2.35, 1.0)
+	streak_sprite.position = Vector3(0.0, -0.48, 0.0)
+	streak_sprite.scale = Vector3(0.16, 1.25, 1.0)
 	var streak_mat := core_mat.duplicate() as StandardMaterial3D
 	streak_mat.albedo_color = Color(1.0, 0.36, 0.24, 0.82)
 	streak_mat.emission_energy_multiplier = 2.4
@@ -326,13 +311,14 @@ func _spawn_crimson_flare(idx: int) -> void:
 
 	# 3. Hot crimson-gold spark trail (textured radial embers + smooth color/scale gradient)
 	var spark_trail := GPUParticles3D.new()
-	spark_trail.amount = 52
-	spark_trail.lifetime = 1.25
+	spark_trail.amount = 11
+	spark_trail.lifetime = 0.58
+	spark_trail.local_coords = false
 	var sp_mat := ParticleProcessMaterial.new()
 	sp_mat.direction = Vector3(0.0, -1.0, 0.0)
 	sp_mat.spread = 26.0
 	sp_mat.initial_velocity_min = 0.9
-	sp_mat.initial_velocity_max = 2.8
+	sp_mat.initial_velocity_max = 1.45
 	sp_mat.gravity = Vector3(-0.35, -2.2, 0.0)
 	sp_mat.damping_min = 0.8
 	sp_mat.damping_max = 1.6
@@ -351,7 +337,7 @@ func _spawn_crimson_flare(idx: int) -> void:
 	sp_mat.color_ramp = spark_grad_tex
 	spark_trail.process_material = sp_mat
 	var sp_quad := QuadMesh.new()
-	sp_quad.size = Vector2(0.55, 0.55)
+	sp_quad.size = Vector2(0.30, 0.30)
 	var sp_draw := StandardMaterial3D.new()
 	sp_draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sp_draw.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -366,8 +352,9 @@ func _spawn_crimson_flare(idx: int) -> void:
 
 	# 4. Illuminated crimson-tinted wispy smoke plume drifting in gorge wind
 	var smoke_trail := GPUParticles3D.new()
-	smoke_trail.amount = 28
-	smoke_trail.lifetime = 2.4
+	smoke_trail.amount = 7
+	smoke_trail.lifetime = 1.1
+	smoke_trail.local_coords = false
 	var sm_mat := ParticleProcessMaterial.new()
 	sm_mat.direction = Vector3(-0.35, 0.22, 0.0)
 	sm_mat.spread = 32.0
@@ -375,7 +362,7 @@ func _spawn_crimson_flare(idx: int) -> void:
 	sm_mat.initial_velocity_max = 1.25
 	sm_mat.gravity = Vector3(-0.25, 0.18, 0.0)
 	sm_mat.scale_min = 0.75
-	sm_mat.scale_max = 1.85
+	sm_mat.scale_max = 1.15
 	var smoke_grad := Gradient.new()
 	smoke_grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
 	smoke_grad.colors = PackedColorArray([
@@ -388,7 +375,7 @@ func _spawn_crimson_flare(idx: int) -> void:
 	sm_mat.color_ramp = smoke_grad_tex
 	smoke_trail.process_material = sm_mat
 	var sm_quad := QuadMesh.new()
-	sm_quad.size = Vector2(1.45, 1.45)
+	sm_quad.size = Vector2(0.58, 0.58)
 	var sm_draw := StandardMaterial3D.new()
 	sm_draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm_draw.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -400,85 +387,28 @@ func _spawn_crimson_flare(idx: int) -> void:
 	smoke_trail.draw_pass_1 = sm_quad
 	flare_root.add_child(smoke_trail)
 
-	# 5. Dynamic crimson sky light washing over wet bridge cobblestones & river
+	# The nearby reply also lights the tower and water.
 	var sky_light := OmniLight3D.new()
 	sky_light.light_color = Color(1.0, 0.24, 0.18, 1.0)
 	sky_light.light_energy = 0.0
-	sky_light.omni_range = 75.0
+	sky_light.omni_range = 18.0 if idx == 2 else 11.0
+	sky_light.shadow_enabled = false
 	flare_root.add_child(sky_light)
 
-	# 6. Curved quadratic Bezier ascent -> explosive apex starburst -> slow parachute drift fall
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_method(func(t: float) -> void:
-		var u: float = 1.0 - t
-		flare_root.global_position = u * u * base_pos + 2.0 * u * t * ctrl_pos + t * t * apex_pos
-		var pulse: float = 0.92 + 0.16 * sin(t * 36.0)
-		core_sprite.scale = Vector3.ONE * pulse
-	, 0.0, 1.0, 1.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sky_light, "light_energy", 5.4, 0.95).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(streak_mat, "albedo_color:a", 0.0, 1.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-
-	# Apex detonation: radial cascading crimson starburst + expanding flash halo
-	tw.chain().tween_callback(func() -> void:
-		if _camera_rig != null:
-			_camera_rig.shake(0.11, 0.20)
-		streak_sprite.visible = false
-
-		# Radial firework burst of 72 glowing gravity-driven sparks
-		var burst := GPUParticles3D.new()
-		burst.one_shot = true
-		burst.explosiveness = 0.95
-		burst.amount = 72
-		burst.lifetime = 1.85
-		var b_mat := ParticleProcessMaterial.new()
-		b_mat.direction = Vector3(0.0, 0.2, 0.0)
-		b_mat.spread = 180.0
-		b_mat.initial_velocity_min = 4.2
-		b_mat.initial_velocity_max = 10.5
-		b_mat.gravity = Vector3(-0.4, -4.6, 0.0)
-		b_mat.damping_min = 1.8
-		b_mat.damping_max = 3.2
-		b_mat.scale_min = 0.42
-		b_mat.scale_max = 1.15
-		b_mat.color_ramp = spark_grad_tex
-		burst.process_material = b_mat
-		var b_quad := QuadMesh.new()
-		b_quad.size = Vector2(0.62, 0.62)
-		b_quad.material = sp_draw
-		burst.draw_pass_1 = b_quad
-		flare_root.add_child(burst)
-		burst.emitting = true
-
-		# Expanding soft crimson shockwave halo
-		var halo := Sprite3D.new()
-		halo.texture = _tex_flare_core
-		halo.pixel_size = 0.025
-		halo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		var h_mat := core_mat.duplicate() as StandardMaterial3D
-		h_mat.albedo_color = Color(1.0, 0.36, 0.28, 0.92)
-		h_mat.emission_energy_multiplier = 4.2
-		halo.material_override = h_mat
-		halo.scale = Vector3(0.6, 0.6, 0.6)
-		flare_root.add_child(halo)
-		var htw := create_tween().set_parallel(true)
-		htw.tween_property(halo, "scale", Vector3(5.8, 5.8, 5.8), 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		htw.tween_property(h_mat, "albedo_color:a", 0.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		htw.chain().tween_callback(halo.queue_free)
-	)
-
-	# Flash peak then slow flickering parachute descent & fadeout
-	tw.chain().tween_property(core_sprite, "scale", Vector3(2.4, 2.4, 2.4), 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(sky_light, "light_energy", 8.8, 0.16)
-	tw.chain().tween_property(flare_root, "global_position", fall_pos, 2.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(core_sprite, "scale", Vector3(0.15, 0.15, 0.15), 2.7).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_property(core_mat, "albedo_color:a", 0.0, 2.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sky_light, "light_energy", 0.0, 2.7).set_trans(Tween.TRANS_SINE)
+	# Keep a single bright point aloft; only the ascending trail sheds embers.
+	var tw := flare_root.create_tween().set_parallel(true)
+	tw.tween_property(flare_root, "global_position", apex_pos, 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sky_light, "light_energy", 3.2 if idx == 2 else 2.1, 0.60)
+	tw.tween_property(streak_mat, "albedo_color:a", 0.0, 0.72)
 	tw.chain().tween_callback(func() -> void:
 		spark_trail.emitting = false
 		smoke_trail.emitting = false
+		streak_sprite.hide()
 	)
-	tw.chain().tween_interval(1.2)
+	tw.chain().tween_property(flare_root, "global_position", fall_pos, 1.35).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(core_sprite, "scale", Vector3.ONE * 0.40, 0.83).set_delay(0.52)
+	tw.parallel().tween_property(core_mat, "albedo_color:a", 0.0, 0.83).set_delay(0.52)
+	tw.parallel().tween_property(sky_light, "light_energy", 0.0, 1.35)
 	tw.chain().tween_callback(flare_root.queue_free)
 
 func _show_title_card(main_text: String, sub_text: String) -> void:
@@ -549,33 +479,18 @@ func dismiss_walk_bark() -> void:
 		_bark_panel.visible = false
 		_bark_panel.modulate.a = 0.0
 
-func _process(_delta: float) -> void:
-	if _bark_panel != null and _bark_panel.visible:
-		var in_combat: bool = (_hero != null and _hero.in_tactics)
-		var in_story: bool = (_story_mgr != null and _story_mgr._phase != 0)
-		if in_combat or in_story:
-			dismiss_walk_bark()
-	if not _walk_bark_armed or _hero == null or not _hero.input_enabled:
-		return
-	if _hero.global_position.x <= _walk_bark_trigger_x:
-		_walk_bark_armed = false
-		_show_walk_bark(_walk_bark_speaker, _walk_bark_text)
+func _process(delta: float) -> void:
+	for animator in _entry_animators:
+		animator.update(delta, get_viewport().get_camera_3d())
 
-func _show_walk_bark(speaker: String, text: String) -> void:
-	if text == "":
-		return
+func _show_entry_line(text: String) -> void:
 	dismiss_walk_bark()
-	_bark_speaker.text = "◆ " + speaker
+	_bark_speaker.text = "艾什"
 	_bark_body.text = text
 	_bark_panel.visible = true
 	_bark_panel.modulate.a = 0.0
-	if _sfx != null:
-		_sfx.play_turn_chime()
 	_bark_tween = create_tween()
-	_bark_tween.tween_property(_bark_panel, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
-	_bark_tween.tween_interval(4.2)
-	_bark_tween.tween_property(_bark_panel, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_SINE)
-	_bark_tween.tween_callback(func() -> void:
-		_bark_panel.visible = false
-		_bark_panel.modulate.a = 0.0
-	)
+	_bark_tween.tween_property(_bark_panel, "modulate:a", 1.0, 0.16)
+	_bark_tween.tween_interval(1.35)
+	_bark_tween.tween_property(_bark_panel, "modulate:a", 0.0, 0.25)
+	_bark_tween.tween_callback(_bark_panel.hide)

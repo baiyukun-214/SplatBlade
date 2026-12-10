@@ -9,6 +9,8 @@ const GRID_H: int = 4
 const CELL_SIZE: float = 1.35
 const ORIGIN_X: float = -7.425
 const ORIGIN_Z: float = -2.025
+const ESCAPE_CELL := Vector2i(3, 3)
+const GUARD_INSPECT_RADIUS := 1.95
 
 enum BattleState { INACTIVE, PLAYER_COMMAND, PLAYER_MOVE, PLAYER_TARGET, ANIMATING, ENEMY_TURN, VICTORY }
 
@@ -26,7 +28,11 @@ var _resonance_event_done: bool = false
 var _story_event_busy: bool = false
 var _kain_ult_hit_spoken: bool = false
 var _kain_forced_ult_done: bool = false
+var _breach_open := false
+var _escape_label: Label3D
 var _guard_marker: Node3D
+var _guard_prompt: Label3D
+var _guard_cough_clock := 0.0
 var _resonance_marker: Node3D
 var _story_emblems: Array[Dictionary] = []
 var _emblem_tex_cache: Dictionary = {}
@@ -495,6 +501,18 @@ func _build_3d_grid() -> void:
 			_grid_root.add_child(mi)
 			col_arr.append(mi)
 		_tile_meshes.append(col_arr)
+
+	_escape_label = Label3D.new()
+	_escape_label.text = "撤离"
+	_escape_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_escape_label.font_size = 24
+	_escape_label.outline_size = 6
+	_escape_label.modulate = Color(0.62, 1.0, 0.80)
+	if font_resource != null:
+		_escape_label.font = font_resource
+	_escape_label.position = _grid_to_world(ESCAPE_CELL) + Vector3(0.0, 0.33, 0.28)
+	_escape_label.visible = false
+	_grid_root.add_child(_escape_label)
 
 	var cursor_mesh: PlaneMesh = PlaneMesh.new()
 	cursor_mesh.size = Vector2(CELL_SIZE - 0.04, CELL_SIZE - 0.04)
@@ -1338,58 +1356,73 @@ func _is_in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.x < GRID_W and c.y >= 0 and c.y < GRID_H
 
 func _build_bridge_story_markers() -> void:
-	# Unified Red Iron Town style: 48x48 pixel diamond emblem + top-fading soft light beacon + crisp nameplate
-	_guard_marker = _make_grounded_story_marker(Vector3(-2.1, 0.0, -1.55), Color(1.0, 0.84, 0.38, 1.0), "main_quest", "！", "【主线】倒地的守桥卫兵", true)
+	_guard_event_done = bool(GameState.flags.get("prologue_guard_examined", false))
+	_resonance_event_done = bool(GameState.flags.get("prologue_resonance_seen", false))
+	_guard_marker = _make_wounded_guard()
+	_guard_marker.position = Vector3(-2.1, 0.0, -1.55)
 	add_child(_guard_marker)
-	_resonance_marker = _make_grounded_story_marker(Vector3(-4.0, 0.0, 0.0), Color(0.56, 0.88, 1.0, 1.0), "side_avail", "✦", "【异动】圣骸紫雷共鸣", false)
+	_resonance_marker = _make_resonance_marker()
+	_resonance_marker.position = Vector3(-4.0, 0.0, 0.0)
+	_resonance_marker.visible = _guard_event_done and not _resonance_event_done
 	add_child(_resonance_marker)
 
-func _make_grounded_story_marker(pos: Vector3, col: Color, emblem_kind: String, glyph: String, caption: String, is_guard: bool) -> Node3D:
-	var root: Node3D = Node3D.new()
-	root.position = pos
+func _make_wounded_guard() -> Node3D:
+	var root := Node3D.new()
+	# Grounded contact shadow under the slumped wounded bridge guard
+	var sh: MeshInstance3D = MeshInstance3D.new()
+	var sh_mesh: PlaneMesh = PlaneMesh.new()
+	sh_mesh.size = Vector2(1.36, 0.88)
+	if _shadow_shader != null:
+		var sh_mat: ShaderMaterial = ShaderMaterial.new()
+		sh_mat.shader = _shadow_shader
+		sh_mesh.material = sh_mat
+	sh.mesh = sh_mesh
+	sh.position = Vector3(0.0, 0.025, 0.0)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(sh)
 
-	if is_guard:
-		# Grounded contact shadow under the slumped wounded bridge guard
-		var sh: MeshInstance3D = MeshInstance3D.new()
-		var sh_mesh: PlaneMesh = PlaneMesh.new()
-		sh_mesh.size = Vector2(1.36, 0.88)
-		if _shadow_shader != null:
-			var sh_mat: ShaderMaterial = ShaderMaterial.new()
-			sh_mat.shader = _shadow_shader
-			sh_mesh.material = sh_mat
-		sh.mesh = sh_mesh
-		sh.position = Vector3(0.0, 0.025, 0.0)
-		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(sh)
+	# Slumped wounded bridge guard sprite (commercial HD-2D asset with fallback)
+	var sp: Sprite3D = Sprite3D.new()
+	var has_wounded_art: bool = ResourceLoader.exists("res://assets/sprites/npc_guard_wounded.png")
+	var tex_path: String = "res://assets/sprites/npc_guard_wounded.png" if has_wounded_art else ("res://assets/sprites/npc_guard.png" if ResourceLoader.exists("res://assets/sprites/npc_guard.png") else "res://assets/sprites/enemy_raider.png")
+	var target_h: float = 1.24 if has_wounded_art else 1.38
+	if ResourceLoader.exists(tex_path):
+		var tex: Texture2D = load(tex_path) as Texture2D
+		sp.texture = tex
+		sp.pixel_size = target_h / float(maxi(tex.get_height(), 64))
+		if _volume_shader != null:
+			var gmat: ShaderMaterial = ShaderMaterial.new()
+			gmat.shader = _volume_shader
+			gmat.set_shader_parameter("sprite_tex", tex)
+			gmat.set_shader_parameter("frame_count", 1.0)
+			gmat.set_shader_parameter("rim_color", Vector3(1.0, 0.78, 0.48))
+			gmat.set_shader_parameter("rim_strength", 0.30)
+			sp.material_override = gmat
+	sp.position = Vector3(0.0, target_h * 0.5, 0.0)
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.shaded = true
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sp.modulate = Color(0.96, 0.92, 0.88, 1.0) if has_wounded_art else Color(0.84, 0.80, 0.78, 1.0)
+	root.add_child(sp)
 
-		# Slumped wounded bridge guard sprite (commercial HD-2D asset with fallback)
-		var sp: Sprite3D = Sprite3D.new()
-		var has_wounded_art: bool = ResourceLoader.exists("res://assets/sprites/npc_guard_wounded.png")
-		var tex_path: String = "res://assets/sprites/npc_guard_wounded.png" if has_wounded_art else ("res://assets/sprites/npc_guard.png" if ResourceLoader.exists("res://assets/sprites/npc_guard.png") else "res://assets/sprites/enemy_raider.png")
-		var target_h: float = 1.24 if has_wounded_art else 1.38
-		if ResourceLoader.exists(tex_path):
-			var tex: Texture2D = load(tex_path) as Texture2D
-			sp.texture = tex
-			sp.pixel_size = target_h / float(maxi(tex.get_height(), 64))
-			if _volume_shader != null:
-				var gmat: ShaderMaterial = ShaderMaterial.new()
-				gmat.shader = _volume_shader
-				gmat.set_shader_parameter("sprite_tex", tex)
-				gmat.set_shader_parameter("frame_count", 1.0)
-				gmat.set_shader_parameter("rim_color", Vector3(1.0, 0.78, 0.48))
-				gmat.set_shader_parameter("rim_strength", 0.30)
-				sp.material_override = gmat
-		sp.position = Vector3(0.0, target_h * 0.5, 0.0)
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sp.shaded = true
-		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		sp.modulate = Color(0.96, 0.92, 0.88, 1.0) if has_wounded_art else Color(0.84, 0.80, 0.78, 1.0)
-		root.add_child(sp)
-	else:
-		# Rising starlight stardust motes instead of glowing smooth 3D sphere
-		_add_story_stardust(root, col, 14, Vector3(0.0, 0.25, 0.0))
+	_guard_prompt = Label3D.new()
+	_guard_prompt.position = Vector3(0.0, 1.48, 0.0)
+	_guard_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_guard_prompt.font = font_resource
+	_guard_prompt.font_size = 34
+	_guard_prompt.pixel_size = 0.007
+	_guard_prompt.modulate = Color(1.0, 0.94, 0.80)
+	_guard_prompt.outline_size = 8
+	_guard_prompt.visible = false
+	root.add_child(_guard_prompt)
+	return root
+
+func _make_resonance_marker() -> Node3D:
+	var root := Node3D.new()
+	var col := Color(0.56, 0.88, 1.0)
+	_add_story_stardust(root, col, 14, Vector3(0.0, 0.25, 0.0))
 
 	# Soft floor glow shimmer disc + vertical top-fading additive light beacon
 	var disc: MeshInstance3D = MeshInstance3D.new()
@@ -1436,15 +1469,15 @@ func _make_grounded_story_marker(pos: Vector3, col: Color, emblem_kind: String, 
 	root.add_child(glight)
 
 	# 48x48 pixel diamond emblem badge above interaction point
-	var emb: Node3D = _build_emblem_badge(emblem_kind, glyph, col, 36, 0.0120)
-	var emb_y: float = 1.55 if is_guard else 1.42
+	var emb: Node3D = _build_emblem_badge("side_avail", "✦", col, 36, 0.0120)
+	var emb_y := 1.42
 	emb.position = Vector3(0.0, emb_y, 0.0)
 	root.add_child(emb)
 	_story_emblems.append({"node": emb, "base_y": emb_y, "beam_mat": bmat, "col": col, "phase": randf() * 6.0})
 
 	# 弱化调试感浮字：缩小字号与不透明度，触发逻辑不变
 	var lbl: Label3D = Label3D.new()
-	lbl.text = caption
+	lbl.text = "星灯共鸣"
 	lbl.font_size = 18
 	lbl.outline_size = 6
 	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 0.85)
@@ -1454,22 +1487,41 @@ func _make_grounded_story_marker(pos: Vector3, col: Color, emblem_kind: String, 
 	root.add_child(lbl)
 	return root
 
-func _set_bridge_quest_hint(txt: String) -> void:
-	var hint := get_node_or_null("../TitleOverlay/ExploreHud/QuestPanel/QuestHint") as Label
-	if hint != null:
-		hint.text = txt
+func _guard_in_reach() -> bool:
+	var offset := _hero_ash.global_position - _guard_marker.global_position
+	return Vector2(offset.x, offset.z).length_squared() <= GUARD_INSPECT_RADIUS * GUARD_INSPECT_RADIUS
 
-func _trigger_bridge_story_beat(json_path: String, marker: Node3D, next_hint: String) -> void:
+func _update_guard_discovery(delta: float) -> void:
+	if _guard_cough_clock <= 0.0:
+		_sfx.play_guard_cough(_guard_marker.global_position + Vector3.UP * 0.55)
+		_guard_cough_clock = 12.0
+	_guard_cough_clock -= delta
+	if _guard_in_reach():
+		if DisplayServer.is_touchscreen_available():
+			_guard_prompt.text = "查看伤兵"
+		elif not Input.get_connected_joypads().is_empty():
+			_guard_prompt.text = "Ⓐ  查看伤兵"
+		else:
+			_guard_prompt.text = "[F]  查看伤兵"
+		_guard_prompt.visible = true
+	else:
+		_guard_prompt.text = "咳……"
+		_guard_prompt.visible = _guard_cough_clock > 10.5
+
+func _inspect_guard() -> void:
+	_guard_event_done = true
+	_guard_prompt.visible = false
+	await _trigger_bridge_story_beat("res://data/story/prologue_guard.json", "prologue_guard_examined")
+	_resonance_marker.visible = not _resonance_event_done
+
+func _trigger_bridge_story_beat(json_path: String, flag: String) -> void:
 	_story_event_busy = true
-	if _hero_ash != null:
-		_hero_ash.input_enabled = false
-	if marker != null and is_instance_valid(marker):
-		marker.visible = false
-	if _story_mgr != null and FileAccess.file_exists(json_path):
+	_hero_ash.input_enabled = false
+	if _story_mgr != null:
 		_story_mgr.start_story(json_path)
 		await _story_mgr.sequence_finished
-	_set_bridge_quest_hint(next_hint)
-	if _hero_ash != null and state == BattleState.INACTIVE:
+	GameState.flags[flag] = true
+	if state == BattleState.INACTIVE:
 		_hero_ash.input_enabled = true
 	_story_event_busy = false
 
@@ -1488,18 +1540,17 @@ func _process(delta: float) -> void:
 				bmat.albedo_color = Color(scol.r, scol.g, scol.b, 0.28 + sin(_indicator_time * 3.0 + ph) * 0.09)
 		if _hero_ash != null and _hero_ash.input_enabled and not _story_event_busy:
 			var hx: float = _hero_ash.global_position.x
-			if not _guard_event_done and hx < -1.8:
-				_guard_event_done = true
-				_trigger_bridge_story_beat("res://data/story/prologue_guard.json", _guard_marker, "◆ 序章 · 继续向西穿行，留意米娅怀中烬星灯的异动")
+			if _battle_completed:
+				if hx < -10.2:
+					_transition_to_red_iron_town()
+			elif not _guard_event_done:
+				_update_guard_discovery(delta)
 			elif not _resonance_event_done and hx < -3.8:
 				_resonance_event_done = true
-				_trigger_bridge_story_beat("res://data/story/prologue_resonance.json", _resonance_marker, "◆ 序章 · 前往西桥头哨站迎战王庭猎星队伏兵（或按 B 开战）")
-			elif not _battle_completed and hx < -5.8:
-				if _guard_marker != null: _guard_marker.visible = false
-				if _resonance_marker != null: _resonance_marker.visible = false
+				_resonance_marker.visible = false
+				_trigger_bridge_story_beat("res://data/story/prologue_resonance.json", "prologue_resonance_seen")
+			elif _resonance_event_done and hx < -5.8:
 				start_bridge_ambush()
-			elif _battle_completed and hx < -10.2:
-				_transition_to_red_iron_town()
 		return
 
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -1540,6 +1591,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if party_menu != null and bool(party_menu.get("_is_open")):
 		return
 	if state == BattleState.INACTIVE:
+		if not _guard_event_done and not _story_event_busy and _hero_ash != null and _hero_ash.input_enabled:
+			var inspect := event.is_action_pressed("ui_accept")
+			if event is InputEventKey:
+				inspect = inspect or (event.pressed and not event.echo and event.physical_keycode == KEY_F)
+			if inspect and _guard_in_reach():
+				get_viewport().set_input_as_handled()
+				_inspect_guard()
+				return
 		if event is InputEventKey:
 			var ke: InputEventKey = event as InputEventKey
 			if ke.pressed and not ke.echo:
@@ -1615,6 +1674,24 @@ func start_bridge_ambush() -> void:
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 
+	_deploy_bridge_units()
+
+	if _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_ambush.json"):
+		_story_mgr.start_story("res://data/story/prologue_ambush.json")
+		await _story_mgr.sequence_finished
+
+	_hud_root.visible = true
+	_tutorial_panel.visible = false
+	_sfx.play_ui_confirm()
+	_show_banner("击退一名暗铁重卫，护送米娅从西侧缺口撤离", 1.35)
+	await get_tree().create_timer(1.4).timeout
+	_start_next_turn()
+
+func _deploy_bridge_units() -> void:
+	_breach_open = false
+	_escape_label.visible = false
+	_active_unit = {}
+	_clear_tile_highlights()
 	_units.clear()
 	_kain_aura_light = null
 	_kain_aura_ring_mat = null
@@ -1626,7 +1703,7 @@ func start_bridge_ambush() -> void:
 	# Heroes start with 3 SP so Ultimate Skills (3 SP) can take down vanguard guards in rounds 1-2
 	_add_unit("ash", "艾什", "碎星剑士", "player", _hero_ash, Vector2i(8, 2), GameState.get_hero_max_hp("ash"), 3, 4, 1, GameState.get_hero_atk("ash"), "碎星斩(击退)", 1, GameState.get_hero_atk("ash") + 8, true, false, "星陨断空斩", "以碎星之名——斩断前路！")
 	_add_unit("lyra", "莱拉", "元素术师", "player", _hero_lyra, Vector2i(9, 1), GameState.get_hero_max_hp("lyra"), 3, 3, 3, GameState.get_hero_atk("lyra"), "苍雷术(远程)", 4, GameState.get_hero_atk("lyra") + 14, false, false, "天穹极雷葬", "星海听吾号令，天雷降临！")
-	_add_unit("mia", "米娅", "星光咏者", "player", _hero_mia, Vector2i(10, 2), GameState.get_hero_max_hp("mia"), 3, 3, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 30 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
+	_add_unit("mia", "米娅", "星光咏者", "player", _hero_mia, Vector2i(10, 2), GameState.get_hero_max_hp("mia"), 3, 4, 2, GameState.get_hero_atk("mia"), "星光愈合", 3, 30 + GameState.get_hero_atk("mia") - 10, false, true, "星穹圣光降临", "愿星光庇护我们的归途！")
 
 	# 6-Unit Royal Starhunter Elite Formation on the western bridgehead (x = 0..4)
 	_spawn_enemy("heavy_1", "暗铁重卫·甲", "暗铁重卫", Vector2i(4, 1), 78, 16, 3, 1, "enemy_iron_heavy", "盾矛压制", 1, 20)
@@ -1640,17 +1717,6 @@ func start_bridge_ambush() -> void:
 	_turn_idx = 0
 	_round_num = 1
 	_tutorial_step = 1
-
-	if _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_ambush.json"):
-		_story_mgr.start_story("res://data/story/prologue_ambush.json")
-		await _story_mgr.sequence_finished
-
-	_hud_root.visible = true
-	_tutorial_panel.visible = false
-	_sfx.play_ui_confirm()
-	_show_banner("◆  王 庭 猎 星 队 合 围  ◆", 1.35)
-	await get_tree().create_timer(1.4).timeout
-	_start_next_turn()
 
 func _add_unit(id: String, uname: String, role: String, team: String, node: Node3D, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "", sprite_stem: String = "") -> void:
 	var resolved_stem: String = sprite_stem
@@ -1861,7 +1927,7 @@ func _start_next_turn() -> void:
 		_round_num += 1
 
 	_active_unit = _units[_turn_idx]
-	_turn_idx = (_turn_idx + 1) % _units.size()
+	_turn_idx += 1
 	_has_moved = false
 	_active_unit["sp"] = mini(int(_active_unit["max_sp"]), int(_active_unit["sp"]) + 1)
 
@@ -1899,12 +1965,7 @@ func _start_next_turn() -> void:
 	else:
 		state = BattleState.ENEMY_TURN
 		_set_commands_enabled(false)
-		if str(_active_unit["id"]) == "kain" and _round_num >= 3 and not _kain_forced_ult_done:
-			_kain_forced_ult_done = true
-			await _execute_kain_ultimate(_active_unit, true)
-			_start_next_turn()
-		else:
-			_run_enemy_ai()
+		_run_enemy_ai()
 
 func _update_tutorial_hint() -> void:
 	var uid: String = str(_active_unit.get("id", ""))
@@ -1920,12 +1981,13 @@ func _update_tutorial_hint() -> void:
 	elif uid == "lyra":
 		_tutorial_lbl.text = "◆ 首战教学 4/4：莱拉可释放【苍雷术】或全屏奥义【天穹极雷葬 (3◆)】"
 	elif uid == "mia":
-		_tutorial_lbl.text = "◆ 战术提示：米娅的【星穹圣光降临】可为全体友军回血并回复 SP"
+		_tutorial_lbl.text = "◆ 护送目标：移动到西侧标有「撤离」的绿格" if _breach_open else "◆ 向西侧石栏靠近。米娅的奥义可为全队恢复生命"
 	else:
 		_tutorial_lbl.text = "◆ 战术提示：3◆ SP 可释放专属奥义 · 悬停单位查看 VS 战果预测"
 
 func _refresh_turn_bar() -> void:
-	_round_lbl.text = "回合 " + str(_round_num)
+	var objective := "护送米娅至撤离格" if _breach_open else "击退一名重卫"
+	_round_lbl.text = "回合 %d · %s" % [_round_num, objective]
 	for c: Node in _turn_bar_box.get_children():
 		c.queue_free()
 
@@ -2088,7 +2150,8 @@ func _on_cmd_move() -> void:
 	if _tutorial_step == 1:
 		_tutorial_step = 2
 		_update_tutorial_hint()
-	_reachable_cells = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]))
+	var can_escape: bool = _breach_open and _active_unit["id"] == "mia"
+	_reachable_cells = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]), can_escape)
 	_clear_tile_highlights()
 	for c: Vector2i in _reachable_cells:
 		_set_tile_mat(c, _mat_tile_move)
@@ -2145,12 +2208,14 @@ func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 				_targetable_cells.append(c)
 				_set_tile_mat(c, _mat_tile_heal if is_heal else _mat_tile_attack)
 
-func _compute_reachable(start: Vector2i, move_range: int) -> Array[Vector2i]:
+func _compute_reachable(start: Vector2i, move_range: int, can_escape: bool = false) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for x: int in range(GRID_W):
 		for z: int in range(GRID_H):
 			var c: Vector2i = Vector2i(x, z)
 			var dist: int = absi(x - start.x) + absi(z - start.y)
+			if c == ESCAPE_CELL and not can_escape:
+				continue
 			if dist > 0 and dist <= move_range and _get_unit_at(c).is_empty():
 				result.append(c)
 	return result
@@ -2164,7 +2229,7 @@ func _get_unit_at(cell: Vector2i) -> Dictionary:
 func _set_tile_mat(c: Vector2i, mat: Material) -> void:
 	if _is_in_bounds(c):
 		var mi: MeshInstance3D = _tile_meshes[c.x][c.y] as MeshInstance3D
-		mi.material_override = mat
+		mi.material_override = _mat_tile_heal if c == ESCAPE_CELL and _breach_open else mat
 
 func _clear_tile_highlights() -> void:
 	for x: int in range(GRID_W):
@@ -2264,6 +2329,9 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 		_sfx.play_ui_confirm()
 		_clear_tile_highlights()
 		await _move_unit_smooth(_active_unit, cell)
+		if _active_unit["id"] == "mia" and _breach_open and cell == ESCAPE_CELL:
+			await _complete_bridge_escort()
+			return
 		_has_moved = true
 		if _tutorial_step == 2:
 			_tutorial_step = 3
@@ -2666,6 +2734,7 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		_spawn_floating_text(hit_pos + Vector3.UP * 2.25, "「雕虫小技，连星钥的皮毛都未触及！」", Color(1.0, 0.46, 0.40))
 		_show_banner("猎星队长 凯恩：「雕虫小技，连星钥的皮毛都未触及！」", 1.85, true)
 
+	var old_cell: Vector2i = target["cell"]
 	if next_hp == 0:
 		target["alive"] = false
 		var defeat: Tween = create_tween()
@@ -2681,10 +2750,17 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 	elif knockback and uid != "kain":
 		var offset: Vector2i = target["cell"] - attacker["cell"]
 		var dest: Vector2i = target["cell"] + offset.sign()
-		if _is_in_bounds(dest) and _get_unit_at(dest).is_empty():
+		if _is_in_bounds(dest) and dest != ESCAPE_CELL and _get_unit_at(dest).is_empty():
 			target["cell"] = dest
 			var push: Tween = create_tween()
 			push.tween_property(victim, "global_position", _grid_to_world(dest), 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+	if uid.begins_with("heavy_") and not _breach_open and (next_hp == 0 or target["cell"] != old_cell):
+		_breach_open = true
+		_escape_label.visible = true
+		_set_tile_mat(ESCAPE_CELL, _mat_tile_heal)
+		_refresh_turn_bar()
+		_spawn_floating_text(_grid_to_world(ESCAPE_CELL) + Vector3.UP, "缺口已打开", Color(0.60, 1.0, 0.78))
 
 func _deal_ultimate_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, knockback: bool) -> void:
 	var victim: Node3D = target["node"]
@@ -2718,6 +2794,8 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	var avg_pos: Vector3 = Vector3.ZERO
 	for u: Dictionary in _units:
 		if bool(u["alive"]) and str(u["team"]) == "player":
+			if scripted_finish and u["id"] != "ash":
+				continue
 			heroes.append(u)
 			avg_pos += (u["node"] as Node3D).global_position
 	if heroes.is_empty():
@@ -2757,12 +2835,7 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 		_flash_hit(hnode, charge_dir)
 		var dmg: int = 38
 		if scripted_finish:
-			var hid: String = str(h["id"])
-			if hid == "ash":
-				dmg = int(h["hp"]) + 24
-			else:
-				var keep_hp: int = clampi(int(float(h["max_hp"]) * 0.14), 8, 18)
-				dmg = maxi(18, int(h["hp"]) - keep_hp)
+			dmg = int(h["hp"])
 		_apply_unit_damage(caster, h, charge_dir, dmg, true, false, true)
 
 	_prior_time_scale = Engine.time_scale
@@ -3030,7 +3103,9 @@ func _run_enemy_ai() -> void:
 		return
 
 	var reach_rng: int = int(_active_unit["atk_range"])
-	if best_dist > reach_rng:
+	# The crossbows cover the west exit. Kain holds the rear while the vanguard advances.
+	var holds_position: bool = _active_unit["id"] == "kain" or str(_active_unit["id"]).begins_with("xbow_")
+	if best_dist > reach_rng and not holds_position:
 		var reachable: Array[Vector2i] = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]))
 		var best_cell: Vector2i = _active_unit["cell"]
 		var best_cell_dist: int = best_dist
@@ -3048,41 +3123,78 @@ func _run_enemy_ai() -> void:
 		await _execute_action(_active_unit, nearest, use_sk)
 	_start_next_turn()
 
+func _complete_bridge_escort() -> void:
+	_kain_forced_ult_done = true
+	_active_indicator.visible = false
+	_forecast_panel.visible = false
+	_sfx.play_victory()
+	_show_banner("护送成功 · 米娅已穿过缺口", 1.4)
+	# Take one more step off the tactical board into the open lane on the west side.
+	var mia_pos := _hero_mia.global_position
+	var retreat := create_tween()
+	var mia_animator: TacticsSpriteAnimator = _active_unit["animator"]
+	if mia_animator != null:
+		mia_animator.play_walk(Vector3.LEFT)
+	retreat.tween_property(_hero_mia, "global_position", mia_pos + Vector3(-CELL_SIZE * 1.5, 0.0, CELL_SIZE * 0.45), 0.65)
+	await retreat.finished
+	if mia_animator != null:
+		mia_animator.play_idle()
+	await get_tree().create_timer(0.85).timeout
+	for unit: Dictionary in _units:
+		if unit["id"] == "kain":
+			_active_unit = unit
+			_refresh_unit_card()
+			await _execute_kain_ultimate(unit, true)
+			break
+	_check_battle_end()
+
 func _check_battle_end() -> bool:
-	var enemies_alive: int = 0
-	var heroes_alive: int = 0
-	var ash_down: bool = false
-	for u: Dictionary in _units:
-		if str(u["team"]) == "enemy":
-			if bool(u["alive"]):
-				enemies_alive += 1
-		else:
-			if bool(u["alive"]) and int(u["hp"]) > 0:
-				heroes_alive += 1
-			elif str(u["id"]) == "ash":
-				ash_down = true
-
-	if ash_down or heroes_alive == 0 or enemies_alive == 0:
-		state = BattleState.VICTORY
-		_battle_completed = true
-		_active_indicator.visible = false
-		_clear_tile_highlights()
-		_forecast_panel.visible = false
-		_tutorial_panel.visible = false
-		_set_commands_enabled(false)
-
-		# Dramatic defeat & white/crimson flash before mysterious rescue sequence
-		_sfx.play_boom()
-		if _camera_rig != null:
-			_camera_rig.shake(0.70, 0.50)
-		if _boss_flash_rect != null:
-			_boss_flash_rect.color = Color(1.0, 0.96, 0.92, 0.85)
-			var ftw: Tween = create_tween()
-			ftw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_show_banner("◆  剑 折 石 桥  ·  绝 境 降 临  ◆", 1.75)
-		_finish_battle_deferred(true)
+	if _battle_completed:
 		return true
-	return false
+	if not _kain_forced_ult_done:
+		for unit: Dictionary in _units:
+			if unit["id"] in ["ash", "mia"] and not unit["alive"]:
+				_restart_bridge_battle(str(unit["name"]))
+				return true
+		return false
+	state = BattleState.VICTORY
+	_battle_completed = true
+	_active_indicator.visible = false
+	_clear_tile_highlights()
+	_forecast_panel.visible = false
+	_tutorial_panel.visible = false
+	_set_commands_enabled(false)
+
+	# Dramatic defeat & white/crimson flash before mysterious rescue sequence
+	_sfx.play_boom()
+	if _camera_rig != null:
+		_camera_rig.shake(0.70, 0.50)
+	if _boss_flash_rect != null:
+		_boss_flash_rect.color = Color(1.0, 0.96, 0.92, 0.85)
+		var ftw: Tween = create_tween()
+		ftw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_show_banner("◆  剑 折 石 桥  ·  绝 境 降 临  ◆", 1.75)
+	_finish_battle_deferred(true)
+	return true
+
+func _restart_bridge_battle(fallen_name: String) -> void:
+	state = BattleState.ANIMATING
+	_active_indicator.visible = false
+	_forecast_panel.visible = false
+	_set_commands_enabled(false)
+	_show_banner("%s倒下了 · 重新集结护送队伍" % fallen_name, 1.45)
+	await get_tree().create_timer(1.7).timeout
+	for unit: Dictionary in _units:
+		if unit["team"] == "player":
+			var animator: TacticsSpriteAnimator = unit["animator"]
+			if animator != null:
+				animator.restore_exploration()
+			var hp_bar: Node3D = unit["hp_bar"]
+			if hp_bar != null:
+				hp_bar.queue_free()
+	_kain_ult_hit_spoken = false
+	_deploy_bridge_units()
+	_start_next_turn()
 
 func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 	await get_tree().create_timer(1.65).timeout

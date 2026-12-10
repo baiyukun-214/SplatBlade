@@ -1,4 +1,4 @@
-[gd_scene load_steps=76 format=3]
+[gd_scene load_steps=77 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="22_shadow_shader"]
@@ -6,7 +6,8 @@
 [ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="24_story_mgr"]
 [ext_resource type="Script" path="res://scripts/BridgeTacticsManager.gd" id="25_tactics_mgr"]
 [ext_resource type="Script" path="res://scripts/BridgeDioramaBuilder.gd" id="26_diorama"]
-[ext_resource type="Shader" path="res://shaders/hd2d_water.gdshader" id="2_water_shader"]
+[ext_resource type="Shader" path="res://shaders/hd2d_bridge_water.gdshader" id="2_water_shader"]
+[ext_resource type="Texture2D" path="res://assets/textures/bg_bridge_twilight_vista.png" id="2_vista"]
 [ext_resource type="Shader" path="res://shaders/hd2d_foliage.gdshader" id="3_foliage_shader"]
 [ext_resource type="Shader" path="res://shaders/hd2d_title_logo_glint.gdshader" id="4_glint_shader"]
 [ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="5_cam_script"]
@@ -116,6 +117,7 @@ emission_energy_multiplier = 3.2
 [sub_resource type="ShaderMaterial" id="Mat_water"]
 render_priority = 0
 shader = ExtResource("2_water_shader")
+shader_parameter/vista_tex = ExtResource("2_vista")
 
 [sub_resource type="ShaderMaterial" id="Mat_foliage"]
 render_priority = 0
@@ -146,9 +148,7 @@ size = Vector3(2.2, 4.4, 6.0)
 size = Vector3(4.2, 1.1, 5.4)
 
 [sub_resource type="PlaneMesh" id="Mesh_river"]
-size = Vector2(148.0, 112.0)
-subdivide_width = 72
-subdivide_depth = 72
+size = Vector2(148.0, 148.0)
 
 [sub_resource type="BoxMesh" id="Mesh_bank"]
 size = Vector3(20.0, 3.2, 32.0)
@@ -420,7 +420,8 @@ mesh = SubResource("Mesh_bank")
 surface_material_override/0 = SubResource("Mat_grass_bank")
 
 [node name="RiverSurface" type="MeshInstance3D" parent="Environment3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.25, -8)
+cast_shadow = 0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.25, 6)
 mesh = SubResource("Mesh_river")
 surface_material_override/0 = SubResource("Mat_water")
 

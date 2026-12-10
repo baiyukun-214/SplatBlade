@@ -7,8 +7,11 @@ render_mode unshaded, cull_disabled, depth_draw_opaque, fog_disabled;
 // gothic Morningstar Citadel silhouette with warm flickering windows, a slowly
 // rotating broken celestial astrolabe ring, and drifting river-gorge mist.
 
+#include "res://shaders/bridge_vista_mist.gdshaderinc"
+
 uniform bool use_vista_tex = false;
 uniform sampler2D vista_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float vista_arc = 2.303835;
 uniform float time_scale = 1.0;
 
 float hash21(vec2 p) {
@@ -67,7 +70,8 @@ void fragment() {
 	float t = TIME * time_scale;
 
 	if (use_vista_tex) {
-		vec3 tex_col = texture(vista_tex, uv).rgb;
+		float angle = (uv.x - 0.5) * TAU;
+		vec3 tex_col = bridge_vista_sample(vista_tex, angle, vista_arc, uv.y, 0.0);
 		// Subtle twinkling star shimmer in upper sky
 		vec2 star_cell = floor(uv * vec2(220.0, 95.0));
 		float star_rnd = hash21(star_cell);
@@ -78,11 +82,6 @@ void fragment() {
 		// Seamless zenith fade at very top so cyclorama never shows a hard upper edge
 		float top_fade = smoothstep(0.14, 0.0, uv.y);
 		tex_col = mix(tex_col, vec3(0.055, 0.075, 0.16), top_fade * 0.92);
-		// Soft bottom river-mist blend matching water horizon_fog_color so horizon seam vanishes
-		float mist_n = fbm(vec2(uv.x * 7.5 + t * 0.018, uv.y * 5.0));
-		float bottom_mist = smoothstep(0.72, 0.98, uv.y) * (0.62 + 0.38 * mist_n);
-		vec3 mist_col = vec3(0.12, 0.12, 0.20);
-		tex_col = mix(tex_col, mist_col, bottom_mist * 0.92);
 		ALBEDO = tex_col;
 		ALPHA = 1.0;
 	} else {

@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/hd2d_water.gdshader" id="1_water"]
+
+[resource]
+shader = ExtResource("1_water")
+shader_parameter/shallow_color = Color(0.25, 0.46, 0.51, 1)
+shader_parameter/deep_color = Color(0.13, 0.28, 0.38, 1)
+shader_parameter/sky_color = Color(0.48, 0.56, 0.76, 1)
+shader_parameter/horizon_color = Color(0.48, 0.74, 0.72, 1)
+shader_parameter/wave_scale = 0.86
+shader_parameter/wave_speed = 0.56
+shader_parameter/wave_strength = 1.0
+shader_parameter/water_outside_shore = true
+shader_parameter/shallow_width = 1.7
+shader_parameter/edge_opacity = 0.92

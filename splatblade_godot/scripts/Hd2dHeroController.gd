@@ -358,6 +358,19 @@ func _process(delta: float) -> void:
 
 	_update_followers(delta)
 
+# A directed scene can leave companions on either side of the leader. Preserve
+# those exact marks until normal walking gradually replaces the trail.
+func reseed_follower_trail() -> void:
+	_trail.assign([global_position])
+	var from := global_position
+	for follower in _followers:
+		var actor := follower["node"] as Node3D
+		var to := actor.global_position
+		var samples := int(follower["trail_idx"]) - (_trail.size() - 1)
+		for i in range(1, samples + 1):
+			_trail.append(from.lerp(to, float(i) / samples))
+		from = to
+
 func _record_trail() -> void:
 	if _trail.is_empty() or _trail[0].distance_to(global_position) > 0.14:
 		_trail.push_front(global_position)

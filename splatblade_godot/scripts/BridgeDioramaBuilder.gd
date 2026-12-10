@@ -4,7 +4,7 @@ class_name BridgeDioramaBuilder
 # Upgraded HD-2D Border Bridge Diorama matching Act I Red Iron Town's visual standard:
 #   - Cool weathered cobblestone shader on bridge deck (hd2d_town_cobble.gdshader)
 #   - Matte weathered slate battlements, piers & towers (zero plastic gloss!)
-#   - Flowing river surface tuned for wide gorge (hd2d_water.gdshader)
+#   - Flowing river reflecting the painted gorge (hd2d_bridge_water.gdshader)
 #   - Wrought-iron gooseneck street lamps with hexagonal lanterns & warm downward light pools
 #   - Unified muted-moss 16-bit pixel-art bushes & desaturated highland pines + boundary cliff rocks
 
@@ -115,15 +115,6 @@ func _upgrade_base_bridge_materials() -> void:
 		if smi != null:
 			smi.set_surface_override_material(0, _mat_stone_weathered)
 
-	# 3. Dedicated smooth HD-2D gorge river shader (no Red Iron lamp grid, no Nyquist white bokeh dots, seamless dusk fog fade)
-	var river: MeshInstance3D = get_node_or_null("RiverSurface") as MeshInstance3D
-	if river != null:
-		river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if ResourceLoader.exists("res://shaders/hd2d_bridge_water.gdshader"):
-			var rmat: ShaderMaterial = ShaderMaterial.new()
-			rmat.shader = load("res://shaders/hd2d_bridge_water.gdshader") as Shader
-			rmat.set_shader_parameter("wave_speed", 0.45)
-			river.set_surface_override_material(0, rmat)
 
 func _spawn_glb(rel_path: String, pos: Vector3, rot_deg_y: float = 0.0, sc: Vector3 = Vector3.ONE, parent: Node3D = null, is_distant: bool = false) -> Node3D:
 	var full_path: String = "res://assets/models/" + rel_path
@@ -510,27 +501,31 @@ func _build_twilight_vista_and_mist() -> void:
 	# 1. Curved HD-2D panoramic cyclorama behind the gorge river (replaces scaled low-poly rocks & blocky towers)
 	if ResourceLoader.exists("res://shaders/hd2d_bridge_backdrop.gdshader"):
 		var bmat: ShaderMaterial = ShaderMaterial.new()
+		# The ring surrounds the camera. Distance sorting its centre can cover distant flares.
+		bmat.render_priority = Material.RENDER_PRIORITY_MIN
 		bmat.shader = load("res://shaders/hd2d_bridge_backdrop.gdshader") as Shader
-		var vista_path: String = "res://assets/textures/bg_bridge_twilight_vista.png"
-		if ResourceLoader.exists(vista_path):
-			bmat.set_shader_parameter("use_vista_tex", true)
-			bmat.set_shader_parameter("vista_tex", load(vista_path) as Texture2D)
-		else:
-			bmat.set_shader_parameter("use_vista_tex", false)
-
 		var st: SurfaceTool = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var segs: int = 40
+		var segs: int = 112
 		var radius: float = 60.0
-		var arc_rad: float = deg_to_rad(132.0)
+		var painted_arc: float = deg_to_rad(132.0)
 		var y_bottom: float = -3.4
 		var y_top: float = 28.5
 		var center_z: float = 6.0
+		var river := get_node("RiverSurface") as MeshInstance3D
+		var water := river.get_active_material(0) as ShaderMaterial
+		water.set_shader_parameter("vista_shape", Vector4(radius, center_z, y_bottom, y_top - y_bottom))
+		water.set_shader_parameter("vista_arc", painted_arc)
+		bmat.set_shader_parameter("vista_arc", painted_arc)
+		var painting := water.get_shader_parameter("vista_tex") as Texture2D
+		bmat.set_shader_parameter("use_vista_tex", painting != null)
+		bmat.set_shader_parameter("vista_tex", painting)
+
 		for i: int in range(segs):
 			var u0: float = float(i) / float(segs)
 			var u1: float = float(i + 1) / float(segs)
-			var a0: float = -arc_rad * 0.5 + u0 * arc_rad
-			var a1: float = -arc_rad * 0.5 + u1 * arc_rad
+			var a0: float = (u0 - 0.5) * TAU
+			var a1: float = (u1 - 0.5) * TAU
 			var x0: float = sin(a0) * radius
 			var z0: float = center_z - cos(a0) * radius
 			var x1: float = sin(a1) * radius

@@ -127,25 +127,9 @@ func _build_snow_ground_and_frozen_lake() -> void:
 	var lake: MeshInstance3D = MeshInstance3D.new()
 	var lm: PlaneMesh = PlaneMesh.new()
 	lm.size = Vector2(110.0, 88.0)
-	lm.subdivide_width = 48
-	lm.subdivide_depth = 32
-	if ResourceLoader.exists("res://shaders/hd2d_water.gdshader"):
-		var wmat: ShaderMaterial = ShaderMaterial.new()
-		wmat.shader = load("res://shaders/hd2d_water.gdshader") as Shader
-		wmat.set_shader_parameter("shallow_color", Vector3(0.26, 0.54, 0.74))
-		wmat.set_shader_parameter("deep_color", Vector3(0.06, 0.14, 0.28))
-		wmat.set_shader_parameter("sunset_glint_color", Vector3(0.46, 0.94, 0.88))
-		wmat.set_shader_parameter("foam_color", Vector3(0.86, 0.96, 1.0))
-		wmat.set_shader_parameter("wave_speed", 0.20)
-		wmat.set_shader_parameter("wave_scale", 6.5)
-		wmat.set_shader_parameter("pixel_snap", 220.0)
-		lm.material = wmat
-	else:
-		var ice_mat: StandardMaterial3D = StandardMaterial3D.new()
-		ice_mat.albedo_color = Color(0.32, 0.64, 0.86, 0.94)
-		ice_mat.roughness = 0.14
-		ice_mat.metallic = 0.35
-		lm.material = ice_mat
+	var lake_material := preload("res://assets/materials/frostlake_water.tres").duplicate() as ShaderMaterial
+	lake_material.set_shader_parameter("shore_rect", Vector4(0.0, 12.89, 22.1, 7.62))
+	lm.material = lake_material
 	lake.mesh = lm
 	lake.position = Vector3(0.0, -0.32, -12.0)
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -154,7 +154,7 @@ func play_crystal_shatter() -> void:
 		pcm.encode_s16(i * 2, clampi(int(s * 32767.0), -32767, 32767))
 	_emit_pcm(pcm, _sfx_bus_name())
 
-func play_flare_launch() -> void:
+func play_flare_launch(nearby: bool = false, source_position: Vector3 = Vector3.INF) -> void:
 	# Ascending distant whistle followed by a muffled sky pop
 	var dur: float = 1.05
 	var total_samples: int = int(SAMPLE_RATE * dur)
@@ -172,14 +172,35 @@ func play_flare_launch() -> void:
 			var freq: float = lerpf(420.0, 1280.0, u * u)
 			phase += TAU * freq / SAMPLE_RATE
 			var env: float = sin(u * PI) * 0.18
-			s = (sin(phase) * 0.65 + rng.randf_range(-1.0, 1.0) * 0.35) * env
+			s = (sin(phase) * 0.84 + rng.randf_range(-1.0, 1.0) * (0.26 if nearby else 0.08)) * env
 		else:
 			var pt: float = t - 0.72
 			var pop_env: float = exp(-pt * 15.0) * 0.34
 			phase += TAU * lerpf(150.0, 52.0, minf(1.0, pt / 0.33)) / SAMPLE_RATE
-			s = (sin(phase) * 0.55 + rng.randf_range(-1.0, 1.0) * 0.45) * pop_env
+			s = (sin(phase) * 0.72 + rng.randf_range(-1.0, 1.0) * (0.56 if nearby else 0.10)) * pop_env
 		pcm.encode_s16(i * 2, clampi(int(s * 32767.0), -32767, 32767))
-	_emit_pcm(pcm, _sfx_bus_name())
+	_emit_pcm(pcm, _sfx_bus_name(), source_position)
+
+func play_guard_cough(guard_position: Vector3) -> void:
+	# Two short, unsteady throaty pulses ending in a breath; both come from the railing.
+	var pcm := PackedByteArray()
+	var samples := int(0.78 * SAMPLE_RATE)
+	pcm.resize(samples * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1069
+	var phase := 0.0
+	var breath := 0.0
+	for i in range(samples):
+		var t := float(i) / SAMPLE_RATE
+		var age := t if t < 0.31 else t - 0.31
+		var strength := 1.0 if t < 0.31 else 0.58
+		var envelope := minf(age / 0.018, 1.0) * exp(-age * 13.5) * strength
+		phase += TAU * (91.0 + 43.0 * exp(-age * 14.0)) / SAMPLE_RATE
+		breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.24)
+		var voice := sin(phase) + 0.45 * sin(2.0 * phase) + 0.27 * sin(4.0 * phase)
+		var cough := (voice * 0.16 + breath * 0.85) * envelope
+		pcm.encode_s16(i * 2, clampi(int(cough * 32767.0), -32767, 32767))
+	_emit_pcm(pcm, _sfx_bus_name(), guard_position, 13.0)
 
 func play_ember_pulse() -> void:
 	# Warm golden harmonic swell for Mia's Ember Lantern resonance
@@ -239,13 +260,23 @@ func _play_noise_burst(dur: float, vol: float, start_freq: float, end_freq: floa
 
 	_emit_pcm(pcm, bus_name)
 
-func _emit_pcm(pcm: PackedByteArray, bus_name: StringName = &"Master") -> void:
+func _emit_pcm(pcm: PackedByteArray, bus_name: StringName = &"Master", source_position: Vector3 = Vector3.INF, audible_radius: float = 28.0) -> void:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = int(SAMPLE_RATE)
 	stream.stereo = false
 	stream.data = pcm
 
+	if source_position.is_finite():
+		var spatial := AudioStreamPlayer3D.new()
+		spatial.stream = stream
+		spatial.bus = bus_name
+		spatial.unit_size = audible_radius
+		add_child(spatial)
+		spatial.global_position = source_position
+		spatial.finished.connect(spatial.queue_free)
+		spatial.play()
+		return
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = bus_name

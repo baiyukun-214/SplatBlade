@@ -7,6 +7,7 @@
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
+      "fx": "ember_lantern_pulse",
       "flash": "cyan",
       "shake": 18.0,
       "sfx": "thunder",

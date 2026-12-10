@@ -80,32 +80,11 @@
     }
   ],
   "live_entry": {
-    "dolly_duration": 4.8,
-    "flares_count": 3,
-    "title_card_at": 2.1,
-    "party_run_in_at": 2.3
+    "first_signal_at": 0.35,
+    "second_signal_at": 1.40,
+    "reply_at": 3.42,
+    "reply_line": "……桥头有人回信。",
+    "title_card_at": 5.75
   },
-  "dialogue": [
-    {
-      "speaker": "莱拉",
-      "portrait": "lyra",
-      "emotion": "surprised",
-      "side": "left",
-      "text": "三道绯红信号弹——王庭「猎星队」咬上来了！冲过前面这座边境石桥，就能借道南下红铁镇。"
-    },
-    {
-      "speaker": "米娅",
-      "portrait": "mia",
-      "emotion": "sad",
-      "side": "right",
-      "fx": "ember_lantern_pulse",
-      "sfx": "ember_pulse",
-      "text": "艾什……怀里的「烬星灯」从上桥开始就烫得吓人。桥对面，好像有什么东西在盯着我们……"
-    }
-  ],
-  "walk_bark": {
-    "speaker": "艾什",
-    "trigger_x": -1.15,
-    "text": "不对劲——西桥头哨站灯笼还亮着，守卫却不见人影。前面石栏边倒着个人，过去看看！"
-  }
+  "dialogue": []
 }
