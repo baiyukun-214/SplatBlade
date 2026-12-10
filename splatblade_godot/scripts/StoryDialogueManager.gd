@@ -61,16 +61,16 @@ var _cg_bg: TextureRect
 var _cg_video: VideoStreamPlayer
 var _cg_video_active := false
 var _cg_vignette: ColorRect
-var _cg_letterbox_top: ColorRect
-var _cg_letterbox_bot: ColorRect
+var _cg_letterbox_top: TextureRect
+var _cg_letterbox_bot: TextureRect
 
 # Legacy / Epigraph centered container
 var _chronicle_center_box: VBoxContainer
 var _chronicle_tag: Label
 var _chronicle_text: Label
 
-# Legacy bordered panel (kept for older JSONs without cinema_sub)
-var _cg_subtitle_panel: PanelContainer
+# Frameless bottom overlay for legacy JSON chapters (no heavy black panel)
+var _cg_subtitle_panel: VBoxContainer
 var _cg_tag_lbl: Label
 var _cg_sub_lbl: Label
 
@@ -258,18 +258,45 @@ func _build_ui() -> void:
 	_cg_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chronicle_root.add_child(_cg_vignette)
 
-	# 2.39:1 Cinema letterbox bars
-	_cg_letterbox_top = ColorRect.new()
+	# Soft top & bottom gradient scrims so full 16:9 CG artwork stays unobstructed
+	var top_grad := Gradient.new()
+	top_grad.colors = PackedColorArray([Color(0.01, 0.012, 0.025, 0.56), Color(0.01, 0.012, 0.025, 0.0)])
+	var top_grad_tex := GradientTexture2D.new()
+	top_grad_tex.gradient = top_grad
+	top_grad_tex.fill_from = Vector2(0.5, 0.0)
+	top_grad_tex.fill_to = Vector2(0.5, 1.0)
+	top_grad_tex.width = 4
+	top_grad_tex.height = 64
+
+	_cg_letterbox_top = TextureRect.new()
 	_cg_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_cg_letterbox_top.offset_bottom = 98
-	_cg_letterbox_top.color = Color(0.01, 0.01, 0.02, 0.98)
+	_cg_letterbox_top.offset_bottom = 76
+	_cg_letterbox_top.texture = top_grad_tex
+	_cg_letterbox_top.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cg_letterbox_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cg_letterbox_top.visible = false
 	_chronicle_root.add_child(_cg_letterbox_top)
 
-	_cg_letterbox_bot = ColorRect.new()
+	var bot_grad := Gradient.new()
+	bot_grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	bot_grad.colors = PackedColorArray([
+		Color(0.012, 0.014, 0.028, 0.0),
+		Color(0.012, 0.014, 0.028, 0.34),
+		Color(0.012, 0.014, 0.028, 0.78)
+	])
+	var bot_grad_tex := GradientTexture2D.new()
+	bot_grad_tex.gradient = bot_grad
+	bot_grad_tex.fill_from = Vector2(0.5, 0.0)
+	bot_grad_tex.fill_to = Vector2(0.5, 1.0)
+	bot_grad_tex.width = 4
+	bot_grad_tex.height = 128
+
+	_cg_letterbox_bot = TextureRect.new()
 	_cg_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cg_letterbox_bot.offset_top = -152
-	_cg_letterbox_bot.color = Color(0.01, 0.01, 0.02, 0.96)
+	_cg_letterbox_bot.offset_top = -225
+	_cg_letterbox_bot.texture = bot_grad_tex
+	_cg_letterbox_bot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cg_letterbox_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cg_letterbox_bot.visible = false
 	_chronicle_root.add_child(_cg_letterbox_bot)
 
@@ -304,98 +331,86 @@ func _build_ui() -> void:
 		_chronicle_text.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_text)
 
-	# Commercial Cinema Subtitle Layer (clean floating text inside bottom letterbox)
+	# Commercial Cinema Subtitle Layer (clean floating text over soft bottom gradient, raised for mobile safe area)
 	_cinema_sub_holder = Control.new()
 	_cinema_sub_holder.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cinema_sub_holder.offset_top = -146
-	_cinema_sub_holder.offset_bottom = -18
+	_cinema_sub_holder.offset_top = -205
+	_cinema_sub_holder.offset_bottom = -64
 	_cinema_sub_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cinema_sub_holder.visible = false
 	_chronicle_root.add_child(_cinema_sub_holder)
 
 	_cinema_sub_lbl = Label.new()
 	_cinema_sub_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_cinema_sub_lbl.offset_left = 140
-	_cinema_sub_lbl.offset_right = -140
+	_cinema_sub_lbl.offset_left = 220
+	_cinema_sub_lbl.offset_right = -240
 	_cinema_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cinema_sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cinema_sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_cinema_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cinema_sub_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 1.0))
-	_cinema_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.96))
-	_cinema_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
-	_cinema_sub_lbl.add_theme_constant_override("outline_size", 4)
+	_cinema_sub_lbl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92, 1.0))
+	_cinema_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.98))
+	_cinema_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_cinema_sub_lbl.add_theme_constant_override("outline_size", 6)
 	_cinema_sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_cinema_sub_lbl.add_theme_constant_override("line_spacing", 10)
-	_cinema_sub_lbl.add_theme_font_size_override("font_size", 34)
+	_cinema_sub_lbl.add_theme_constant_override("line_spacing", 8)
+	_cinema_sub_lbl.add_theme_font_size_override("font_size", 32)
 	if font_resource != null:
 		_cinema_sub_lbl.add_theme_font_override("font", font_resource)
 	_cinema_sub_holder.add_child(_cinema_sub_lbl)
 
-	# Discreet bottom-left golden-gray era footnote
+	# Discreet top-left golden-gray era footnote (keeps bottom edge clean)
 	_cinema_era_lbl = Label.new()
-	_cinema_era_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_cinema_era_lbl.offset_left = 48
-	_cinema_era_lbl.offset_right = 460
-	_cinema_era_lbl.offset_top = -46
-	_cinema_era_lbl.offset_bottom = -14
-	_cinema_era_lbl.add_theme_color_override("font_color", Color(0.86, 0.76, 0.56, 0.56))
-	_cinema_era_lbl.add_theme_font_size_override("font_size", 18)
+	_cinema_era_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_cinema_era_lbl.offset_left = 40
+	_cinema_era_lbl.offset_right = 560
+	_cinema_era_lbl.offset_top = 22
+	_cinema_era_lbl.offset_bottom = 56
+	_cinema_era_lbl.add_theme_color_override("font_color", Color(0.92, 0.82, 0.60, 0.86))
+	_cinema_era_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.92))
+	_cinema_era_lbl.add_theme_constant_override("outline_size", 3)
+	_cinema_era_lbl.add_theme_font_size_override("font_size", 21)
 	if font_resource != null:
 		_cinema_era_lbl.add_theme_font_override("font", font_resource)
 	_cinema_era_lbl.visible = false
 	_chronicle_root.add_child(_cinema_era_lbl)
 
-	# Legacy bordered panel (preserved for backward compatibility with older act2/aftermath JSONs)
-	_cg_subtitle_panel = PanelContainer.new()
+	# Frameless floating subtitles for legacy chapters (no heavy box blocking CG, raised for mobile safe area)
+	_cg_subtitle_panel = VBoxContainer.new()
 	_cg_subtitle_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cg_subtitle_panel.offset_left = 72
-	_cg_subtitle_panel.offset_right = -72
-	_cg_subtitle_panel.offset_top = -224
-	_cg_subtitle_panel.offset_bottom = -42
-	var sub_style := StyleBoxFlat.new()
-	sub_style.bg_color = Color(0.03, 0.03, 0.06, 0.84)
-	sub_style.border_color = Color(0.90, 0.76, 0.46, 0.62)
-	sub_style.border_width_top = 2
-	sub_style.set_corner_radius_all(6)
-	sub_style.content_margin_left = 34
-	sub_style.content_margin_right = 34
-	sub_style.content_margin_top = 16
-	sub_style.content_margin_bottom = 16
-	_cg_subtitle_panel.add_theme_stylebox_override("panel", sub_style)
+	_cg_subtitle_panel.offset_left = 200
+	_cg_subtitle_panel.offset_right = -220
+	_cg_subtitle_panel.offset_top = -300
+	_cg_subtitle_panel.offset_bottom = -64
+	_cg_subtitle_panel.alignment = BoxContainer.ALIGNMENT_END
+	_cg_subtitle_panel.add_theme_constant_override("separation", 6)
+	_cg_subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cg_subtitle_panel.visible = false
 	_chronicle_root.add_child(_cg_subtitle_panel)
 
-	var sub_vbox := VBoxContainer.new()
-	sub_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	sub_vbox.add_theme_constant_override("separation", 8)
-	_cg_subtitle_panel.add_child(sub_vbox)
-
 	_cg_tag_lbl = Label.new()
-	_cg_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cg_tag_lbl.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.98))
-	_cg_tag_lbl.add_theme_font_size_override("font_size", 28)
-	if font_resource != null:
-		_cg_tag_lbl.add_theme_font_override("font", font_resource)
-	sub_vbox.add_child(_cg_tag_lbl)
+	_cg_tag_lbl.visible = false
+	_cg_subtitle_panel.add_child(_cg_tag_lbl)
 
 	_cg_sub_lbl = Label.new()
 	_cg_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cg_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cg_sub_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.91, 1.0))
-	_cg_sub_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.95))
-	_cg_sub_lbl.add_theme_constant_override("outline_size", 4)
-	_cg_sub_lbl.add_theme_constant_override("line_spacing", 10)
-	_cg_sub_lbl.add_theme_font_size_override("font_size", 32)
+	_cg_sub_lbl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92, 1.0))
+	_cg_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.98))
+	_cg_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_cg_sub_lbl.add_theme_constant_override("outline_size", 6)
+	_cg_sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	_cg_sub_lbl.add_theme_constant_override("line_spacing", 8)
+	_cg_sub_lbl.add_theme_font_size_override("font_size", 28)
 	if font_resource != null:
 		_cg_sub_lbl.add_theme_font_override("font", font_resource)
-	sub_vbox.add_child(_cg_sub_lbl)
+	_cg_subtitle_panel.add_child(_cg_sub_lbl)
 
 	_chronicle_hint = Label.new()
 	_chronicle_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_chronicle_hint.offset_left = -460
-	_chronicle_hint.offset_right = -44
-	_chronicle_hint.offset_top = -38
-	_chronicle_hint.offset_bottom = -8
+	_chronicle_hint.offset_right = -52
+	_chronicle_hint.offset_top = -62
+	_chronicle_hint.offset_bottom = -30
 	_chronicle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_chronicle_hint.text = "点击画面继续  ·  Esc 跳过"
 	_chronicle_hint.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68, 0.72))
@@ -407,10 +422,10 @@ func _build_ui() -> void:
 	# Hold-to-skip indicator pill (bottom-right for auto-paced cinema mode)
 	_skip_pill = HBoxContainer.new()
 	_skip_pill.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_skip_pill.offset_left = -310
-	_skip_pill.offset_right = -36
-	_skip_pill.offset_top = -54
-	_skip_pill.offset_bottom = -14
+	_skip_pill.offset_left = -330
+	_skip_pill.offset_right = -48
+	_skip_pill.offset_top = -70
+	_skip_pill.offset_bottom = -30
 	_skip_pill.alignment = BoxContainer.ALIGNMENT_END
 	_skip_pill.add_theme_constant_override("separation", 10)
 	_skip_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -626,44 +641,44 @@ func _configure_camera_motion(preset: String, duration_override: float = 0.0) ->
 	_cam_duration = duration_override if duration_override > 0.5 else 8.5
 	match preset:
 		"pan_right_zoom":
-			_cam_start_scale = 1.14
-			_cam_end_scale = 1.22
-			_cam_start_offset = Vector2(46.0, 0.0)
-			_cam_end_offset = Vector2(-46.0, -10.0)
+			_cam_start_scale = 1.03
+			_cam_end_scale = 1.10
+			_cam_start_offset = Vector2(24.0, 0.0)
+			_cam_end_offset = Vector2(-24.0, -6.0)
 		"push_in_fast":
 			if duration_override <= 0.5:
 				_cam_duration = 5.5
-			_cam_start_scale = 1.06
-			_cam_end_scale = 1.26
-			_cam_start_offset = Vector2(0.0, 26.0)
-			_cam_end_offset = Vector2(0.0, -28.0)
+			_cam_start_scale = 1.02
+			_cam_end_scale = 1.13
+			_cam_start_offset = Vector2(0.0, 12.0)
+			_cam_end_offset = Vector2(0.0, -14.0)
 		"pull_out_epic":
 			if duration_override <= 0.5:
 				_cam_duration = 7.0
-			_cam_start_scale = 1.22
-			_cam_end_scale = 1.04
-			_cam_start_offset = Vector2(0.0, -12.0)
-			_cam_end_offset = Vector2(0.0, 8.0)
+			_cam_start_scale = 1.11
+			_cam_end_scale = 1.01
+			_cam_start_offset = Vector2(0.0, -8.0)
+			_cam_end_offset = Vector2(0.0, 4.0)
 		"pan_up_zoom":
-			_cam_start_scale = 1.12
-			_cam_end_scale = 1.22
-			_cam_start_offset = Vector2(0.0, 44.0)
-			_cam_end_offset = Vector2(0.0, -34.0)
+			_cam_start_scale = 1.04
+			_cam_end_scale = 1.10
+			_cam_start_offset = Vector2(0.0, 20.0)
+			_cam_end_offset = Vector2(0.0, -16.0)
 		"pan_left_zoom":
-			_cam_start_scale = 1.16
-			_cam_end_scale = 1.24
-			_cam_start_offset = Vector2(-52.0, -12.0)
-			_cam_end_offset = Vector2(44.0, 14.0)
+			_cam_start_scale = 1.04
+			_cam_end_scale = 1.10
+			_cam_start_offset = Vector2(-26.0, -6.0)
+			_cam_end_offset = Vector2(22.0, 6.0)
 		"slow_push_center":
 			if duration_override <= 0.5:
 				_cam_duration = 8.0
-			_cam_start_scale = 1.03
-			_cam_end_scale = 1.16
-			_cam_start_offset = Vector2(0.0, 4.0)
-			_cam_end_offset = Vector2(0.0, -6.0)
+			_cam_start_scale = 1.01
+			_cam_end_scale = 1.08
+			_cam_start_offset = Vector2(0.0, 2.0)
+			_cam_end_offset = Vector2(0.0, -4.0)
 		_:
-			_cam_start_scale = 1.04
-			_cam_end_scale = 1.10
+			_cam_start_scale = 1.01
+			_cam_end_scale = 1.05
 			_cam_start_offset = Vector2.ZERO
 			_cam_end_offset = Vector2.ZERO
 
@@ -827,7 +842,8 @@ func _show_chronicle_line() -> void:
 		return
 
 	# --- Legacy Chronicle Mode (backward compatible with act2 / aftermath JSONs) ---
-	var tag_str: String = "◆  " + str(item.get("chapter_tag", "")) + "  ◆"
+	var raw_tag: String = str(item.get("chapter_tag", ""))
+	var tag_str: String = "◆  " + raw_tag + "  ◆" if raw_tag != "" else ""
 	_full_text = str(item.get("text", ""))
 	_visible_chars = 0.0
 	_typing = true
@@ -847,7 +863,11 @@ func _show_chronicle_line() -> void:
 		_cg_letterbox_top.visible = true
 		_cg_letterbox_bot.visible = true
 		_cg_subtitle_panel.visible = true
-		_cg_tag_lbl.text = tag_str
+		if raw_tag != "":
+			_cinema_era_lbl.text = "—  " + raw_tag
+			_cinema_era_lbl.visible = true
+			_cinema_era_lbl.modulate.a = 1.0
+		_cg_tag_lbl.visible = false
 		_cg_sub_lbl.text = _full_text
 		_cg_sub_lbl.visible_characters = 0
 		var video_stream: VideoStream = _resolve_chronicle_video(cg_id)
@@ -1036,7 +1056,7 @@ func _process(delta: float) -> void:
 		var active_rect: TextureRect = _cg_bg if _has_active_cg else _map_bg
 		active_rect.pivot_offset = active_rect.size * 0.5
 		if _cam_preset == "breathe":
-			var sc: float = 1.05 + sin(_cam_time * 0.18) * 0.04
+			var sc: float = 1.02 + sin(_cam_time * 0.16) * 0.02
 			active_rect.scale = Vector2(sc, sc)
 			active_rect.position = Vector2.ZERO
 		else:

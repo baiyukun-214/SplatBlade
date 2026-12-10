@@ -95,49 +95,53 @@ func _build_overlay_ui() -> void:
 		_title_sub.add_theme_font_override("font", _font)
 	_title_box.add_child(_title_sub)
 
-	# Short line over the live scene as Ash recognises the reply.
+	# Short frameless line over the live scene as Ash recognises the reply.
 	_bark_panel = PanelContainer.new()
 	_bark_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_bark_panel.offset_left = -460
-	_bark_panel.offset_right = 460
-	_bark_panel.offset_top = -172
-	_bark_panel.offset_bottom = -64
+	_bark_panel.offset_left = -320
+	_bark_panel.offset_right = 320
+	_bark_panel.offset_top = -126
+	_bark_panel.offset_bottom = -72
 	_bark_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bstyle := StyleBoxFlat.new()
-	bstyle.bg_color = Color(0.04, 0.04, 0.08, 0.82)
-	bstyle.border_color = Color(0.92, 0.78, 0.48, 0.68)
-	bstyle.border_width_left = 3
-	bstyle.border_width_top = 1
-	bstyle.border_width_right = 1
-	bstyle.border_width_bottom = 1
-	bstyle.set_corner_radius_all(6)
-	bstyle.content_margin_left = 24
-	bstyle.content_margin_right = 24
-	bstyle.content_margin_top = 12
-	bstyle.content_margin_bottom = 12
+	bstyle.bg_color = Color(0.02, 0.024, 0.045, 0.46)
+	bstyle.border_color = Color(0.92, 0.78, 0.48, 0.35)
+	bstyle.border_width_left = 2
+	bstyle.border_width_top = 0
+	bstyle.border_width_right = 0
+	bstyle.border_width_bottom = 0
+	bstyle.set_corner_radius_all(4)
+	bstyle.content_margin_left = 18
+	bstyle.content_margin_right = 18
+	bstyle.content_margin_top = 8
+	bstyle.content_margin_bottom = 8
 	_bark_panel.add_theme_stylebox_override("panel", bstyle)
 	_bark_panel.visible = false
 	_overlay_layer.add_child(_bark_panel)
 
-	var bvbox := VBoxContainer.new()
-	bvbox.add_theme_constant_override("separation", 4)
-	bvbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bark_panel.add_child(bvbox)
+	var bhbox := HBoxContainer.new()
+	bhbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	bhbox.add_theme_constant_override("separation", 10)
+	bhbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bark_panel.add_child(bhbox)
 
 	_bark_speaker = Label.new()
 	_bark_speaker.add_theme_color_override("font_color", Color(1.0, 0.86, 0.50, 0.98))
+	_bark_speaker.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.94))
+	_bark_speaker.add_theme_constant_override("outline_size", 4)
 	_bark_speaker.add_theme_font_size_override("font_size", 22)
 	if _font != null:
 		_bark_speaker.add_theme_font_override("font", _font)
-	bvbox.add_child(_bark_speaker)
+	bhbox.add_child(_bark_speaker)
 
 	_bark_body = Label.new()
-	_bark_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bark_body.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88, 1.0))
-	_bark_body.add_theme_font_size_override("font_size", 24)
+	_bark_body.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 1.0))
+	_bark_body.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.96))
+	_bark_body.add_theme_constant_override("outline_size", 4)
+	_bark_body.add_theme_font_size_override("font_size", 23)
 	if _font != null:
 		_bark_body.add_theme_font_override("font", _font)
-	bvbox.add_child(_bark_body)
+	bhbox.add_child(_bark_body)
 
 func _on_chronicle_finished(story_data: Dictionary) -> void:
 	if _live_entry_running:
@@ -172,6 +176,7 @@ func _on_chronicle_finished(story_data: Dictionary) -> void:
 	pan.tween_interval(1.22)
 	pan.tween_method(_pan_camera.bind(WEST_SHOT_POS, WEST_SHOT_LOOK, rest["pos"], rest["look"]),
 			0.0, 1.0, title_at - reply_at).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pan.tween_interval(1.35)
 
 	var entry := create_tween().set_parallel(true)
 	var ash_anim := _stage_runner(_hero, "hero_ash", arrival, entry, second_at + 0.24)
@@ -485,12 +490,12 @@ func _process(delta: float) -> void:
 
 func _show_entry_line(text: String) -> void:
 	dismiss_walk_bark()
-	_bark_speaker.text = "艾什"
+	_bark_speaker.text = "艾什："
 	_bark_body.text = text
 	_bark_panel.visible = true
 	_bark_panel.modulate.a = 0.0
 	_bark_tween = create_tween()
-	_bark_tween.tween_property(_bark_panel, "modulate:a", 1.0, 0.16)
-	_bark_tween.tween_interval(1.35)
-	_bark_tween.tween_property(_bark_panel, "modulate:a", 0.0, 0.25)
+	_bark_tween.tween_property(_bark_panel, "modulate:a", 1.0, 0.22)
+	_bark_tween.tween_interval(1.85)
+	_bark_tween.tween_property(_bark_panel, "modulate:a", 0.0, 0.30)
 	_bark_tween.tween_callback(_bark_panel.hide)

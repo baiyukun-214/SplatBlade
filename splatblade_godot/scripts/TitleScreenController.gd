@@ -498,16 +498,17 @@ func _activate_index(idx: int) -> void:
 			if resume_sc != "" and ResourceLoader.exists(resume_sc):
 				target_scene = resume_sc
 
-	# 推镜向中央边境石桥 (0.495, 0.605) 并伴随星金云雾优雅转场
+	# 推镜向中央边境石桥 (0.495, 0.605) 并伴随深邃星夜暗幕优雅沉降
 	_stage_pivot.pivot_offset = Vector2(size.x * 0.495, size.y * 0.605)
-	_transition_curtain.color = Color(0.06, 0.08, 0.16, 0.0)
+	_transition_curtain.color = Color(0.012, 0.014, 0.028, 0.0)
 
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_ui_layer, "position:y", -28.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(_stage_pivot, "scale", Vector2(1.48, 1.48), 1.05).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(_stage_pivot, "position", Vector2.ZERO, 0.85).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_transition_curtain, "color", Color(0.88, 0.78, 0.58, 0.96), 0.75).set_delay(0.32).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_ui_layer, "position:y", -28.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_stage_pivot, "scale", Vector2(1.42, 1.42), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_stage_pivot, "position", Vector2.ZERO, 0.95).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_transition_curtain, "color", Color(0.012, 0.012, 0.024, 1.0), 0.92).set_delay(0.35).set_trans(Tween.TRANS_SINE)
+	tw.chain().tween_interval(0.18)
 	tw.chain().tween_callback(func() -> void:
 		get_tree().change_scene_to_file(target_scene)
 	)
