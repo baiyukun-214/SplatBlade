@@ -58,9 +58,12 @@ void fragment() {
 	float edge_mask = clamp((1.0 - a_up) * 0.72 + (1.0 - a_right) * 0.52 + (1.0 - a_left) * 0.22, 0.0, 1.0);
 	float top_bias = smoothstep(0.90, 0.14, local_v);
 
-	vec3 final_albedo = mix(base_col, vec3(1.0, 0.98, 0.92), clamp(hit_flash, 0.0, 1.0));
+	float f = clamp(hit_flash, 0.0, 1.0);
+	float tex_luma = dot(base_col, vec3(0.299, 0.587, 0.114));
+	float flash_detail_mask = mix(0.22, 0.92, smoothstep(0.08, 0.55, tex_luma)) + edge_mask * 0.45;
+	vec3 final_albedo = mix(base_col, max(base_col, vec3(0.92, 0.88, 0.80)), f * 0.48);
 	vec3 rim_em = rim_color * edge_mask * top_bias * rim_strength;
-	vec3 flash_em = vec3(1.0, 0.95, 0.85) * clamp(hit_flash, 0.0, 1.0) * 1.4;
+	vec3 flash_em = vec3(1.0, 0.94, 0.82) * f * clamp(flash_detail_mask, 0.0, 1.15) * 0.46;
 
 	ALBEDO = final_albedo;
 	ROUGHNESS = 0.76;

@@ -613,10 +613,13 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	_unit_root.add_child(root)
 	root.global_position = RedIronMineBuilder.grid_to_world(cell)
 
+	var is_boss_unit: bool = (asset_stem == "boss_lava_colossus")
+	var target_h: float = 2.28 if is_boss_unit else (1.86 if is_elite else 1.52)
+
 	# Contact shadow
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_m: PlaneMesh = PlaneMesh.new()
-	sh_m.size = Vector2(1.05, 0.72)
+	sh_m.size = Vector2(1.70, 1.15) if is_boss_unit else (Vector2(1.32, 0.90) if is_elite else Vector2(1.05, 0.72))
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_m.material = sh_mat
@@ -628,7 +631,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	# Sprite3D
 	var sp_node: Sprite3D = Sprite3D.new()
 	sp_node.name = "Sprite3D"
-	sp_node.position = Vector3(0.0, 0.92 if is_elite else 0.74, 0.0)
+	sp_node.position = Vector3(0.0, target_h * 0.5, 0.0)
 	sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp_node.shaded = true
@@ -638,7 +641,6 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
 	if tex != null:
 		sp_node.texture = tex
-		var target_h: float = 1.88 if asset_stem == "boss_lava_colossus" else (1.66 if is_elite else 1.50)
 		sp_node.pixel_size = target_h / float(maxi(tex.get_height(), 64))
 		if _volume_shader != null:
 			var mat: ShaderMaterial = ShaderMaterial.new()
@@ -648,7 +650,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 			if id == "baldo":
 				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.68, 0.28))
 				mat.set_shader_parameter("rim_strength", 0.75)
-			elif is_elite:
+			elif is_elite or is_boss_unit:
 				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.45, 0.18))
 				mat.set_shader_parameter("rim_strength", 0.92)
 			elif team == "enemy":
@@ -660,14 +662,18 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 	var animator: TacticsSpriteAnimator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
 	var hp_bar: Node3D = _attach_hp_bar(root, team == "player")
-	if is_elite:
-		hp_bar.position.y = 1.92
+	if is_boss_unit:
+		hp_bar.position.y = 2.34
+	elif is_elite:
+		hp_bar.position.y = 1.96
 	_units.append({
 		"id": id,
 		"asset_stem": asset_stem,
 		"name": uname,
 		"role": role,
 		"team": team,
+		"is_boss": is_boss_unit,
+		"is_elite": is_elite,
 		"node": root,
 		"hp_bar": hp_bar,
 		"animator": animator,
@@ -704,7 +710,8 @@ func _process(delta: float) -> void:
 			_active_ring.rotation.y = _indicator_time * 2.2
 			var pulse: float = 1.0 + sin(_indicator_time * 5.2) * 0.08
 			_active_ring.scale = Vector3(pulse, 0.25, pulse)
-			_active_pointer.position.y = 2.12 + sin(_indicator_time * 6.0) * 0.14
+			var ptr_y: float = 2.62 if bool(_active_unit.get("is_boss", false)) else (2.28 if bool(_active_unit.get("is_elite", false)) else 2.12)
+			_active_pointer.position.y = ptr_y + sin(_indicator_time * 6.0) * 0.14
 			_active_pointer.rotation.y = _indicator_time * 2.8
 
 	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:

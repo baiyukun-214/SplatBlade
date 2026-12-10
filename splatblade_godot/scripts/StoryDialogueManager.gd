@@ -2,13 +2,30 @@ extends CanvasLayer
 class_name StoryDialogueManager
 
 signal sequence_finished
+signal chronicle_finished(story_data: Dictionary)
+signal lcut_ambience_requested(track_id: String, fade_sec: float)
+signal dialogue_fx_requested(fx_id: String, speaker: String)
 
 @export var font_resource: Font
 
+class _SkipRingControl extends Control:
+	var progress: float = 0.0:
+		set(v):
+			progress = clampf(v, 0.0, 1.0)
+			queue_redraw()
+
+	func _draw() -> void:
+		var center: Vector2 = size * 0.5
+		var radius: float = minf(size.x, size.y) * 0.42
+		draw_arc(center, radius, 0.0, TAU, 36, Color(0.88, 0.76, 0.48, 0.25), 2.5, true)
+		if progress > 0.01:
+			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * progress, 42, Color(1.0, 0.88, 0.52, 0.98), 3.2, true)
+
+var _story_data: Dictionary = {}
 var _chronicle_lines: Array = []
 var _dialogue_lines: Array = []
 var _epilogue_lines: Array = []
-var _phase := 0 # 0=idle, 1=chronicle, 2=dialogue, 3=epilogue_chronicle
+var _phase := 0 # 0=idle, 1=chronicle, 2=dialogue, 3=epilogue_chronicle, 4=paused_for_live_entry
 var _index := 0
 var _full_text := ""
 var _visible_chars := 0.0
@@ -17,22 +34,57 @@ var _portraits: Dictionary = {}
 var _cg_cache: Dictionary = {}
 var _sfx: SfxManager
 
-# --- 1. Chronicle / Manga Storyboard Layer ---
+# --- Commercial Auto-Paced Cinema State ---
+var _auto_paced := false
+var _beat_elapsed := 0.0
+var _beat_duration := 0.0
+var _beat_video_driven := false
+var _beat_timed_lines: Array = []
+var _beat_line_idx := -1
+var _beat_lcut_triggered := false
+var _beat_lcut_lead := 0.0
+var _beat_lcut_track := ""
+var _beat_style := "legacy" # "epigraph" | "cinema_sub" | "legacy"
+var _sub_fade_tween: Tween
+var _epigraph_tween: Tween
+
+# Hold-to-skip state (0.75s hold on Esc or Skip button prevents accidental skips)
+const SKIP_HOLD_SEC: float = 0.75
+var _skip_hold_time := 0.0
+var _skip_btn_held := false
+
+# --- 1. Chronicle / Cinema Storyboard Layer ---
 var _chronicle_root: Control
 var _cg_stage: Control
 var _map_bg: TextureRect
 var _cg_bg: TextureRect
+var _cg_video: VideoStreamPlayer
+var _cg_video_active := false
 var _cg_vignette: ColorRect
 var _cg_letterbox_top: ColorRect
 var _cg_letterbox_bot: ColorRect
+
+# Legacy / Epigraph centered container
 var _chronicle_center_box: VBoxContainer
 var _chronicle_tag: Label
 var _chronicle_text: Label
+
+# Legacy bordered panel (kept for older JSONs without cinema_sub)
 var _cg_subtitle_panel: PanelContainer
 var _cg_tag_lbl: Label
 var _cg_sub_lbl: Label
-var _chronicle_hint: Label
+
+# Commercial Cinema Subtitle Layer (clean letterbox typography, zero heavy box)
+var _cinema_sub_holder: Control
+var _cinema_sub_lbl: Label
+var _cinema_era_lbl: Label
+
+# Hold-to-skip HUD (bottom-right discreet pill + golden ring)
+var _skip_pill: HBoxContainer
+var _skip_ring: _SkipRingControl
+var _skip_label: Label
 var _btn_skip: Button
+var _chronicle_hint: Label
 
 # Camera-movement (Ken Burns) state
 var _has_active_cg := false
@@ -71,14 +123,35 @@ func _ready() -> void:
 	_build_ui()
 	_hide_all()
 
+const PORTRAIT_EMOTIONS: Array[String] = ["neutral", "smile", "surprised", "angry", "sad", "determined"]
+
 func _load_portraits() -> void:
-	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth", "kain", "luna", "dragon", "martha", "atie", "lorin"]:
+	for id: String in ["ash", "lyra", "mia", "baldo", "wagner", "gareth", "kain", "luna", "dragon", "martha", "atie", "lorin", "guard_wounded"]:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		var sp_fallback: String = "res://assets/sprites/npc_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
 		elif ResourceLoader.exists(sp_fallback):
 			_portraits[id] = load(sp_fallback) as Texture2D
+		for emo: String in PORTRAIT_EMOTIONS:
+			var ep: String = "res://assets/portraits/portrait_" + id + "_" + emo + ".png"
+			if ResourceLoader.exists(ep):
+				_portraits[id + "_" + emo] = load(ep) as Texture2D
+
+func _infer_emotion(text: String, explicit_emo: String) -> String:
+	if explicit_emo != "":
+		return explicit_emo
+	if text.contains("？!") or text.contains("！？") or text.contains("什么") or text.contains("怎么会") or text.contains("小心") or text.contains("快看"):
+		return "surprised"
+	if text.contains("混蛋") or text.contains("闭嘴") or text.contains("绝不") or text.contains("住手") or text.contains("叛徒") or text.contains("跪伏") or text.contains("找死"):
+		return "angry"
+	if text.contains("对不起") or text.contains("抱歉") or text.contains("撑住") or text.contains("别死") or text.contains("好痛") or text.contains("害怕") or text.contains("哭"):
+		return "sad"
+	if text.contains("放心") or text.contains("太好了") or text.contains("哈哈") or text.contains("呵呵") or text.contains("微笑") or text.contains("欢迎"):
+		return "smile"
+	if text.contains("走吧") or text.contains("迎战") or text.contains("突围") or text.contains("守住") or text.contains("拔剑") or text.contains("开始") or text.contains("必须"):
+		return "determined"
+	return "neutral"
 
 func _resolve_cg_texture(cg_id: String) -> Texture2D:
 	if cg_id == "":
@@ -100,8 +173,42 @@ func _resolve_cg_texture(cg_id: String) -> Texture2D:
 				return tex
 	return null
 
+func _resolve_chronicle_video(cg_id: String) -> VideoStream:
+	if cg_id == "":
+		return null
+	var path: String = "res://assets/videos/" + cg_id + ".ogv"
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as VideoStream
+
+func _layout_chronicle_video() -> void:
+	if _cg_video == null:
+		return
+	var stage_size: Vector2 = _cg_stage.size
+	if stage_size.x <= 1.0 or stage_size.y <= 1.0:
+		stage_size = get_viewport().get_visible_rect().size
+	var vw := 736.0
+	var vh := 384.0
+	var vtex: Texture2D = _cg_video.get_video_texture()
+	if vtex != null and vtex.get_width() > 0 and vtex.get_height() > 0:
+		vw = float(vtex.get_width())
+		vh = float(vtex.get_height())
+	var cover: float = maxf(stage_size.x / vw, stage_size.y / vh)
+	var draw_size := Vector2(vw * cover, vh * cover)
+	_cg_video.size = draw_size
+	_cg_video.position = (stage_size - draw_size) * 0.5
+	_cg_video.scale = Vector2.ONE
+
+func _stop_chronicle_video() -> void:
+	if _cg_video == null:
+		return
+	if _cg_video.is_playing():
+		_cg_video.stop()
+	_cg_video.visible = false
+	_cg_video_active = false
+
 func _build_ui() -> void:
-	# --- 1. Grand Worldbuilding Chronicle & Manga Storyboard Overlay ---
+	# --- 1. Grand Worldbuilding Chronicle & Commercial Cinema Overlay ---
 	_chronicle_root = Control.new()
 	_chronicle_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_chronicle_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -109,10 +216,9 @@ func _build_ui() -> void:
 
 	var dark_bg := ColorRect.new()
 	dark_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dark_bg.color = Color(0.02, 0.02, 0.04, 1.0)
+	dark_bg.color = Color(0.012, 0.012, 0.024, 1.0)
 	_chronicle_root.add_child(dark_bg)
 
-	# Clipped stage for Ken Burns camera pan/zoom & screen shake
 	_cg_stage = Control.new()
 	_cg_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cg_stage.clip_contents = true
@@ -138,32 +244,40 @@ func _build_ui() -> void:
 	_cg_bg.visible = false
 	_cg_stage.add_child(_cg_bg)
 
+	_cg_video = VideoStreamPlayer.new()
+	_cg_video.expand = true
+	_cg_video.loop = false
+	_cg_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cg_video.visible = false
+	_cg_video.finished.connect(_on_chronicle_video_finished)
+	_cg_stage.add_child(_cg_video)
+
 	_cg_vignette = ColorRect.new()
 	_cg_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cg_vignette.color = Color(0.02, 0.02, 0.05, 0.36)
 	_cg_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chronicle_root.add_child(_cg_vignette)
 
-	# Cinema letterbox bars for Manga CG mode
+	# 2.39:1 Cinema letterbox bars
 	_cg_letterbox_top = ColorRect.new()
 	_cg_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_cg_letterbox_top.offset_bottom = 64
-	_cg_letterbox_top.color = Color(0.015, 0.015, 0.03, 0.96)
+	_cg_letterbox_top.offset_bottom = 98
+	_cg_letterbox_top.color = Color(0.01, 0.01, 0.02, 0.98)
 	_cg_letterbox_top.visible = false
 	_chronicle_root.add_child(_cg_letterbox_top)
 
 	_cg_letterbox_bot = ColorRect.new()
 	_cg_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cg_letterbox_bot.offset_top = -236
-	_cg_letterbox_bot.color = Color(0.015, 0.015, 0.03, 0.90)
+	_cg_letterbox_bot.offset_top = -152
+	_cg_letterbox_bot.color = Color(0.01, 0.01, 0.02, 0.96)
 	_cg_letterbox_bot.visible = false
 	_chronicle_root.add_child(_cg_letterbox_bot)
 
-	# Classic centered chronicle container (used when no CG is assigned)
+	# Centered container (used by Cold Open Epigraph & legacy map-chronicle)
 	_chronicle_center_box = VBoxContainer.new()
 	_chronicle_center_box.set_anchors_preset(Control.PRESET_CENTER)
-	_chronicle_center_box.offset_left = -640
-	_chronicle_center_box.offset_right = 640
+	_chronicle_center_box.offset_left = -660
+	_chronicle_center_box.offset_right = 660
 	_chronicle_center_box.offset_top = -170
 	_chronicle_center_box.offset_bottom = 170
 	_chronicle_center_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -173,7 +287,7 @@ func _build_ui() -> void:
 	_chronicle_tag = Label.new()
 	_chronicle_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chronicle_tag.add_theme_color_override("font_color", Color(0.92, 0.78, 0.48, 0.94))
-	_chronicle_tag.add_theme_font_size_override("font_size", 30)
+	_chronicle_tag.add_theme_font_size_override("font_size", 28)
 	if font_resource != null:
 		_chronicle_tag.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_tag)
@@ -181,16 +295,57 @@ func _build_ui() -> void:
 	_chronicle_text = Label.new()
 	_chronicle_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chronicle_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_chronicle_text.add_theme_color_override("font_color", Color(0.97, 0.94, 0.88, 1.0))
-	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.92))
+	_chronicle_text.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
+	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.94))
 	_chronicle_text.add_theme_constant_override("outline_size", 4)
-	_chronicle_text.add_theme_constant_override("line_spacing", 14)
-	_chronicle_text.add_theme_font_size_override("font_size", 38)
+	_chronicle_text.add_theme_constant_override("line_spacing", 16)
+	_chronicle_text.add_theme_font_size_override("font_size", 42)
 	if font_resource != null:
 		_chronicle_text.add_theme_font_override("font", font_resource)
 	_chronicle_center_box.add_child(_chronicle_text)
 
-	# Cinema bottom subtitle band (used when Manga CG is active — mobile-readable 32px)
+	# Commercial Cinema Subtitle Layer (clean floating text inside bottom letterbox)
+	_cinema_sub_holder = Control.new()
+	_cinema_sub_holder.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_cinema_sub_holder.offset_top = -146
+	_cinema_sub_holder.offset_bottom = -18
+	_cinema_sub_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cinema_sub_holder.visible = false
+	_chronicle_root.add_child(_cinema_sub_holder)
+
+	_cinema_sub_lbl = Label.new()
+	_cinema_sub_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cinema_sub_lbl.offset_left = 140
+	_cinema_sub_lbl.offset_right = -140
+	_cinema_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cinema_sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cinema_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cinema_sub_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 1.0))
+	_cinema_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.96))
+	_cinema_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
+	_cinema_sub_lbl.add_theme_constant_override("outline_size", 4)
+	_cinema_sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	_cinema_sub_lbl.add_theme_constant_override("line_spacing", 10)
+	_cinema_sub_lbl.add_theme_font_size_override("font_size", 34)
+	if font_resource != null:
+		_cinema_sub_lbl.add_theme_font_override("font", font_resource)
+	_cinema_sub_holder.add_child(_cinema_sub_lbl)
+
+	# Discreet bottom-left golden-gray era footnote
+	_cinema_era_lbl = Label.new()
+	_cinema_era_lbl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_cinema_era_lbl.offset_left = 48
+	_cinema_era_lbl.offset_right = 460
+	_cinema_era_lbl.offset_top = -46
+	_cinema_era_lbl.offset_bottom = -14
+	_cinema_era_lbl.add_theme_color_override("font_color", Color(0.86, 0.76, 0.56, 0.56))
+	_cinema_era_lbl.add_theme_font_size_override("font_size", 18)
+	if font_resource != null:
+		_cinema_era_lbl.add_theme_font_override("font", font_resource)
+	_cinema_era_lbl.visible = false
+	_chronicle_root.add_child(_cinema_era_lbl)
+
+	# Legacy bordered panel (preserved for backward compatibility with older act2/aftermath JSONs)
 	_cg_subtitle_panel = PanelContainer.new()
 	_cg_subtitle_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_cg_subtitle_panel.offset_left = 72
@@ -243,34 +398,61 @@ func _build_ui() -> void:
 	_chronicle_hint.offset_bottom = -8
 	_chronicle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_chronicle_hint.text = "点击画面继续  ·  Esc 跳过"
-	_chronicle_hint.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68, 0.88))
-	_chronicle_hint.add_theme_font_size_override("font_size", 24)
+	_chronicle_hint.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68, 0.72))
+	_chronicle_hint.add_theme_font_size_override("font_size", 22)
 	if font_resource != null:
 		_chronicle_hint.add_theme_font_override("font", font_resource)
 	_chronicle_root.add_child(_chronicle_hint)
 
-	# Touch-friendly Skip button (top-right, ideal for iPhone/iPad)
+	# Hold-to-skip indicator pill (bottom-right for auto-paced cinema mode)
+	_skip_pill = HBoxContainer.new()
+	_skip_pill.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_skip_pill.offset_left = -310
+	_skip_pill.offset_right = -36
+	_skip_pill.offset_top = -54
+	_skip_pill.offset_bottom = -14
+	_skip_pill.alignment = BoxContainer.ALIGNMENT_END
+	_skip_pill.add_theme_constant_override("separation", 10)
+	_skip_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_pill.visible = false
+	_chronicle_root.add_child(_skip_pill)
+
+	_skip_ring = _SkipRingControl.new()
+	_skip_ring.custom_minimum_size = Vector2(28, 28)
+	_skip_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_pill.add_child(_skip_ring)
+
+	_skip_label = Label.new()
+	_skip_label.text = "长按 Esc / 按住跳过"
+	_skip_label.add_theme_color_override("font_color", Color(0.86, 0.78, 0.60, 0.68))
+	_skip_label.add_theme_font_size_override("font_size", 18)
+	if font_resource != null:
+		_skip_label.add_theme_font_override("font", font_resource)
+	_skip_pill.add_child(_skip_label)
+
+	# Touch-friendly Skip button (top-right: tap in legacy mode, hold in auto-paced mode)
 	_btn_skip = Button.new()
 	_btn_skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_btn_skip.offset_left = -184
+	_btn_skip.offset_left = -188
 	_btn_skip.offset_right = -32
-	_btn_skip.offset_top = 14
-	_btn_skip.offset_bottom = 62
+	_btn_skip.offset_top = 18
+	_btn_skip.offset_bottom = 64
 	_btn_skip.text = "跳过 ⏭"
 	var skip_style := StyleBoxFlat.new()
-	skip_style.bg_color = Color(0.08, 0.08, 0.12, 0.84)
-	skip_style.border_color = Color(0.88, 0.74, 0.46, 0.78)
-	skip_style.set_border_width_all(2)
+	skip_style.bg_color = Color(0.06, 0.06, 0.10, 0.64)
+	skip_style.border_color = Color(0.88, 0.74, 0.46, 0.56)
+	skip_style.set_border_width_all(1)
 	skip_style.set_corner_radius_all(8)
 	_btn_skip.add_theme_stylebox_override("normal", skip_style)
-	_btn_skip.add_theme_color_override("font_color", Color(0.98, 0.90, 0.72, 0.98))
-	_btn_skip.add_theme_font_size_override("font_size", 26)
+	_btn_skip.add_theme_color_override("font_color", Color(0.96, 0.88, 0.70, 0.88))
+	_btn_skip.add_theme_font_size_override("font_size", 22)
 	if font_resource != null:
 		_btn_skip.add_theme_font_override("font", font_resource)
-	_btn_skip.pressed.connect(_finish_all)
+	_btn_skip.button_down.connect(_on_skip_btn_down)
+	_btn_skip.button_up.connect(_on_skip_btn_up)
 	_chronicle_root.add_child(_btn_skip)
 
-	# --- 2. Cinematic Letterbox + Portrait Dialogue Overlay (Mobile-First Readable Layout) ---
+	# --- 2. Cinematic Letterbox + Portrait Dialogue Overlay ---
 	_dialogue_root = Control.new()
 	_dialogue_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dialogue_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -290,22 +472,22 @@ func _build_ui() -> void:
 
 	_portrait_left = TextureRect.new()
 	_portrait_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_portrait_left.offset_left = 36
-	_portrait_left.offset_right = 676
-	_portrait_left.offset_top = -890
-	_portrait_left.offset_bottom = -250
-	_portrait_left.pivot_offset = Vector2(320.0, 640.0)
+	_portrait_left.offset_left = 44
+	_portrait_left.offset_right = 454
+	_portrait_left.offset_top = -640
+	_portrait_left.offset_bottom = -230
+	_portrait_left.pivot_offset = Vector2(205.0, 410.0)
 	_portrait_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_dialogue_root.add_child(_portrait_left)
 
 	_portrait_right = TextureRect.new()
 	_portrait_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_portrait_right.offset_left = -676
-	_portrait_right.offset_right = -36
-	_portrait_right.offset_top = -890
-	_portrait_right.offset_bottom = -250
-	_portrait_right.pivot_offset = Vector2(320.0, 640.0)
+	_portrait_right.offset_left = -454
+	_portrait_right.offset_right = -44
+	_portrait_right.offset_top = -640
+	_portrait_right.offset_bottom = -230
+	_portrait_right.pivot_offset = Vector2(205.0, 410.0)
 	_portrait_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait_right.flip_h = true
@@ -371,10 +553,24 @@ func _build_ui() -> void:
 	add_child(_flash_rect)
 
 func _hide_all() -> void:
+	_stop_chronicle_video()
 	_chronicle_root.visible = false
 	_dialogue_root.visible = false
 	_flash_rect.color.a = 0.0
 	_shake_intensity = 0.0
+	_skip_hold_time = 0.0
+	_skip_btn_held = false
+	if _skip_ring != null:
+		_skip_ring.progress = 0.0
+
+func _on_skip_btn_down() -> void:
+	if _auto_paced and _phase == 1:
+		_skip_btn_held = true
+	else:
+		_finish_all()
+
+func _on_skip_btn_up() -> void:
+	_skip_btn_held = false
 
 func start_story(json_path: String) -> void:
 	if not FileAccess.file_exists(json_path):
@@ -387,26 +583,47 @@ func start_story(json_path: String) -> void:
 		sequence_finished.emit()
 		return
 
+	_story_data = data
+	_auto_paced = bool(data.get("auto_paced", false))
 	_chronicle_lines = data.get("chronicle", [])
 	_dialogue_lines = data.get("dialogue", [])
 	_epilogue_lines = data.get("epilogue_chronicle", [])
 	_index = 0
+	_skip_hold_time = 0.0
+	_skip_btn_held = false
+
+	var opening_bgm: String = str(data.get("opening_bgm", ""))
+	if opening_bgm != "" and BgmManager != null:
+		BgmManager.duck_bgm(0.0, 0.4)
+		BgmManager.play_track(opening_bgm, 1.0)
+
 	if not _chronicle_lines.is_empty():
 		_phase = 1
 		_chronicle_root.visible = true
 		_chronicle_root.modulate.a = 0.0
+		_chronicle_hint.visible = not _auto_paced
+		_skip_pill.visible = _auto_paced
+		_btn_skip.text = "按住跳过" if _auto_paced else "跳过 ⏭"
 		var tw := create_tween()
-		tw.tween_property(_chronicle_root, "modulate:a", 1.0, 0.70)
+		tw.tween_property(_chronicle_root, "modulate:a", 1.0, 0.55)
 		_show_chronicle_line()
 	elif not _dialogue_lines.is_empty():
 		_begin_dialogue_phase()
 	else:
 		sequence_finished.emit()
 
-func _configure_camera_motion(preset: String) -> void:
+func resume_dialogue_phase() -> void:
+	if _phase != 4:
+		return
+	if not _dialogue_lines.is_empty():
+		_begin_dialogue_phase()
+	else:
+		_finish_all()
+
+func _configure_camera_motion(preset: String, duration_override: float = 0.0) -> void:
 	_cam_preset = preset
 	_cam_time = 0.0
-	_cam_duration = 8.5
+	_cam_duration = duration_override if duration_override > 0.5 else 8.5
 	match preset:
 		"pan_right_zoom":
 			_cam_start_scale = 1.14
@@ -414,16 +631,18 @@ func _configure_camera_motion(preset: String) -> void:
 			_cam_start_offset = Vector2(46.0, 0.0)
 			_cam_end_offset = Vector2(-46.0, -10.0)
 		"push_in_fast":
-			_cam_duration = 5.5
+			if duration_override <= 0.5:
+				_cam_duration = 5.5
 			_cam_start_scale = 1.06
 			_cam_end_scale = 1.26
 			_cam_start_offset = Vector2(0.0, 26.0)
 			_cam_end_offset = Vector2(0.0, -28.0)
 		"pull_out_epic":
-			_cam_duration = 7.0
-			_cam_start_scale = 1.24
-			_cam_end_scale = 1.05
-			_cam_start_offset = Vector2(0.0, -14.0)
+			if duration_override <= 0.5:
+				_cam_duration = 7.0
+			_cam_start_scale = 1.22
+			_cam_end_scale = 1.04
+			_cam_start_offset = Vector2(0.0, -12.0)
 			_cam_end_offset = Vector2(0.0, 8.0)
 		"pan_up_zoom":
 			_cam_start_scale = 1.12
@@ -436,11 +655,12 @@ func _configure_camera_motion(preset: String) -> void:
 			_cam_start_offset = Vector2(-52.0, -12.0)
 			_cam_end_offset = Vector2(44.0, 14.0)
 		"slow_push_center":
-			_cam_duration = 9.0
-			_cam_start_scale = 1.04
-			_cam_end_scale = 1.18
+			if duration_override <= 0.5:
+				_cam_duration = 8.0
+			_cam_start_scale = 1.03
+			_cam_end_scale = 1.16
 			_cam_start_offset = Vector2(0.0, 4.0)
-			_cam_end_offset = Vector2(0.0, -8.0)
+			_cam_end_offset = Vector2(0.0, -6.0)
 		_:
 			_cam_start_scale = 1.04
 			_cam_end_scale = 1.10
@@ -450,14 +670,14 @@ func _configure_camera_motion(preset: String) -> void:
 func _trigger_item_fx(item: Dictionary) -> void:
 	var flash_kind: String = str(item.get("flash", ""))
 	if flash_kind != "":
-		var col := Color(1.0, 1.0, 1.0, 0.82)
+		var col := Color(1.0, 1.0, 1.0, 0.78)
 		match flash_kind:
 			"crimson":
-				col = Color(0.95, 0.18, 0.22, 0.72)
+				col = Color(0.95, 0.18, 0.22, 0.58)
 			"cyan":
-				col = Color(0.52, 0.88, 1.0, 0.78)
+				col = Color(0.52, 0.88, 1.0, 0.62)
 			"gold":
-				col = Color(1.0, 0.86, 0.45, 0.76)
+				col = Color(1.0, 0.86, 0.45, 0.64)
 		_flash_rect.color = col
 		var ftw := create_tween()
 		ftw.tween_property(_flash_rect, "color:a", 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -481,19 +701,139 @@ func _trigger_item_fx(item: Dictionary) -> void:
 				_sfx.play_heal()
 			"chime":
 				_sfx.play_turn_chime()
+			"crystal_crack":
+				_sfx.play_crystal_crack()
+			"crystal_shatter":
+				_sfx.play_crystal_shatter()
+			"flare_launch":
+				_sfx.play_flare_launch()
+			"ember_pulse":
+				_sfx.play_ember_pulse()
 
 func _show_chronicle_line() -> void:
+	_stop_chronicle_video()
 	var src: Array = _epilogue_lines if _phase == 3 else _chronicle_lines
 	var item: Dictionary = src[_index]
+
+	_beat_elapsed = 0.0
+	_beat_duration = float(item.get("auto_duration", 0.0))
+	_beat_video_driven = bool(item.get("video_driven", false))
+	_beat_timed_lines = item.get("lines", [])
+	_beat_line_idx = -1
+	_beat_lcut_triggered = false
+	_beat_lcut_lead = 0.0
+	_beat_lcut_track = ""
+	if item.has("l_cut_ambience") and typeof(item["l_cut_ambience"]) == TYPE_DICTIONARY:
+		var lcut: Dictionary = item["l_cut_ambience"]
+		_beat_lcut_lead = float(lcut.get("lead_sec", 2.0))
+		_beat_lcut_track = str(lcut.get("track", ""))
+
+	_beat_style = str(item.get("style", "legacy"))
+	var cg_id: String = str(item.get("cg", ""))
+	var cg_tex: Texture2D = _resolve_cg_texture(cg_id)
+	var cam_preset: String = str(item.get("cam", "breathe"))
+	_configure_camera_motion(cam_preset, _beat_duration)
+
+	# Reset visual layers cleanly
+	_cinema_sub_holder.visible = false
+	_cinema_era_lbl.visible = false
+	_cg_subtitle_panel.visible = false
+	_chronicle_center_box.visible = false
+
+	if _beat_style == "epigraph":
+		# Cold open: obsidian screen, centered serif epigraph, pure alpha fade (no typewriter)
+		_has_active_cg = false
+		_map_bg.visible = false
+		_cg_bg.visible = false
+		_cg_vignette.color = Color(0.0, 0.0, 0.0, 0.0)
+		_cg_letterbox_top.visible = false
+		_cg_letterbox_bot.visible = false
+		_chronicle_center_box.visible = true
+		_chronicle_tag.visible = false
+		_full_text = str(item.get("text", ""))
+		_chronicle_text.text = _full_text
+		_chronicle_text.visible_characters = -1
+		_typing = false
+
+		_chronicle_text.pivot_offset = _chronicle_text.size * 0.5
+		_chronicle_text.modulate.a = 0.0
+		_chronicle_text.scale = Vector2(0.97, 0.97)
+		if _epigraph_tween != null:
+			_epigraph_tween.kill()
+		var hold_t: float = maxf(1.2, _beat_duration - 1.6)
+		_epigraph_tween = create_tween()
+		_epigraph_tween.set_parallel(true)
+		_epigraph_tween.tween_property(_chronicle_text, "modulate:a", 1.0, 0.85).set_trans(Tween.TRANS_SINE)
+		_epigraph_tween.tween_property(_chronicle_text, "scale", Vector2(1.02, 1.02), maxf(2.6, _beat_duration - 0.5)).set_trans(Tween.TRANS_SINE)
+		_epigraph_tween.chain().tween_interval(hold_t * 0.45)
+		_epigraph_tween.chain().tween_property(_chronicle_text, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE)
+		_trigger_item_fx(item)
+		return
+
+	if _beat_style == "cinema_sub":
+		# Commercial cinema subtitle mode: 2.39:1 letterbox, clean phrase-by-phrase fade, discreet era footnote
+		_typing = false
+		_cg_letterbox_top.visible = true
+		_cg_letterbox_bot.visible = true
+		_cinema_sub_holder.visible = true
+		_cinema_sub_lbl.text = ""
+		_cinema_sub_lbl.modulate.a = 0.0
+
+		var era_note: String = str(item.get("era_note", ""))
+		if era_note != "":
+			_cinema_era_lbl.text = "—  " + era_note
+			_cinema_era_lbl.visible = true
+			_cinema_era_lbl.modulate.a = 0.0
+			var era_tw := create_tween()
+			era_tw.tween_property(_cinema_era_lbl, "modulate:a", 1.0, 0.7)
+
+		if cg_tex != null:
+			_has_active_cg = true
+			_map_bg.visible = false
+			_cg_bg.visible = true
+			_cg_bg.texture = cg_tex
+			_cg_bg.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			var cg_tw := create_tween()
+			cg_tw.tween_property(_cg_bg, "modulate:a", 1.0, 0.60).set_trans(Tween.TRANS_SINE)
+			_cg_vignette.color = Color(0.01, 0.01, 0.03, 0.14)
+		else:
+			_has_active_cg = false
+			_cg_bg.visible = false
+			_map_bg.visible = true
+			_cg_vignette.color = Color(0.02, 0.02, 0.05, 0.36)
+
+		var video_stream: VideoStream = _resolve_chronicle_video(cg_id)
+		if video_stream != null:
+			_cg_video.stream = video_stream
+			_cg_video.loop = false
+			_cg_video.visible = true
+			_cg_video_active = true
+			_layout_chronicle_video()
+			_cg_video.play()
+			_cg_bg.scale = Vector2.ONE
+			_cg_bg.position = Vector2.ZERO
+
+		if _beat_timed_lines.is_empty():
+			var fallback_txt: String = str(item.get("text", ""))
+			if fallback_txt != "":
+				_show_cinema_sub_phrase(fallback_txt)
+
+		if _cg_video_active and item.has("sfx"):
+			var fx_item: Dictionary = item.duplicate()
+			fx_item.erase("sfx")
+			_trigger_item_fx(fx_item)
+		else:
+			_trigger_item_fx(item)
+		return
+
+	# --- Legacy Chronicle Mode (backward compatible with act2 / aftermath JSONs) ---
 	var tag_str: String = "◆  " + str(item.get("chapter_tag", "")) + "  ◆"
 	_full_text = str(item.get("text", ""))
 	_visible_chars = 0.0
 	_typing = true
-
-	var cg_id: String = str(item.get("cg", ""))
-	var cg_tex: Texture2D = _resolve_cg_texture(cg_id)
-	var cam_preset: String = str(item.get("cam", "breathe"))
-	_configure_camera_motion(cam_preset)
+	_chronicle_tag.visible = true
+	_chronicle_text.modulate.a = 1.0
+	_chronicle_text.scale = Vector2.ONE
 
 	if cg_tex != null:
 		_has_active_cg = true
@@ -506,16 +846,24 @@ func _show_chronicle_line() -> void:
 		_cg_vignette.color = Color(0.01, 0.01, 0.03, 0.14)
 		_cg_letterbox_top.visible = true
 		_cg_letterbox_bot.visible = true
-		_chronicle_center_box.visible = false
 		_cg_subtitle_panel.visible = true
 		_cg_tag_lbl.text = tag_str
 		_cg_sub_lbl.text = _full_text
 		_cg_sub_lbl.visible_characters = 0
+		var video_stream: VideoStream = _resolve_chronicle_video(cg_id)
+		if video_stream != null:
+			_cg_video.stream = video_stream
+			_cg_video.loop = false
+			_cg_video.visible = true
+			_cg_video_active = true
+			_layout_chronicle_video()
+			_cg_video.play()
+			_cg_bg.scale = Vector2.ONE
+			_cg_bg.position = Vector2.ZERO
 	else:
 		_has_active_cg = false
 		_cg_bg.visible = false
 		_map_bg.visible = true
-		# Apply subtle tint if a CG was requested but not yet imported on disk
 		var fallback_tint: String = str(item.get("tint", ""))
 		match fallback_tint:
 			"crimson":
@@ -529,33 +877,87 @@ func _show_chronicle_line() -> void:
 		_cg_vignette.color = Color(0.02, 0.02, 0.05, 0.36)
 		_cg_letterbox_top.visible = false
 		_cg_letterbox_bot.visible = false
-		_cg_subtitle_panel.visible = false
 		_chronicle_center_box.visible = true
 		_chronicle_tag.text = tag_str
 		_chronicle_text.text = _full_text
 		_chronicle_text.visible_characters = 0
 
-	_trigger_item_fx(item)
+	if _cg_video_active and item.has("sfx"):
+		var fx_item: Dictionary = item.duplicate()
+		fx_item.erase("sfx")
+		_trigger_item_fx(fx_item)
+	else:
+		_trigger_item_fx(item)
+
+func _show_cinema_sub_phrase(phrase: String) -> void:
+	if _sub_fade_tween != null:
+		_sub_fade_tween.kill()
+	_sub_fade_tween = create_tween()
+	if _cinema_sub_lbl.modulate.a > 0.05:
+		_sub_fade_tween.tween_property(_cinema_sub_lbl, "modulate:a", 0.0, 0.25)
+	_sub_fade_tween.tween_callback(func() -> void:
+		_cinema_sub_lbl.text = phrase
+		_cinema_sub_lbl.position.y = 8.0
+	)
+	_sub_fade_tween.tween_property(_cinema_sub_lbl, "modulate:a", 1.0, 0.48).set_trans(Tween.TRANS_SINE)
+	_sub_fade_tween.parallel().tween_property(_cinema_sub_lbl, "position:y", 0.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _on_chronicle_video_finished() -> void:
+	if _phase == 1 and _auto_paced and _beat_video_driven:
+		_advance_chronicle_beat()
+
+func _advance_chronicle_beat() -> void:
+	_index += 1
+	if _phase == 1:
+		if _index < _chronicle_lines.size():
+			_show_chronicle_line()
+		else:
+			_on_chronicle_phase_complete()
+	elif _phase == 3:
+		if _index < _epilogue_lines.size():
+			_show_chronicle_line()
+		else:
+			_finish_all()
+
+func _on_chronicle_phase_complete() -> void:
+	_stop_chronicle_video()
+	if _story_data.has("live_entry"):
+		# Fade out chronicle overlay and pause while BridgePrologueDirector runs the live 3D bridge dolly + flares
+		_phase = 4
+		var tw := create_tween()
+		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func() -> void:
+			_chronicle_root.visible = false
+			chronicle_finished.emit(_story_data)
+		)
+	elif not _dialogue_lines.is_empty():
+		_begin_dialogue_phase()
+	else:
+		_finish_all()
 
 func _begin_dialogue_phase() -> void:
+	_stop_chronicle_video()
 	_phase = 2
 	_index = 0
 	_portrait_left.texture = null
 	_portrait_right.texture = null
+	if BgmManager != null:
+		BgmManager.duck_bgm(-3.5, 0.65)
 	var tw := create_tween()
 	if _chronicle_root.visible:
-		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.65)
+		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.60)
 		tw.tween_callback(func(): _chronicle_root.visible = false)
 	tw.tween_callback(func():
 		_dialogue_root.visible = true
 		_dialogue_root.modulate.a = 0.0
 		_show_dialogue_line()
 	)
-	tw.tween_property(_dialogue_root, "modulate:a", 1.0, 0.42)
+	tw.tween_property(_dialogue_root, "modulate:a", 1.0, 0.38)
 
 func _show_dialogue_line() -> void:
 	var item: Dictionary = _dialogue_lines[_index]
-	_speaker_label.text = "◆ " + str(item.get("speaker", ""))
+	var speaker: String = str(item.get("speaker", ""))
+	_speaker_label.text = "◆ " + speaker
 	_full_text = str(item.get("text", ""))
 	_body_label.text = _full_text
 	_body_label.visible_characters = 0
@@ -564,34 +966,55 @@ func _show_dialogue_line() -> void:
 	_next_hint.visible = false
 
 	var pid: String = str(item.get("portrait", ""))
+	var emo: String = _infer_emotion(_full_text, str(item.get("emotion", item.get("mood", ""))))
 	var side: String = str(item.get("side", "left"))
-	var tex: Texture2D = _portraits.get(pid, null)
+	var tex: Texture2D = _portraits.get(pid + "_" + emo, _portraits.get(pid, null)) as Texture2D
 	var focus_tw := create_tween().set_parallel(true)
 	if side == "left":
 		if tex != null:
 			_portrait_left.texture = tex
 		_portrait_left.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_portrait_right.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_right.texture != null else Color(1, 1, 1, 0)
-		focus_tw.tween_property(_portrait_left, "scale", Vector2(1.04, 1.04), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		focus_tw.tween_property(_portrait_right, "scale", Vector2(0.95, 0.95), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_left, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_right, "scale", Vector2(0.96, 0.96), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		if tex != null:
 			_portrait_right.texture = tex
 		_portrait_right.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_portrait_left.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_left.texture != null else Color(1, 1, 1, 0)
-		focus_tw.tween_property(_portrait_right, "scale", Vector2(1.04, 1.04), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		focus_tw.tween_property(_portrait_left, "scale", Vector2(0.95, 0.95), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_right, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		focus_tw.tween_property(_portrait_left, "scale", Vector2(0.96, 0.96), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	_trigger_item_fx(item)
+	var fx_id: String = str(item.get("fx", ""))
+	if fx_id != "":
+		dialogue_fx_requested.emit(fx_id, speaker)
 
 func _active_chronicle_label() -> Label:
 	return _cg_sub_lbl if _has_active_cg else _chronicle_text
 
 func _process(delta: float) -> void:
-	if _phase == 0:
+	if _phase == 0 or _phase == 4:
 		return
 
-	# Update screen shake
+	# Hold-to-skip ring update for auto-paced chronicle mode
+	if _phase == 1 and _auto_paced:
+		var holding_skip: bool = _skip_btn_held or Input.is_action_pressed("ui_cancel")
+		if holding_skip:
+			_skip_hold_time += delta
+			_skip_ring.progress = _skip_hold_time / SKIP_HOLD_SEC
+			if _skip_hold_time >= SKIP_HOLD_SEC:
+				_skip_hold_time = 0.0
+				_skip_btn_held = false
+				if _sfx != null:
+					_sfx.play_ui_confirm()
+				_finish_all()
+				return
+		elif _skip_hold_time > 0.0:
+			_skip_hold_time = maxf(0.0, _skip_hold_time - delta * 2.5)
+			_skip_ring.progress = _skip_hold_time / SKIP_HOLD_SEC
+
+	# Screen shake
 	if _shake_intensity > 0.1:
 		var ox: float = _shake_rng.randf_range(-_shake_intensity, _shake_intensity)
 		var oy: float = _shake_rng.randf_range(-_shake_intensity, _shake_intensity)
@@ -604,8 +1027,11 @@ func _process(delta: float) -> void:
 		_cg_stage.position = Vector2.ZERO
 		_dialogue_root.position = Vector2.ZERO
 
-	# Update Ken Burns camera movement on active visual layer
-	if _phase == 1 or _phase == 3:
+	if _cg_video_active:
+		_layout_chronicle_video()
+
+	# Ken Burns camera movement on static CG/map layers
+	if (_phase == 1 or _phase == 3) and not _cg_video_active and _beat_style != "epigraph":
 		_cam_time += delta
 		var active_rect: TextureRect = _cg_bg if _has_active_cg else _map_bg
 		active_rect.pivot_offset = active_rect.size * 0.5
@@ -615,12 +1041,33 @@ func _process(delta: float) -> void:
 			active_rect.position = Vector2.ZERO
 		else:
 			var t: float = clampf(_cam_time / maxf(_cam_duration, 0.1), 0.0, 1.0)
-			# Smooth ease-out curve for cinematic feel
 			var eased: float = 1.0 - pow(1.0 - t, 2.2)
 			var sc: float = lerpf(_cam_start_scale, _cam_end_scale, eased)
 			active_rect.scale = Vector2(sc, sc)
 			active_rect.position = _cam_start_offset.lerp(_cam_end_offset, eased)
 
+	# Auto-paced chronicle timeline (timed subtitles + L-Cut ambience + auto advance)
+	if _phase == 1 and _auto_paced:
+		_beat_elapsed += delta
+		if not _beat_timed_lines.is_empty():
+			var next_idx: int = _beat_line_idx + 1
+			if next_idx < _beat_timed_lines.size():
+				var entry: Dictionary = _beat_timed_lines[next_idx]
+				if _beat_elapsed >= float(entry.get("t", 0.0)):
+					_beat_line_idx = next_idx
+					_show_cinema_sub_phrase(str(entry.get("text", "")))
+		if not _beat_lcut_triggered and _beat_lcut_track != "" and _beat_duration > 0.0:
+			if _beat_elapsed >= maxf(0.2, _beat_duration - _beat_lcut_lead):
+				_beat_lcut_triggered = true
+				lcut_ambience_requested.emit(_beat_lcut_track, _beat_lcut_lead)
+				if BgmManager != null:
+					BgmManager.start_ambience(_beat_lcut_track, _beat_lcut_lead)
+		if _beat_duration > 0.0 and _beat_elapsed >= _beat_duration:
+			if not _beat_video_driven or not _cg_video_active or not _cg_video.is_playing():
+				_advance_chronicle_beat()
+				return
+
+	# Legacy / Dialogue typewriter
 	if _typing:
 		var is_chron: bool = (_phase == 1 or _phase == 3)
 		var speed: float = 28.0 if is_chron else 42.0
@@ -635,17 +1082,20 @@ func _process(delta: float) -> void:
 			target_lbl.visible_characters = int(_visible_chars)
 
 func _input(event: InputEvent) -> void:
-	if _phase == 0:
+	if _phase == 0 or _phase == 4:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		if _phase == 1 and _auto_paced:
+			# Handled via hold-to-skip in _process so single Esc tap never skips accidentally
+			return
 		_finish_all()
 		return
+
 	var click_advance: bool = false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			# Let the Skip button handle its own click
 			if _chronicle_root.visible and _btn_skip.visible and _btn_skip.get_global_rect().has_point(mb.position):
 				return
 			click_advance = true
@@ -653,6 +1103,22 @@ func _input(event: InputEvent) -> void:
 	if not advance:
 		return
 	get_viewport().set_input_as_handled()
+
+	# In auto-paced cinema mode, clicking gently fast-forwards to the next subtitle or beat
+	if _phase == 1 and _auto_paced:
+		if not _beat_timed_lines.is_empty() and _beat_line_idx + 1 < _beat_timed_lines.size():
+			_beat_line_idx += 1
+			var entry: Dictionary = _beat_timed_lines[_beat_line_idx]
+			_beat_elapsed = maxf(_beat_elapsed, float(entry.get("t", 0.0)))
+			_show_cinema_sub_phrase(str(entry.get("text", "")))
+		else:
+			if not _beat_lcut_triggered and _beat_lcut_track != "":
+				_beat_lcut_triggered = true
+				lcut_ambience_requested.emit(_beat_lcut_track, 1.4)
+				if BgmManager != null:
+					BgmManager.start_ambience(_beat_lcut_track, 1.4)
+			_advance_chronicle_beat()
+		return
 
 	var is_chron: bool = (_phase == 1 or _phase == 3)
 	if _typing:
@@ -667,10 +1133,8 @@ func _input(event: InputEvent) -> void:
 	if _phase == 1:
 		if _index < _chronicle_lines.size():
 			_show_chronicle_line()
-		elif not _dialogue_lines.is_empty():
-			_begin_dialogue_phase()
 		else:
-			_finish_all()
+			_on_chronicle_phase_complete()
 	elif _phase == 2:
 		if _index < _dialogue_lines.size():
 			_show_dialogue_line()
@@ -699,10 +1163,13 @@ func _begin_epilogue_chronicle() -> void:
 	tw.tween_property(_chronicle_root, "modulate:a", 1.0, 0.6)
 
 func _finish_all() -> void:
+	_stop_chronicle_video()
 	_phase = 0
 	_shake_intensity = 0.0
 	_cg_stage.position = Vector2.ZERO
 	_dialogue_root.position = Vector2.ZERO
+	if BgmManager != null:
+		BgmManager.duck_bgm(0.0, 0.8)
 	var tw := create_tween()
 	if _chronicle_root.visible:
 		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.45)

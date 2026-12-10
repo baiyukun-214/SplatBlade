@@ -21,12 +21,13 @@ func _ready() -> void:
 	_init_shared_materials()
 	_hide_legacy_graybox_nodes()
 	_upgrade_base_bridge_materials()
+	_upgrade_ambient_stardust()
 	_build_bridge_architecture()
 	_build_west_highland_watchtower()
 	_build_east_terraced_cliffs_and_dock()
 	_build_lush_nature_layers()
 	_build_bridge_lamps_and_campfires()
-	_build_distant_morningstar_citadel()
+	_build_twilight_vista_and_mist()
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -77,12 +78,7 @@ func _hide_legacy_graybox_nodes() -> void:
 	for n: String in hide_names:
 		var node: Node3D = get_node_or_null(n) as Node3D
 		if node != null:
-			if n == "DistantCapital":
-				for child: Node in node.get_children():
-					if child.name != "AstralRelicArc" and child is Node3D:
-						(child as Node3D).visible = false
-			else:
-				node.visible = false
+			node.visible = false
 
 func _upgrade_base_bridge_materials() -> void:
 	# 1. Keep vertical bridge sides textured with triplanar weathered stone (prevents vertical stripe stretching!)
@@ -170,8 +166,8 @@ func _apply_weathered_town_style(node: Node, rel_path: String, is_distant: bool)
 						dup.albedo_color = Color(0.24, 0.25, 0.32, 1.0)
 						dup.roughness = 0.94
 					elif rel_path.begins_with("nature/Rock_"):
-						dup.albedo_color = Color(0.24, 0.25, 0.30, 1.0)
-						dup.roughness = 0.94
+						mi.set_surface_override_material(i, _mat_stone_weathered)
+						continue
 					elif rel_path.begins_with("nature/"):
 						var c: Color = dup.albedo_color
 						var lum: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
@@ -243,9 +239,7 @@ func _build_west_highland_watchtower() -> void:
 	_spawn_glb("medieval/wall-pane-wood-window.glb", Vector3(-16.0, 1.85, 3.8), 90.0, Vector3(2.6, 2.2, 2.6), root)
 	_spawn_glb("medieval/roof-high-side.glb", Vector3(-16.5, 4.0, 2.6), 90.0, Vector3(3.2, 2.4, 3.6), root)
 
-	# Extended ruined frontier walls & rock ridge closing left horizon
-	for wz: float in [-11.5, -13.8, -16.0]:
-		_spawn_glb("medieval/wall-fortified.glb", Vector3(-16.2, 1.85, wz), 90.0, Vector3(2.2, 2.0, 2.2), root)
+	# Grounded wooden railing along south terrace edge (removed floating north walls over open water)
 	_spawn_glb("medieval/fence-wood.glb", Vector3(-14.6, 1.85, 6.2), 18.0, Vector3(1.4, 1.2, 1.4), root)
 
 	# Soft warm beacon lantern on watchtower parapet
@@ -266,31 +260,15 @@ func _build_east_terraced_cliffs_and_dock() -> void:
 	_spawn_glb("medieval/dock-corner.glb", Vector3(8.6, -1.85, 4.6), 0.0, Vector3(2.2, 1.8, 2.2), root)
 	_spawn_glb("medieval/barrels.glb", Vector3(10.2, -1.55, 4.5), 15.0, Vector3(1.35, 1.35, 1.35), root)
 
-	# Muted weathered cliff rocks forming organic riverbanks (completely replaces hard green Bank boxes!)
+	# Muted weathered cliff rocks anchoring immediate west & east bridge abutments
+	# (Distant low-poly scaled horizon rock blobs & mid-river fin boulder removed in favor of HD-2D twilight vista)
 	var cliff_rocks: Array = [
-		["nature/Rock_1.glb", Vector3(-13.2, -1.3, 4.4), 15.0, Vector3(3.6, 2.8, 3.4)],
-		["nature/Rock_2.glb", Vector3(-11.8, -1.5, -4.8), 75.0, Vector3(3.8, 3.0, 3.5)],
-		["nature/Rock_3.glb", Vector3(-15.5, -0.5, -6.5), 140.0, Vector3(4.8, 3.8, 4.4)],
-		["nature/Rock_4.glb", Vector3(-18.8, -0.8, -10.8), 42.0, Vector3(5.8, 4.2, 5.4)],
-		["nature/Rock_2.glb", Vector3(-17.5, -0.6, 4.8), -25.0, Vector3(5.4, 3.6, 5.6)],
-		["nature/Rock_5.glb", Vector3(-24.5, -0.9, -4.0), 18.0, Vector3(7.2, 4.8, 7.6)],
-		["nature/Rock_1.glb", Vector3(-25.5, -1.2, -15.5), 95.0, Vector3(7.8, 4.5, 6.8)],
-		["nature/Rock_4.glb", Vector3(12.6, -1.2, -4.6), -35.0, Vector3(3.9, 3.1, 3.6)],
-		["nature/Rock_5.glb", Vector3(14.8, -0.4, -6.8), 25.0, Vector3(4.9, 3.9, 4.6)],
-		["nature/Rock_1.glb", Vector3(13.8, -1.1, 5.0), 110.0, Vector3(4.0, 3.0, 3.8)],
-		["nature/Rock_3.glb", Vector3(17.2, 0.2, -2.5), 45.0, Vector3(5.2, 4.1, 4.8)],
-		["nature/Rock_2.glb", Vector3(18.6, 0.8, 2.6), -20.0, Vector3(5.0, 3.8, 4.8)],
-		["nature/Rock_1.glb", Vector3(24.8, -0.8, -11.5), -45.0, Vector3(7.4, 4.8, 7.0)],
-		["nature/Rock_3.glb", Vector3(26.5, -0.9, 3.5), 30.0, Vector3(7.0, 4.6, 7.2)],
-		# Distant mountain ridge silhouettes enclosing the far horizon behind the river
-		["nature/Rock_2.glb", Vector3(-38.0, -2.2, -38.0), 35.0, Vector3(12.5, 6.8, 8.5)],
-		["nature/Rock_4.glb", Vector3(-16.0, -2.6, -50.0), 25.0, Vector3(14.0, 5.8, 8.0)],
-		["nature/Rock_5.glb", Vector3(2.0, -2.8, -54.0), -18.0, Vector3(16.0, 5.2, 7.5)],
-		["nature/Rock_3.glb", Vector3(22.0, -2.6, -50.0), -42.0, Vector3(14.5, 6.0, 8.2)],
-		["nature/Rock_1.glb", Vector3(40.0, -2.2, -38.0), -50.0, Vector3(12.5, 7.0, 8.5)],
-		# Mid-river emerging boulders for water depth
-		["nature/Rock_4.glb", Vector3(-1.5, -2.35, -7.2), 50.0, Vector3(2.2, 1.5, 2.0)],
-		["nature/Rock_5.glb", Vector3(3.2, -2.4, 6.4), -60.0, Vector3(1.9, 1.3, 1.8)],
+		["nature/Rock_1.glb", Vector3(-13.2, -1.5, 4.4), 15.0, Vector3(3.2, 2.2, 3.0)],
+		["nature/Rock_2.glb", Vector3(-12.8, -1.8, -4.8), 75.0, Vector3(3.0, 2.0, 2.8)],
+		["nature/Rock_3.glb", Vector3(-16.2, -1.0, -6.2), 140.0, Vector3(3.6, 2.4, 3.4)],
+		["nature/Rock_2.glb", Vector3(-17.5, -0.8, 4.8), -25.0, Vector3(4.2, 2.6, 4.4)],
+		["nature/Rock_1.glb", Vector3(14.2, -1.4, 5.2), 110.0, Vector3(3.2, 2.2, 3.0)],
+		["nature/Rock_2.glb", Vector3(19.2, -0.6, 3.6), -20.0, Vector3(3.8, 2.4, 3.8)],
 	]
 	for item: Array in cliff_rocks:
 		_spawn_glb(str(item[0]), item[1] as Vector3, float(item[2]), item[3] as Vector3, root)
@@ -306,17 +284,13 @@ func _build_lush_nature_layers() -> void:
 
 	# Desaturated muted highland conifers & autumn trees framing outer banks (never blocking bridge sightline)
 	var trees: Array = [
-		["nature/PineTree_1.glb", Vector3(-13.8, 0.2, -6.5), 10.0, Vector3(1.5, 1.6, 1.5)],
-		["nature/PineTree_2.glb", Vector3(-18.2, 1.8, -5.8), 45.0, Vector3(1.55, 1.75, 1.55)],
-		["nature/PineTree_3.glb", Vector3(-19.5, 1.8, 0.4), 110.0, Vector3(1.65, 1.85, 1.65)],
-		["nature/PineTree_4.glb", Vector3(-22.8, 0.2, -10.5), 25.0, Vector3(1.85, 2.1, 1.85)],
-		["nature/MapleTree_1.glb", Vector3(-15.2, 0.4, 5.8), -30.0, Vector3(1.35, 1.45, 1.35)],
-		["nature/MapleTree_2.glb", Vector3(13.6, 0.3, -5.4), 20.0, Vector3(1.4, 1.45, 1.4)],
-		["nature/PineTree_2.glb", Vector3(16.2, 1.5, -6.8), 80.0, Vector3(1.75, 1.95, 1.75)],
-		["nature/PineTree_4.glb", Vector3(19.0, 2.4, -2.5), 150.0, Vector3(1.9, 2.1, 1.9)],
-		["nature/PineTree_1.glb", Vector3(23.2, 0.4, -9.8), -40.0, Vector3(1.85, 2.1, 1.85)],
-		["nature/MapleTree_4.glb", Vector3(16.8, 1.4, 4.4), -45.0, Vector3(1.35, 1.4, 1.35)],
-		["nature/PineTree_3.glb", Vector3(13.8, 0.2, 6.2), 65.0, Vector3(1.4, 1.55, 1.4)],
+		["nature/PineTree_1.glb", Vector3(-14.8, 0.2, -6.5), 10.0, Vector3(1.45, 1.55, 1.45)],
+		["nature/PineTree_2.glb", Vector3(-18.6, 1.6, -5.8), 45.0, Vector3(1.5, 1.7, 1.5)],
+		["nature/PineTree_3.glb", Vector3(-19.5, 1.6, 0.4), 110.0, Vector3(1.6, 1.8, 1.6)],
+		["nature/MapleTree_1.glb", Vector3(-15.4, 0.3, 5.8), -30.0, Vector3(1.3, 1.4, 1.3)],
+		["nature/PineTree_2.glb", Vector3(19.8, 0.4, -5.2), 80.0, Vector3(1.55, 1.75, 1.55)],
+		["nature/MapleTree_4.glb", Vector3(17.8, 0.6, 4.8), -45.0, Vector3(1.3, 1.35, 1.3)],
+		["nature/PineTree_3.glb", Vector3(14.5, 0.1, 6.4), 65.0, Vector3(1.35, 1.45, 1.35)],
 	]
 	for item: Array in trees:
 		_spawn_glb(str(item[0]), item[1] as Vector3, float(item[2]), item[3] as Vector3, root)
@@ -494,19 +468,112 @@ func _add_stone_campfire(pos: Vector3, parent: Node3D) -> void:
 	pt.draw_pass_1 = qm
 	cf.add_child(pt)
 
-func _build_distant_morningstar_citadel() -> void:
+func _upgrade_ambient_stardust() -> void:
+	# Replace raw untextured yellow squares on StardustParticles with soft radial glowing motes
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var stardust: GPUParticles3D = parent_node.get_node_or_null("StardustParticles") as GPUParticles3D
+	if stardust == null:
+		return
+	var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var dx: float = (float(x) + 0.5 - 32.0) / 32.0
+			var dy: float = (float(y) + 0.5 - 32.0) / 32.0
+			var r2: float = dx * dx + dy * dy
+			var core: float = exp(-r2 * 14.0)
+			var halo: float = exp(-r2 * 4.2) * 0.55
+			var star: float = (exp(-absf(dx) * 18.0) * exp(-absf(dy) * 3.8) + exp(-absf(dy) * 18.0) * exp(-absf(dx) * 3.8)) * 0.35
+			var alpha: float = clampf(core + halo + star, 0.0, 1.0) * smoothstep(1.0, 0.72, sqrt(r2))
+			img.set_pixel(x, y, Color(1.0, 0.94, 0.72, alpha))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2(0.18, 0.18)
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	smat.albedo_texture = tex
+	smat.albedo_color = Color(1.0, 0.88, 0.58, 0.62)
+	smat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	qm.material = smat
+	stardust.draw_pass_1 = qm
+	stardust.amount = 48
+
+func _build_twilight_vista_and_mist() -> void:
 	var root: Node3D = Node3D.new()
-	root.name = "ModularDistantCapital"
-	root.position = Vector3(14.0, -1.5, -48.0)
+	root.name = "TwilightVistaBackdrop"
 	add_child(root)
 
-	_spawn_glb("medieval/tower-base.glb", Vector3(0.0, 0.0, 0.0), 0.0, Vector3(6.0, 5.5, 6.0), root, true)
-	_spawn_glb("medieval/tower.glb", Vector3(0.0, 5.2, 0.0), 0.0, Vector3(5.6, 5.5, 5.6), root, true)
-	_spawn_glb("medieval/tower-top.glb", Vector3(0.0, 10.4, 0.0), 0.0, Vector3(5.6, 5.2, 5.6), root, true)
+	# 1. Curved HD-2D panoramic cyclorama behind the gorge river (replaces scaled low-poly rocks & blocky towers)
+	if ResourceLoader.exists("res://shaders/hd2d_bridge_backdrop.gdshader"):
+		var bmat: ShaderMaterial = ShaderMaterial.new()
+		bmat.shader = load("res://shaders/hd2d_bridge_backdrop.gdshader") as Shader
+		var vista_path: String = "res://assets/textures/bg_bridge_twilight_vista.png"
+		if ResourceLoader.exists(vista_path):
+			bmat.set_shader_parameter("use_vista_tex", true)
+			bmat.set_shader_parameter("vista_tex", load(vista_path) as Texture2D)
+		else:
+			bmat.set_shader_parameter("use_vista_tex", false)
 
-	_spawn_glb("medieval/tower.glb", Vector3(-7.2, 0.0, 1.5), 0.0, Vector3(4.2, 6.5, 4.2), root, true)
-	_spawn_glb("medieval/tower-top.glb", Vector3(-7.2, 6.2, 1.5), 0.0, Vector3(4.2, 4.2, 4.2), root, true)
-	_spawn_glb("medieval/tower.glb", Vector3(7.4, 0.0, -1.0), 0.0, Vector3(4.4, 7.2, 4.4), root, true)
-	_spawn_glb("medieval/tower-top.glb", Vector3(7.4, 6.8, -1.0), 0.0, Vector3(4.4, 4.4, 4.4), root, true)
-	_spawn_glb("medieval/wall-fortified.glb", Vector3(-3.6, 0.0, 1.2), 0.0, Vector3(5.0, 4.8, 3.0), root, true)
-	_spawn_glb("medieval/wall-fortified.glb", Vector3(3.6, 0.0, 0.5), 0.0, Vector3(5.0, 4.8, 3.0), root, true)
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segs: int = 40
+		var radius: float = 60.0
+		var arc_rad: float = deg_to_rad(132.0)
+		var y_bottom: float = -3.4
+		var y_top: float = 28.5
+		var center_z: float = 6.0
+		for i: int in range(segs):
+			var u0: float = float(i) / float(segs)
+			var u1: float = float(i + 1) / float(segs)
+			var a0: float = -arc_rad * 0.5 + u0 * arc_rad
+			var a1: float = -arc_rad * 0.5 + u1 * arc_rad
+			var x0: float = sin(a0) * radius
+			var z0: float = center_z - cos(a0) * radius
+			var x1: float = sin(a1) * radius
+			var z1: float = center_z - cos(a1) * radius
+			var v00 := Vector3(x0, y_bottom, z0)
+			var v10 := Vector3(x1, y_bottom, z1)
+			var v01 := Vector3(x0, y_top, z0)
+			var v11 := Vector3(x1, y_top, z1)
+			st.set_uv(Vector2(u0, 1.0)); st.add_vertex(v00)
+			st.set_uv(Vector2(u1, 1.0)); st.add_vertex(v10)
+			st.set_uv(Vector2(u1, 0.0)); st.add_vertex(v11)
+			st.set_uv(Vector2(u0, 1.0)); st.add_vertex(v00)
+			st.set_uv(Vector2(u1, 0.0)); st.add_vertex(v11)
+			st.set_uv(Vector2(u0, 0.0)); st.add_vertex(v01)
+		var vista_mi: MeshInstance3D = MeshInstance3D.new()
+		vista_mi.name = "TwilightCyclorama"
+		vista_mi.mesh = st.commit()
+		vista_mi.material_override = bmat
+		vista_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(vista_mi)
+
+	# 2. Layered drifting twilight river mist ribbons veiling the water-to-mountain horizon seam
+	if ResourceLoader.exists("res://shaders/hd2d_river_mist.gdshader"):
+		var mist_shader: Shader = load("res://shaders/hd2d_river_mist.gdshader") as Shader
+		var mist_layers: Array = [
+			[Vector3(0.0, -1.6, -18.0), Vector2(64.0, 6.5), 0.22, 0.020, 3.2],
+			[Vector3(4.0, -1.2, -33.0), Vector2(88.0, 9.5), 0.34, -0.015, 2.6],
+			[Vector3(0.0, -0.6, -47.0), Vector2(112.0, 13.5), 0.48, 0.011, 2.1],
+		]
+		for idx: int in range(mist_layers.size()):
+			var cfg: Array = mist_layers[idx]
+			var mmat: ShaderMaterial = ShaderMaterial.new()
+			mmat.shader = mist_shader
+			mmat.set_shader_parameter("opacity", float(cfg[2]))
+			mmat.set_shader_parameter("drift_speed", float(cfg[3]))
+			mmat.set_shader_parameter("noise_scale", float(cfg[4]))
+			var mmi: MeshInstance3D = MeshInstance3D.new()
+			mmi.name = "RiverMistLayer_%d" % idx
+			var qm: QuadMesh = QuadMesh.new()
+			qm.size = cfg[1] as Vector2
+			qm.material = mmat
+			mmi.mesh = qm
+			mmi.position = cfg[0] as Vector3
+			mmi.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mmi)

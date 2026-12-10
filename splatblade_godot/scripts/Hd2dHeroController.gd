@@ -18,16 +18,19 @@ var in_tactics := false
 var _time := 0.0
 var _walk_phase := 0.0
 var _velocity := Vector3.ZERO
-var _facing_dir := Vector3(1.0, 0.0, 0.0) # World-space facing direction for 4-dir camera-relative switching
+var _facing_dir := Vector3(-1.0, 0.0, 0.0) # World-space facing direction (default west along prologue bridge)
 var _trail: Array[Vector3] = []
 var _volume_shader: Shader
 
 var _ash_idle_tex: Texture2D
+var _ash_idle_frames := 1
 var _ash_4dir_tex: Texture2D # 4 frames: 0=Front, 1=Back, 2=RightSide, 3=3/4Front
 var _ash_walk_tex: Texture2D
+var _ash_run_tex: Texture2D
 var _ash_mat: ShaderMaterial
 var _ash_walk_frames := 6
-var _ash_mode := "" # "idle", "4dir", "walk"
+var _ash_run_frames := 6
+var _ash_mode := "" # "idle", "4dir", "walk", "run"
 var _terrain_mode := "" # "wilderness" | "town" | "frostlake" | ""
 
 var _followers: Array[Dictionary] = []
@@ -36,16 +39,22 @@ var _party_lantern_light: OmniLight3D
 func _ready() -> void:
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 
-	_ash_idle_tex = _load_tex("res://assets/sprites/hero_ash.png")
+	var raw_base: Texture2D = _load_tex("res://assets/sprites/hero_ash.png")
+	var raw_idle_anim: Texture2D = _load_tex("res://assets/sprites/hero_ash_combat_idle.png")
+	_ash_idle_tex = raw_idle_anim if (raw_idle_anim != null and raw_base != null and raw_idle_anim.get_height() == raw_base.get_height()) else raw_base
+	_ash_idle_frames = _detect_frame_count(_ash_idle_tex)
 	var raw_4dir: Texture2D = _load_tex("res://assets/sprites/hero_ash_4dir.png")
 	var raw_walk: Texture2D = _load_tex("res://assets/sprites/hero_ash_walk.png")
-	# Use directional / walk sheets ONLY when their frame height strictly matches idle_tex (prevents falling back to legacy 128px chibi sheets)
+	var raw_run: Texture2D = _load_tex("res://assets/sprites/hero_ash_run.png")
+	# Use directional / walk / run sheets ONLY when their frame height strictly matches idle_tex
 	_ash_4dir_tex = raw_4dir if (raw_4dir != null and _ash_idle_tex != null and raw_4dir.get_height() == _ash_idle_tex.get_height()) else null
 	_ash_walk_tex = raw_walk if (raw_walk != null and _ash_idle_tex != null and raw_walk.get_height() == _ash_idle_tex.get_height()) else null
+	_ash_run_tex = raw_run if (raw_run != null and _ash_idle_tex != null and raw_run.get_height() == _ash_idle_tex.get_height()) else null
 	_ash_walk_frames = _detect_frame_count(_ash_walk_tex)
+	_ash_run_frames = _detect_frame_count(_ash_run_tex)
 
 	var init_tex: Texture2D = _ash_4dir_tex if _ash_4dir_tex != null else _ash_idle_tex
-	var init_frames: int = 4 if _ash_4dir_tex != null else 1
+	var init_frames: int = 4 if _ash_4dir_tex != null else _ash_idle_frames
 	_ash_mat = _attach_volume_material(sprite, init_tex, init_frames)
 	_apply_ash_idle_or_4dir()
 
@@ -101,20 +110,30 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	node.global_position.y = _sample_ground_y(node.global_position)
 	var sp := node.get_node_or_null("Sprite3D") as Sprite3D
 	var sh := node.get_node_or_null("ContactShadow") as MeshInstance3D
-	var idle_tex := _load_tex(idle_path)
+	var base_idle := _load_tex(idle_path)
+	var anim_idle := _load_tex(idle_path.replace(".png", "_combat_idle.png"))
+	var idle_tex: Texture2D = anim_idle if (anim_idle != null and base_idle != null and anim_idle.get_height() == base_idle.get_height()) else base_idle
+	var idle_frames: int = _detect_frame_count(idle_tex)
 	var raw_walk_tex := _load_tex(walk_path)
+	var raw_run_tex := _load_tex(walk_path.replace("_walk.png", "_run.png"))
 	var walk_tex: Texture2D = raw_walk_tex if (raw_walk_tex != null and idle_tex != null and raw_walk_tex.get_height() == idle_tex.get_height()) else null
-	var mat := _attach_volume_material(sp, idle_tex, 1)
-	_set_sprite_state(sp, mat, idle_tex, 1)
+	var run_tex: Texture2D = raw_run_tex if (raw_run_tex != null and idle_tex != null and raw_run_tex.get_height() == idle_tex.get_height()) else null
+	var mat := _attach_volume_material(sp, idle_tex, idle_frames)
+	_set_sprite_state(sp, mat, idle_tex, idle_frames)
+	if sp != null:
+		sp.flip_h = (_facing_dir.x < 0.0)
 	_followers.append({
 		"node": node,
 		"sprite": sp,
 		"shadow": sh,
 		"mat": mat,
 		"idle_tex": idle_tex,
+		"idle_frames": idle_frames,
 		"walk_tex": walk_tex,
 		"walk_frames": _detect_frame_count(walk_tex),
-		"using_walk": false,
+		"run_tex": run_tex,
+		"run_frames": _detect_frame_count(run_tex),
+		"mode": "idle",
 		"phase": float(trail_idx) * 0.35,
 		"trail_idx": trail_idx,
 	})
@@ -166,7 +185,20 @@ func _apply_ash_idle_or_4dir() -> void:
 	else:
 		if _ash_mode != "idle":
 			_ash_mode = "idle"
-			_set_sprite_state(sprite, _ash_mat, _ash_idle_tex, 1)
+			_set_sprite_state(sprite, _ash_mat, _ash_idle_tex, _ash_idle_frames)
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var cam_right: Vector3 = cam.global_transform.basis.x
+			cam_right.y = 0.0
+			if cam_right.length_squared() > 0.001:
+				sprite.flip_h = (_facing_dir.dot(cam_right.normalized()) < 0.0)
+		else:
+			sprite.flip_h = (_facing_dir.x < 0.0)
+		if _ash_idle_frames > 1:
+			var idle_idx: int = int(floor(_time * 5.2)) % _ash_idle_frames
+			sprite.frame = idle_idx
+			if _ash_mat != null:
+				_ash_mat.set_shader_parameter("current_frame", float(idle_idx))
 
 func _update_camera_relative_4dir() -> void:
 	if _ash_4dir_tex == null:
@@ -276,23 +308,28 @@ func _process(delta: float) -> void:
 		var r_dot: float = _facing_dir.dot(cam_right)
 		var speed_ratio: float = clampf(speed / max_speed, 0.25, 1.0)
 
-		# Use 4-dir Front/Back sprite when walking straight toward/away from camera, else 6-frame side walk!
+		# Use 4-dir Front/Back sprite when walking straight toward/away from camera, else 6-frame walk / sprint run!
+		var use_run: bool = sprinting and _ash_run_tex != null
 		if _ash_4dir_tex != null and absf(f_dot) > 0.72:
 			_apply_ash_idle_or_4dir()
 			sprite.position.y = 0.72 + absf(sin(_time * 12.0)) * 0.065 * speed_ratio
-		elif _ash_walk_tex != null:
-			if _ash_mode != "walk":
-				_ash_mode = "walk"
-				_set_sprite_state(sprite, _ash_mat, _ash_walk_tex, _ash_walk_frames)
+		elif use_run or _ash_walk_tex != null:
+			var target_mode: String = "run" if use_run else "walk"
+			var active_tex: Texture2D = _ash_run_tex if use_run else _ash_walk_tex
+			var active_frames: int = _ash_run_frames if use_run else _ash_walk_frames
+			if _ash_mode != target_mode:
+				_ash_mode = target_mode
+				_set_sprite_state(sprite, _ash_mat, active_tex, active_frames)
 			sprite.flip_h = (r_dot < 0.0)
-			var target_fps: float = (10.5 if _ash_walk_frames >= 6 else 8.2) * speed_ratio
+			var base_fps: float = 13.5 if use_run else (10.5 if active_frames >= 6 else 8.2)
+			var target_fps: float = base_fps * clampf(speed / max_speed, 0.35, 1.35)
 			_walk_phase += delta * target_fps
-			var frame_idx: int = int(floor(_walk_phase)) % _ash_walk_frames
+			var frame_idx: int = int(floor(_walk_phase)) % active_frames
 			sprite.frame = frame_idx
 			if _ash_mat != null:
 				_ash_mat.set_shader_parameter("current_frame", float(frame_idx))
-			var stride_wave: float = sin(_walk_phase * PI * 2.0 / float(_ash_walk_frames) * 2.0)
-			sprite.position.y = 0.72 + maxf(0.0, stride_wave) * 0.045 * speed_ratio
+			var stride_wave: float = sin(_walk_phase * PI * 2.0 / float(active_frames) * 2.0)
+			sprite.position.y = 0.72 + maxf(0.0, stride_wave) * (0.055 if use_run else 0.045) * speed_ratio
 			sprite.scale = Vector3(1.0 - stride_wave * 0.025 * speed_ratio, 1.0 + stride_wave * 0.03 * speed_ratio, 1.0)
 			if ash_shadow != null:
 				var s: float = 1.0 - maxf(0.0, stride_wave) * 0.12 * speed_ratio
@@ -356,29 +393,41 @@ func _update_followers(delta: float) -> void:
 
 		var walk_tex: Texture2D = f["walk_tex"]
 		var walk_frames: int = f["walk_frames"]
+		var run_tex: Texture2D = f["run_tex"]
+		var run_frames: int = f["run_frames"]
+		var idle_frames: int = f["idle_frames"]
 		if move_speed > 0.22:
-			var speed_ratio: float = clampf(move_speed / max_speed, 0.3, 1.0)
-			if walk_tex != null:
-				if not bool(f["using_walk"]):
-					f["using_walk"] = true
-					_set_sprite_state(sp, mat, walk_tex, walk_frames)
-				var fps: float = (10.2 if walk_frames >= 6 else 8.0) * speed_ratio
-				f["phase"] = float(f["phase"]) + delta * fps
-				var frame_idx: int = int(floor(float(f["phase"]))) % walk_frames
+			var speed_ratio: float = clampf(move_speed / max_speed, 0.3, 1.35)
+			var use_run: bool = (move_speed > max_speed * 1.12) and (run_tex != null)
+			var active_tex: Texture2D = run_tex if use_run else walk_tex
+			var active_frames: int = run_frames if use_run else walk_frames
+			var target_mode: String = "run" if use_run else "walk"
+			if active_tex != null:
+				if String(f["mode"]) != target_mode:
+					f["mode"] = target_mode
+					_set_sprite_state(sp, mat, active_tex, active_frames)
+				var base_fps: float = 13.0 if use_run else (10.2 if active_frames >= 6 else 8.0)
+				f["phase"] = float(f["phase"]) + delta * base_fps * clampf(speed_ratio, 0.35, 1.25)
+				var frame_idx: int = int(floor(float(f["phase"]))) % active_frames
 				sp.frame = frame_idx
 				if mat != null:
 					mat.set_shader_parameter("current_frame", float(frame_idx))
-				var wave: float = sin(float(f["phase"]) * PI * 2.0 / float(walk_frames) * 2.0)
-				sp.position.y = 0.70 + maxf(0.0, wave) * 0.04 * speed_ratio
+				var wave: float = sin(float(f["phase"]) * PI * 2.0 / float(active_frames) * 2.0)
+				sp.position.y = 0.70 + maxf(0.0, wave) * (0.05 if use_run else 0.04) * minf(speed_ratio, 1.0)
 				if sh != null:
-					var sc: float = 1.0 - maxf(0.0, wave) * 0.10 * speed_ratio
+					var sc: float = 1.0 - maxf(0.0, wave) * 0.10 * minf(speed_ratio, 1.0)
 					sh.scale = Vector3(sc, 1.0, sc)
 			else:
 				sp.position.y = 0.70 + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
 		else:
-			if bool(f["using_walk"]):
-				f["using_walk"] = false
-				_set_sprite_state(sp, mat, f["idle_tex"], 1)
+			if String(f["mode"]) != "idle":
+				f["mode"] = "idle"
+				_set_sprite_state(sp, mat, f["idle_tex"], idle_frames)
+			if idle_frames > 1:
+				var idle_idx: int = int(floor((_time + float(trail_idx) * 0.17) * 5.2)) % idle_frames
+				sp.frame = idle_idx
+				if mat != null:
+					mat.set_shader_parameter("current_frame", float(idle_idx))
 			sp.position.y = lerpf(sp.position.y, 0.70 + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))
 			if sh != null:
 				sh.scale = sh.scale.lerp(Vector3.ONE, 1.0 - exp(-10.0 * delta))

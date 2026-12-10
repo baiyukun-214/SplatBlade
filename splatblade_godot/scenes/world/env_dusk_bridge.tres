@@ -1,13 +1,13 @@
 [gd_resource type="Environment" load_steps=3 format=3]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_dusk"]
-sky_top_color = Color(0.11, 0.16, 0.34, 1)
-sky_horizon_color = Color(0.95, 0.58, 0.30, 1)
-sky_curve = 0.13
-ground_bottom_color = Color(0.10, 0.12, 0.18, 1)
-ground_horizon_color = Color(0.46, 0.44, 0.52, 1)
-sun_angle_max = 18.0
-sun_curve = 0.08
+sky_top_color = Color(0.055, 0.075, 0.16, 1)
+sky_horizon_color = Color(0.22, 0.18, 0.30, 1)
+sky_curve = 0.18
+ground_bottom_color = Color(0.06, 0.07, 0.12, 1)
+ground_horizon_color = Color(0.16, 0.15, 0.24, 1)
+sun_angle_max = 14.0
+sun_curve = 0.10
 
 [sub_resource type="Sky" id="Sky_dusk"]
 sky_material = SubResource("ProceduralSkyMaterial_dusk")
@@ -16,9 +16,9 @@ sky_material = SubResource("ProceduralSkyMaterial_dusk")
 background_mode = 2
 sky = SubResource("Sky_dusk")
 ambient_light_source = 3
-ambient_light_color = Color(0.54, 0.62, 0.78, 1)
-ambient_light_sky_contribution = 0.28
-ambient_light_energy = 0.82
+ambient_light_color = Color(0.50, 0.58, 0.74, 1)
+ambient_light_sky_contribution = 0.24
+ambient_light_energy = 0.80
 tonemap_mode = 3
 tonemap_exposure = 1.06
 tonemap_white = 4.5
@@ -26,17 +26,17 @@ ssao_enabled = true
 ssao_radius = 1.2
 ssao_intensity = 1.4
 glow_enabled = true
-glow_intensity = 0.30
-glow_strength = 0.78
+glow_intensity = 0.32
+glow_strength = 0.80
 glow_bloom = 0.06
-glow_hdr_threshold = 1.30
+glow_hdr_threshold = 1.25
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.0042
-volumetric_fog_albedo = Color(0.76, 0.72, 0.80, 1)
-volumetric_fog_emission = Color(0.18, 0.14, 0.18, 1)
-volumetric_fog_emission_energy = 0.14
-volumetric_fog_anisotropy = 0.65
-volumetric_fog_length = 92.0
+volumetric_fog_density = 0.0036
+volumetric_fog_albedo = Color(0.52, 0.50, 0.64, 1)
+volumetric_fog_emission = Color(0.12, 0.10, 0.16, 1)
+volumetric_fog_emission_energy = 0.12
+volumetric_fog_anisotropy = 0.62
+volumetric_fog_length = 88.0
 adjustment_enabled = true
-adjustment_contrast = 1.05
-adjustment_saturation = 1.03
+adjustment_contrast = 1.06
+adjustment_saturation = 1.04

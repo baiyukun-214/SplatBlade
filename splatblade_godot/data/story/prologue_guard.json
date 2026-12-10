@@ -5,7 +5,7 @@
   "dialogue": [
     {
       "speaker": "濒死的守桥卫兵",
-      "portrait": "",
+      "portrait": "guard_wounded",
       "side": "left",
       "shake": 8.0,
       "sfx": "chime",
@@ -19,7 +19,7 @@
     },
     {
       "speaker": "濒死的守桥卫兵",
-      "portrait": "",
+      "portrait": "guard_wounded",
       "side": "left",
       "text": "是王庭……「猎星队」的紫徽密令……他们点名要那个提着星灯的女孩……说是「活体星钥」……快从河谷——"
     },

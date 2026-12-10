@@ -125,103 +125,103 @@ const ITEM_CATALOG: Dictionary = {
 const EQUIPMENT_CATALOG: Dictionary = {
 	"wpn_star_blade": {
 		"name": "碎星残剑", "slot": "weapon", "rarity": "rare",
-		"atk": 6, "hp": 0, "def": 0,
+		"atk": 6, "hp": 0, "def": 0, "spd": 2, "crit": 4,
 		"icon": "res://assets/icons/warden_emberblade.webp",
 		"desc": "艾什随身携带的古老星铁断剑，剑脊仍残留微弱的碎星辉光。",
 	},
 	"wpn_red_iron_blade": {
 		"name": "红铁大剑", "slot": "weapon", "rarity": "epic",
-		"atk": 11, "hp": 12, "def": 1,
+		"atk": 11, "hp": 12, "def": 1, "spd": 0, "crit": 6,
 		"icon": "res://assets/icons/rust_greatsword.webp",
 		"desc": "红铁镇大熔炉精炼的重型赤铁剑，势大力沉，斩击威力显著提升。",
 	},
 	"wpn_sky_staff": {
 		"name": "苍穹星杖", "slot": "weapon", "rarity": "rare",
-		"atk": 5, "hp": 6, "def": 0,
+		"atk": 5, "hp": 6, "def": 0, "spd": 2, "crit": 3,
 		"icon": "res://assets/icons/starlight_astrolabe.webp",
 		"desc": "镶嵌晨星晶体的元素法杖，能稳定引导雷霆与冰霜魔力。",
 	},
 	"wpn_thunder_staff": {
 		"name": "雷纹星杖", "slot": "weapon", "rarity": "epic",
-		"atk": 10, "hp": 10, "def": 1,
+		"atk": 10, "hp": 10, "def": 1, "spd": 3, "crit": 8,
 		"icon": "res://assets/icons/spell_chain_lightning.webp",
 		"desc": "以苍穹雷晶锻刻符文的高阶法杖，大幅强化远程术法威力。",
 	},
 	"wpn_ember_lantern": {
 		"name": "余烬星灯", "slot": "weapon", "rarity": "rare",
-		"atk": 4, "hp": 10, "def": 1,
+		"atk": 4, "hp": 10, "def": 1, "spd": 1, "crit": 2,
 		"icon": "res://assets/icons/relic_star_lantern_charm.webp",
 		"desc": "米娅的祈祷提灯，灯火温暖柔和，能驱散星蚀侵染。",
 	},
 	"wpn_baldo_hammer": {
 		"name": "红铁战锤", "slot": "weapon", "rarity": "rare",
-		"atk": 9, "hp": 16, "def": 2,
+		"atk": 9, "hp": 16, "def": 2, "spd": -1, "crit": 3,
 		"icon": "res://assets/icons/bram_warhammer.webp",
 		"desc": "老铁匠巴尔多亲手打造的锻造重锤，兼具破甲与护身之能。",
 	},
 	"wpn_frost_bow": {
 		"name": "霜林苍弓", "slot": "weapon", "rarity": "epic",
-		"atk": 10, "hp": 6, "def": 0,
+		"atk": 10, "hp": 6, "def": 0, "spd": 4, "crit": 10,
 		"icon": "res://assets/icons/skill_lyra_bolt.webp",
 		"desc": "霜冻之湖冷杉木制成的长弓，箭矢自带寒霜穿透之力。",
 	},
 	"arm_traveler_leather": {
 		"name": "旅团皮甲", "slot": "armor", "rarity": "common",
-		"atk": 0, "hp": 12, "def": 2,
+		"atk": 0, "hp": 12, "def": 2, "spd": 2, "crit": 0,
 		"icon": "res://assets/icons/status_shield.webp",
 		"desc": "轻便耐穿的边境远征皮甲，适合长途跋涉与近身格斗。",
 	},
 	"arm_red_iron_mail": {
 		"name": "红铁锁子甲", "slot": "armor", "rarity": "rare",
-		"atk": 1, "hp": 26, "def": 5,
+		"atk": 1, "hp": 26, "def": 5, "spd": 1, "crit": 0,
 		"icon": "res://assets/icons/armor_citadel_chainmail.webp",
 		"desc": "以红铁细环编织的轻型锁甲，防护出众且不碍闪避。",
 	},
 	"arm_starweave_robe": {
 		"name": "星纹法袍", "slot": "armor", "rarity": "rare",
-		"atk": 2, "hp": 16, "def": 4,
+		"atk": 2, "hp": 16, "def": 4, "spd": 2, "crit": 3,
 		"icon": "res://assets/icons/skill_sera_aegis.webp",
 		"desc": "织入银星丝线的术师长袍，可微幅增幅元素法术并抵御寒流。",
 	},
 	"arm_ember_cloak": {
 		"name": "余烬绒斗篷", "slot": "armor", "rarity": "common",
-		"atk": 0, "hp": 18, "def": 3,
+		"atk": 0, "hp": 18, "def": 3, "spd": 1, "crit": 0,
 		"icon": "res://assets/icons/skill_sera_sanctuary.webp",
 		"desc": "内衬暖绒的旅人斗篷，抵御边境暮风与矿道潮气。",
 	},
 	"arm_forge_plate": {
 		"name": "熔炉重铠", "slot": "armor", "rarity": "epic",
-		"atk": 0, "hp": 36, "def": 7,
+		"atk": 0, "hp": 36, "def": 7, "spd": -1, "crit": 0,
 		"icon": "res://assets/icons/skill_bram_shield.webp",
 		"desc": "厚重的赤铁锻钢护甲，是前排盾卫的坚实壁垒。",
 	},
 	"rel_border_charm": {
 		"name": "边境护符", "slot": "relic", "rarity": "common",
-		"atk": 2, "hp": 8, "def": 1,
+		"atk": 2, "hp": 8, "def": 1, "spd": 1, "crit": 2,
 		"icon": "res://assets/icons/relic_star_lantern_charm.webp",
 		"desc": "边境守望者代代相传的青铜护身符，带来稳健的攻防加成。",
 	},
 	"rel_morningstar_crest": {
 		"name": "晨星纹章", "slot": "relic", "rarity": "rare",
-		"atk": 3, "hp": 10, "def": 1,
+		"atk": 3, "hp": 10, "def": 1, "spd": 2, "crit": 5,
 		"icon": "res://assets/icons/relic_morningstar_seal.webp",
 		"desc": "星辉学院颁发的鎏金徽章，令术法与剑技更为凌厉。",
 	},
 	"rel_stardew_flask": {
 		"name": "星露吊坠", "slot": "relic", "rarity": "common",
-		"atk": 0, "hp": 16, "def": 2,
+		"atk": 0, "hp": 16, "def": 2, "spd": 1, "crit": 0,
 		"icon": "res://assets/icons/relic_stardew_vial.webp",
 		"desc": "封存着一滴纯净星露的水晶坠饰，显著提升佩带者生命上限。",
 	},
 	"rel_forge_mirror": {
 		"name": "熔炉护心镜", "slot": "relic", "rarity": "epic",
-		"atk": 3, "hp": 22, "def": 3,
+		"atk": 3, "hp": 22, "def": 3, "spd": 0, "crit": 4,
 		"icon": "res://assets/icons/starlight_oath_ring.webp",
 		"desc": "以高纯度星陨铁打磨的护心铜镜，兼具高额体力与攻击增幅。",
 	},
 	"rel_gale_feather": {
 		"name": "雪鸮羽坠", "slot": "relic", "rarity": "rare",
-		"atk": 4, "hp": 10, "def": 1,
+		"atk": 4, "hp": 10, "def": 1, "spd": 4, "crit": 6,
 		"icon": "res://assets/icons/skill_lyra_bolt.webp",
 		"desc": "霜林雪鸮的银羽吊坠，令每一次出手更加迅疾精准。",
 	},
@@ -692,6 +692,101 @@ func get_hero_def(id: String) -> int:
 	var h: Dictionary = party[id]
 	var lv: int = int(h["level"])
 	return int(h.get("base_def", 5)) + (lv - 1) * 2 + _get_equip_stat_sum(id, "def")
+
+func get_hero_spd(id: String) -> int:
+	if not party.has(id):
+		return 10
+	var base_map: Dictionary = {"ash": 13, "lyra": 12, "mia": 11, "baldo": 8, "luna": 16}
+	var lv: int = int(party[id]["level"])
+	return int(base_map.get(id, 10)) + (lv - 1) + _get_equip_stat_sum(id, "spd")
+
+func get_hero_crit(id: String) -> int:
+	if not party.has(id):
+		return 8
+	var base_map: Dictionary = {"ash": 12, "lyra": 10, "mia": 6, "baldo": 6, "luna": 16}
+	var lv: int = int(party[id]["level"])
+	return clampi(int(base_map.get(id, 8)) + (lv - 1) + _get_equip_stat_sum(id, "crit"), 0, 95)
+
+func get_hero_power(id: String) -> int:
+	if not party.has(id):
+		return 0
+	return get_hero_max_hp(id) + get_hero_atk(id) * 4 + get_hero_def(id) * 3 + get_hero_spd(id) * 2 + get_hero_crit(id)
+
+func preview_equip_delta(hero_id: String, equip_id: String) -> Dictionary:
+	var zero: Dictionary = {"hp": 0, "atk": 0, "def": 0, "spd": 0, "crit": 0, "power": 0}
+	if not party.has(hero_id) or not EQUIPMENT_CATALOG.has(equip_id):
+		return zero
+	var next_meta: Dictionary = EQUIPMENT_CATALOG[equip_id] as Dictionary
+	var slot: String = str(next_meta.get("slot", "weapon"))
+	var cur_id: String = get_hero_equipped_id(hero_id, slot)
+	if cur_id == equip_id:
+		return zero
+	var cur_meta: Dictionary = EQUIPMENT_CATALOG.get(cur_id, {}) as Dictionary
+	var d_hp: int = int(next_meta.get("hp", 0)) - int(cur_meta.get("hp", 0))
+	var d_atk: int = int(next_meta.get("atk", 0)) - int(cur_meta.get("atk", 0))
+	var d_def: int = int(next_meta.get("def", 0)) - int(cur_meta.get("def", 0))
+	var d_spd: int = int(next_meta.get("spd", 0)) - int(cur_meta.get("spd", 0))
+	var d_crit: int = int(next_meta.get("crit", 0)) - int(cur_meta.get("crit", 0))
+	var d_pow: int = d_hp + d_atk * 4 + d_def * 3 + d_spd * 2 + d_crit
+	return {"hp": d_hp, "atk": d_atk, "def": d_def, "spd": d_spd, "crit": d_crit, "power": d_pow}
+
+func auto_equip_best(hero_id: String) -> String:
+	if not party.has(hero_id):
+		return "无法自动配装"
+	var changed: int = 0
+	for slot: String in ["weapon", "armor", "relic"]:
+		var cur_id: String = get_hero_equipped_id(hero_id, slot)
+		var best_id: String = cur_id
+		var best_score: int = -9999
+		if cur_id != "" and EQUIPMENT_CATALOG.has(cur_id):
+			var cm: Dictionary = EQUIPMENT_CATALOG[cur_id] as Dictionary
+			best_score = int(cm.get("hp", 0)) + int(cm.get("atk", 0)) * 4 + int(cm.get("def", 0)) * 3 + int(cm.get("spd", 0)) * 2 + int(cm.get("crit", 0))
+		for eid: String in owned_equipment:
+			var m: Dictionary = EQUIPMENT_CATALOG.get(eid, {}) as Dictionary
+			if m.is_empty() or str(m.get("slot", "")) != slot:
+				continue
+			var owner: String = get_equipment_owner(eid)
+			if owner != "" and owner != hero_id:
+				continue
+			var sc: int = int(m.get("hp", 0)) + int(m.get("atk", 0)) * 4 + int(m.get("def", 0)) * 3 + int(m.get("spd", 0)) * 2 + int(m.get("crit", 0))
+			if sc > best_score:
+				best_score = sc
+				best_id = eid
+		if best_id != "" and best_id != cur_id:
+			equip_item(hero_id, best_id)
+			changed += 1
+	if changed == 0:
+		return "✓ " + str(party[hero_id]["name"]) + " 当前已是空闲军械库中的最优配装！"
+	return "★ 已为 " + str(party[hero_id]["name"]) + " 自动换装 " + str(changed) + " 件高阶装备！"
+
+func get_hero_skills(id: String) -> Array[Dictionary]:
+	match id:
+		"ash":
+			return [
+				{"name": "碎星斩", "cost": "2◆", "icon": "res://assets/icons/skill_ash_slash.webp", "desc": "近战高伤斩击并击退 1 格"},
+				{"name": "星陨断空斩", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_ash_meteor.webp", "desc": "跃空陨落重劈，主目标与周围溅射"},
+			]
+		"lyra":
+			return [
+				{"name": "苍雷术", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_bolt.webp", "desc": "4 格远程雷霆精准打击"},
+				{"name": "天穹极雷葬", "cost": "3◆ 奥义", "icon": "res://assets/icons/spell_chain_lightning.webp", "desc": "召唤星穹落雷轰击全体敌军"},
+			]
+		"mia":
+			return [
+				{"name": "星光愈合", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_heal.webp", "desc": "3 格内恢复单个友军大量生命"},
+				{"name": "星穹圣光降临", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_sera_sanctuary.webp", "desc": "全体友军回血 +45 并回复 +1 SP"},
+			]
+		"baldo":
+			return [
+				{"name": "裂地重锤", "cost": "2◆", "icon": "res://assets/icons/skill_bram_knock.webp", "desc": "重击敌阵并强力击退目标"},
+				{"name": "熔岩锻魂破", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_bram_quake.webp", "desc": "震裂地脉造成范围重创与护盾"},
+			]
+		"luna":
+			return [
+				{"name": "贯霜长箭", "cost": "2◆", "icon": "res://assets/icons/skill_kael_shot.webp", "desc": "超远距离寒霜穿透狙击"},
+				{"name": "苍风雪鸮星雨", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_kael_rain.webp", "desc": "覆盖敌阵的高暴击霜羽箭雨"},
+			]
+	return []
 
 func get_forge_cost(id: String) -> int:
 	if not party.has(id):

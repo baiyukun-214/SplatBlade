@@ -628,9 +628,12 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	_unit_root.add_child(root)
 	root.global_position = RedIronFurnaceBossBuilder.grid_to_world(cell)
 
+	var is_elite: bool = (not is_boss) and (id == "royal_shield" or id == "royal_lancer")
+	var target_h: float = 2.18 if is_boss else (1.82 if is_elite else 1.52)
+
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_m: PlaneMesh = PlaneMesh.new()
-	sh_m.size = Vector2(1.25, 0.85) if is_boss else Vector2(1.05, 0.72)
+	sh_m.size = Vector2(1.65, 1.12) if is_boss else (Vector2(1.28, 0.88) if is_elite else Vector2(1.05, 0.72))
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_m.material = sh_mat
@@ -641,7 +644,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 
 	var sp_node: Sprite3D = Sprite3D.new()
 	sp_node.name = "Sprite3D"
-	sp_node.position = Vector3(0.0, 0.86 if is_boss else 0.74, 0.0)
+	sp_node.position = Vector3(0.0, target_h * 0.5, 0.0)
 	sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp_node.shaded = true
@@ -651,7 +654,6 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
 	if tex != null:
 		sp_node.texture = tex
-		var target_h: float = 1.78 if is_boss else 1.50
 		sp_node.pixel_size = target_h / float(maxi(tex.get_height(), 64))
 		if _volume_shader != null:
 			var mat: ShaderMaterial = ShaderMaterial.new()
@@ -664,6 +666,9 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 			elif id == "baldo":
 				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.68, 0.28))
 				mat.set_shader_parameter("rim_strength", 0.75)
+			elif is_elite:
+				mat.set_shader_parameter("rim_color", Vector3(1.0, 0.44, 0.28))
+				mat.set_shader_parameter("rim_strength", 0.72)
 			elif team == "enemy":
 				mat.set_shader_parameter("rim_color", Vector3(0.95, 0.28, 0.42))
 				mat.set_shader_parameter("rim_strength", 0.55)
@@ -672,7 +677,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 
 	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 	var animator: TacticsSpriteAnimator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
-	var hp_bar: Node3D = _attach_hp_bar(root, team == "player", is_boss)
+	var hp_bar: Node3D = _attach_hp_bar(root, team == "player", is_boss, is_elite)
 	_units.append({
 		"id": id,
 		"asset_stem": asset_stem,
@@ -680,6 +685,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 		"role": role,
 		"team": team,
 		"is_boss": is_boss,
+		"is_elite": is_elite,
 		"node": root,
 		"hp_bar": hp_bar,
 		"animator": animator,
@@ -789,7 +795,8 @@ func _process(delta: float) -> void:
 			_active_ring.rotation.y = _indicator_time * 2.2
 			var pulse: float = 1.0 + sin(_indicator_time * 5.2) * 0.08
 			_active_ring.scale = Vector3(pulse, 0.25, pulse)
-			_active_pointer.position.y = 2.22 + sin(_indicator_time * 6.0) * 0.14
+			var ptr_y: float = 2.54 if bool(_active_unit.get("is_boss", false)) else (2.26 if bool(_active_unit.get("is_elite", false)) else 2.14)
+			_active_pointer.position.y = ptr_y + sin(_indicator_time * 6.0) * 0.14
 			_active_pointer.rotation.y = _indicator_time * 2.8
 
 	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
@@ -1600,13 +1607,13 @@ func _return_to_town_deferred() -> void:
 	await get_tree().create_timer(1.8).timeout
 	get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")
 
-func _attach_hp_bar(node: Node3D, is_player: bool, is_boss: bool = false) -> Node3D:
+func _attach_hp_bar(node: Node3D, is_player: bool, is_boss: bool = false, is_elite: bool = false) -> Node3D:
 	var bar_root: Node3D = Node3D.new()
-	bar_root.position = Vector3(0.0, 1.82 if is_boss else 1.56, 0.0)
+	bar_root.position = Vector3(0.0, 2.24 if is_boss else (1.92 if is_elite else 1.56), 0.0)
 	node.add_child(bar_root)
 	var bg: MeshInstance3D = MeshInstance3D.new()
 	var bg_m: QuadMesh = QuadMesh.new()
-	bg_m.size = Vector2(1.12, 0.14) if is_boss else Vector2(0.84, 0.11)
+	bg_m.size = Vector2(1.24, 0.15) if is_boss else (Vector2(0.98, 0.125) if is_elite else Vector2(0.84, 0.11))
 	var bg_mat: StandardMaterial3D = StandardMaterial3D.new()
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1617,8 +1624,10 @@ func _attach_hp_bar(node: Node3D, is_player: bool, is_boss: bool = false) -> Nod
 	bar_root.add_child(bg)
 	var fill: MeshInstance3D = MeshInstance3D.new()
 	fill.name = "Fill"
+	var fw: float = 1.16 if is_boss else (0.92 if is_elite else 0.78)
+	var fh: float = 0.095 if is_boss else (0.075 if is_elite else 0.065)
 	var f_m: QuadMesh = QuadMesh.new()
-	f_m.size = Vector2(1.04, 0.085) if is_boss else Vector2(0.78, 0.065)
+	f_m.size = Vector2(fw, fh)
 	var f_mat: StandardMaterial3D = StandardMaterial3D.new()
 	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	f_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1627,6 +1636,7 @@ func _attach_hp_bar(node: Node3D, is_player: bool, is_boss: bool = false) -> Nod
 	fill.mesh = f_m
 	fill.position = Vector3(0.0, 0.0, 0.01)
 	bar_root.add_child(fill)
+	bar_root.set_meta("half_w", fw * 0.5)
 	return bar_root
 
 func _update_hp_bar(u: Dictionary) -> void:
@@ -1636,7 +1646,7 @@ func _update_hp_bar(u: Dictionary) -> void:
 	var fill: MeshInstance3D = hb.get_node_or_null("Fill") as MeshInstance3D
 	if fill != null:
 		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
-		var half_w: float = 0.52 if bool(u.get("is_boss", false)) else 0.39
+		var half_w: float = float(hb.get_meta("half_w", 0.52 if bool(u.get("is_boss", false)) else 0.39))
 		fill.scale.x = maxf(0.001, ratio)
 		fill.position.x = -half_w * (1.0 - ratio)
 

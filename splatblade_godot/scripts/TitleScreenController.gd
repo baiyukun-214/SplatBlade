@@ -151,30 +151,35 @@ func _setup_menu_rows() -> void:
 	row_style_normal.bg_color = Color(0.03, 0.05, 0.12, 0.42)
 	row_style_normal.border_color = Color(0.95, 0.79, 0.45, 0.18)
 	row_style_normal.set_border_width_all(1)
-	row_style_normal.set_corner_radius_all(8)
+	row_style_normal.set_corner_radius_all(10)
 	var row_style_hover := StyleBoxFlat.new()
-	row_style_hover.bg_color = Color(0.05, 0.08, 0.18, 0.72)
-	row_style_hover.border_color = Color(0.95, 0.79, 0.45, 0.78)
-	row_style_hover.set_border_width_all(1)
-	row_style_hover.set_corner_radius_all(8)
+	row_style_hover.bg_color = Color(0.08, 0.11, 0.22, 0.82)
+	row_style_hover.border_color = Color(1.0, 0.86, 0.52, 0.95)
+	row_style_hover.set_border_width_all(2)
+	row_style_hover.set_corner_radius_all(10)
+	var row_style_selected := StyleBoxFlat.new()
+	row_style_selected.bg_color = Color(0.10, 0.13, 0.26, 0.88)
+	row_style_selected.border_color = Color(1.0, 0.90, 0.58, 1.0)
+	row_style_selected.set_border_width_all(2)
+	row_style_selected.set_corner_radius_all(10)
 	var row_style_disabled := StyleBoxFlat.new()
 	row_style_disabled.bg_color = Color(0.03, 0.05, 0.12, 0.22)
 	row_style_disabled.border_color = Color(0.62, 0.60, 0.58, 0.10)
 	row_style_disabled.set_border_width_all(1)
-	row_style_disabled.set_corner_radius_all(8)
+	row_style_disabled.set_corner_radius_all(10)
 	for idx: int in range(defs.size()):
 		var cfg: Dictionary = defs[idx]
 		var enabled: bool = bool(cfg["enabled"])
 
 		var row := Control.new()
-		row.custom_minimum_size = Vector2(640.0, 84.0)
+		row.custom_minimum_size = Vector2(680.0, 96.0)
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		_menu_box.add_child(row)
 
 		# 左侧精致星剑指针 (自绘控件)
 		var pointer := _SwordPointer.new()
-		pointer.position = Vector2(56.0, 0.0)
-		pointer.size = Vector2(54.0, 84.0)
+		pointer.position = Vector2(48.0, 0.0)
+		pointer.size = Vector2(58.0, 96.0)
 		pointer.modulate.a = 0.0
 		row.add_child(pointer)
 
@@ -182,8 +187,8 @@ func _setup_menu_rows() -> void:
 		var underline := ColorRect.new()
 		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		underline.color = COL_GOLD_LINE
-		underline.position = Vector2(320.0, 74.0)
-		underline.size = Vector2(0.0, 2.0)
+		underline.position = Vector2(340.0, 84.0)
+		underline.size = Vector2(0.0, 2.5)
 		underline.modulate.a = 0.0
 		row.add_child(underline)
 
@@ -197,7 +202,7 @@ func _setup_menu_rows() -> void:
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 		if font_resource != null:
 			btn.add_theme_font_override("font", font_resource)
-		btn.add_theme_font_size_override("font_size", 38)
+		btn.add_theme_font_size_override("font_size", 44)
 		btn.add_theme_color_override("font_color", COL_NORMAL if enabled else COL_DISABLED)
 		btn.add_theme_color_override("font_hover_color", COL_SELECTED)
 		btn.add_theme_color_override("font_pressed_color", COL_SELECTED)
@@ -210,9 +215,9 @@ func _setup_menu_rows() -> void:
 
 		btn.add_theme_stylebox_override("normal", row_style_normal)
 		btn.add_theme_stylebox_override("hover", row_style_hover)
-		btn.add_theme_stylebox_override("pressed", row_style_hover)
-		btn.add_theme_stylebox_override("hover_pressed", row_style_hover)
-		btn.add_theme_stylebox_override("focus", row_style_hover)
+		btn.add_theme_stylebox_override("pressed", row_style_selected)
+		btn.add_theme_stylebox_override("hover_pressed", row_style_selected)
+		btn.add_theme_stylebox_override("focus", row_style_selected)
 		btn.add_theme_stylebox_override("disabled", row_style_disabled)
 
 		btn.mouse_entered.connect(_on_row_hovered.bind(idx))
@@ -226,6 +231,8 @@ func _setup_menu_rows() -> void:
 			"btn": btn,
 			"pointer": pointer,
 			"underline": underline,
+			"style_normal": row_style_normal,
+			"style_selected": row_style_selected,
 			"tween": null,
 		})
 
@@ -244,8 +251,10 @@ func _setup_menu_rows() -> void:
 	_apply_selection_visuals(true)
 
 func _setup_footer_labels() -> void:
+	# 玩家可见标题页不展示版本号 / 开发脚注
+	_footer_left.visible = false
+	_footer_left.text = ""
 	if font_resource != null:
-		_footer_left.add_theme_font_override("font", font_resource)
 		_footer_right.add_theme_font_override("font", font_resource)
 	if _is_mobile:
 		_footer_right.text = "轻触按钮开始或继续旅途"
@@ -396,12 +405,16 @@ func _apply_selection_visuals(instant: bool) -> void:
 		if old_tw != null:
 			old_tw.kill()
 
-		var target_btn_x: float = 10.0 if is_sel else 0.0
+		var target_btn_x: float = 16.0 if is_sel else 0.0
 		var target_col: Color = COL_SELECTED if is_sel else (COL_NORMAL if enabled else COL_DISABLED)
 		var target_ptr_a: float = 1.0 if is_sel else 0.0
-		var target_line_a: float = 0.90 if is_sel else 0.0
-		var target_line_w: float = 340.0 if is_sel else 0.0
-		var target_line_x: float = 150.0 if is_sel else 320.0
+		var target_line_a: float = 0.95 if is_sel else 0.0
+		var target_line_w: float = 380.0 if is_sel else 0.0
+		var target_line_x: float = 150.0 if is_sel else 340.0
+		var style_sel: StyleBoxFlat = item.get("style_selected") as StyleBoxFlat
+		var style_nrm: StyleBoxFlat = item.get("style_normal") as StyleBoxFlat
+		if style_sel != null and style_nrm != null and enabled:
+			btn.add_theme_stylebox_override("normal", style_sel if is_sel else style_nrm)
 
 		if instant:
 			btn.position.x = target_btn_x

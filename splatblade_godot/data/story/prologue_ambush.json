@@ -6,6 +6,7 @@
     {
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
+      "emotion": "smile",
       "side": "left",
       "flash": "crimson",
       "shake": 14.0,
@@ -15,24 +16,28 @@
     {
       "speaker": "艾什",
       "portrait": "ash",
+      "emotion": "angry",
       "side": "right",
       "text": "凯恩……！你竟然亲自带着猎星精锐追到这里——你明知王庭要把米娅送上祭坛当燃料，连这点底线都不要了吗？"
     },
     {
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
+      "emotion": "determined",
       "side": "left",
       "text": "底线？当圣骸彻底崩塌、千年前的古魔破印而出时，你拿什么去救艾瑟兰千万子民？愚蠢的慈悲只会招来更惨烈的毁灭。"
     },
     {
       "speaker": "莱拉",
       "portrait": "lyra",
+      "emotion": "surprised",
       "side": "right",
       "text": "不好，重盾卫和星枢弩手已经把西桥头完全封死了！而且他身上的星蚀威压……跟普通暗铁卫完全不是一个量级！"
     },
     {
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
+      "emotion": "angry",
       "side": "left",
       "sfx": "slash",
       "text": "暗铁重卫列阵前压，弩手封锁桥尾！今天我便亲手碾碎你们的反抗——把「星钥」给我带回王都！"
@@ -40,6 +45,7 @@
     {
       "speaker": "艾什",
       "portrait": "ash",
+      "emotion": "determined",
       "side": "right",
       "sfx": "cutin",
       "text": "没时间犹豫了！莱拉抢占高线远程掩护，米娅稳住星灯——哪怕硬拼，也要先撕开前排缺口！"

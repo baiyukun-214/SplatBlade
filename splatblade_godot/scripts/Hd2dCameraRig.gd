@@ -21,6 +21,11 @@ var _time := 0.0
 var _current_pos := Vector3.ZERO
 var _current_look := Vector3.ZERO
 
+# Cinematic dolly override (used by BridgePrologueDirector for live-engine cold entry)
+var _cinematic_override := false
+var _cinematic_pos := Vector3.ZERO
+var _cinematic_look := Vector3.ZERO
+
 # Orbit & zoom controls (Q/E, Right/Middle Mouse Drag, Mouse Wheel)
 var _yaw_deg := 0.0
 var _target_yaw_deg := 0.0
@@ -28,16 +33,26 @@ var _zoom_scale := 1.0
 var _target_zoom_scale := 1.0
 var _dragging_orbit := false
 
-# Tactics active-unit soft focus, Action zoom & screen shake
+# Tactics active-unit soft focus, Action zoom, Cinematic combat framing & screen shake
 var _tactics_focus_pos := Vector3(0.0, 0.5, 0.0)
 var _action_focus_active := false
 var _action_focus_pos := Vector3.ZERO
+var _action_yaw_offset := 0.0
+var _action_pitch_deg := 28.0
+var _action_dist_mult := 0.66
+var _action_target_fov := 0.0
+var _action_speed_mult := 1.8
+var _base_fov := 40.0
+var _fov_punch := 0.0
+var _fov_punch_tween: Tween
 var _shake_time := 0.0
 var _shake_strength := 0.0
 
 func _ready() -> void:
 	if target_path != NodePath():
 		_target = get_node_or_null(target_path)
+	if camera != null:
+		_base_fov = camera.fov
 	_current_pos = title_offset
 	_current_look = title_look_offset
 	_apply_transform()
@@ -53,6 +68,38 @@ func set_mode(new_mode: Mode) -> void:
 		_target_yaw_deg = 0.0
 		_target_zoom_scale = 1.0
 
+func get_explore_rest_pose() -> Dictionary:
+	var anchor: Vector3 = _target.global_position if _target != null else Vector3.ZERO
+	var focus_center: Vector3 = anchor + Vector3(0.0, explore_look_height, 0.0)
+	var pitch_rad: float = deg_to_rad(explore_pitch_deg)
+	var horiz: float = cos(pitch_rad) * explore_distance
+	var vert: float = sin(pitch_rad) * explore_distance
+	return {
+		"pos": focus_center + Vector3(0.0, vert, horiz),
+		"look": focus_center,
+	}
+
+func start_cinematic_override(start_pos: Vector3, start_look: Vector3) -> void:
+	_cinematic_override = true
+	_cinematic_pos = start_pos
+	_cinematic_look = start_look
+	_current_pos = start_pos
+	_current_look = start_look
+	_apply_transform()
+
+func set_cinematic_pose(pos: Vector3, look: Vector3) -> void:
+	_cinematic_pos = pos
+	_cinematic_look = look
+	_current_pos = pos
+	_current_look = look
+
+func end_cinematic_override() -> void:
+	_cinematic_override = false
+	_target_yaw_deg = 0.0
+	_yaw_deg = 0.0
+	_target_zoom_scale = 1.0
+	_zoom_scale = 1.0
+
 func set_tactics_focus(world_pos: Vector3) -> void:
 	# Center clearly on the active unit so turn switches have an unmistakable camera shift
 	_tactics_focus_pos = Vector3(clampf(world_pos.x * 0.85, -6.8, 6.8), 0.55, clampf(world_pos.z * 0.65, -1.6, 1.6))
@@ -65,14 +112,31 @@ func shake(strength: float = 0.24, duration: float = 0.24) -> void:
 	_shake_time = maxf(_shake_time, duration)
 
 func focus_action(world_pos: Vector3) -> void:
+	focus_cinematic_action(world_pos, 0.0, 26.0, 0.66, 0.0, 1.9)
+
+func focus_cinematic_action(world_pos: Vector3, yaw_offset_deg: float = 0.0, pitch_deg: float = 20.0, dist_mult: float = 0.54, fov_deg: float = 34.0, speed_mult: float = 2.6) -> void:
 	_action_focus_active = true
 	_action_focus_pos = world_pos
+	_action_yaw_offset = yaw_offset_deg
+	_action_pitch_deg = pitch_deg
+	_action_dist_mult = dist_mult
+	_action_target_fov = fov_deg
+	_action_speed_mult = speed_mult
+
+func punch_fov(delta_fov: float = -4.5, duration: float = 0.28) -> void:
+	if _fov_punch_tween != null:
+		_fov_punch_tween.kill()
+	_fov_punch = delta_fov
+	_fov_punch_tween = create_tween()
+	_fov_punch_tween.tween_property(self, "_fov_punch", 0.0, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 func clear_action_focus() -> void:
 	_action_focus_active = false
+	_action_yaw_offset = 0.0
+	_action_target_fov = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode == Mode.TITLE:
+	if mode == Mode.TITLE or _cinematic_override:
 		return
 	if event.is_action_pressed("toggle_tactics_cam"):
 		mode = Mode.TACTICS if mode == Mode.EXPLORE else Mode.EXPLORE
@@ -103,6 +167,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 
+	if _cinematic_override:
+		_current_pos = _cinematic_pos
+		_current_look = _cinematic_look
+		var cin_shake := _compute_shake(delta)
+		camera.global_position = _current_pos + cin_shake
+		camera.look_at(_current_look + cin_shake * 0.35, Vector3.UP)
+		_update_tilt_shift_dof(_current_look)
+		return
+
 	if mode != Mode.TITLE:
 		if Input.is_key_pressed(KEY_Q):
 			_target_yaw_deg += 85.0 * delta
@@ -124,35 +197,45 @@ func _process(delta: float) -> void:
 	else:
 		var focus_center: Vector3 = _action_focus_pos if _action_focus_active else (_tactics_focus_pos if mode == Mode.TACTICS else anchor + Vector3(0.0, explore_look_height, 0.0))
 		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale
+		var effective_pitch: float = tactics_pitch_deg if mode == Mode.TACTICS else explore_pitch_deg
+		var effective_yaw: float = _yaw_deg
 		if _action_focus_active:
-			base_dist = base_dist * 0.66
-		var pitch_rad: float = deg_to_rad(tactics_pitch_deg if mode == Mode.TACTICS else explore_pitch_deg)
-		var yaw_rad: float = deg_to_rad(_yaw_deg)
+			base_dist = base_dist * _action_dist_mult
+			effective_pitch = _action_pitch_deg
+			effective_yaw = _yaw_deg + _action_yaw_offset
+		var pitch_rad: float = deg_to_rad(effective_pitch)
+		var yaw_rad: float = deg_to_rad(effective_yaw)
 		var horiz: float = cos(pitch_rad) * base_dist
 		var vert: float = sin(pitch_rad) * base_dist
 		var offset := Vector3(sin(yaw_rad) * horiz, vert, cos(yaw_rad) * horiz)
 		desired_pos = focus_center + offset
 		desired_look = focus_center
 
-	var weight: float = 1.0 - exp(-(transition_speed * (1.8 if _action_focus_active else 1.0)) * delta)
+	var speed_mult: float = _action_speed_mult if _action_focus_active else 1.0
+	var weight: float = 1.0 - exp(-(transition_speed * speed_mult) * delta)
 	_current_pos = _current_pos.lerp(desired_pos, weight)
 	_current_look = _current_look.lerp(desired_look, weight)
 
-	var shake_offset := Vector3.ZERO
+	if camera != null:
+		var goal_fov: float = (_action_target_fov if (_action_focus_active and _action_target_fov > 1.0) else _base_fov) + _fov_punch
+		camera.fov = lerpf(camera.fov, clampf(goal_fov, 22.0, 65.0), 1.0 - exp(-9.0 * delta))
+
+	var shake_offset := _compute_shake(delta)
+	camera.global_position = _current_pos + shake_offset
+	camera.look_at(_current_look + shake_offset * 0.35, Vector3.UP)
+	_update_tilt_shift_dof(desired_look)
+
+func _compute_shake(delta: float) -> Vector3:
 	if _shake_time > 0.0:
 		_shake_time = maxf(0.0, _shake_time - delta)
 		var decay: float = clampf(_shake_time * 5.0, 0.0, 1.0)
-		shake_offset = Vector3(
+		return Vector3(
 			sin(_time * 74.0) * _shake_strength * decay,
 			cos(_time * 92.0) * _shake_strength * decay * 0.7,
 			0.0
 		)
-	else:
-		_shake_strength = 0.0
-
-	camera.global_position = _current_pos + shake_offset
-	camera.look_at(_current_look + shake_offset * 0.35, Vector3.UP)
-	_update_tilt_shift_dof(desired_look)
+	_shake_strength = 0.0
+	return Vector3.ZERO
 
 func _apply_transform() -> void:
 	camera.global_position = _current_pos
@@ -163,7 +246,7 @@ func _update_tilt_shift_dof(focus_point: Vector3) -> void:
 	if attrs == null:
 		return
 	var focus_dist: float = camera.global_position.distance_to(focus_point)
-	if mode == Mode.EXPLORE:
+	if mode == Mode.EXPLORE or _cinematic_override:
 		attrs.dof_blur_far_distance = maxf(explore_dof_far_min, focus_dist + 20.0)
 		attrs.dof_blur_near_distance = maxf(1.8, focus_dist - 7.5)
 	else:

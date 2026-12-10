@@ -15,6 +15,7 @@ var _camera_rig: Hd2dCameraRig
 var _hero: Hd2dHeroController
 var _party_root: Node3D
 var _story_mgr: StoryDialogueManager
+var _prologue_director: BridgePrologueDirector
 
 func _ready() -> void:
 	_camera_rig = get_node_or_null(camera_rig_path) as Hd2dCameraRig
@@ -30,6 +31,11 @@ func _ready() -> void:
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
 
+	# Wire commercial live-engine cold entry director (dolly + 3 crimson flares + title card + walk bark)
+	_prologue_director = BridgePrologueDirector.new()
+	add_child(_prologue_director)
+	_prologue_director.setup(_camera_rig, _hero, _party_root, _story_mgr)
+
 	if _story_mgr != null:
 		_story_mgr.sequence_finished.connect(_on_prologue_finished)
 
@@ -40,6 +46,8 @@ func _ready() -> void:
 		else:
 			call_deferred("_on_prologue_finished")
 	else:
+		if BgmManager != null:
+			BgmManager.start_ambience("rain_bridge", 1.2)
 		call_deferred("_on_prologue_finished")
 
 func _start_new_expedition() -> void:
@@ -83,6 +91,8 @@ func _continue_directly() -> void:
 func _on_prologue_finished() -> void:
 	# Keep legacy ExploreHud permanently hidden — MobileTouchOverlay provides the unified gilded HUD & quest tracker
 	explore_hud.visible = false
+	if BgmManager != null:
+		BgmManager.start_ambience("rain_bridge", 1.2)
 	if _hero != null:
 		_hero.input_enabled = true
 

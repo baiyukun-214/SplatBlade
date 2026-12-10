@@ -137,12 +137,12 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -320.0
-offset_top = 410.0
-offset_right = 320.0
-offset_bottom = 706.0
+offset_left = -360.0
+offset_top = 400.0
+offset_right = 360.0
+offset_bottom = 720.0
 grow_horizontal = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 18
 alignment = 1
 
 [node name="SaveHintLabel" type="Label" parent="UiLayer"]
@@ -165,6 +165,7 @@ text = ""
 horizontal_alignment = 1
 
 [node name="FooterLeft" type="Label" parent="UiLayer"]
+visible = false
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
@@ -180,7 +181,7 @@ theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 1
 theme_override_constants/shadow_outline_size = 4
 theme_override_font_sizes/font_size = 22
-text = "v0.2 · 晨星纪元"
+text = ""
 
 [node name="FooterRight" type="Label" parent="UiLayer"]
 layout_mode = 1

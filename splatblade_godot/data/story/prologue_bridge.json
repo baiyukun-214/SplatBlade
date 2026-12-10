@@ -1,89 +1,111 @@
 {
   "id": "prologue_border_bridge",
-  "title": "序章 · 星骸裂隙与雨夜石桥",
+  "title": "序章 · 边境石桥",
+  "subtitle_en": "PROLOGUE  ·  THE BORDER BRIDGE",
+  "opening_bgm": "opening_overture",
+  "auto_paced": true,
   "chronicle": [
     {
-      "chapter_tag": "艾瑟兰编年史 · 纪元之前",
-      "cg": "cg_myth_continent",
-      "cam": "pan_right_zoom",
-      "sfx": "chime",
-      "text": "这片大陆名为「艾瑟兰」——地脉流淌星辉，孕育出晨星王都的圣山、\n南境炽热的红铁矿脉、北境冰封的霜湖，以及绵延千里的灰烬海岸。"
+      "id": "cold_open",
+      "style": "epigraph",
+      "cg": "",
+      "auto_duration": 4.2,
+      "sfx": "crystal_crack",
+      "flash": "cyan",
+      "text": "千年封印，终究没能熬过今夜。"
     },
     {
-      "chapter_tag": "太古灾劫 · 深渊古魔",
+      "id": "myth_demon",
+      "style": "cinema_sub",
+      "era_note": "太古灾劫 · 深渊古魔",
       "cg": "cg_myth_demon",
-      "cam": "push_in_fast",
+      "video_driven": true,
+      "auto_duration": 12.0,
       "flash": "crimson",
-      "shake": 22.0,
+      "shake": 14.0,
       "sfx": "boom",
       "tint": "crimson",
-      "text": "千年前，太古深渊的「古魔」撕裂血红苍穹。\n名为「星蚀」的黑潮吞噬旧纪元王城，整片大陆濒临毁灭。"
+      "lines": [
+        { "t": 0.9, "text": "太古之初，深渊「古魔」撕裂血红苍穹——" },
+        { "t": 5.6, "text": "名为「星蚀」的黑潮，吞尽旧纪元王城。" }
+      ]
     },
     {
-      "chapter_tag": "七龙镇封 · 星穹圣骸",
+      "id": "myth_dragons",
+      "style": "cinema_sub",
+      "era_note": "七龙镇封 · 星穹圣骸",
       "cg": "cg_myth_dragons",
-      "cam": "pull_out_epic",
+      "video_driven": true,
+      "auto_duration": 13.0,
       "flash": "cyan",
-      "shake": 14.0,
+      "shake": 8.0,
       "sfx": "cutin",
       "tint": "cyan",
-      "text": "危亡之际，守望地脉的七头「星穹古龙」振翼齐鸣。\n以苍穹星龙瓦尔哈拉为首，七龙燃尽星辉将古魔封入巨晶「星穹圣骸」，随后力竭沉眠各地。"
+      "lines": [
+        { "t": 1.0, "text": "七头星穹古龙燃尽星辉，将灾厄封入巨晶「星穹圣骸」。" },
+        { "t": 6.4, "text": "圣骸悬于王都之巅，换来十个世纪的安宁。" }
+      ]
     },
     {
-      "chapter_tag": "千年之后 · 圣骸崩裂",
+      "id": "relic_fracture",
+      "style": "cinema_sub",
+      "era_note": "千年之后 · 今夜",
       "cg": "cg_prologue_relic",
-      "cam": "pan_up_zoom",
+      "cam": "slow_push_center",
+      "auto_duration": 6.8,
       "flash": "cyan",
-      "shake": 16.0,
-      "sfx": "thunder",
+      "shake": 12.0,
+      "sfx": "crystal_shatter",
       "tint": "dark",
-      "text": "圣骸悬于晨星王都之巅，换来十个世纪的繁华。\n然而今夜——千年封印裂纹蔓延，古龙未醒，古魔的星蚀之雾已重现边境。"
+      "lines": [
+        { "t": 0.6, "text": "直到今夜，裂纹蔓延——古龙未醒，黑潮已至。" }
+      ]
     },
     {
-      "chapter_tag": "今夜 · 黑曜祭坛劫狱",
+      "id": "altar_breakout",
+      "style": "cinema_sub",
+      "era_note": "今夜 · 黑曜祭坛",
       "cg": "cg_prologue_breakout",
       "cam": "pull_out_epic",
+      "auto_duration": 9.8,
       "flash": "gold",
-      "shake": 20.0,
+      "shake": 18.0,
       "sfx": "slash",
       "tint": "crimson",
-      "text": "王庭为给圣骸续命，竟密谋以身怀「烬星灯」血脉的少女米娅献祭。\n前边境剑士艾什与学者莱拉夜闯黑曜祭坛，一剑斩断符文锁链，带她杀出重围！"
-    },
-    {
-      "chapter_tag": "序章 · 边境石桥",
-      "cg": "cg_prologue_bridge",
-      "cam": "pan_left_zoom",
-      "flash": "crimson",
-      "shake": 10.0,
-      "sfx": "thunder",
-      "tint": "dark",
-      "text": "身后王都哨塔升起三道绯红信号弹——「猎星队」铁骑已经咬尾追来。\n踏上这座雨夜边境石桥，前方便是离开王庭封锁线的最后一道关卡……"
+      "l_cut_ambience": { "lead_sec": 2.4, "track": "rain_bridge" },
+      "lines": [
+        { "t": 0.6, "text": "王庭欲以「烬星灯」血脉少女献祭续命。" },
+        { "t": 4.6, "text": "剑士艾什与学者莱拉夜闯祭坛，斩断锁链，带她杀出重围。" }
+      ]
     }
   ],
+  "live_entry": {
+    "dolly_duration": 4.8,
+    "flares_count": 3,
+    "title_card_at": 2.1,
+    "party_run_in_at": 2.3
+  },
   "dialogue": [
     {
       "speaker": "莱拉",
       "portrait": "lyra",
+      "emotion": "surprised",
       "side": "left",
-      "text": "呼……三道绯红信号弹。王庭出动了直属「猎星队」，我们最多只领先追兵半刻钟！"
-    },
-    {
-      "speaker": "艾什",
-      "portrait": "ash",
-      "side": "right",
-      "text": "只要冲过前面这座边境石桥、甩开追兵，就能借道南下红铁镇。米娅，还能跑吗？"
+      "text": "三道绯红信号弹——王庭「猎星队」咬上来了！冲过前面这座边境石桥，就能借道南下红铁镇。"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
-      "side": "left",
-      "text": "我、我撑得住……可是艾什，怀里的「烬星灯」从上桥开始就烫得吓人，好像有什么东西在桥另一头盯着我们……"
-    },
-    {
-      "speaker": "艾什",
-      "portrait": "ash",
+      "emotion": "sad",
       "side": "right",
-      "text": "不对劲——西桥头哨站的灯笼还亮着，守桥卫兵却一个都没露面。前面石栏边好像倒着个人，过去看看！"
+      "fx": "ember_lantern_pulse",
+      "sfx": "ember_pulse",
+      "text": "艾什……怀里的「烬星灯」从上桥开始就烫得吓人。桥对面，好像有什么东西在盯着我们……"
     }
-  ]
+  ],
+  "walk_bark": {
+    "speaker": "艾什",
+    "trigger_x": -1.15,
+    "text": "不对劲——西桥头哨站灯笼还亮着，守卫却不见人影。前面石栏边倒着个人，过去看看！"
+  }
 }

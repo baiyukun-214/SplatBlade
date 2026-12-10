@@ -3,7 +3,9 @@ extends RefCounted
 
 enum Pose { IDLE, WALK, ACTION }
 
+const IDLE_FPS: float = 5.2
 const WALK_FPS: float = 11.0
+const RUN_FPS: float = 13.5
 const ACTION_FPS: float = 14.0
 const CAST_FPS: float = 6.5
 
@@ -13,12 +15,14 @@ var _idle: Texture2D
 var _combat_idle: Texture2D
 var _directional: Texture2D
 var _walk: Texture2D
+var _run: Texture2D
 var _attack: Texture2D
 var _cast: Texture2D
 var _hurt: Texture2D
 var _facing: Vector3
 var _pose: Pose = Pose.IDLE
 var _walk_time: float = 0.0
+var _walk_is_run: bool = false
 var _idle_time: float = 0.0
 var _hurt_timer: float = 0.0
 var _auto_action: bool = false
@@ -63,6 +67,7 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_combat_idle = _filter_hd(_load_texture(prefix + "_combat_idle.png"), is_hd_base, block_legacy_chibi)
 	_directional = _filter_hd(_load_texture(prefix + "_4dir.png"), is_hd_base, block_legacy_chibi)
 	_walk = _filter_hd(_load_texture(prefix + "_walk.png"), is_hd_base, block_legacy_chibi)
+	_run = _filter_hd(_load_texture(prefix + "_run.png"), is_hd_base, block_legacy_chibi)
 	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base, block_legacy_chibi)
 	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base, block_legacy_chibi)
 	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base, block_legacy_chibi)
@@ -73,7 +78,7 @@ func play_idle() -> void:
 	_auto_action = false
 	_use_procedural_action = false
 	_sprite.rotation_degrees.z = _original_rot_z
-	# Prioritize dedicated combat stance -> Frame 0 of attack/cast sheet (weapon drawn & ready!) -> 4dir/idle
+	# Prioritize dedicated animated combat idle -> Frame 0 of attack/cast sheet -> 4dir/idle
 	if _combat_idle != null:
 		_set_sheet(_combat_idle, _frame_count(_combat_idle))
 	elif _attack != null:
@@ -92,10 +97,13 @@ func play_walk(direction: Vector3) -> void:
 	_use_procedural_action = false
 	_pose = Pose.WALK
 	_walk_time = 0.0
+	_walk_is_run = (_run != null and direction.length() > 2.2)
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y
 	_sprite.rotation_degrees.z = _original_rot_z
-	if _walk != null:
+	if _walk_is_run:
+		_set_sheet(_run, _frame_count(_run))
+	elif _walk != null:
 		_set_sheet(_walk, _frame_count(_walk))
 	else:
 		_set_sheet(_idle if _idle != null else _original_texture, 1)
@@ -190,7 +198,7 @@ func play_hurt(duration: float = 0.28) -> void:
 		_set_sheet(_hurt, _frame_count(_hurt))
 		_set_frame(0)
 	elif _material != null:
-		_material.set_shader_parameter(&"hit_flash", 0.85)
+		_material.set_shader_parameter(&"hit_flash", 0.58)
 
 func update(delta: float, camera: Camera3D) -> void:
 	if _hurt_timer > 0.0:
@@ -201,7 +209,7 @@ func update(delta: float, camera: Camera3D) -> void:
 			_set_frame(clampi(floori(frac * float(_sprite.hframes)), 0, _sprite.hframes - 1))
 		else:
 			if _material != null:
-				_material.set_shader_parameter(&"hit_flash", hurt_ratio * 0.85)
+				_material.set_shader_parameter(&"hit_flash", hurt_ratio * 0.58)
 			# Crisp knockback stagger tilt & recoil squash
 			var recoil: float = sin(hurt_ratio * PI)
 			_sprite.rotation_degrees.z = _facing_sign * recoil * 15.0
@@ -223,7 +231,9 @@ func update(delta: float, camera: Camera3D) -> void:
 			_set_frame(idx)
 	elif _pose == Pose.WALK:
 		_walk_time += delta
-		if _walk != null:
+		if _walk_is_run and _run != null:
+			_set_frame(floori(_walk_time * RUN_FPS) % _sprite.hframes)
+		elif _walk != null:
 			_set_frame(floori(_walk_time * WALK_FPS) % _sprite.hframes)
 		else:
 			var hop: float = absf(sin(_walk_time * 14.0))
@@ -233,7 +243,11 @@ func update(delta: float, camera: Camera3D) -> void:
 			_sprite.rotation_degrees.z = stride_tilt
 	elif _pose == Pose.IDLE:
 		_idle_time += delta
-		if _combat_idle == null and _attack == null and _cast == null:
+		if _combat_idle != null and _sprite.hframes > 1:
+			_set_frame(floori(_idle_time * IDLE_FPS) % _sprite.hframes)
+			_sprite.scale = _base_scale
+			_sprite.position.y = _base_y
+		elif _combat_idle == null and _attack == null and _cast == null:
 			# Lively JRPG combat-ready stance: lowered ready crouch, forward combat lean, rhythmic battle bounce
 			var bounce: float = sin(_idle_time * 5.6)
 			var ready_squat: float = 0.5 + 0.5 * bounce
