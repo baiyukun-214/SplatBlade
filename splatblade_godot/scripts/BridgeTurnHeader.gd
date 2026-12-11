@@ -19,8 +19,8 @@ const ENEMY := Color("ce9990")
 const CROPS := {
 	"ash": Rect2(89, 17, 359, 327), "lyra": Rect2(54, 7, 365, 344),
 	"mia": Rect2(86, 13, 362, 340), "kain": Rect2(78, 38, 348, 318),
-	"enemy_iron_heavy": Rect2(16, 7, 46, 37), "enemy_raider": Rect2(19, 5, 45, 36),
-	"enemy_astral_crossbow": Rect2(16, 8, 46, 37),
+	"enemy_iron_heavy": Rect2(81, 54, 100, 92), "enemy_raider": Rect2(97, 54, 100, 92),
+	"enemy_astral_crossbow": Rect2(77, 54, 100, 92),
 }
 
 var _ui := Control.new()
@@ -108,7 +108,7 @@ func _label(parent: Control, caption: String, bounds: Rect2, font_size: int) -> 
 	parent.add_child(label)
 	return label
 
-func set_order(ordered: Array[Dictionary], portraits: Dictionary, round_number: int, breach: bool) -> void:
+func set_order(ordered: Array[Dictionary], portraits: Dictionary, round_number: int, breach: bool, spent: Array[String] = []) -> void:
 	_round.text = "回合 %d" % round_number
 	_objective.text = "护送米娅撤离" if breach else "击退一名重卫"
 	_portraits = portraits
@@ -125,6 +125,11 @@ func set_order(ordered: Array[Dictionary], portraits: Dictionary, round_number: 
 	right.flip_h = true
 	for index in ordered.size():
 		_add_card(ordered[index], index)
+	# Heroes that already acted wait for the next phase: keep them readable but clearly out of turn.
+	for id: String in spent:
+		var card := _rail.get_node_or_null("TurnCard_" + id) as Control
+		if card != null:
+			card.modulate = Color(0.56, 0.57, 0.62, 0.92)
 	_layout_header()
 
 func _add_card(unit: Dictionary, index: int) -> void:
@@ -185,9 +190,10 @@ func update_health(unit: Dictionary) -> void:
 	var fraction := clampf(float(unit["hp"]) / maxi(1, int(unit["max_hp"])), 0.0, 1.0)
 	fill.size = Vector2(track.size.x * fraction, track.size.y)
 
-func announce(actor: String) -> void:
+func announce(actor: String, phase: String = "") -> void:
 	dismiss_announcement()
-	_announcement_text.text = actor.trim_prefix("猎星队长 ") + "的回合"
+	var short_name := actor.trim_prefix("猎星队长 ")
+	_announcement_text.text = (phase + " · " + short_name) if phase != "" else (short_name + "的回合")
 	_announcement.modulate.a = 0.0
 	_announcement.show()
 	_announcement_tween = create_tween()

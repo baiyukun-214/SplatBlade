@@ -438,6 +438,10 @@ var _icon_cache: Dictionary = {}
 var _sfx: SfxManager
 var _is_open: bool = false
 var _active_tab: String = "equip" # "equip" | "skills" | "party" | "bag"
+# Phones lay the canvas out on about 818 rows (display/window/stretch/scale.mobile, 1080 on
+# desktop). The desktop frame leaves the equipment shelf too little room there, so it is tightened.
+var _short_canvas: bool = false
+var _touch: bool = false
 
 func _ready() -> void:
 	layer = 30
@@ -456,8 +460,30 @@ func _ready() -> void:
 		var sp: String = "res://assets/sprites/hero_" + id + ".png"
 		if ResourceLoader.exists(sp):
 			_hero_sprites[id] = load(sp) as Texture2D
-	_build_ui()
+	_sync_layout_mode()
 	_root.visible = false
+
+## The frame depends on the canvas and on whether there is a keyboard. Both are settled once the
+## window exists, so re-check when opening in case either changed after startup (touch preview
+## toggled with F10, window resized) and rebuild for the new mode.
+func _sync_layout_mode() -> void:
+	var short: bool = get_viewport().get_visible_rect().size.y < 940.0
+	var touch: bool = _touch_layout()
+	if _root != null and short == _short_canvas and touch == _touch:
+		return
+	_short_canvas = short
+	_touch = touch
+	if _root != null:
+		remove_child(_root)
+		_root.queue_free()
+	_build_ui()
+
+## True where there is no keyboard to hint at: phones, and the desktop touch preview (F10).
+func _touch_layout() -> bool:
+	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
+		return true
+	var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
+	return touch_ui != null and bool(touch_ui.get("mobile_active"))
 
 func _get_recruited_ids() -> Array[String]:
 	var ids: Array[String] = []
@@ -516,6 +542,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 func open_tab(tab_name: String) -> void:
+	_sync_layout_mode()
 	var was_open: bool = _is_open
 	_active_tab = tab_name
 	_hovered_equip_id = ""
@@ -528,6 +555,7 @@ func open_tab(tab_name: String) -> void:
 		tw.tween_property(_root, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func toggle_menu() -> void:
+	_sync_layout_mode()
 	_is_open = not _is_open
 	_root.visible = _is_open
 	if _sfx != null:
@@ -647,15 +675,22 @@ func _build_ui() -> void:
 	iron_pill.add_child(_iron_pill_lbl)
 	tb_h.add_child(iron_pill)
 
+	# Without a keyboard the header carries a full-size way out instead of the footer key hints.
+	if _touch:
+		var back_btn: Button = _make_btn("◂  返回", 148, 48, 20)
+		back_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		back_btn.pressed.connect(toggle_menu)
+		tb_h.add_child(back_btn)
+
 	# =========================================================
 	# 2. MAIN WORKSPACE AREA (Balanced breathing margins around center stage)
 	# =========================================================
 	var work_margin: MarginContainer = MarginContainer.new()
 	work_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	work_margin.add_theme_constant_override("margin_left", 74)
-	work_margin.add_theme_constant_override("margin_right", 74)
-	work_margin.add_theme_constant_override("margin_top", 22)
-	work_margin.add_theme_constant_override("margin_bottom", 26)
+	work_margin.add_theme_constant_override("margin_left", 44 if _short_canvas else 74)
+	work_margin.add_theme_constant_override("margin_right", 44 if _short_canvas else 74)
+	work_margin.add_theme_constant_override("margin_top", 10 if _short_canvas else 22)
+	work_margin.add_theme_constant_override("margin_bottom", 12 if _short_canvas else 26)
 	root_v.add_child(work_margin)
 
 	var master_h: HBoxContainer = HBoxContainer.new()
@@ -674,7 +709,7 @@ func _build_ui() -> void:
 	# Top Hero Portrait Switcher nestled directly atop Left Hero Card (< [Ash👑] [Lyra] [Mia] >)
 	var hero_nav: HBoxContainer = HBoxContainer.new()
 	hero_nav.alignment = BoxContainer.ALIGNMENT_CENTER
-	hero_nav.custom_minimum_size = Vector2(0, 88)
+	hero_nav.custom_minimum_size = Vector2(0, 60 if _short_canvas else 88)
 	hero_nav.add_theme_constant_override("separation", 10)
 	_left_pillar.add_child(hero_nav)
 
@@ -863,9 +898,9 @@ func _build_ui() -> void:
 
 	# Compact Folder Tab Strip nestled flush on top of the Right Panel
 	var tab_margin: MarginContainer = MarginContainer.new()
-	tab_margin.add_theme_constant_override("margin_top", 44)
-	tab_margin.add_theme_constant_override("margin_left", 32)
-	tab_margin.add_theme_constant_override("margin_right", 32)
+	tab_margin.add_theme_constant_override("margin_top", 10 if _short_canvas else 44)
+	tab_margin.add_theme_constant_override("margin_left", 16 if _short_canvas else 32)
+	tab_margin.add_theme_constant_override("margin_right", 16 if _short_canvas else 32)
 	_right_col.add_child(tab_margin)
 
 	var tab_row: HBoxContainer = HBoxContainer.new()
@@ -919,10 +954,10 @@ func _build_ui() -> void:
 
 	var body_pad: MarginContainer = MarginContainer.new()
 	body_pad.set_anchors_preset(Control.PRESET_FULL_RECT)
-	body_pad.add_theme_constant_override("margin_left", 28)
-	body_pad.add_theme_constant_override("margin_right", 28)
-	body_pad.add_theme_constant_override("margin_top", 24)
-	body_pad.add_theme_constant_override("margin_bottom", 24)
+	body_pad.add_theme_constant_override("margin_left", 20 if _short_canvas else 28)
+	body_pad.add_theme_constant_override("margin_right", 20 if _short_canvas else 28)
+	body_pad.add_theme_constant_override("margin_top", 12 if _short_canvas else 24)
+	body_pad.add_theme_constant_override("margin_bottom", 12 if _short_canvas else 24)
 	right_inner.add_child(body_pad)
 
 	# Ornate Filigree Corner Frame over Right Panel edges
@@ -945,7 +980,7 @@ func _build_ui() -> void:
 
 	var eq_top: HBoxContainer = HBoxContainer.new()
 	eq_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	eq_top.size_flags_stretch_ratio = 1.36
+	eq_top.size_flags_stretch_ratio = 1.2 if _short_canvas else 1.36
 	eq_top.add_theme_constant_override("separation", 20)
 	_equip_panel.add_child(eq_top)
 
@@ -1059,7 +1094,7 @@ func _build_ui() -> void:
 	# Bottom Section: Exact 3-Card Full-Width Armory Shelf (NO ugly grey scrollbar, NO half-clipped 4th card!)
 	var shelf_v: VBoxContainer = VBoxContainer.new()
 	shelf_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	shelf_v.size_flags_stretch_ratio = 0.68
+	shelf_v.size_flags_stretch_ratio = 0.8 if _short_canvas else 0.68
 	shelf_v.add_theme_constant_override("separation", 10)
 	_equip_panel.add_child(shelf_v)
 
@@ -1418,25 +1453,26 @@ func _build_ui() -> void:
 	foot.add_theme_constant_override("separation", 12)
 	bot_bar.add_child(foot)
 
-	_status_lbl = _make_lbl("悬停或点选下方装备可实时预览属性增减", 14, Color(0.76, 0.84, 0.94, 0.84))
+	_status_lbl = _make_lbl("悬停或点选下方装备可实时预览属性增减", 18 if _short_canvas else 14, Color(0.76, 0.84, 0.94, 0.84))
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_status_lbl)
 
-	# Crisp Keycap Hints matching mockup bottom-right
-	var hints: HBoxContainer = HBoxContainer.new()
-	hints.add_theme_constant_override("separation", 18)
-	foot.add_child(hints)
-	hints.add_child(_make_key_hint("Q / E", "切换角色"))
-	hints.add_child(_make_key_hint("F", "熔炉强化"))
-	var esc_btn: Button = Button.new()
-	esc_btn.flat = true
-	esc_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	esc_btn.pressed.connect(toggle_menu)
-	var esc_hint: HBoxContainer = _make_key_hint("Esc", "返回")
-	esc_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	esc_btn.add_child(esc_hint)
-	esc_btn.custom_minimum_size = Vector2(88, 28)
-	hints.add_child(esc_btn)
+	if not _touch:
+		# Crisp Keycap Hints matching mockup bottom-right
+		var hints: HBoxContainer = HBoxContainer.new()
+		hints.add_theme_constant_override("separation", 18)
+		foot.add_child(hints)
+		hints.add_child(_make_key_hint("Q / E", "切换角色"))
+		hints.add_child(_make_key_hint("F", "熔炉强化"))
+		var esc_btn: Button = Button.new()
+		esc_btn.flat = true
+		esc_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		esc_btn.pressed.connect(toggle_menu)
+		var esc_hint: HBoxContainer = _make_key_hint("Esc", "返回")
+		esc_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		esc_btn.add_child(esc_hint)
+		esc_btn.custom_minimum_size = Vector2(88, 28)
+		hints.add_child(esc_btn)
 
 func _do_forge_upgrade() -> void:
 	if GameState.forge_upgrade_weapon(_equip_hero_id):

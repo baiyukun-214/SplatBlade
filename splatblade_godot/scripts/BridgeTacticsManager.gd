@@ -14,6 +14,9 @@ const ORIGIN_Z: float = -2.025
 const ESCAPE_CELL := Vector2i(3, 3)
 const GUARD_INSPECT_RADIUS := 1.95
 const GRID_TAP_SLOP := 14.0
+const FAST_FORWARD_SCALE: float = 1.7
+const FORECAST_HALF_WIDTH := 255.0
+const FORECAST_CONFIRM_WIDTH := 212.0
 const AshUltimatePresentation := preload("res://scripts/BridgeAshUltimate.gd")
 
 enum BattleState { INACTIVE, PLAYER_COMMAND, PLAYER_MOVE, PLAYER_TARGET, ANIMATING, ENEMY_TURN, VICTORY }
@@ -58,14 +61,19 @@ var _sfx: SfxManager
 var _vfx: Hd2dCombatVfx
 
 var _units: Array[Dictionary] = []
-var _turn_idx: int = 0
 var _prior_time_scale: float = 1.0
 var _holding_impact: bool = false
 var _round_num: int = 1
 var _active_unit: Dictionary = {}
 var _active_skill_mode: String = "attack"
-var _has_moved: bool = false
 var _tutorial_step: int = 1
+var _player_phase: bool = false
+var _acted_ids: Dictionary = {}          # hero id -> true, for heroes that already acted this phase
+var _origin_cells: Dictionary = {}       # unit id -> cell it held when the phase selected it (for undo)
+var _enemy_queue: Array[Dictionary] = [] # enemies still to act this enemy phase
+var _pending_action: Dictionary = {}     # action staged by a touch tap, waiting for its confirm
+var _touch_input: bool = false           # the last pointer was a finger, not a mouse
+var _fast_forward: bool = false
 var _indicator_time: float = 0.0
 var _kain_aura_light: OmniLight3D
 var _kain_aura_ring_mat: StandardMaterial3D
@@ -211,13 +219,14 @@ var _forecast_hp_bar: ProgressBar
 var _forecast_hp_lbl: Label
 var _forecast_dmg_lbl: Label
 var _forecast_sub_lbl: Label
+var _forecast_confirm: Button
 
-# Command Action Bar (Bottom-Right: 4 Square Icon Cards + 1 Glowing Circular Ult)
-var _btn_move: Button
-var _btn_attack: Button
+# Command Action Bar (Bottom-Right: 技能 / 待机 / 撤销 / 加速 + 1 Ultimate Card)
 var _btn_skill: Button
 var _btn_ult: Button
 var _btn_wait: Button
+var _btn_undo: Button
+var _btn_fast: Button
 
 # Center Banner
 var _banner_panel: PanelContainer
@@ -489,24 +498,22 @@ func _build_tactics_ui() -> void:
 	_dock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud_root.add_child(_dock)
 	_left_panel = _dock.actor_card
-	_btn_move = _dock.buttons.move
-	_btn_attack = _dock.buttons.attack
 	_btn_skill = _dock.buttons.skill
 	_btn_wait = _dock.buttons.wait
+	_btn_undo = _dock.buttons.undo
+	_btn_fast = _dock.buttons.fast
 	_btn_ult = _dock.buttons.ultimate
-	_btn_move.pressed.connect(_on_cmd_move)
-	_btn_attack.pressed.connect(_on_cmd_attack)
 	_btn_skill.pressed.connect(_on_cmd_skill)
 	_btn_wait.pressed.connect(_on_cmd_wait)
+	_btn_undo.pressed.connect(_on_cmd_undo)
+	_btn_fast.pressed.connect(_on_cmd_fast)
 	_btn_ult.pressed.connect(_on_cmd_ultimate)
-	_dock.confirm_move.pressed.connect(_confirm_move_destination)
-	_dock.cancel_move.pressed.connect(_cancel_grid_selection)
 
 	# --- 4. Bottom-Center Symmetrical Combat Forecast VS Bar ---
 	_forecast_panel = Control.new()
 	_forecast_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_forecast_panel.offset_left = -255
-	_forecast_panel.offset_right = 255
+	_forecast_panel.offset_left = -FORECAST_HALF_WIDTH
+	_forecast_panel.offset_right = FORECAST_HALF_WIDTH
 	_forecast_panel.offset_top = -335
 	_forecast_panel.offset_bottom = -221
 	_forecast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -605,6 +612,28 @@ func _build_tactics_ui() -> void:
 	_forecast_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fr_vbox.add_child(_forecast_dmg_lbl)
 	fr_vbox.add_child(_forecast_sub_lbl)
+
+	# Touch players cannot hover to read a forecast first: their first tap stages the
+	# action and this button (or a second tap on the same unit) commits it.
+	_forecast_confirm = Button.new()
+	_forecast_confirm.name = "ForecastConfirm"
+	_forecast_confirm.focus_mode = Control.FOCUS_NONE
+	_forecast_confirm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_forecast_confirm.custom_minimum_size = Vector2(FORECAST_CONFIRM_WIDTH, 0)
+	var confirm_st: StyleBoxFlat = _make_panel_style(Color(0.17, 0.30, 0.20, 0.96), Color(0.96, 0.86, 0.56, 0.95))
+	confirm_st.set_corner_radius_all(6)
+	_forecast_confirm.add_theme_stylebox_override("normal", confirm_st)
+	var confirm_hot: StyleBoxFlat = confirm_st.duplicate() as StyleBoxFlat
+	confirm_hot.bg_color = Color(0.24, 0.42, 0.26, 0.98)
+	_forecast_confirm.add_theme_stylebox_override("hover", confirm_hot)
+	_forecast_confirm.add_theme_stylebox_override("pressed", confirm_hot)
+	_forecast_confirm.add_theme_font_size_override("font_size", 34)
+	_forecast_confirm.add_theme_color_override("font_color", Color(1.0, 0.96, 0.80))
+	_forecast_confirm.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.92))
+	_forecast_confirm.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 0.92))
+	_forecast_confirm.pressed.connect(_commit_pending_action)
+	_forecast_confirm.visible = false
+	vs_hbox.add_child(_forecast_confirm)
 
 	# --- 6. Phase / Turn / Skill / Victory Banner (Tapered Gold-Filigree Ribbon) ---
 	_banner_panel = PanelContainer.new()
@@ -931,7 +960,7 @@ func _process(delta: float) -> void:
 			var aura_s: float = 0.96 + boss_pulse * 0.09
 			_kain_aura_ring.scale = Vector3(aura_s, 1.0, aura_s)
 
-	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
+	if (state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_TARGET) and not _ash_result_active:
 		_update_mouse_hover(get_viewport().get_mouse_position())
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -951,55 +980,35 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ke: InputEventKey = event as InputEventKey
 			if ke.pressed and not ke.echo:
 				if ke.physical_keycode == KEY_F2:
-					_transition_to_red_iron_town()
+					_request_scene_change("res://scenes/world/act1_red_iron_town.tscn", "前往红铁镇")
 					return
 				elif ke.physical_keycode == KEY_F3:
-					get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
+					_request_scene_change("res://scenes/world/act1_red_iron_mine.tscn", "前往红铁矿道")
 					return
 				elif ke.physical_keycode == KEY_F4:
-					get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
+					_request_scene_change("res://scenes/world/act1_furnace_boss.tscn", "前往熔炉核心")
 					return
 				elif ke.physical_keycode == KEY_F5:
-					get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
+					_request_scene_change("res://scenes/world/act2_frostlake_village.tscn", "前往霜冻之湖")
 					return
 				if _hero_ash != null and _hero_ash.input_enabled and (ke.physical_keycode == KEY_F6 or (ke.shift_pressed and ke.physical_keycode == KEY_B)):
 					start_bridge_ambush()
 		return
 
-	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
+	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_TARGET:
 		if event is InputEventKey:
 			var bke: InputEventKey = event as InputEventKey
-			if bke.pressed and not bke.echo:
-				if bke.physical_keycode == KEY_1 and not _btn_move.disabled:
-					_on_cmd_move()
-					return
-				elif bke.physical_keycode == KEY_2 and not _btn_attack.disabled:
-					_on_cmd_attack()
-					return
-				elif bke.physical_keycode == KEY_3 and not _btn_skill.disabled:
-					_on_cmd_skill()
-					return
-				elif bke.physical_keycode == KEY_4 and not _btn_wait.disabled:
-					_on_cmd_wait()
-					return
-				elif bke.physical_keycode == KEY_R and not _btn_ult.disabled:
-					_on_cmd_ultimate()
-					return
-				elif bke.physical_keycode == KEY_ESCAPE and state != BattleState.PLAYER_COMMAND:
-					_cancel_grid_selection()
-					get_viewport().set_input_as_handled()
-					return
-				elif bke.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and state == BattleState.PLAYER_MOVE:
-					_confirm_move_destination()
-					get_viewport().set_input_as_handled()
-					return
+			if bke.pressed and not bke.echo and _handle_battle_key(bke.physical_keycode):
+				get_viewport().set_input_as_handled()
+				return
 
-	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
+	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_TARGET:
 		# Godot also sends a mouse event for the primary finger on iOS.
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		if event is InputEventScreenTouch:
 			if event.pressed:
+				_touch_input = true
 				if _grid_touch_index != -1 and _grid_touch_index != event.index:
 					_grid_touch_dragged = true
 				else:
@@ -1016,23 +1025,57 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_touch_input = false
 				_pick_grid_position(mb.position)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 				_cancel_grid_selection()
+	elif state == BattleState.ENEMY_TURN and event is InputEventKey:
+		var fke: InputEventKey = event as InputEventKey
+		if fke.pressed and not fke.echo and fke.physical_keycode == KEY_4:
+			_on_cmd_fast()
+			get_viewport().set_input_as_handled()
+
+## Keyboard shortcuts for the dock; returns whether the key was used.
+func _handle_battle_key(keycode: Key) -> bool:
+	match keycode:
+		KEY_1:
+			if not _btn_skill.disabled:
+				_on_cmd_skill()
+			else:
+				return false
+		KEY_2:
+			if not _btn_wait.disabled:
+				_on_cmd_wait()
+			else:
+				return false
+		KEY_3:
+			if not _btn_undo.disabled:
+				_on_cmd_undo()
+			else:
+				return false
+		KEY_4:
+			_on_cmd_fast()
+		KEY_R:
+			if not _btn_ult.disabled:
+				_on_cmd_ultimate()
+			else:
+				return false
+		KEY_ESCAPE:
+			if state == BattleState.PLAYER_TARGET or not _pending_action.is_empty():
+				_cancel_grid_selection()
+			else:
+				return false
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if _pending_action.is_empty():
+				return false
+			_commit_pending_action()
+		_:
+			return false
+	return true
 
 func _pick_grid_position(position_in_viewport: Vector2) -> void:
 	_update_mouse_hover(position_in_viewport)
 	_on_cell_clicked(_hovered_cell)
-
-func _cancel_grid_selection() -> void:
-	if state != BattleState.PLAYER_MOVE and state != BattleState.PLAYER_TARGET:
-		return
-	state = BattleState.PLAYER_COMMAND
-	_clear_tile_highlights()
-	_forecast_panel.visible = false
-	_update_cmd_highlight("")
-	if not _btn_move.disabled:
-		_btn_move.grab_focus()
 
 func start_bridge_ambush() -> void:
 	if state != BattleState.INACTIVE:
@@ -1065,7 +1108,7 @@ func start_bridge_ambush() -> void:
 	_sfx.play_ui_confirm()
 	_show_banner("击退一名暗铁重卫，护送米娅从西侧缺口撤离", 1.35)
 	await get_tree().create_timer(1.4).timeout
-	_start_next_turn()
+	_begin_player_phase()
 
 func _deploy_bridge_units() -> void:
 	_breach_open = false
@@ -1094,9 +1137,12 @@ func _deploy_bridge_units() -> void:
 	_spawn_enemy("kain", "猎星队长 凯恩", "王庭猎星队长", Vector2i(0, 1), 420, 28, 4, 2, "boss_kain", "星蚀断刺", 2, 34, "★ 猎星断罪斩", "星钥不属于叛徒——在这道绯红余烬下跪伏吧！")
 
 	_grid_root.visible = true
-	_turn_idx = 0
 	_round_num = 1
 	_tutorial_step = 1
+	_fast_forward = false
+	_pending_action = {}
+	if _dock != null:
+		_dock.set_fast_forward(false)
 
 func _add_unit(id: String, uname: String, role: String, team: String, node: Node3D, cell: Vector2i, hp: int, sp: int, move_r: int, atk_r: int, atk_dmg: int, sk_name: String, sk_r: int, sk_pow: int, knock: bool, is_heal: bool, ult_name: String = "", ult_quote: String = "", sprite_stem: String = "") -> void:
 	var resolved_stem: String = sprite_stem
@@ -1290,44 +1336,61 @@ func _attach_kain_boss_aura(root: Node3D) -> void:
 	root.add_child(aura_light)
 	_kain_aura_light = aura_light
 
-func _start_next_turn() -> void:
+# ---------------------------------------------------------------------------
+# Turn flow
+# A round is a player phase followed by an enemy phase. Heroes act in any order
+# and the next ready hero is selected automatically, so picking a hero costs no
+# tap. Selecting a hero already lights the tiles it can move to and the units it
+# can act on: tapping a teal tile moves, tapping a marked unit acts. The dock
+# only holds what has no tile to tap.
+# ---------------------------------------------------------------------------
+
+func _begin_player_phase() -> void:
 	if _check_battle_end():
 		return
+	_player_phase = true
+	_acted_ids.clear()
+	_origin_cells.clear()
+	_enemy_queue.clear()
+	for unit: Dictionary in _units:
+		if str(unit["team"]) == "player" and bool(unit["alive"]):
+			_set_unit_spent(unit, false)
+	_show_banner("我  方  阶  段", 0.85)
+	_select_next_ready_hero()
 
-	var prev_idx: int = _turn_idx
-	var safety: int = 0
-	while safety < _units.size():
-		_turn_idx = _turn_idx % _units.size()
-		if _units[_turn_idx]["alive"]:
-			break
-		_turn_idx += 1
-		safety += 1
+func _select_next_ready_hero() -> void:
+	if _check_battle_end():
+		return
+	for unit: Dictionary in _units:
+		if str(unit["team"]) == "player" and bool(unit["alive"]) and not _acted_ids.has(unit["id"]):
+			_activate_unit(unit)
+			return
+	_begin_enemy_phase()
 
-	if _turn_idx < prev_idx:
-		_round_num += 1
-
-	_active_unit = _units[_turn_idx]
-	_turn_idx += 1
-	_has_moved = false
-	_active_unit["sp"] = mini(int(_active_unit["max_sp"]), int(_active_unit["sp"]) + 1)
-
-	var is_hero: bool = (str(_active_unit["team"]) == "player")
-	_refresh_turn_bar()
-	_refresh_unit_card()
-	_update_tutorial_hint()
+func _activate_unit(unit: Dictionary) -> void:
+	_active_unit = unit
+	unit["sp"] = mini(int(unit["max_sp"]), int(unit["sp"]) + 1)
+	if not _origin_cells.has(unit["id"]):
+		_origin_cells[unit["id"]] = unit["cell"]
+	_pending_action = {}
+	_forecast_panel.visible = false
+	_forecast_confirm.visible = false
 	_clear_tile_highlights()
 	_clear_hp_bar_previews()
 
-	# Clear turn-switch signals: camera center shift + 3D golden/crimson ring + light pillar + chime + banner
-	var active_node: Node3D = _active_unit.get("node", null) as Node3D
+	var is_hero: bool = (str(unit["team"]) == "player")
+	_refresh_turn_bar()
+	_refresh_unit_card()
+
+	# Turn-switch signals: camera focus + 3D ring + chime + announcement
+	var active_node: Node3D = unit.get("node", null) as Node3D
 	if active_node != null:
-		_active_indicator.global_position = Vector3(active_node.global_position.x, _grid_to_world(_active_unit["cell"]).y, active_node.global_position.z)
+		_active_indicator.global_position = Vector3(active_node.global_position.x, _grid_to_world(unit["cell"]).y, active_node.global_position.z)
 		_trigger_turn_indicator(is_hero)
 		if _camera_rig != null:
 			_camera_rig.set_tactics_focus(active_node.global_position)
-
 	_sfx.play_turn_chime()
-	_turn_header.announce(str(_active_unit["name"]))
+	_turn_header.announce(str(unit["name"]), "我方阶段" if is_hero else "敌方阶段")
 
 	# Pop-in pulse on the bottom-left Active Unit Card
 	_left_panel.scale = Vector2(0.95, 0.95)
@@ -1336,45 +1399,121 @@ func _start_next_turn() -> void:
 	card_tw.tween_property(_left_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	card_tw.tween_property(_left_panel, "modulate", Color.WHITE, 0.28)
 
+	_update_tutorial_hint()
 	if is_hero:
-		# 先停在指令选择：底格保持淡石色；点「移动」后才亮可达格（避免玩家半场常驻亮蓝）
 		state = BattleState.PLAYER_COMMAND
-		_reachable_cells.clear()
-		_set_commands_enabled(true)
-		_btn_move.grab_focus()
+		_show_movement_range()
 	else:
 		state = BattleState.ENEMY_TURN
-		_set_commands_enabled(false)
-		_run_enemy_ai()
+		_apply_time_scale()
+	_set_commands_enabled(is_hero)
+
+func _begin_enemy_phase() -> void:
+	if _check_battle_end():
+		return
+	_player_phase = false
+	_active_unit = {}
+	_reachable_cells.clear()
+	_enemy_queue.clear()
+	for unit: Dictionary in _units:
+		if bool(unit["alive"]) and str(unit["team"]) != "player":
+			_enemy_queue.append(unit)
+	_pending_action = {}
+	_forecast_panel.visible = false
+	_forecast_confirm.visible = false
+	_clear_tile_highlights()
+	_clear_hp_bar_previews()
+	_active_indicator.visible = false
+	state = BattleState.ENEMY_TURN
+	_apply_time_scale()
+	_set_commands_enabled(false)
+	_refresh_turn_bar()
+	_show_banner("敌  方  阶  段", 0.8)
+	await get_tree().create_timer(0.8).timeout
+	_run_next_enemy()
+
+func _run_next_enemy() -> void:
+	if state != BattleState.ENEMY_TURN or _check_battle_end():
+		return
+	# _run_enemy_ai hands the phase on to the next enemy when it is done.
+	while not _enemy_queue.is_empty():
+		var unit: Dictionary = _enemy_queue.pop_front()
+		if not bool(unit["alive"]):
+			continue
+		_activate_unit(unit)
+		await get_tree().create_timer(0.4).timeout
+		if state != BattleState.ENEMY_TURN:
+			return
+		await _run_enemy_ai()
+		return
+	_round_num += 1
+	_begin_player_phase()
+
+func _finish_unit_action() -> void:
+	if state == BattleState.VICTORY or state == BattleState.INACTIVE or _battle_completed:
+		return
+	if not _active_unit.is_empty():
+		_acted_ids[_active_unit["id"]] = true
+		_set_unit_spent(_active_unit, true)
+	_select_next_ready_hero()
+
+# A hero may move once per phase. The cell it started from is remembered so the
+# move can be taken back, and so selecting another hero does not refund it.
+func _has_unit_moved(unit: Dictionary) -> bool:
+	if unit.is_empty():
+		return false
+	return _origin_cells.get(unit["id"], unit["cell"]) != unit["cell"]
+
+func _can_undo() -> bool:
+	return state == BattleState.PLAYER_COMMAND and not _ash_result_active and _has_unit_moved(_active_unit)
+
+func _set_unit_spent(unit: Dictionary, spent: bool) -> void:
+	var node: Node3D = unit.get("node", null) as Node3D
+	if node == null:
+		return
+	var sprite: Sprite3D = node.get_node_or_null("Sprite3D") as Sprite3D
+	var mat: ShaderMaterial = sprite.material_override as ShaderMaterial if sprite != null else null
+	if mat != null:
+		mat.set_shader_parameter(&"spent_dim", 1.0 if spent else 0.0)
+
+func _apply_time_scale() -> void:
+	# Only the enemy phase is sped up. A hero's own actions keep their timing.
+	Engine.time_scale = FAST_FORWARD_SCALE if (_fast_forward and state == BattleState.ENEMY_TURN) else 1.0
+
+func _cell_distance(a: Vector2i, b: Vector2i) -> int:
+	return absi(a.x - b.x) + absi(a.y - b.y)
 
 func _update_tutorial_hint() -> void:
 	var uid: String = str(_active_unit.get("id", ""))
 	if str(_active_unit.get("team", "")) == "enemy":
-		_tutorial_lbl.text = "◆ 敌军行动回合 · 镜头已自动跟随（Q/E 或右键拖拽旋转视角）"
-		return
-	if uid == "ash" and _tutorial_step == 1:
-		_tutorial_lbl.text = "◆ 首战教学 1/4：点击【移动】靠近西侧伏兵，或释放【星陨断空斩】奥义"
-	elif uid == "ash" and _tutorial_step == 2:
-		_tutorial_lbl.text = "◆ 首战教学 2/4：选择青色行动格查看路线，再点【移至此格】靠近敌军"
-	elif uid == "ash" and _tutorial_step == 3:
-		_tutorial_lbl.text = "◆ 首战教学 3/4：点击【碎星斩】或右下圆形【星陨断空斩 (3◆)】释放必杀技"
+		_tutorial_lbl.text = "◆ 敌方阶段：敌军依次行动。点【加速】可快进，Q/E 或右键拖拽旋转视角"
+	elif _tutorial_step == 1:
+		_tutorial_lbl.text = "◆ 首战教学 1/2：青色格点一下即可移动，脚下带红格的敌人点一下即可攻击"
+	elif _tutorial_step == 2:
+		_tutorial_lbl.text = "◆ 首战教学 2/2：移动后仍可出手。走错了点【撤销】，不出手点【待机】"
 	elif uid == "lyra":
-		_tutorial_lbl.text = "◆ 首战教学 4/4：莱拉可释放【苍雷术】或全屏奥义【天穹极雷葬 (3◆)】"
+		_tutorial_lbl.text = "◆ 莱拉：点【技能】释放苍雷术，攒满 3 SP 可放全屏奥义【天穹极雷葬】"
 	elif uid == "mia":
-		_tutorial_lbl.text = "◆ 护送目标：移动到西侧标有「撤离」的绿格" if _breach_open else "◆ 向西侧石栏靠近。米娅的奥义可为全队恢复生命"
+		_tutorial_lbl.text = "◆ 米娅：点脚下带绿格的队友可治疗。缺口打开后移动到西侧绿格撤离"
 	else:
-		_tutorial_lbl.text = "◆ 战术提示：3◆ SP 可释放专属奥义 · 悬停单位查看 VS 战果预测"
+		_tutorial_lbl.text = "◆ 战术提示：每名角色每回合可移动一次、行动一次，行动顺序自由"
 
 func _refresh_turn_bar() -> void:
 	var ordered: Array[Dictionary] = []
-	# Scripted handoffs can set the active actor outside the regular turn cursor.
-	var current := _units.find(_active_unit)
-	var first := maxi(0, current)
-	for offset in _units.size():
-		var unit: Dictionary = _units[(first + offset) % _units.size()]
-		if bool(unit["alive"]):
+	var spent: Array[String] = []
+	# The acting unit leads, then the heroes still waiting, then those that acted, then the enemy phase.
+	for rank: int in range(4):
+		for unit: Dictionary in _units:
+			if not bool(unit["alive"]):
+				continue
+			var is_hero: bool = (str(unit["team"]) == "player")
+			var unit_rank: int = 0 if unit == _active_unit else ((2 if _acted_ids.has(unit["id"]) else 1) if is_hero else 3)
+			if unit_rank != rank:
+				continue
 			ordered.append(unit)
-	_turn_header.set_order(ordered, _portraits, _round_num, _breach_open)
+			if unit_rank == 2:
+				spent.append(str(unit["id"]))
+	_turn_header.set_order(ordered, _portraits, _round_num, _breach_open, spent)
 
 func _strip_skill_tag(raw_name: String) -> String:
 	var cleaned: String = raw_name.replace("★", "").strip_edges()
@@ -1390,14 +1529,10 @@ func _refresh_unit_card() -> void:
 func _update_cmd_highlight(active_mode: String) -> void:
 	_dock.select_action(active_mode)
 
-func _refresh_move_hud(distance: int) -> void:
+func _sync_dock_mode() -> void:
 	if _dock == null:
 		return
-	var can_command := state in [BattleState.PLAYER_COMMAND, BattleState.PLAYER_TARGET]
-	var moving := state == BattleState.PLAYER_MOVE
-	_dock.show_mode(can_command and not _ash_result_active, moving and not _ash_result_active, distance, int(_active_unit.get("move", 0)), _ash_result_active)
-	if moving:
-		_forecast_panel.hide()
+	_dock.show_mode(not _ash_result_active, _ash_result_active)
 
 func _set_ash_result_hud(active: bool) -> void:
 	_ash_result_active = active
@@ -1406,78 +1541,84 @@ func _set_ash_result_hud(active: bool) -> void:
 		_tutorial_panel.hide()
 		_banner_panel.hide()
 		_forecast_panel.hide()
+		_forecast_confirm.hide()
 		_refresh_unit_card()
-	_refresh_move_hud(-1)
+	_sync_dock_mode()
 
 func _set_commands_enabled(enabled: bool) -> void:
 	var sp_val: int = int(_active_unit.get("sp", 0))
 	var is_hero: bool = (str(_active_unit.get("team", "")) == "player")
-	_btn_move.disabled = (not enabled) or _has_moved
-	_btn_attack.disabled = not enabled
 	_btn_skill.disabled = (not enabled) or sp_val < 2
-	_btn_ult.disabled = (not enabled) or (not is_hero) or sp_val < 3
 	_btn_wait.disabled = not enabled
-	_refresh_move_hud(-1)
-	if not enabled or state == BattleState.PLAYER_COMMAND:
+	_btn_undo.disabled = not _can_undo()
+	_btn_ult.disabled = (not enabled) or (not is_hero) or sp_val < 3
+	if state != BattleState.PLAYER_TARGET:
 		_update_cmd_highlight("")
-	for b: Button in [_btn_move, _btn_attack, _btn_skill, _btn_ult, _btn_wait]:
+	for b: Button in [_btn_skill, _btn_ult, _btn_wait, _btn_undo]:
 		b.modulate = Color(0.56, 0.56, 0.60, 0.68) if b.disabled else Color.WHITE
-
-func _on_cmd_move() -> void:
-	if state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET:
-		return
-	if _has_moved:
-		return
-	_sfx.play_ui_move()
-	state = BattleState.PLAYER_MOVE
-	_turn_header.dismiss_announcement()
-	_update_cmd_highlight("move")
-	if _tutorial_step == 1:
-		_tutorial_step = 2
-		_update_tutorial_hint()
-	var can_escape: bool = _breach_open and _active_unit["id"] == "mia"
-	_reachable_cells = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]), can_escape)
-	_clear_tile_highlights()
-	for c: Vector2i in _reachable_cells:
-		_set_tile_mat(c, _mat_tile_move)
-
-func _on_cmd_attack() -> void:
-	_sfx.play_ui_move()
-	_enter_target_mode("attack", int(_active_unit["atk_range"]), false)
+	_sync_dock_mode()
 
 func _on_cmd_skill() -> void:
-	if int(_active_unit["sp"]) < 2:
+	if (state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET) or int(_active_unit.get("sp", 0)) < 2:
 		return
 	_sfx.play_ui_move()
+	_clear_pending_action()
 	_enter_target_mode("skill", int(_active_unit["skill_range"]), bool(_active_unit["is_heal"]))
 
 func _on_cmd_ultimate() -> void:
-	if int(_active_unit["sp"]) < 3:
+	if (state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET) or int(_active_unit.get("sp", 0)) < 3:
 		return
 	_sfx.play_ui_confirm()
-	var uid: String = str(_active_unit["id"])
-	if uid == "ash":
-		# Ash targets an enemy within 3 tiles for his colossal AoE cleave
+	_clear_pending_action()
+	if str(_active_unit["id"]) == "ash":
+		# Ash picks an enemy within 3 tiles for his colossal AoE cleave.
 		_show_banner("请选择 3 格内敌军释放【星陨断空斩】", 0.9, true)
 		_enter_target_mode("ultimate", 3, false)
 	else:
-		# Lyra (all enemies) & Mia (all allies) fire immediately with full Cut-In!
-		state = BattleState.ANIMATING
-		_clear_tile_highlights()
-		_forecast_panel.visible = false
-		_set_commands_enabled(false)
-		await _execute_ultimate(_active_unit, {})
-		_start_next_turn()
+		# Lyra (all enemies) & Mia (all allies) fire immediately with the full cut-in.
+		_commit_action({"mode": "ultimate", "target": _active_unit, "cell": _active_unit["cell"]})
 
 func _on_cmd_wait() -> void:
-	if state == BattleState.ANIMATING or state == BattleState.ENEMY_TURN:
+	if state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET:
 		return
 	_sfx.play_ui_move()
+	_clear_pending_action()
+	_turn_header.dismiss_announcement()
 	state = BattleState.ANIMATING
 	_clear_tile_highlights()
 	_forecast_panel.visible = false
 	_update_cmd_highlight("")
-	_start_next_turn()
+	_set_commands_enabled(false)
+	_finish_unit_action()
+
+func _on_cmd_undo() -> void:
+	if not _can_undo():
+		return
+	var unit: Dictionary = _active_unit
+	var origin: Vector2i = _origin_cells[unit["id"]]
+	_sfx.play_ui_move()
+	_clear_pending_action()
+	_turn_header.dismiss_announcement()
+	state = BattleState.ANIMATING
+	_forecast_panel.visible = false
+	_clear_tile_highlights()
+	_set_commands_enabled(false)
+	unit["cell"] = origin
+	var back: Tween = create_tween()
+	back.tween_property(unit["node"] as Node3D, "global_position", _grid_to_world(origin), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back.finished
+	if state != BattleState.ANIMATING:
+		return
+	state = BattleState.PLAYER_COMMAND
+	_show_movement_range()
+	_set_commands_enabled(true)
+
+func _on_cmd_fast() -> void:
+	_fast_forward = not _fast_forward
+	_sfx.play_ui_move()
+	_dock.set_fast_forward(_fast_forward)
+	_apply_time_scale()
+	_show_banner("敌方行动加速 · 开" if _fast_forward else "敌方行动加速 · 关", 0.7, true)
 
 func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 	state = BattleState.PLAYER_TARGET
@@ -1547,21 +1688,60 @@ func _move_steps(dest: Vector2i) -> Array[Vector2i]:
 	result.reverse()
 	return result
 
-func _show_move_path(cell: Vector2i) -> void:
-	if state != BattleState.PLAYER_MOVE or not _reachable_cells.has(cell):
-		_clear_move_path()
-		_refresh_move_hud(-1)
+# What a tap on target does for the acting hero: "" when it does nothing.
+func _tap_action_mode(target: Dictionary) -> String:
+	if _active_unit.is_empty() or target.is_empty() or not bool(target.get("alive", false)):
+		return ""
+	if str(target["team"]) == "enemy":
+		return "attack"
+	if bool(_active_unit.get("is_heal", false)) and int(_active_unit.get("sp", 0)) >= 2:
+		return "skill"
+	return ""
+
+func _tap_reach() -> int:
+	return int(_active_unit["skill_range"]) if bool(_active_unit["is_heal"]) else int(_active_unit["atk_range"])
+
+func _show_movement_range() -> void:
+	_reachable_cells.clear()
+	_clear_tile_highlights()
+	if _active_unit.is_empty() or not _player_phase:
 		return
-	if _move_path_cell == cell:
+	if not _has_unit_moved(_active_unit):
+		var can_escape: bool = _breach_open and str(_active_unit["id"]) == "mia"
+		_reachable_cells = _compute_reachable(_active_unit["cell"], int(_active_unit["move"]), can_escape)
+		for c: Vector2i in _reachable_cells:
+			_set_tile_mat(c, _mat_tile_move)
+	# After the move is spent only the units still within reach stay marked.
+	for unit: Dictionary in _units:
+		if not bool(unit["alive"]) or unit == _active_unit:
+			continue
+		if _tap_action_mode(unit) != "" and _cell_distance(_active_unit["cell"], unit["cell"]) <= _tap_reach():
+			_set_tile_mat(unit["cell"], _mat_tile_heal if str(unit["team"]) == "player" else _mat_tile_attack)
+
+# Where the hero must stand to act on target with mode, or (-1, -1) when it cannot.
+func _strike_cell_for(target: Dictionary, mode: String) -> Vector2i:
+	var none := Vector2i(-1, -1)
+	if mode == "" or target.is_empty():
+		return none
+	var reach: int = int(_active_unit["skill_range"]) if mode == "skill" else (3 if mode == "ultimate" else int(_active_unit["atk_range"]))
+	var here: Vector2i = _active_unit["cell"]
+	if _cell_distance(here, target["cell"]) <= reach:
+		return here
+	if mode == "ultimate" or _has_unit_moved(_active_unit):
+		return none
+	return _best_quick_action_cell(_reachable_cells, target["cell"], reach)
+
+func _show_move_path(cell: Vector2i) -> void:
+	var steps := _move_steps(cell)
+	if steps.is_empty():
+		return
+	if _move_path_cell == cell and _move_path.visible:
 		return
 	_clear_move_path()
 	_move_path_cell = cell
 	var tile := _tile_meshes[cell.x][cell.y] as MeshInstance3D
 	tile.material_override = _mat_tile_destination
-	var origin: Vector2i = _active_unit["cell"]
-	var steps := _move_steps(cell)
-	_refresh_move_hud(steps.size())
-	var previous := _grid_to_world(origin) + Vector3.UP * 0.068
+	var previous := _grid_to_world(_active_unit["cell"]) + Vector3.UP * 0.068
 	var mesh := _move_path.mesh as ImmediateMesh
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1586,7 +1766,7 @@ func _path_segment(mesh: ImmediateMesh, start: Vector3, end: Vector3, width: flo
 		mesh.surface_add_vertex(start - side + lift)
 		mesh.surface_add_vertex(end - side + lift)
 		mesh.surface_add_vertex(start + side + lift)
-		mesh.surface_add_vertex(end - side + lift)
+		mesh.surface_add_vertex(end + side + lift)
 		mesh.surface_add_vertex(end + side + lift)
 
 func _clear_move_path() -> void:
@@ -1607,7 +1787,6 @@ func _clear_tile_highlights() -> void:
 		for z: int in range(GRID_H):
 			_set_tile_mat(Vector2i(x, z), _mat_tile_base)
 	_hover_cursor.visible = false
-	_refresh_move_hud(-1)
 
 func _update_mouse_hover(mpos: Vector2) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -1615,32 +1794,64 @@ func _update_mouse_hover(mpos: Vector2) -> void:
 		return
 	var ray_orig: Vector3 = cam.project_ray_origin(mpos)
 	var ray_dir: Vector3 = cam.project_ray_normal(mpos)
-	if absf(ray_dir.y) < 0.001:
+	var cell := Vector2i(-1, -1)
+	if absf(ray_dir.y) >= 0.001:
+		var t: float = -ray_orig.y / ray_dir.y
+		if t >= 0.0:
+			cell = _world_to_grid(ray_orig + ray_dir * t)
+	_hovered_cell = cell if _is_in_bounds(cell) else Vector2i(-1, -1)
+	# A staged action keeps its route and forecast until it is confirmed or cancelled.
+	if not _pending_action.is_empty():
 		return
-	var t: float = -ray_orig.y / ray_dir.y
-	if t < 0.0:
-		return
-	var hit: Vector3 = ray_orig + ray_dir * t
-	var cell: Vector2i = _world_to_grid(hit)
-	if _is_in_bounds(cell):
-		_hovered_cell = cell
-		_hover_cursor.visible = state == BattleState.PLAYER_TARGET
-		_hover_cursor.position = _grid_to_world(cell) + Vector3(0.0, 0.06, 0.0)
-		if state == BattleState.PLAYER_MOVE:
-			_forecast_panel.visible = false
-			_clear_hp_bar_previews()
-		else:
-			_update_forecast_card(cell)
-	else:
-		_hovered_cell = Vector2i(-1, -1)
+	if _hovered_cell == Vector2i(-1, -1):
 		_hover_cursor.visible = false
+		_clear_move_path()
 		_forecast_panel.visible = false
 		_clear_hp_bar_previews()
+		return
+	_preview_cell(_hovered_cell)
 
-func _update_forecast_card(cell: Vector2i) -> void:
+func _preview_cell(cell: Vector2i) -> void:
+	var occupant: Dictionary = _get_unit_at(cell)
+	var cursor_on: bool = state == BattleState.PLAYER_TARGET and _targetable_cells.has(cell)
+	var route_cell := Vector2i(-1, -1)
+	if state == BattleState.PLAYER_COMMAND:
+		if occupant.is_empty():
+			if _reachable_cells.has(cell):
+				route_cell = cell
+		else:
+			var mode: String = _tap_action_mode(occupant)
+			route_cell = _strike_cell_for(occupant, mode)
+			# Out of reach: the unit can only be inspected.
+			cursor_on = route_cell != Vector2i(-1, -1)
+	if route_cell != _move_path_cell or not _move_path.visible:
+		if route_cell == Vector2i(-1, -1):
+			_clear_move_path()
+		else:
+			_show_move_path(route_cell)
+	_hover_cursor.visible = cursor_on
+	if cursor_on:
+		_hover_cursor.position = _grid_to_world(cell) + Vector3(0.0, 0.06, 0.0)
+	if occupant.is_empty():
+		_forecast_panel.visible = false
+		_clear_hp_bar_previews()
+	else:
+		var mode := _preview_mode_for(cell)
+		if state == BattleState.PLAYER_COMMAND and route_cell == Vector2i(-1, -1):
+			mode = ""
+		_update_forecast_card(cell, mode)
+
+func _preview_mode_for(cell: Vector2i) -> String:
+	if state == BattleState.PLAYER_TARGET:
+		return _active_skill_mode if cell in _targetable_cells else ""
+	if state != BattleState.PLAYER_COMMAND:
+		return ""
+	return _tap_action_mode(_get_unit_at(cell))
+
+func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 	_clear_hp_bar_previews()
 	var target: Dictionary = _get_unit_at(cell)
-	if target.is_empty():
+	if target.is_empty() or mode == "":
 		_forecast_panel.visible = false
 		return
 	_forecast_panel.visible = true
@@ -1658,105 +1869,234 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		left_st.bg_color = Color(0.24, 0.07, 0.09, 0.82) if is_enemy else Color(0.06, 0.18, 0.14, 0.82)
 		left_st.border_color = Color(0.92, 0.36, 0.36, 0.45) if is_enemy else Color(0.32, 0.86, 0.56, 0.45)
 
-	if state == BattleState.PLAYER_TARGET and cell in _targetable_cells:
-		if _active_skill_mode == "ultimate" and is_enemy:
-			var remain_u: int = maxi(0, cur_hp - 42)
-			var thb_u: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
-			if thb_u != null:
-				thb_u.set_preview_hp(remain_u, max_hp)
-			_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain_u)
-			_forecast_dmg_lbl.text = "奥义伤害 42"
-			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.40, 1.0))
-			_forecast_sub_lbl.text = "命中 100%"
-			_forecast_badge_lbl.text = "★ 必杀!" if remain_u == 0 else "周围溅射 28"
-			_forecast_badge_panel.visible = true
-			return
-		var use_sk: bool = (_active_skill_mode == "skill")
-		var is_heal: bool = use_sk and bool(_active_unit["is_heal"])
-		var pow_val: int = int(_active_unit["skill_pow"]) if use_sk else int(_active_unit["atk_dmg"])
-		if is_heal and not is_enemy:
-			var healed_hp: int = mini(max_hp, cur_hp + pow_val)
-			_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(healed_hp)
-			_forecast_dmg_lbl.text = "预计恢复 +" + str(pow_val)
-			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
-			_forecast_sub_lbl.text = "命中 100%"
-		elif not is_heal and is_enemy:
-			var remain: int = maxi(0, cur_hp - pow_val)
-			var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
-			if thb != null:
-				thb.set_preview_hp(remain, max_hp)
-			_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain)
-			_forecast_dmg_lbl.text = "预计伤害 " + str(pow_val)
-			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38, 1.0))
-			_forecast_sub_lbl.text = "命中 100%"
-			if remain == 0:
-				_forecast_badge_lbl.text = "可击杀!"
-				_forecast_badge_panel.visible = true
-			elif use_sk and bool(_active_unit["knockback"]):
-				_forecast_badge_lbl.text = "击退 1格"
-				_forecast_badge_panel.visible = true
-		else:
-			_forecast_hp_lbl.text = "HP " + str(cur_hp) + "/" + str(max_hp)
-			_forecast_dmg_lbl.text = "不可选目标"
-			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.64, 0.85))
-			_forecast_sub_lbl.text = str(target["role"])
-	else:
+	if mode == "":
+		# Just inspecting: no action is projected on this unit.
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + "/" + str(max_hp)
 		_forecast_dmg_lbl.text = "移动 " + str(target["move"]) + " · 攻 " + str(target["atk_dmg"])
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.88, 0.86, 0.80, 0.96))
 		_forecast_sub_lbl.text = str(target["role"])
+		return
+	if mode == "ultimate" and is_enemy:
+		var remain_u: int = maxi(0, cur_hp - 42)
+		var thb_u: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+		if thb_u != null:
+			thb_u.set_preview_hp(remain_u, max_hp)
+		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain_u)
+		_forecast_dmg_lbl.text = "奥义伤害 42"
+		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.40, 1.0))
+		_forecast_sub_lbl.text = "命中 100%"
+		_forecast_badge_lbl.text = "★ 必杀!" if remain_u == 0 else "周围溅射 28"
+		_forecast_badge_panel.visible = true
+		return
+	var use_sk: bool = (mode == "skill")
+	var is_heal: bool = use_sk and bool(_active_unit["is_heal"])
+	var pow_val: int = int(_active_unit["skill_pow"]) if use_sk else int(_active_unit["atk_dmg"])
+	if is_heal and not is_enemy:
+		var healed_hp: int = mini(max_hp, cur_hp + pow_val)
+		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(healed_hp)
+		_forecast_dmg_lbl.text = "预计恢复 +" + str(pow_val)
+		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
+		_forecast_sub_lbl.text = "命中 100%"
+	elif not is_heal and is_enemy:
+		var remain: int = maxi(0, cur_hp - pow_val)
+		var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+		if thb != null:
+			thb.set_preview_hp(remain, max_hp)
+		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain)
+		_forecast_dmg_lbl.text = "预计伤害 " + str(pow_val)
+		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38, 1.0))
+		_forecast_sub_lbl.text = "命中 100%"
+		if remain == 0:
+			_forecast_badge_lbl.text = "可击杀!"
+			_forecast_badge_panel.visible = true
+		elif use_sk and bool(_active_unit["knockback"]):
+			_forecast_badge_lbl.text = "击退 1格"
+			_forecast_badge_panel.visible = true
+	else:
+		_forecast_hp_lbl.text = "HP " + str(cur_hp) + "/" + str(max_hp)
+		_forecast_dmg_lbl.text = "不可选目标"
+		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.64, 0.85))
+		_forecast_sub_lbl.text = str(target["role"])
 
-func _confirm_move_destination() -> void:
-	if state != BattleState.PLAYER_MOVE or _has_moved or not _reachable_cells.has(_move_path_cell):
+func _cancel_grid_selection() -> void:
+	if state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET:
 		return
-	var destination := _move_path_cell
-	state = BattleState.ANIMATING
-	_set_commands_enabled(false)
-	_sfx.play_ui_confirm()
-	_clear_tile_highlights()
-	await _move_unit_smooth(_active_unit, destination)
-	if _active_unit["id"] == "mia" and _breach_open and destination == ESCAPE_CELL:
-		await _complete_bridge_escort()
-		return
-	_has_moved = true
-	if _tutorial_step == 2:
-		_tutorial_step = 3
-		_update_tutorial_hint()
+	_turn_header.dismiss_announcement()
 	state = BattleState.PLAYER_COMMAND
+	_clear_pending_action()
+	_forecast_panel.visible = false
+	_update_cmd_highlight("")
+	_show_movement_range()
 	_set_commands_enabled(true)
 
 func _on_cell_clicked(cell: Vector2i) -> void:
-	if state == BattleState.PLAYER_MOVE:
-		_show_move_path(cell)
-	elif state == BattleState.PLAYER_TARGET and cell in _targetable_cells:
-		var target: Dictionary = _get_unit_at(cell)
-		if target.is_empty():
+	if state == BattleState.PLAYER_TARGET:
+		_pick_target(cell)
+	elif state == BattleState.PLAYER_COMMAND:
+		_pick_command_cell(cell)
+
+func _pick_command_cell(cell: Vector2i) -> void:
+	if _ash_result_active:
+		return
+	var occupant: Dictionary = _get_unit_at(cell)
+	if not occupant.is_empty() and occupant != _active_unit:
+		if not _pending_action.is_empty() and _pending_action["target"] == occupant:
+			_commit_action(_pending_action)
 			return
-		if _active_skill_mode == "ultimate":
-			if str(target["team"]) != "enemy":
-				return
-			state = BattleState.ANIMATING
-			_clear_tile_highlights()
-			_forecast_panel.visible = false
-			_set_commands_enabled(false)
-			if _tutorial_step <= 3:
-				_tutorial_step = 4
-			await _execute_ultimate(_active_unit, target)
-			_start_next_turn()
+		var mode: String = _tap_action_mode(occupant)
+		if mode != "":
+			_request_tap_action(occupant, mode)
 			return
-		var is_heal: bool = (_active_skill_mode == "skill" and bool(_active_unit["is_heal"]))
-		if is_heal and str(target["team"]) != "player":
+		if str(occupant["team"]) == "player":
+			if bool(_active_unit.get("is_heal", false)):
+				_show_banner("SP 不足，无法治疗", 0.8, true)
+			elif _acted_ids.has(occupant["id"]):
+				_show_banner("%s 本回合已行动" % str(occupant["name"]), 0.8, true)
+			else:
+				_activate_unit(occupant)
+		return
+	if not _pending_action.is_empty():
+		# Tapping anywhere else abandons the staged action.
+		_cancel_grid_selection()
+		return
+	if _has_unit_moved(_active_unit) or not _reachable_cells.has(cell):
+		return
+	_move_active_to(cell)
+
+func _pick_target(cell: Vector2i) -> void:
+	if cell not in _targetable_cells:
+		return
+	var target: Dictionary = _get_unit_at(cell)
+	if target.is_empty():
+		return
+	var is_enemy: bool = (str(target["team"]) == "enemy")
+	if _active_skill_mode == "ultimate":
+		if not is_enemy:
 			return
-		if not is_heal and str(target["team"]) == "player":
+	elif bool(_active_unit["is_heal"]):
+		if is_enemy:
 			return
-		state = BattleState.ANIMATING
-		_clear_tile_highlights()
-		_forecast_panel.visible = false
-		_set_commands_enabled(false)
-		if _tutorial_step <= 3:
-			_tutorial_step = 4
-		await _execute_action(_active_unit, target, _active_skill_mode == "skill")
-		_start_next_turn()
+	elif not is_enemy:
+		return
+	if not _pending_action.is_empty() and _pending_action["target"] == target:
+		_commit_action(_pending_action)
+		return
+	_request_tap_action(target, _active_skill_mode)
+
+func _request_tap_action(target: Dictionary, mode: String) -> void:
+	var strike_cell: Vector2i = _strike_cell_for(target, mode)
+	if not _is_in_bounds(strike_cell):
+		_sfx.play_ui_move()
+		var notice: String
+		if str(target["team"]) == "enemy":
+			notice = "本回合已移动，够不到 %s" if _has_unit_moved(_active_unit) else "移动范围外，够不到 %s"
+		else:
+			notice = "距离过远，无法治疗 %s"
+		_show_banner(notice % str(target["name"]), 0.9, true)
+		return
+	if _touch_input:
+		# A finger cannot hover to read the forecast first, so the first tap only stages the action.
+		_stage_action(mode, target, strike_cell)
+	else:
+		_commit_action({"mode": mode, "target": target, "cell": strike_cell})
+
+func _stage_action(mode: String, target: Dictionary, strike_cell: Vector2i) -> void:
+	_pending_action = {"mode": mode, "target": target, "cell": strike_cell}
+	_sfx.play_ui_move()
+	_turn_header.dismiss_announcement()
+	_update_cmd_highlight(mode)
+	_clear_move_path()
+	if strike_cell != _active_unit["cell"]:
+		_show_move_path(strike_cell)
+	_hover_cursor.visible = true
+	_hover_cursor.position = _grid_to_world(target["cell"]) + Vector3(0.0, 0.06, 0.0)
+	_update_forecast_card(target["cell"], mode)
+	_forecast_confirm.text = "释放奥义" if mode == "ultimate" else ("确认治疗" if mode == "skill" and bool(_active_unit["is_heal"]) else ("释放技能" if mode == "skill" else "确认攻击"))
+	_forecast_confirm.visible = true
+	_forecast_panel.offset_left = -(FORECAST_HALF_WIDTH + FORECAST_CONFIRM_WIDTH * 0.5)
+	_forecast_panel.offset_right = FORECAST_HALF_WIDTH + FORECAST_CONFIRM_WIDTH * 0.5
+
+func has_pending_action() -> bool:
+	return not _pending_action.is_empty()
+
+func _commit_pending_action() -> void:
+	if _pending_action.is_empty():
+		return
+	_commit_action(_pending_action)
+
+func _clear_pending_action() -> void:
+	_pending_action = {}
+	_forecast_confirm.visible = false
+	_forecast_panel.offset_left = -FORECAST_HALF_WIDTH
+	_forecast_panel.offset_right = FORECAST_HALF_WIDTH
+
+func _commit_action(action: Dictionary) -> void:
+	if state != BattleState.PLAYER_COMMAND and state != BattleState.PLAYER_TARGET:
+		return
+	var target: Dictionary = action["target"]
+	if not bool(target.get("alive", false)):
+		_cancel_grid_selection()
+		return
+	var mode: String = str(action["mode"])
+	var strike_cell: Vector2i = action["cell"]
+	state = BattleState.ANIMATING
+	_clear_pending_action()
+	_turn_header.dismiss_announcement()
+	_clear_tile_highlights()
+	_forecast_panel.visible = false
+	_clear_hp_bar_previews()
+	_update_cmd_highlight("")
+	_set_commands_enabled(false)
+	if strike_cell != _active_unit["cell"]:
+		if _camera_rig != null:
+			_camera_rig.set_tactics_focus(_grid_to_world(strike_cell).lerp((target["node"] as Node3D).global_position, 0.4))
+		await _move_unit_smooth(_active_unit, strike_cell)
+	if _tutorial_step <= 3:
+		_tutorial_step = 4
+	if mode == "ultimate":
+		await _execute_ultimate(_active_unit, target if str(_active_unit["id"]) == "ash" else {})
+	else:
+		await _execute_action(_active_unit, target, mode == "skill")
+	_finish_unit_action()
+
+func _move_active_to(destination: Vector2i) -> void:
+	if state != BattleState.PLAYER_COMMAND or _has_unit_moved(_active_unit) or not _reachable_cells.has(destination):
+		return
+	_clear_pending_action()
+	_turn_header.dismiss_announcement()
+	state = BattleState.ANIMATING
+	_forecast_panel.visible = false
+	_clear_tile_highlights()
+	_set_commands_enabled(false)
+	_sfx.play_ui_confirm()
+	await _move_unit_smooth(_active_unit, destination)
+	if str(_active_unit["id"]) == "mia" and _breach_open and destination == ESCAPE_CELL:
+		await _complete_bridge_escort()
+		return
+	if _tutorial_step == 1:
+		_tutorial_step = 2
+	state = BattleState.PLAYER_COMMAND
+	_show_movement_range()
+	_set_commands_enabled(true)
+	_update_tutorial_hint()
+
+func _best_quick_action_cell(reachable: Array[Vector2i], target_cell: Vector2i, action_range: int) -> Vector2i:
+	# Fewest steps wins; ties stay on the hero's own side of the target instead of walking around it.
+	var best := Vector2i(-1, -1)
+	var best_score: int = 999
+	for candidate: Vector2i in reachable:
+		var dist: int = _cell_distance(candidate, target_cell)
+		if dist > action_range:
+			continue
+		var score: int = _move_steps(candidate).size() * 10
+		if candidate.x <= target_cell.x:
+			score += 3
+		if candidate.y != int(_active_unit["cell"].y):
+			score += 1
+		if score < best_score:
+			best_score = score
+			best = candidate
+	return best
 
 func _move_unit_smooth(u: Dictionary, dest: Vector2i) -> void:
 	var node: Node3D = u["node"]
@@ -1783,7 +2123,6 @@ func _move_unit_smooth(u: Dictionary, dest: Vector2i) -> void:
 	await walk.finished
 	if animator != null:
 		animator.play_idle()
-
 func _enter_ultimate_stage(dim_tint: Color) -> void:
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(_hud_root, "modulate:a", 0.0, 0.20)
@@ -2323,6 +2662,7 @@ func _release_hitstop() -> void:
 
 func _exit_tree() -> void:
 	_release_hitstop()
+	Engine.time_scale = 1.0
 
 func _spawn_floating_text(world_pos: Vector3, txt: String, col: Color) -> void:
 	var lbl: Label3D = Label3D.new()
@@ -2468,7 +2808,7 @@ func _run_enemy_ai() -> void:
 				best_dist = d
 				nearest = u
 	if nearest.is_empty():
-		_start_next_turn()
+		_run_next_enemy()
 		return
 
 	var reach_rng: int = int(_active_unit["atk_range"])
@@ -2490,18 +2830,26 @@ func _run_enemy_ai() -> void:
 	if final_dist <= reach_rng:
 		var use_sk: bool = (int(_active_unit["sp"]) >= 2 and str(_active_unit["id"]) == "kain")
 		await _execute_action(_active_unit, nearest, use_sk)
-	_start_next_turn()
+	_run_next_enemy()
 
 func _complete_bridge_escort() -> void:
 	_kain_forced_ult_done = true
 	_active_indicator.visible = false
 	_forecast_panel.visible = false
+	_forecast_confirm.visible = false
+	_clear_pending_action()
+	_enemy_queue.clear()
+	_apply_time_scale()
 	_sfx.play_victory()
 	_show_banner("护送成功 · 米娅已穿过缺口", 1.4)
 	# Take one more step off the tactical board into the open lane on the west side.
+	_active_unit = {}
+	for unit: Dictionary in _units:
+		if unit["id"] == "mia":
+			_active_unit = unit
 	var mia_pos := _hero_mia.global_position
 	var retreat := create_tween()
-	var mia_animator: TacticsSpriteAnimator = _active_unit["animator"]
+	var mia_animator: TacticsSpriteAnimator = _active_unit.get("animator") as TacticsSpriteAnimator
 	if mia_animator != null:
 		mia_animator.play_walk(Vector3.LEFT)
 	retreat.tween_property(_hero_mia, "global_position", mia_pos + Vector3(-CELL_SIZE * 1.5, 0.0, CELL_SIZE * 0.45), 0.65)
@@ -2530,10 +2878,15 @@ func _check_battle_end() -> bool:
 	state = BattleState.VICTORY
 	_battle_completed = true
 	_active_indicator.visible = false
+	_pending_action = {}
+	_enemy_queue.clear()
+	_apply_time_scale()
 	_clear_tile_highlights()
 	_forecast_panel.visible = false
+	_forecast_confirm.visible = false
 	_tutorial_panel.visible = false
 	_set_commands_enabled(false)
+	_dock.show_mode(false, false)
 
 	# Dramatic defeat & white/crimson flash before mysterious rescue sequence
 	_sfx.play_boom()
@@ -2549,6 +2902,7 @@ func _check_battle_end() -> bool:
 
 func _restart_bridge_battle(fallen_name: String) -> void:
 	state = BattleState.ANIMATING
+	_apply_time_scale()
 	_active_indicator.visible = false
 	_forecast_panel.visible = false
 	_set_commands_enabled(false)
@@ -2564,7 +2918,7 @@ func _restart_bridge_battle(fallen_name: String) -> void:
 				hp_bar.queue_free()
 	_kain_ult_hit_spoken = false
 	_deploy_bridge_units()
-	_start_next_turn()
+	_begin_player_phase()
 
 func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 	await get_tree().create_timer(1.65).timeout
@@ -2585,6 +2939,7 @@ func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 		var animator: TacticsSpriteAnimator = u["animator"]
 		if animator != null and str(u["team"]) == "player":
 			animator.restore_exploration()
+			_set_unit_spent(u, false)
 		var sp_node: Node3D = u.get("node", null) as Node3D
 		if sp_node != null and str(u["team"]) == "player":
 			var spr: Sprite3D = sp_node.get_node_or_null("Sprite3D") as Sprite3D
@@ -2642,8 +2997,17 @@ func _clear_hp_bar_previews() -> void:
 			hb.clear_preview()
 
 func _transition_to_red_iron_town() -> void:
-	if ResourceLoader.exists("res://scenes/world/act1_red_iron_town.tscn"):
-		get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")
+	_request_scene_change("res://scenes/world/act1_red_iron_town.tscn", "前往红铁镇")
+
+func _request_scene_change(path: String, label: String) -> void:
+	var transition: Node = get_node_or_null("/root/SceneTransition")
+	if transition != null and transition.has_method("change_scene"):
+		transition.call("change_scene", path, label)
+	elif ResourceLoader.exists(path):
+		call_deferred("_change_scene_fallback", path)
+
+func _change_scene_fallback(path: String) -> void:
+	get_tree().change_scene_to_file(path)
 
 func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	if node == null:

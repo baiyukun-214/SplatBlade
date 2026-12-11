@@ -905,13 +905,13 @@ func grant_battle_rewards(exp_gain: int, gold_gain: int, recruit_baldo: bool = f
 
 func get_active_objective() -> String:
 	if bool(flags.get("act2_frostlake_cleared", false)):
-		return "第二章阶段达成：已净除霜冻之湖冰灵并招募苍风游侠露娜！可继续探索三境与强化装备。"
+		return "第二章阶段达成：已净除冰湖冰灵并招募露娜！可继续探索三境与强化装备。"
 	if bool(flags.get("act1_boss_cleared", false)):
-		return "第二章主线：按 [F5] 前往【霜冻之湖】，寻找苍风游侠露娜并调查冰湖古塔（按 [F6] 进入冰湖战棋）。"
+		return "第二章主线：前往【霜冻之湖】寻找游侠露娜，调查冰湖古塔（从「传送」进入）"
 	if bool(flags.get("mine_cleared", false)):
-		return "第一幕终章：按 [F4] 深入红铁熔炉核心，迎战王庭【猎星队长 凯恩】！"
+		return "第一幕终章：深入红铁熔炉核心，迎战【猎星队长 凯恩】（从「传送」进入）"
 	if bool(flags.get("baldo_met", false)):
-		return "主线：随老铁匠巴尔多潜入红铁下层矿道（点右上角「传」前往）"
+		return "主线：随老铁匠巴尔多潜入红铁下层矿道（从「传送」前往）"
 	if bool(flags.get("prologue_won", false)):
 		return "主线：前往红铁镇大熔炉旁与老铁匠巴尔多交谈（也可探索镇上支线委托）。"
 	if bool(flags.get("prologue_resonance_seen", false)):

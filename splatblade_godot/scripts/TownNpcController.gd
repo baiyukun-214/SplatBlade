@@ -1391,7 +1391,7 @@ func _open_chest(ch: Dictionary) -> void:
 	_refresh_quest_markers_and_hud()
 
 	_chest_card_title.text = "★ 开启秘藏 · 【" + str(ch["name"]) + "】"
-	_chest_card_reward.text = "+" + str(r_gold) + " 金币   ·   +" + str(r_exp) + " EXP"
+	_chest_card_reward.text = "+" + str(r_gold) + " 星币   ·   +" + str(r_exp) + " EXP"
 	if not lvs.is_empty():
 		_chest_card_lvl.text = "✦ 等级提升：" + ", ".join(lvs)
 		_chest_card_lvl.visible = true
@@ -1551,7 +1551,7 @@ func _start_npc_dialogue(npc: Dictionary) -> void:
 		var lvs: Array[String] = GameState.complete_side_quest(qid)
 		var lv_str: String = (" · 升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
 		_sfx.play_victory()
-		_show_toast("★ 支线完成！+" + str(q_info["reward_gold"]) + " 金币 · +" + str(q_info["reward_exp"]) + " EXP" + lv_str)
+		_show_toast("★ 支线完成！+" + str(q_info["reward_gold"]) + " 星币 · +" + str(q_info["reward_exp"]) + " EXP" + lv_str)
 	elif qid != "" and qid != "mq_mine" and st == "available":
 		GameState.set_quest_status(qid, "active")
 		_show_toast("◇ 接取支线：" + str(GameState.quests[qid]["title"]))

@@ -26,6 +26,7 @@ var _bark_body: Label
 var _bark_tween: Tween
 
 var _live_entry_running := false
+var _entry_tweens: Array[Tween] = []
 var _entry_animators: Array[TacticsSpriteAnimator] = []
 var _tex_flare_core: ImageTexture
 var _tex_soft_puff: ImageTexture
@@ -170,6 +171,7 @@ func _on_chronicle_finished(story_data: Dictionary) -> void:
 	_hero.set_process(false)
 	_camera_rig.start_cinematic_override(EAST_SHOT_POS, EAST_SHOT_LOOK)
 	var pan := create_tween()
+	_entry_tweens.append(pan)
 	pan.tween_interval(second_at + 0.30)
 	pan.tween_method(_pan_camera.bind(EAST_SHOT_POS, EAST_SHOT_LOOK, WEST_SHOT_POS, WEST_SHOT_LOOK),
 			0.0, 1.0, reply_at - second_at - 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -179,6 +181,7 @@ func _on_chronicle_finished(story_data: Dictionary) -> void:
 	pan.tween_interval(1.35)
 
 	var entry := create_tween().set_parallel(true)
+	_entry_tweens.append(entry)
 	var ash_anim := _stage_runner(_hero, "hero_ash", arrival, entry, second_at + 0.24)
 	var lyra_anim := _stage_runner(lyra, "hero_lyra", arrival + Vector3(1.2, 0.0, -0.35), entry, second_at + 0.52)
 	var mia_anim := _stage_runner(mia, "hero_mia", arrival + Vector3(1.55, 0.0, 0.38), entry, second_at + 0.64)
@@ -199,6 +202,7 @@ func _on_chronicle_finished(story_data: Dictionary) -> void:
 	entry.tween_callback(_spawn_crimson_flare.bind(2)).set_delay(reply_at)
 	entry.tween_callback(_show_entry_line.bind(str(live_cfg["reply_line"]))).set_delay(reply_at + 0.76)
 	entry.tween_callback(_show_title_card.bind(str(story_data["title"]), str(story_data["subtitle_en"]))).set_delay(title_at)
+	pan.tween_callback(func() -> void: _entry_tweens.erase(pan))
 	pan.tween_callback(_finish_live_entry)
 
 func _pan_camera(t: float, from_pos: Vector3, from_look: Vector3, to_pos: Vector3, to_look: Vector3) -> void:
@@ -214,9 +218,21 @@ func _stage_runner(actor: Node3D, stem: String, mark: Vector3, entry: Tween, dur
 	return animator
 
 func _finish_live_entry() -> void:
+	# The dolly can be cut short (skip, automated checks). Stop its tweens so none of them
+	# keeps steering the camera or walking the party after the hand-off.
+	var cut_short := false
+	for tween: Tween in _entry_tweens:
+		if tween.is_valid():
+			tween.kill()
+			cut_short = true
+	_entry_tweens.clear()
 	for animator in _entry_animators:
 		animator.restore_exploration()
 	_entry_animators.clear()
+	if cut_short:
+		# Nothing is left to show or clear the dolly's own captions.
+		dismiss_walk_bark()
+		_title_box.visible = false
 	if _hero != null:
 		_hero.reseed_follower_trail()
 		_hero.set_process(true)

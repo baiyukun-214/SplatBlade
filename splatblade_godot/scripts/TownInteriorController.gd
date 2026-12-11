@@ -1340,6 +1340,7 @@ func _spawn_model(rel_path: String, pos: Vector3, rot_deg_y: float, sc: Vector3,
 		if packed == null:
 			return
 		_scene_cache[full_path] = packed
+		PipelineGuard.drain()
 	var inst: Node3D = packed.instantiate() as Node3D
 	if inst == null:
 		return

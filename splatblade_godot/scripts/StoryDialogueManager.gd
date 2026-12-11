@@ -438,7 +438,7 @@ func _build_ui() -> void:
 	_skip_pill.add_child(_skip_ring)
 
 	_skip_label = Label.new()
-	_skip_label.text = "长按 Esc / 按住跳过"
+	_skip_label.text = "按住跳过" if OS.has_feature("mobile") else "长按 Esc / 按住跳过"
 	_skip_label.add_theme_color_override("font_color", Color(0.86, 0.78, 0.60, 0.68))
 	_skip_label.add_theme_font_size_override("font_size", 18)
 	if font_resource != null:
@@ -970,6 +970,8 @@ func _begin_dialogue_phase() -> void:
 	tw.tween_callback(func():
 		_dialogue_root.visible = true
 		_dialogue_root.modulate.a = 0.0
+		# Taps that land during the fade-in above must not skip lines that were never shown.
+		_index = 0
 		_show_dialogue_line()
 	)
 	tw.tween_property(_dialogue_root, "modulate:a", 1.0, 0.38)

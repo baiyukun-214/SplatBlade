@@ -17,6 +17,9 @@ signal mode_changed(new_mode: Mode)
 @export var tactics_fov_deg := 0.0
 @export var tactics_look_height := 0.55
 @export var tactics_unit_follow := Vector2(0.85, 0.65)
+## Metres the tactical framing is pushed toward the camera, which lifts the board on screen
+## so a bottom command dock does not cover its front rows. 0 keeps the board centred.
+@export var tactics_screen_lift := 0.0
 @export var transition_speed := 4.4
 
 @onready var camera: Camera3D = $Camera3D
@@ -205,7 +208,12 @@ func _process(delta: float) -> void:
 		desired_pos = title_offset + drift
 		desired_look = title_look_offset + Vector3(sin(_time * 0.14) * 0.45, 0.0, 0.0)
 	else:
-		var focus_center: Vector3 = _action_focus_pos if _action_focus_active else (_tactics_focus_pos if mode == Mode.TACTICS else anchor + Vector3(0.0, explore_look_height, 0.0))
+		var focus_center: Vector3 = anchor + Vector3(0.0, explore_look_height, 0.0)
+		if mode == Mode.TACTICS:
+			var lift_rad: float = deg_to_rad(_yaw_deg)
+			focus_center = _tactics_focus_pos + Vector3(sin(lift_rad), 0.0, cos(lift_rad)) * tactics_screen_lift
+		if _action_focus_active:
+			focus_center = _action_focus_pos
 		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale
 		var effective_pitch: float = tactics_pitch_deg if mode == Mode.TACTICS else explore_pitch_deg
 		var effective_yaw: float = _yaw_deg

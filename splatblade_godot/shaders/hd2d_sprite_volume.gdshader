@@ -9,6 +9,8 @@ uniform float rim_strength = 0.20;
 uniform float normal_bend = 0.30;
 uniform float tilt_follow = 0.72;
 uniform float hit_flash = 0.0;
+// Tactics: the unit already acted this phase and is greyed out on the board.
+uniform float spent_dim = 0.0;
 
 void vertex() {
 	// Route A HD-2D tilted billboard (Octopath Traveler II / Triangle Strategy style)
@@ -62,6 +64,8 @@ void fragment() {
 	float tex_luma = dot(base_col, vec3(0.299, 0.587, 0.114));
 	float flash_detail_mask = mix(0.22, 0.92, smoothstep(0.08, 0.55, tex_luma)) + edge_mask * 0.45;
 	vec3 final_albedo = mix(base_col, max(base_col, vec3(0.92, 0.88, 0.80)), f * 0.48);
+	float spent = clamp(spent_dim, 0.0, 1.0);
+	final_albedo = mix(final_albedo, mix(vec3(dot(final_albedo, vec3(0.299, 0.587, 0.114))), final_albedo, 0.42) * 0.60 + vec3(0.03, 0.045, 0.085), spent);
 	vec3 rim_em = rim_color * edge_mask * top_bias * rim_strength;
 	vec3 flash_em = vec3(1.0, 0.94, 0.82) * f * clamp(flash_detail_mask, 0.0, 1.15) * 0.46;
 

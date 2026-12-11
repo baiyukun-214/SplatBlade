@@ -310,13 +310,13 @@ func _build_fullmap_ui() -> void:
 	var title: Label = _make_lbl("✦  红铁镇手绘舆图", 28, COL_GOLD_BRIGHT)
 	title_row.add_child(title)
 
-	var sub: Label = _make_lbl("六大街区一览 · 点击下方路标快速传送", 19, COL_SUBTEXT)
+	var sub: Label = _make_lbl("六大街区一览 · 点击下方路标快速传送", 22, COL_SUBTEXT)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(sub)
 
 	var btn_close: Button = _make_btn("收起舆图", false)
-	btn_close.custom_minimum_size = Vector2(138, 44)
+	btn_close.custom_minimum_size = Vector2(160, 56)
 	btn_close.pressed.connect(toggle_full_map)
 	title_row.add_child(btn_close)
 
@@ -354,7 +354,7 @@ func _build_fullmap_ui() -> void:
 	ft_row.add_theme_constant_override("separation", 10)
 	mv.add_child(ft_row)
 
-	var ft_lbl: Label = _make_lbl("快速传送", 19, COL_GOLD_BRIGHT)
+	var ft_lbl: Label = _make_lbl("快速传送", 22, COL_GOLD_BRIGHT)
 	ft_row.add_child(ft_lbl)
 
 	var landmarks: Array = [
@@ -368,7 +368,7 @@ func _build_fullmap_ui() -> void:
 	for lm: Array in landmarks:
 		var b: Button = _make_btn(str(lm[0]), true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(126, 48)
+		b.custom_minimum_size = Vector2(126, 60)
 		var dest: Vector3 = lm[1] as Vector3
 		b.pressed.connect(func() -> void:
 			if _hero != null:
