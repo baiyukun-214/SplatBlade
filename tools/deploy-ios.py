@@ -18,10 +18,26 @@ import time
 
 SOURCE = Path(__file__).resolve().parents[1] / "splatblade_godot"
 BUNDLE_ID = "com.baiyk.splatblade"
-GODOT = os.environ.get("SPLATBLADE_GODOT", "/Applications/Godot.app/Contents/MacOS/Godot")
+# Godot.app still holds 4.7.2 for the main branch; this checkout needs the 4.8 installed beside it.
+GODOT = os.environ.get("SPLATBLADE_GODOT") or next(
+    (path for path in ("/Applications/Godot 4.8.app/Contents/MacOS/Godot",
+                       "/Applications/Godot.app/Contents/MacOS/Godot") if Path(path).is_file()),
+    "/Applications/Godot.app/Contents/MacOS/Godot")
 XCODE_ENV = dict(os.environ, DEVELOPER_DIR=os.environ.get(
     "DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer",
 ))
+
+
+def engine_version():
+    """The editor's version, after checking that it is the one this checkout targets."""
+    version = subprocess.check_output([GODOT, "--version"], text=True).strip()
+    features = re.search(r'^config/features=PackedStringArray\("([\d.]+)"',
+                         (SOURCE / "project.godot").read_text(), re.MULTILINE)
+    if not features or version.split(".")[:2] != features.group(1).split(".")[:2]:
+        raise RuntimeError(
+            f"This checkout targets Godot {features.group(1) if features else '?'}, "
+            f"but {GODOT} is {version}. Point SPLATBLADE_GODOT at the matching editor.")
+    return version
 
 
 def run_step(label, command, log_path, check_godot_errors=False):
@@ -111,7 +127,7 @@ def sync_import_settings(stage, manifest):
     manifest.write_text(json.dumps(current))
 
 
-def deploy(cache, build_only, force_native):
+def deploy(cache, build_only, force_native, godot_version):
     phone = None if build_only else paired_iphone()
     device_id = phone["identifier"] if phone else None
     current_build = installed_build(device_id) if phone else None
@@ -154,7 +170,6 @@ application/export_method_debug=1
 icons/icon_1024x1024="res://{icon.group(1)}"
 """
     (stage / "export_presets.cfg").write_text(preset)
-    godot_version = subprocess.check_output([GODOT, "--version"], text=True).strip()
     native_inputs = hashlib.sha256(config.encode() + preset.encode() + godot_version.encode())
     native_inputs.update(icon_path.read_bytes())
     for relative in ("ios", "addons"):
@@ -213,8 +228,11 @@ def main():
     parser.add_argument("--build-only", action="store_true", help="Sign the build on the Mac.")
     parser.add_argument("--full", action="store_true", help="Regenerate the native Xcode project.")
     args = parser.parse_args()
+    godot_version = engine_version()
     checkout = hashlib.sha256(os.fsencode(SOURCE)).hexdigest()[:12]
-    cache = Path.home() / "Library/Caches/SplatBlade" / f"ios-{checkout}"
+    # Each engine version gets its own stage: the import cache under .godot/ does not carry over.
+    release = ".".join(godot_version.split(".")[:2])
+    cache = Path.home() / "Library/Caches/SplatBlade" / f"ios-{checkout}-{release}"
     cache.mkdir(parents=True, exist_ok=True)
     with (cache / "deploy.lock").open("a") as lock:
         try:
@@ -222,7 +240,7 @@ def main():
         except BlockingIOError:
             raise RuntimeError("An iOS build is already running for this checkout.") from None
         started = time.monotonic()
-        deploy(cache, args.build_only, args.full)
+        deploy(cache, args.build_only, args.full, godot_version)
         print(f"Total elapsed: {time.monotonic() - started:.1f}s", flush=True)
 
 
