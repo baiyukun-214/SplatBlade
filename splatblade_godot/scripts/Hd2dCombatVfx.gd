@@ -183,8 +183,13 @@ func _warmup_gpu_pipelines() -> void:
 #  ULTIMATE BEAT-1 CHARGE AURA & AFTERIMAGE HELPERS
 # ==============================================================================
 
-func play_ult_charge_aura(caster_pos: Vector3, primary_col: Color, accent_col: Color, duration: float = 0.72) -> void:
+func play_ult_charge_aura(caster_pos: Vector3, primary_col: Color, accent_col: Color, duration: float = 0.72, ground_only: bool = false) -> void:
 	_ensure_procedural_textures()
+	if ground_only:
+		_spawn_3d_rune_circle(caster_pos, primary_col, 1.85, duration + 0.12, 100.0)
+		_spawn_3d_shockwave_ring(caster_pos, accent_col, 1.65, 0.55, duration * 0.72, 0.08)
+		_spawn_rising_aura_particles(caster_pos, primary_col, accent_col, 10, duration)
+		return
 	# 1. Rotating 3D astral rune circle beneath caster
 	_spawn_3d_rune_circle(caster_pos, primary_col, 2.75, duration + 0.25, 220.0)
 	# 2. Vertical rising aura shroud cylinder
@@ -299,6 +304,12 @@ func play_ultimate_ash(target_pos: Vector3) -> void:
 	)
 
 func play_ultimate_lyra(caster_pos: Vector3, targets: Array[Vector3]) -> void:
+	begin_lyra_ultimate(caster_pos, targets)
+	for index in targets.size():
+		var tween := create_tween()
+		tween.tween_callback(play_lyra_ultimate_strike.bind(targets[index])).set_delay(index * 0.11)
+
+func begin_lyra_ultimate(caster_pos: Vector3, targets: Array[Vector3]) -> void:
 	_ensure_procedural_textures()
 	_flash(caster_pos, Color("#78c8ff"), 5.5, 5.5)
 	_spawn_3d_light_pillar(caster_pos, Color(0.40, 0.86, 1.0), 0.62, 8.5, 0.55)
@@ -313,38 +324,48 @@ func play_ultimate_lyra(caster_pos: Vector3, targets: Array[Vector3]) -> void:
 	var sky_sigil_pos: Vector3 = Vector3(center.x, 7.2, center.z)
 	_spawn_3d_rune_circle(sky_sigil_pos, Color(0.45, 0.92, 1.0), 6.2, 1.35, -180.0)
 
-	for i: int in range(targets.size()):
-		var pos: Vector3 = targets[i]
-		var tw: Tween = create_tween()
-		tw.tween_interval(float(i) * 0.11)
-		tw.tween_callback(func() -> void:
-			# True 3D jagged lightning bolts from the overhead sky sigil down to each enemy!
-			var bolt_top: Vector3 = Vector3(pos.x + randf_range(-0.6, 0.6), 7.2, pos.z + randf_range(-0.4, 0.4))
-			_spawn_3d_lightning_bolt(bolt_top, pos + Vector3.UP * 0.12, Color(0.46, 0.92, 1.0), 0.19, 0.42)
-			_spawn_3d_lightning_bolt(bolt_top + Vector3(0.45, 0.0, 0.25), pos + Vector3.UP * 0.15, Color(0.86, 0.98, 1.0), 0.10, 0.34)
-			_spawn_3d_light_pillar(pos, Color(0.38, 0.86, 1.0), 0.78, 7.4, 0.46)
-			_spawn_3d_shockwave_ring(pos, Color(0.50, 0.94, 1.0), 0.35, 3.4, 0.44, 0.18)
-			_play_strip(AZURE_THUNDER, pos + Vector3.UP * 0.12, 4.6, GROUND_OFFSET_PX)
-			_spawn_ground_crack(pos, Color(0.45, 0.88, 1.0), 3.6, 3.4)
-			_spawn_debris(pos, Color(0.30, 0.36, 0.50), Color(0.62, 0.94, 1.0), 28)
-			_flash(pos, Color("#a8e2ff"), 12.0, 8.2)
-		)
+func play_lyra_ultimate_strike(pos: Vector3) -> void:
+	# True 3D jagged lightning bolts from the overhead sky sigil down to each enemy!
+	var bolt_top: Vector3 = Vector3(pos.x + randf_range(-0.6, 0.6), 7.2, pos.z + randf_range(-0.4, 0.4))
+	_spawn_3d_lightning_bolt(bolt_top, pos + Vector3.UP * 0.12, Color(0.46, 0.92, 1.0), 0.19, 0.42)
+	_spawn_3d_lightning_bolt(bolt_top + Vector3(0.45, 0.0, 0.25), pos + Vector3.UP * 0.15, Color(0.86, 0.98, 1.0), 0.10, 0.34)
+	_spawn_3d_light_pillar(pos, Color(0.38, 0.86, 1.0), 0.78, 7.4, 0.46)
+	_spawn_3d_shockwave_ring(pos, Color(0.50, 0.94, 1.0), 0.35, 3.4, 0.44, 0.18)
+	_play_strip(AZURE_THUNDER, pos + Vector3.UP * 0.12, 4.6, GROUND_OFFSET_PX)
+	_spawn_ground_crack(pos, Color(0.45, 0.88, 1.0), 3.6, 3.4)
+	_spawn_debris(pos, Color(0.30, 0.36, 0.50), Color(0.62, 0.94, 1.0), 28)
+	_flash(pos, Color("#a8e2ff"), 12.0, 8.2)
 
 func play_ultimate_mia(allies: Array[Vector3]) -> void:
+	for index in allies.size():
+		var tween := create_tween()
+		tween.tween_callback(play_mia_ultimate_blessing.bind(allies[index])).set_delay(index * 0.09)
+
+func play_bridge_lyra_release(caster_pos: Vector3) -> void:
+	_flash(caster_pos, Color("#88becc"), 0.65, 1.35)
+
+func play_bridge_lyra_strike(feet: Vector3) -> void:
+	var start := feet + Vector3(randf_range(-0.30, 0.30), 2.85, -0.18)
+	var end := feet + Vector3.UP * 0.16
+	_spawn_3d_lightning_bolt(start, end, Color("#9ed7ed"), 0.044, 0.19)
+	_spawn_3d_shockwave_ring(feet, Color("#73bbcb"), 0.12, 0.65, 0.24, 0.06)
+	_flash(feet, Color("#9acbe3"), 0.85, 1.55)
+
+func play_bridge_mia_blessing(feet: Vector3) -> void:
 	_ensure_procedural_textures()
-	for i: int in range(allies.size()):
-		var pos: Vector3 = allies[i]
-		var tw: Tween = create_tween()
-		tw.tween_interval(float(i) * 0.09)
-		tw.tween_callback(func() -> void:
-			_spawn_3d_rune_circle(pos, Color(0.52, 1.0, 0.76), 2.85, 1.25, 120.0)
-			_spawn_3d_rune_circle(pos + Vector3.UP * 0.04, Color(1.0, 0.90, 0.52), 2.05, 1.15, -180.0)
-			_spawn_3d_light_pillar(pos, Color(0.64, 1.0, 0.82), 0.88, 6.8, 0.95)
-			_spawn_3d_shockwave_ring(pos, Color(1.0, 0.92, 0.56), 0.40, 3.2, 0.55, 0.16)
-			_spawn_rising_aura_particles(pos, Color(0.54, 1.0, 0.78), Color(1.0, 0.94, 0.60), 24, 0.85)
-			_play_strip(STARLIGHT_HEAL, pos + Vector3.UP * 0.12, 4.0, GROUND_OFFSET_PX)
-			_flash(pos, Color("#98ffca"), 7.8, 6.5)
-		)
+	_spawn_3d_rune_circle(feet, Color("#acd8b0"), 1.56, 0.68, 52.0)
+	_spawn_rising_aura_particles(feet, Color("#77b9a0"), Color("#e2cd99"), 5, 0.54)
+	_flash(feet, Color("#b4d9b7"), 0.54, 1.22)
+
+func play_mia_ultimate_blessing(pos: Vector3) -> void:
+	_ensure_procedural_textures()
+	_spawn_3d_rune_circle(pos, Color(0.52, 1.0, 0.76), 2.85, 1.25, 120.0)
+	_spawn_3d_rune_circle(pos + Vector3.UP * 0.04, Color(1.0, 0.90, 0.52), 2.05, 1.15, -180.0)
+	_spawn_3d_light_pillar(pos, Color(0.64, 1.0, 0.82), 0.88, 6.8, 0.95)
+	_spawn_3d_shockwave_ring(pos, Color(1.0, 0.92, 0.56), 0.40, 3.2, 0.55, 0.16)
+	_spawn_rising_aura_particles(pos, Color(0.54, 1.0, 0.78), Color(1.0, 0.94, 0.60), 24, 0.85)
+	_play_strip(STARLIGHT_HEAL, pos + Vector3.UP * 0.12, 4.0, GROUND_OFFSET_PX)
+	_flash(pos, Color("#98ffca"), 7.8, 6.5)
 
 func play_ultimate_baldo(target_pos: Vector3) -> void:
 	_ensure_procedural_textures()

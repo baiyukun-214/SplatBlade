@@ -2,6 +2,7 @@ extends Node3D
 class_name Hd2dCameraRig
 
 enum Mode { TITLE, EXPLORE, TACTICS }
+signal mode_changed(new_mode: Mode)
 
 @export var target_path: NodePath
 @export var title_offset := Vector3(-6.2, 7.6, 17.5)
@@ -12,6 +13,10 @@ enum Mode { TITLE, EXPLORE, TACTICS }
 @export var explore_dof_far_min := 18.0
 @export var tactics_distance := 14.8
 @export var tactics_pitch_deg := 32.0
+@export var tactics_yaw_deg := 0.0
+@export var tactics_fov_deg := 0.0
+@export var tactics_look_height := 0.55
+@export var tactics_unit_follow := Vector2(0.85, 0.65)
 @export var transition_speed := 4.4
 
 @onready var camera: Camera3D = $Camera3D
@@ -58,15 +63,17 @@ func _ready() -> void:
 	_apply_transform()
 
 func set_mode(new_mode: Mode) -> void:
+	var previous := mode
 	mode = new_mode
 	if mode == Mode.TACTICS:
-		# Snap cleanly to a balanced, comfortable front-elevated diorama angle (no awkward skew)
-		_target_yaw_deg = 0.0
+		_target_yaw_deg = tactics_yaw_deg
 		_target_zoom_scale = 1.0
-		_tactics_focus_pos = Vector3(0.0, 0.5, 0.0)
+		_tactics_focus_pos = Vector3.UP * tactics_look_height
 	elif mode == Mode.EXPLORE:
 		_target_yaw_deg = 0.0
 		_target_zoom_scale = 1.0
+	if mode != previous:
+		mode_changed.emit(mode)
 
 func get_explore_rest_pose() -> Dictionary:
 	var anchor: Vector3 = _target.global_position if _target != null else Vector3.ZERO
@@ -101,8 +108,11 @@ func end_cinematic_override() -> void:
 	_zoom_scale = 1.0
 
 func set_tactics_focus(world_pos: Vector3) -> void:
-	# Center clearly on the active unit so turn switches have an unmistakable camera shift
-	_tactics_focus_pos = Vector3(clampf(world_pos.x * 0.85, -6.8, 6.8), 0.55, clampf(world_pos.z * 0.65, -1.6, 1.6))
+	_tactics_focus_pos = Vector3(
+		clampf(world_pos.x * tactics_unit_follow.x, -6.8, 6.8),
+		tactics_look_height,
+		clampf(world_pos.z * tactics_unit_follow.y, -1.6, 1.6)
+	)
 	# Brief subtle focus-in pulse when switching turns
 	var base_z: float = _target_zoom_scale
 	_zoom_scale = minf(1.35, base_z + 0.08)
@@ -139,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.TITLE or _cinematic_override:
 		return
 	if event.is_action_pressed("toggle_tactics_cam"):
-		mode = Mode.TACTICS if mode == Mode.EXPLORE else Mode.EXPLORE
+		set_mode(Mode.TACTICS if mode == Mode.EXPLORE else Mode.EXPLORE)
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -217,7 +227,12 @@ func _process(delta: float) -> void:
 	_current_look = _current_look.lerp(desired_look, weight)
 
 	if camera != null:
-		var goal_fov: float = (_action_target_fov if (_action_focus_active and _action_target_fov > 1.0) else _base_fov) + _fov_punch
+		var goal_fov := _base_fov
+		if _action_focus_active and _action_target_fov > 1.0:
+			goal_fov = _action_target_fov
+		elif mode == Mode.TACTICS and tactics_fov_deg > 0.0:
+			goal_fov = tactics_fov_deg
+		goal_fov += _fov_punch
 		camera.fov = lerpf(camera.fov, clampf(goal_fov, 22.0, 65.0), 1.0 - exp(-9.0 * delta))
 
 	var shake_offset := _compute_shake(delta)

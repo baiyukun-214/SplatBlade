@@ -482,7 +482,7 @@ func _activate_index(idx: int) -> void:
 
 	_transitioning = true
 	if _sfx != null:
-		_sfx.play_ui_confirm()
+		_sfx.play_start_expedition()
 
 	var target_scene: String = "res://scenes/world/m0_border_bridge.tscn"
 	var gs: Node = _get_game_state()

@@ -18,6 +18,7 @@ var _walk: Texture2D
 var _run: Texture2D
 var _attack: Texture2D
 var _cast: Texture2D
+var _ultimate: Texture2D
 var _hurt: Texture2D
 var _facing: Vector3
 var _pose: Pose = Pose.IDLE
@@ -70,6 +71,7 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_run = _filter_hd(_load_texture(prefix + "_run.png"), is_hd_base, block_legacy_chibi)
 	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base, block_legacy_chibi)
 	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base, block_legacy_chibi)
+	_ultimate = _filter_hd(_load_texture(prefix + "_ultimate.png"), is_hd_base, block_legacy_chibi)
 	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base, block_legacy_chibi)
 	play_idle()
 
@@ -110,11 +112,13 @@ func play_walk(direction: Vector3) -> void:
 	_update_view(_sprite.get_viewport().get_camera_3d())
 
 # The battle timeline owns attack frames so contact, hitstop and recovery share a clock.
-func play_action(direction: Vector3, cast: bool) -> int:
+func play_action(direction: Vector3, cast: bool, ultimate: bool = false) -> int:
 	_face(direction)
 	_auto_action = false
 	# Fall back to _cast if _attack is absent (so Lyra & Mia also animate on basic attacks!)
 	var sheet: Texture2D = _cast if (cast and _cast != null) else (_attack if _attack != null else _cast)
+	if ultimate and _ultimate != null:
+		sheet = _ultimate
 	_pose = Pose.ACTION
 	_sprite.scale = _base_scale
 	_sprite.position.y = _base_y

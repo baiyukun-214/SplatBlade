@@ -1,0 +1,29 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+#include "res://shaders/bridge_rain_splashes.gdshaderinc"
+
+uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec2 deck_position;
+
+void vertex() {
+	deck_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+void fragment() {
+	vec2 uv = UV * vec2(5.8, 1.35);
+	vec3 pigment = texture(stone, uv).rgb;
+	float rough = texture(grain, uv).r;
+	float broken_film = texture(grain, uv * 0.37 + vec2(0.21, 0.72)).r;
+	float pooling = 1.0 - smoothstep(0.34, 0.77, broken_film * 0.72 + rough * 0.28);
+	float luma = dot(pigment, vec3(0.21, 0.72, 0.07));
+	ALBEDO = mix(pigment, vec3(luma), 0.48) * vec3(0.35, 0.40, 0.45) * (1.0 - pooling * 0.22);
+	vec3 n = texture(relief, uv).rgb;
+	n.xy += bridge_rain_ring(deck_position, TIME) * 0.085 * pooling;
+	NORMAL_MAP = n;
+	NORMAL_MAP_DEPTH = mix(0.80, 0.35, pooling);
+	ROUGHNESS = mix(0.58 + 0.14 * rough, 0.19, pooling);
+	SPECULAR = 0.45;
+}

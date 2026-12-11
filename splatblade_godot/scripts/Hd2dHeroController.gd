@@ -35,8 +35,12 @@ var _terrain_mode := "" # "wilderness" | "town" | "frostlake" | ""
 
 var _followers: Array[Dictionary] = []
 var _party_lantern_light: OmniLight3D
+var _sfx: SfxManager
+var _step_timer: float = 0.0
 
 func _ready() -> void:
+	_sfx = SfxManager.new()
+	add_child(_sfx)
 	_volume_shader = load("res://shaders/hd2d_sprite_volume.gdshader") as Shader
 
 	var raw_base: Texture2D = _load_tex("res://assets/sprites/hero_ash.png")
@@ -279,6 +283,14 @@ func _process(delta: float) -> void:
 	var speed: float = _velocity.length()
 	if footstep_dust != null:
 		footstep_dust.emitting = speed > 0.45
+	if speed > 0.45 and not in_tactics:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.24 if sprinting else 0.34
+			if _sfx != null:
+				_sfx.play_footstep_stone()
+	else:
+		_step_timer = 0.08
 
 	if speed > 0.08:
 		var cand_x: float = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)

@@ -4,6 +4,8 @@ class_name BridgeTacticsManager
 const HITSTOP_SECONDS: float = 0.065
 const ULT_HITSTOP_SECONDS: float = 0.095
 const CONTACT_FRAME: int = 3
+const ASH_HOP_HEIGHT := 0.30
+const ASH_HOP_DURATION := 0.24
 const GRID_W: int = 12
 const GRID_H: int = 4
 const CELL_SIZE: float = 1.35
@@ -11,6 +13,8 @@ const ORIGIN_X: float = -7.425
 const ORIGIN_Z: float = -2.025
 const ESCAPE_CELL := Vector2i(3, 3)
 const GUARD_INSPECT_RADIUS := 1.95
+const GRID_TAP_SLOP := 14.0
+const AshUltimatePresentation := preload("res://scripts/BridgeAshUltimate.gd")
 
 enum BattleState { INACTIVE, PLAYER_COMMAND, PLAYER_MOVE, PLAYER_TARGET, ANIMATING, ENEMY_TURN, VICTORY }
 
@@ -72,6 +76,13 @@ var _grid_root: Node3D
 var _enemy_root: Node3D
 var _tile_meshes: Array = []
 var _hover_cursor: MeshInstance3D
+var _move_path: MeshInstance3D
+var _move_path_cell := Vector2i(-1, -1)
+var _move_parents: Dictionary[Vector2i, Vector2i] = {}
+var _grid_touch_index := -1
+var _grid_touch_start := Vector2.ZERO
+var _grid_touch_dragged := false
+var _mat_tile_destination: ShaderMaterial
 var _reachable_cells: Array[Vector2i] = []
 var _targetable_cells: Array[Vector2i] = []
 var _hovered_cell: Vector2i = Vector2i(-1, -1)
@@ -94,62 +105,6 @@ var _mat_tile_heal: ShaderMaterial
 var _mat_cursor: ShaderMaterial
 var _volume_shader: Shader
 var _shadow_shader: Shader
-
-# Custom Diamond SP Pips Control (Plan B Hero Status Card — Crystal Facets + Ult-Ready Pulse)
-class SpDiamondsControl extends Control:
-	var current_sp: int = 3
-	var max_sp: int = 4
-	var _t: float = 0.0
-
-	func set_sp(cur: int, mx: int) -> void:
-		current_sp = cur
-		max_sp = maxi(1, mx)
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if not is_visible_in_tree():
-			return
-		if current_sp >= 3:
-			_t += delta
-			queue_redraw()
-
-	func _draw() -> void:
-		var cy: float = size.y * 0.5
-		var step: float = 24.0
-		var start_x: float = 12.0
-		var ult_ready: bool = current_sp >= 3
-		var pulse: float = (0.5 + 0.5 * sin(_t * 4.8)) if ult_ready else 0.0
-		for i: int in range(max_sp):
-			var cx: float = start_x + float(i) * step
-			var lit: bool = i < current_sp
-			if lit:
-				var halo_r: float = 11.8 + pulse * 2.0
-				var halo_col: Color = Color(1.0, 0.84, 0.36, 0.22 + pulse * 0.18) if ult_ready else Color(0.28, 0.86, 1.0, 0.30)
-				draw_colored_polygon(_diamond_pts(cx, cy, halo_r), halo_col)
-				draw_colored_polygon(_diamond_pts(cx, cy, 8.2), Color(0.22, 0.78, 0.98, 0.98))
-				# Top-left crystal specular facet
-				var facet_pts: PackedVector2Array = PackedVector2Array([
-					Vector2(cx, cy - 8.2), Vector2(cx + 2.2, cy - 1.2), Vector2(cx - 2.2, cy + 1.0), Vector2(cx - 8.2, cy)
-				])
-				draw_colored_polygon(facet_pts, Color(0.76, 0.97, 1.0, 0.85))
-				draw_colored_polygon(_diamond_pts(cx, cy, 3.6), Color(0.94, 0.99, 1.0, 0.98))
-				var ring_pts: PackedVector2Array = _diamond_pts(cx, cy, 8.2)
-				ring_pts.append(ring_pts[0])
-				var rim_col: Color = Color(1.0, 0.92, 0.64, 0.96) if ult_ready else Color(0.88, 0.97, 1.0, 0.95)
-				draw_polyline(ring_pts, rim_col, 1.4, true)
-			else:
-				var dim_pts: PackedVector2Array = _diamond_pts(cx, cy, 7.2)
-				draw_colored_polygon(dim_pts, Color(0.06, 0.08, 0.13, 0.84))
-				dim_pts.append(dim_pts[0])
-				draw_polyline(dim_pts, Color(0.46, 0.54, 0.66, 0.52), 1.2, true)
-
-	func _diamond_pts(cx: float, cy: float, r: float) -> PackedVector2Array:
-		return PackedVector2Array([
-			Vector2(cx, cy - r),
-			Vector2(cx + r, cy),
-			Vector2(cx, cy + r),
-			Vector2(cx - r, cy),
-		])
 
 # Ornate Dark-Gold Filigree Frame Overlay (Double Hairline + Corner Brackets + Top Sheen)
 class OrnateFrameOverlay extends Control:
@@ -192,29 +147,6 @@ class OrnateFrameOverlay extends Control:
 			])
 			draw_colored_polygon(d, Color(1.0, 0.92, 0.64, 0.95))
 
-# Gilded Astrolabe Medallion Backdrop behind Bottom-Left Breakout Portrait
-class PortraitMedallionBackdrop extends Control:
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r: float = minf(size.x, size.y) * 0.45
-		if r < 10.0:
-			return
-		draw_circle(c, r + 6.0, Color(0.98, 0.80, 0.36, 0.09))
-		draw_circle(c, r, Color(0.07, 0.08, 0.14, 0.86))
-		draw_circle(c, r * 0.72, Color(0.14, 0.17, 0.28, 0.42))
-		draw_arc(c, r, 0.0, TAU, 48, Color(0.96, 0.82, 0.46, 0.78), 2.0, true)
-		draw_arc(c, r - 5.0, 0.0, TAU, 48, Color(0.96, 0.82, 0.46, 0.30), 1.0, true)
-		for k: int in range(4):
-			var ang: float = float(k) * PI * 0.5
-			var p: Vector2 = c + Vector2(cos(ang), sin(ang)) * r
-			var d: PackedVector2Array = PackedVector2Array([
-				p + Vector2(0.0, -3.5), p + Vector2(3.5, 0.0), p + Vector2(0.0, 3.5), p + Vector2(-3.5, 0.0)
-			])
-			draw_colored_polygon(d, Color(1.0, 0.90, 0.56, 0.95))
-
 # Glossy Specular Highlight & Segment Ticks Overlay for Progress Bars
 class HpBarGlossOverlay extends Control:
 	func _init() -> void:
@@ -230,43 +162,6 @@ class HpBarGlossOverlay extends Control:
 		for i: int in range(1, 4):
 			var tx: float = w * (float(i) / 4.0)
 			draw_line(Vector2(tx, 1.0), Vector2(tx, h - 1.0), Color(0.04, 0.05, 0.08, 0.38), 1.0, false)
-
-# Animated Rotating Golden Astrolabe Halo around the Circular Ultimate Orb
-class UltOrbHalo extends Control:
-	var _is_ready: bool = true
-	var _t: float = 0.0
-
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func set_ready(is_ready: bool) -> void:
-		_is_ready = is_ready
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if not is_visible_in_tree():
-			return
-		if _is_ready:
-			_t += delta
-			queue_redraw()
-
-	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r: float = minf(size.x, size.y) * 0.45
-		if r < 16.0:
-			return
-		if _is_ready:
-			var pulse: float = 0.5 + 0.5 * sin(_t * 4.2)
-			draw_circle(c, r + 5.0 + pulse * 3.0, Color(1.0, 0.78, 0.26, 0.14 + pulse * 0.12))
-			draw_arc(c, r + 2.0, 0.0, TAU, 56, Color(1.0, 0.86, 0.42, 0.42 + pulse * 0.26), 1.6, true)
-			# Rotating segmented astrolabe arcs
-			for k: int in range(4):
-				var a0: float = _t * 0.85 + float(k) * (PI * 0.5)
-				draw_arc(c, r + 6.5, a0, a0 + 0.75, 16, Color(1.0, 0.92, 0.58, 0.86), 2.0, true)
-				var p: Vector2 = c + Vector2(cos(a0 - 0.16), sin(a0 - 0.16)) * (r + 6.5)
-				draw_circle(p, 2.2, Color(1.0, 0.96, 0.76, 0.95))
-		else:
-			draw_arc(c, r + 2.0, 0.0, TAU, 48, Color(0.50, 0.46, 0.40, 0.28), 1.2, true)
 
 # Tapered Horizontal Gradient Ribbon Backdrop for Turn & Phase Banners
 class TaperedBannerBg extends Control:
@@ -296,24 +191,15 @@ class TaperedBannerBg extends Control:
 # UI Nodes (Plan B: Cross-Platform Flagship Battle HUD)
 var _ui_layer: CanvasLayer
 var _hud_root: Control
-var _round_lbl: Label
-var _btn_hint_toggle: Button
-var _turn_bar_box: HBoxContainer
+const BridgeHeader := preload("res://scripts/BridgeTurnHeader.gd")
+var _turn_header: BridgeHeader
 var _tutorial_panel: PanelContainer
 var _tutorial_lbl: Label
 
-# Active Unit Card (Bottom-Left, Breakout Portrait + Diamond SP Pips)
+const BridgeDock := preload("res://scripts/BridgeBattleDock.gd")
+var _dock: BridgeDock
 var _left_panel: Control
-var _unit_portrait: TextureRect
-var _unit_name_lbl: Label
-var _unit_role_lbl: Label
-var _unit_hp_bar: ProgressBar
-var _unit_hp_lbl: Label
-var _sp_diamonds: SpDiamondsControl
-var _unit_sp_lbl: Label
-var _stat_move_lbl: Label
-var _stat_range_lbl: Label
-var _stat_atk_lbl: Label
+var _ash_result_active := false
 
 # Target Forecast VS Bar (Bottom-Center)
 var _forecast_panel: Control
@@ -332,79 +218,15 @@ var _btn_attack: Button
 var _btn_skill: Button
 var _btn_ult: Button
 var _btn_wait: Button
-var _ult_halo: UltOrbHalo
-var _skill_icon_rect: TextureRect
-var _skill_name_lbl: Label
-var _ult_icon_rect: TextureRect
-var _ult_name_lbl: Label
 
 # Center Banner
 var _banner_panel: PanelContainer
 var _banner_lbl: Label
 var _banner_tween: Tween
 
-# Animated Procedural Speed-Line & Energy Streak Canvas for Ultimate Cut-In
-class UltCutinFxCanvas extends Control:
-	var accent_color: Color = Color(1.0, 0.84, 0.36, 1.0)
-	var secondary_color: Color = Color(1.0, 0.96, 0.78, 1.0)
-	var _t: float = 0.0
-
-	func set_theme_colors(primary: Color, secondary: Color) -> void:
-		accent_color = primary
-		secondary_color = secondary
-		_t = 0.0
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if not is_visible_in_tree():
-			return
-		_t += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w <= 1.0 or h <= 1.0:
-			return
-		var cy: float = h * 0.5
-		# Diagonal racing speed-lines across the cut-in band
-		for i: int in range(28):
-			var fi: float = float(i)
-			var y_off: float = (fmod(fi * 37.0, 260.0) - 130.0)
-			var speed: float = 1900.0 + fmod(fi * 431.0, 1400.0)
-			var x_head: float = fmod(_t * speed + fi * 197.0, w + 520.0) - 260.0
-			var seg_len: float = 160.0 + fmod(fi * 89.0, 280.0)
-			var p1: Vector2 = Vector2(x_head, cy + y_off - x_head * 0.075)
-			var p2: Vector2 = Vector2(x_head - seg_len, cy + y_off - (x_head - seg_len) * 0.075)
-			var is_bright: bool = (i % 3 == 0)
-			var col: Color = secondary_color if is_bright else accent_color
-			col.a = 0.52 if is_bright else 0.28
-			draw_line(p1, p2, col, 3.2 if is_bright else 1.6, true)
-
-		# Radial burst lines behind the portrait area (left-center)
-		var origin: Vector2 = Vector2(w * 0.34, cy)
-		for k: int in range(18):
-			var ang: float = (float(k) / 18.0) * TAU + _t * 1.4
-			var r_in: float = 68.0 + sin(_t * 14.0 + float(k)) * 12.0
-			var r_out: float = 290.0 + fmod(float(k) * 53.0, 140.0)
-			var c_ray: Color = secondary_color if (k % 2 == 0) else accent_color
-			c_ray.a = 0.26
-			draw_line(origin + Vector2(cos(ang), sin(ang)) * r_in, origin + Vector2(cos(ang), sin(ang)) * r_out, c_ray, 2.0, true)
-
-# Ultimate Cut-In & Cinematic Stage Dimming / Letterbox Overlay
 var _ult_stage_dim: ColorRect
-var _ult_letterbox_top: ColorRect
-var _ult_letterbox_bot: ColorRect
 var _ult_overlay: Control
-var _ult_backdrop: ColorRect
-var _ult_fx_canvas: UltCutinFxCanvas
-var _ult_band: PanelContainer
-var _ult_portrait: TextureRect
-var _ult_tag_lbl: Label
-var _ult_title_lbl: Label
-var _ult_quote_lbl: Label
-var _saved_dir_light: DirectionalLight3D
-var _saved_dir_light_energy: float = 1.0
+var _ash_ultimate: AshUltimatePresentation
 
 var _portraits: Dictionary = {}
 var _icons: Dictionary = {}
@@ -441,15 +263,11 @@ func _ready() -> void:
 		_portraits["enemy"] = _portraits["enemy_raider"]
 
 	var icon_map: Dictionary = {
-		"ash_skill": "res://assets/icons/skill_ash_slash.webp",
 		"lyra_skill": "res://assets/icons/skill_lyra_bolt.webp",
 		"mia_skill": "res://assets/icons/skill_lyra_heal.webp",
 		"ash_ult": "res://assets/icons/skill_ash_meteor.webp",
 		"lyra_ult": "res://assets/icons/spell_chain_lightning.webp",
 		"mia_ult": "res://assets/icons/skill_sera_sanctuary.webp",
-		"attack": "res://assets/icons/warden_emberblade.webp",
-		"move": "res://assets/icons/skill_silas_step.webp",
-		"wait": "res://assets/icons/status_shield.webp",
 	}
 	for k: String in icon_map.keys():
 		var ipath: String = str(icon_map[k])
@@ -472,8 +290,12 @@ func _ready() -> void:
 func _init_grid_materials() -> void:
 	_tile_shader = load("res://shaders/hd2d_tactics_tile.gdshader") as Shader
 	# 待命底格：淡石色 inlay，不当成调试蓝棋盘；亮色移动范围仅在选「移动」后画在可达格
-	_mat_tile_base = _make_tile_mat(Color(0.72, 0.66, 0.54, 0.06), Color(0.86, 0.78, 0.62, 0.22), 0.028, 0.0)
-	_mat_tile_move = _make_tile_mat(Color(0.24, 0.70, 0.94, 0.20), Color(0.56, 0.88, 1.0, 0.72), 0.050, 2.2)
+	_mat_tile_base = _make_tile_mat(Color(0.72, 0.66, 0.54, 0.012), Color(0.86, 0.78, 0.62, 0.115), 0.015, 0.0)
+	_mat_tile_move = ShaderMaterial.new()
+	_mat_tile_move.shader = preload("res://shaders/bridge_move_tile.gdshader")
+	_mat_tile_move.render_priority = -4
+	_mat_tile_destination = _mat_tile_move.duplicate() as ShaderMaterial
+	_mat_tile_destination.set_shader_parameter("destination", true)
 	_mat_tile_attack = _make_tile_mat(Color(0.96, 0.28, 0.24, 0.30), Color(1.0, 0.52, 0.42, 0.90), 0.055, 3.4)
 	_mat_tile_heal = _make_tile_mat(Color(0.28, 0.90, 0.54, 0.28), Color(0.56, 1.0, 0.74, 0.90), 0.055, 2.8)
 	_mat_cursor = _make_tile_mat(Color(1.0, 0.86, 0.40, 0.34), Color(1.0, 0.94, 0.62, 0.98), 0.075, 4.5)
@@ -481,6 +303,7 @@ func _init_grid_materials() -> void:
 func _make_tile_mat(fill_col: Color, border_col: Color, b_width: float, p_speed: float) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = _tile_shader
+	m.render_priority = -4
 	m.set_shader_parameter("fill_color", fill_col)
 	m.set_shader_parameter("border_color", border_col)
 	m.set_shader_parameter("border_width", b_width)
@@ -523,6 +346,21 @@ func _build_3d_grid() -> void:
 	_hover_cursor.visible = false
 	_grid_root.add_child(_hover_cursor)
 
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ink.vertex_color_use_as_albedo = true
+	ink.vertex_color_is_srgb = true
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ink.render_priority = -2
+	_move_path = MeshInstance3D.new()
+	_move_path.name = "MovePath"
+	_move_path.mesh = ImmediateMesh.new()
+	_move_path.material_override = ink
+	_move_path.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_move_path.visible = false
+	_grid_root.add_child(_move_path)
+
 func _build_active_indicator() -> void:
 	_active_indicator = Node3D.new()
 	_active_indicator.visible = false
@@ -540,7 +378,8 @@ func _build_active_indicator() -> void:
 	_active_ring_mat.albedo_texture = _get_tactics_ring_tex()
 	_active_ring_mat.albedo_color = Color(1.0, 0.88, 0.42, 0.96)
 	_active_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_active_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_active_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	_active_ring_mat.render_priority = -1
 	_active_ring.material_override = _active_ring_mat
 	_active_indicator.add_child(_active_ring)
 
@@ -580,13 +419,17 @@ func _build_active_indicator() -> void:
 	_active_indicator.add_child(_turn_pillar)
 
 func _trigger_turn_indicator(is_hero: bool) -> void:
-	var col: Color = Color(1.0, 0.88, 0.42, 0.98) if is_hero else Color(1.0, 0.34, 0.30, 0.98)
+	var col: Color = Color(0.43, 0.94, 1.0, 1.0) if is_hero else Color(1.0, 0.34, 0.30, 0.98)
 	_active_ring_mat.albedo_color = col
 	_active_pointer.modulate = col
+	_active_pointer.visible = not is_hero
 	_active_indicator.visible = true
 
 	if _pillar_tween != null:
 		_pillar_tween.kill()
+	if is_hero:
+		_turn_pillar.hide()
+		return
 	_turn_pillar.visible = true
 	_turn_pillar.scale = Vector3(1.12, 1.0, 1.12)
 	_turn_pillar_mat.albedo_color = Color(col.r, col.g, col.b, 0.46)
@@ -618,201 +461,54 @@ func _build_tactics_ui() -> void:
 	bot_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(bot_vig)
 
-	# --- 1. Top-Left Ornate Round Pill + Collapsible 'i' Tactical Hint Toggle ---
-	var tl_row: HBoxContainer = HBoxContainer.new()
-	tl_row.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tl_row.offset_left = 26
-	tl_row.offset_top = 18
-	tl_row.add_theme_constant_override("separation", 8)
-	_hud_root.add_child(tl_row)
+	_turn_header = BridgeHeader.new()
+	_turn_header.name = "BridgeTurnHeader"
+	_turn_header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_turn_header.offset_bottom = 245
+	_turn_header.hint_requested.connect(_on_toggle_tutorial_hint)
+	_hud_root.add_child(_turn_header)
 
-	var round_pill: PanelContainer = PanelContainer.new()
-	var round_style: StyleBoxFlat = _make_panel_style(Color(0.05, 0.06, 0.11, 0.88), Color(0.92, 0.78, 0.46, 0.82))
-	round_style.set_corner_radius_all(6)
-	round_style.content_margin_left = 18
-	round_style.content_margin_right = 18
-	round_style.content_margin_top = 6
-	round_style.content_margin_bottom = 6
-	round_pill.add_theme_stylebox_override("panel", round_style)
-	tl_row.add_child(round_pill)
-	round_pill.add_child(OrnateFrameOverlay.new(7.0, 3.0))
-
-	_round_lbl = _make_label("回合 1", 20, Color(1.0, 0.90, 0.60, 1.0))
-	round_pill.add_child(_round_lbl)
-
-	_btn_hint_toggle = Button.new()
-	_btn_hint_toggle.text = "i"
-	_btn_hint_toggle.tooltip_text = "展开 / 收起战术提示"
-	_btn_hint_toggle.custom_minimum_size = Vector2(38, 38)
-	_btn_hint_toggle.add_theme_font_size_override("font_size", 19)
-	_btn_hint_toggle.add_theme_color_override("font_color", Color(0.98, 0.88, 0.56, 1.0))
-	_btn_hint_toggle.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.78, 1.0))
-	if font_resource != null:
-		_btn_hint_toggle.add_theme_font_override("font", font_resource)
-	var hint_n: StyleBoxFlat = _make_panel_style(Color(0.05, 0.06, 0.11, 0.88), Color(0.92, 0.78, 0.46, 0.82))
-	hint_n.set_corner_radius_all(19)
-	hint_n.content_margin_left = 0
-	hint_n.content_margin_right = 0
-	hint_n.content_margin_top = 0
-	hint_n.content_margin_bottom = 0
-	var hint_h: StyleBoxFlat = hint_n.duplicate() as StyleBoxFlat
-	hint_h.bg_color = Color(0.18, 0.14, 0.08, 0.95)
-	hint_h.border_color = Color(1.0, 0.90, 0.52, 0.98)
-	_btn_hint_toggle.add_theme_stylebox_override("normal", hint_n)
-	_btn_hint_toggle.add_theme_stylebox_override("hover", hint_h)
-	_btn_hint_toggle.add_theme_stylebox_override("pressed", hint_h)
-	_btn_hint_toggle.add_theme_stylebox_override("focus", hint_h)
-	_btn_hint_toggle.pressed.connect(_on_toggle_tutorial_hint)
-	tl_row.add_child(_btn_hint_toggle)
-
-	# Collapsible compact tactical tooltip strip (hidden by default so sky stays unobstructed)
 	_tutorial_panel = PanelContainer.new()
-	_tutorial_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_tutorial_panel.offset_left = 26
-	_tutorial_panel.offset_right = 640
-	_tutorial_panel.offset_top = 64
-	_tutorial_panel.offset_bottom = 110
-	var tut_style: StyleBoxFlat = _make_panel_style(Color(0.05, 0.06, 0.11, 0.92), Color(0.96, 0.82, 0.46, 0.84))
-	tut_style.set_corner_radius_all(6)
+	_tutorial_panel.position = Vector2(38, 160)
+	_tutorial_panel.size = Vector2(494, 78)
+	var tut_style := _make_panel_style(Color("1b2935f5"), Color("b7a17a"))
+	tut_style.content_margin_left = 16
+	tut_style.content_margin_right = 16
+	tut_style.content_margin_top = 8
+	tut_style.content_margin_bottom = 8
 	_tutorial_panel.add_theme_stylebox_override("panel", tut_style)
-	_tutorial_panel.add_child(OrnateFrameOverlay.new(8.0, 3.0))
 	_tutorial_panel.visible = false
 	_hud_root.add_child(_tutorial_panel)
-
-	_tutorial_lbl = _make_label("", 18, Color(0.98, 0.92, 0.76, 1.0))
+	_tutorial_lbl = _make_label("", 20, Color("f6ead0"))
+	_tutorial_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tutorial_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tutorial_panel.add_child(_tutorial_lbl)
 
-	# --- 2. Top-Center Ornate Turn Order Strip (Active Crown Pointer + Distinct Portraits + Mini-HP) ---
-	var top_panel: PanelContainer = PanelContainer.new()
-	top_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	top_panel.offset_left = 0
-	top_panel.offset_right = 0
-	top_panel.offset_top = 12
-	var top_style: StyleBoxFlat = _make_panel_style(Color(0.04, 0.05, 0.10, 0.84), Color(0.90, 0.76, 0.46, 0.74))
-	top_style.set_corner_radius_all(7)
-	top_style.content_margin_left = 14
-	top_style.content_margin_right = 14
-	top_style.content_margin_top = 4
-	top_style.content_margin_bottom = 7
-	top_panel.add_theme_stylebox_override("panel", top_style)
-	_hud_root.add_child(top_panel)
-	top_panel.add_child(OrnateFrameOverlay.new(9.0, 3.0))
-
-	_turn_bar_box = HBoxContainer.new()
-	_turn_bar_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_turn_bar_box.add_theme_constant_override("separation", 8)
-	top_panel.add_child(_turn_bar_box)
-
-	# --- 3. Bottom-Left Active Unit Status Card (Gilded Medallion + Breakout Portrait + Stat Pills) ---
-	_left_panel = Control.new()
-	_left_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_left_panel.offset_left = 26
-	_left_panel.offset_right = 492
-	_left_panel.offset_top = -188
-	_left_panel.offset_bottom = -20
-	_left_panel.pivot_offset = Vector2(0, 168)
-	_left_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_root.add_child(_left_panel)
-
-	var card_bg: PanelContainer = PanelContainer.new()
-	card_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	card_bg.offset_top = 24
-	var card_style: StyleBoxFlat = _make_panel_style(Color(0.05, 0.06, 0.11, 0.90), Color(0.92, 0.78, 0.46, 0.82))
-	card_style.border_width_left = 3
-	card_style.set_corner_radius_all(7)
-	card_style.content_margin_left = 18
-	card_style.content_margin_right = 156
-	card_style.content_margin_top = 12
-	card_style.content_margin_bottom = 12
-	card_bg.add_theme_stylebox_override("panel", card_style)
-	_left_panel.add_child(card_bg)
-	card_bg.add_child(OrnateFrameOverlay.new(12.0, 4.0))
-
-	var info_box: VBoxContainer = VBoxContainer.new()
-	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	info_box.add_theme_constant_override("separation", 7)
-	card_bg.add_child(info_box)
-
-	var name_row: HBoxContainer = HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 8)
-	_unit_name_lbl = _make_label("", 26, Color(1.0, 0.93, 0.64, 1.0))
-	_unit_role_lbl = _make_label("", 16, Color(0.78, 0.75, 0.68, 0.92))
-	_unit_role_lbl.size_flags_vertical = Control.SIZE_SHRINK_END
-	name_row.add_child(_unit_name_lbl)
-	name_row.add_child(_unit_role_lbl)
-	info_box.add_child(name_row)
-
-	var hp_row: HBoxContainer = HBoxContainer.new()
-	hp_row.add_theme_constant_override("separation", 8)
-	_unit_hp_bar = _make_progress_bar(Color(0.24, 0.88, 0.54, 1.0), 13)
-	_unit_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_unit_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_unit_hp_lbl = _make_label("", 17, Color(0.96, 0.96, 0.92, 1.0))
-	hp_row.add_child(_make_label("HP", 14, Color(0.58, 0.96, 0.72, 1.0)))
-	hp_row.add_child(_unit_hp_bar)
-	hp_row.add_child(_unit_hp_lbl)
-	info_box.add_child(hp_row)
-
-	var sp_row: HBoxContainer = HBoxContainer.new()
-	sp_row.add_theme_constant_override("separation", 8)
-	_sp_diamonds = SpDiamondsControl.new()
-	_sp_diamonds.custom_minimum_size = Vector2(102, 24)
-	_sp_diamonds.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_unit_sp_lbl = _make_label("", 15, Color(0.72, 0.94, 1.0, 0.95))
-	sp_row.add_child(_make_label("SP", 14, Color(0.56, 0.88, 1.0, 1.0)))
-	sp_row.add_child(_sp_diamonds)
-	sp_row.add_child(_unit_sp_lbl)
-	info_box.add_child(sp_row)
-
-	var stat_row: HBoxContainer = HBoxContainer.new()
-	stat_row.add_theme_constant_override("separation", 6)
-	var p_move: Dictionary = _make_stat_pill("移动 4")
-	var p_range: Dictionary = _make_stat_pill("射程 1")
-	var p_atk: Dictionary = _make_stat_pill("攻 20")
-	_stat_move_lbl = p_move["label"] as Label
-	_stat_range_lbl = p_range["label"] as Label
-	_stat_atk_lbl = p_atk["label"] as Label
-	stat_row.add_child(p_move["panel"] as PanelContainer)
-	stat_row.add_child(p_range["panel"] as PanelContainer)
-	stat_row.add_child(p_atk["panel"] as PanelContainer)
-	info_box.add_child(stat_row)
-
-	# Gilded astrolabe medallion backdrop behind breakout portrait
-	var medallion: PortraitMedallionBackdrop = PortraitMedallionBackdrop.new()
-	medallion.anchor_left = 1.0
-	medallion.anchor_right = 1.0
-	medallion.anchor_top = 0.0
-	medallion.anchor_bottom = 1.0
-	medallion.offset_left = -152
-	medallion.offset_right = -8
-	medallion.offset_top = 18
-	medallion.offset_bottom = -8
-	_left_panel.add_child(medallion)
-
-	# Breakout hero portrait overlapping top-right edge of the status card
-	_unit_portrait = TextureRect.new()
-	_unit_portrait.anchor_left = 1.0
-	_unit_portrait.anchor_right = 1.0
-	_unit_portrait.anchor_top = 0.0
-	_unit_portrait.anchor_bottom = 1.0
-	_unit_portrait.offset_left = -158
-	_unit_portrait.offset_right = -4
-	_unit_portrait.offset_top = -14
-	_unit_portrait.offset_bottom = -4
-	_unit_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_unit_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_unit_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_left_panel.add_child(_unit_portrait)
+	_dock = BridgeDock.new()
+	_dock.name = "BridgeBattleDock"
+	_dock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud_root.add_child(_dock)
+	_left_panel = _dock.actor_card
+	_btn_move = _dock.buttons.move
+	_btn_attack = _dock.buttons.attack
+	_btn_skill = _dock.buttons.skill
+	_btn_wait = _dock.buttons.wait
+	_btn_ult = _dock.buttons.ultimate
+	_btn_move.pressed.connect(_on_cmd_move)
+	_btn_attack.pressed.connect(_on_cmd_attack)
+	_btn_skill.pressed.connect(_on_cmd_skill)
+	_btn_wait.pressed.connect(_on_cmd_wait)
+	_btn_ult.pressed.connect(_on_cmd_ultimate)
+	_dock.confirm_move.pressed.connect(_confirm_move_destination)
+	_dock.cancel_move.pressed.connect(_cancel_grid_selection)
 
 	# --- 4. Bottom-Center Symmetrical Combat Forecast VS Bar ---
 	_forecast_panel = Control.new()
 	_forecast_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_forecast_panel.offset_left = -255
 	_forecast_panel.offset_right = 255
-	_forecast_panel.offset_top = -134
-	_forecast_panel.offset_bottom = -20
+	_forecast_panel.offset_top = -335
+	_forecast_panel.offset_bottom = -221
 	_forecast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_forecast_panel.visible = false
 	_hud_root.add_child(_forecast_panel)
@@ -910,63 +606,6 @@ func _build_tactics_ui() -> void:
 	fr_vbox.add_child(_forecast_dmg_lbl)
 	fr_vbox.add_child(_forecast_sub_lbl)
 
-	# --- 5. Bottom-Right Cross-Platform Action Dock (Ornate Plinth + 4 Hotkey Cards + Animated Ult Orb) ---
-	var cmd_hbox: HBoxContainer = HBoxContainer.new()
-	cmd_hbox.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cmd_hbox.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	cmd_hbox.offset_right = -24
-	cmd_hbox.offset_left = -560
-	cmd_hbox.offset_top = -156
-	cmd_hbox.offset_bottom = -18
-	cmd_hbox.alignment = BoxContainer.ALIGNMENT_END
-	cmd_hbox.add_theme_constant_override("separation", 12)
-	_hud_root.add_child(cmd_hbox)
-
-	var cmd_dock: PanelContainer = PanelContainer.new()
-	cmd_dock.size_flags_vertical = Control.SIZE_SHRINK_END
-	var dock_st: StyleBoxFlat = _make_panel_style(Color(0.04, 0.05, 0.10, 0.84), Color(0.90, 0.76, 0.46, 0.72))
-	dock_st.set_corner_radius_all(8)
-	dock_st.content_margin_left = 10
-	dock_st.content_margin_right = 10
-	dock_st.content_margin_top = 9
-	dock_st.content_margin_bottom = 9
-	cmd_dock.add_theme_stylebox_override("panel", dock_st)
-	cmd_hbox.add_child(cmd_dock)
-	cmd_dock.add_child(OrnateFrameOverlay.new(9.0, 3.0))
-
-	var dock_row: HBoxContainer = HBoxContainer.new()
-	dock_row.add_theme_constant_override("separation", 8)
-	cmd_dock.add_child(dock_row)
-
-	var move_pack: Dictionary = _make_square_action_btn("移动", _icons.get("move", null) as Texture2D, "", "1")
-	_btn_move = move_pack["btn"] as Button
-	var atk_pack: Dictionary = _make_square_action_btn("普攻", _icons.get("attack", null) as Texture2D, "", "2")
-	_btn_attack = atk_pack["btn"] as Button
-	var sk_pack: Dictionary = _make_square_action_btn("技能", _icons.get("ash_skill", null) as Texture2D, "2◆", "3")
-	_btn_skill = sk_pack["btn"] as Button
-	_skill_icon_rect = sk_pack["icon"] as TextureRect
-	_skill_name_lbl = sk_pack["label"] as Label
-	var wait_pack: Dictionary = _make_square_action_btn("待机", _icons.get("wait", null) as Texture2D, "", "4")
-	_btn_wait = wait_pack["btn"] as Button
-
-	var ult_pack: Dictionary = _make_ult_circle_btn("终极奥义", _icons.get("ash_ult", null) as Texture2D, "R")
-	_btn_ult = ult_pack["btn"] as Button
-	_ult_icon_rect = ult_pack["icon"] as TextureRect
-	_ult_name_lbl = ult_pack["label"] as Label
-	_ult_halo = ult_pack["halo"] as UltOrbHalo
-
-	_btn_move.pressed.connect(_on_cmd_move)
-	_btn_attack.pressed.connect(_on_cmd_attack)
-	_btn_skill.pressed.connect(_on_cmd_skill)
-	_btn_ult.pressed.connect(_on_cmd_ultimate)
-	_btn_wait.pressed.connect(_on_cmd_wait)
-
-	dock_row.add_child(_btn_move)
-	dock_row.add_child(_btn_attack)
-	dock_row.add_child(_btn_skill)
-	dock_row.add_child(_btn_wait)
-	cmd_hbox.add_child(ult_pack["holder"] as Control)
-
 	# --- 6. Phase / Turn / Skill / Victory Banner (Tapered Gold-Filigree Ribbon) ---
 	_banner_panel = PanelContainer.new()
 	var banner_st: StyleBoxEmpty = StyleBoxEmpty.new()
@@ -987,88 +626,17 @@ func _build_tactics_ui() -> void:
 	_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	banner_margin.add_child(_banner_lbl)
 
-	# --- 6.5. Dramatic Ultimate Stage Dimming & Cinema Letterbox Bars ---
+	# The compact cut-in leaves the attacking units visible on the bridge.
 	_ult_stage_dim = ColorRect.new()
 	_ult_stage_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ult_stage_dim.color = Color(0.02, 0.02, 0.06, 0.0)
 	_ult_stage_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_layer.add_child(_ult_stage_dim)
 
-	_ult_letterbox_top = ColorRect.new()
-	_ult_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_ult_letterbox_top.offset_top = -72
-	_ult_letterbox_top.offset_bottom = 0
-	_ult_letterbox_top.color = Color(0.01, 0.01, 0.02, 0.96)
-	_ult_letterbox_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_layer.add_child(_ult_letterbox_top)
-
-	_ult_letterbox_bot = ColorRect.new()
-	_ult_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_ult_letterbox_bot.offset_top = 0
-	_ult_letterbox_bot.offset_bottom = 72
-	_ult_letterbox_bot.color = Color(0.01, 0.01, 0.02, 0.96)
-	_ult_letterbox_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_layer.add_child(_ult_letterbox_bot)
-
-	# --- 7. Full-Screen Ultimate Cut-In Overlay (with Speed-Lines & Radial Burst) ---
-	_ult_overlay = Control.new()
-	_ult_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ult_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_ult_overlay.visible = false
-	_ui_layer.add_child(_ult_overlay)
-
-	_ult_backdrop = ColorRect.new()
-	_ult_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ult_backdrop.color = Color(0.02, 0.02, 0.05, 0.65)
-	_ult_overlay.add_child(_ult_backdrop)
-
-	_ult_band = PanelContainer.new()
-	_ult_band.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
-	_ult_band.anchor_top = 0.5
-	_ult_band.anchor_bottom = 0.5
-	_ult_band.offset_top = -126
-	_ult_band.offset_bottom = 126
-	_ult_band.rotation_degrees = -4.5
-	var band_style: StyleBoxFlat = StyleBoxFlat.new()
-	band_style.bg_color = Color(0.07, 0.06, 0.14, 0.92)
-	band_style.border_color = Color(1.0, 0.84, 0.42, 0.98)
-	band_style.border_width_top = 3
-	band_style.border_width_bottom = 3
-	band_style.content_margin_left = 72
-	band_style.content_margin_right = 72
-	band_style.content_margin_top = 12
-	band_style.content_margin_bottom = 12
-	_ult_band.add_theme_stylebox_override("panel", band_style)
-	_ult_overlay.add_child(_ult_band)
-
-	_ult_fx_canvas = UltCutinFxCanvas.new()
-	_ult_fx_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ult_fx_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ult_overlay.add_child(_ult_fx_canvas)
-	_ult_overlay.move_child(_ult_fx_canvas, _ult_band.get_index())
-
-	var ult_hbox: HBoxContainer = HBoxContainer.new()
-	ult_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	ult_hbox.add_theme_constant_override("separation", 44)
-	_ult_band.add_child(ult_hbox)
-
-	_ult_portrait = TextureRect.new()
-	_ult_portrait.custom_minimum_size = Vector2(228, 228)
-	_ult_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_ult_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ult_hbox.add_child(_ult_portrait)
-
-	var ult_vbox: VBoxContainer = VBoxContainer.new()
-	ult_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	ult_vbox.add_theme_constant_override("separation", 10)
-	ult_hbox.add_child(ult_vbox)
-
-	_ult_tag_lbl = _make_label("★  终 极 奥 义  ★", 20, Color(0.76, 0.88, 1.0, 0.95))
-	_ult_title_lbl = _make_label("", 48, Color(1.0, 0.90, 0.48, 1.0))
-	_ult_quote_lbl = _make_label("", 22, Color(0.96, 0.94, 0.88, 0.96))
-	ult_vbox.add_child(_ult_tag_lbl)
-	ult_vbox.add_child(_ult_title_lbl)
-	ult_vbox.add_child(_ult_quote_lbl)
+	_ash_ultimate = AshUltimatePresentation.new()
+	_ash_ultimate.result_slot = _dock.result_slot
+	_ui_layer.add_child(_ash_ultimate)
+	_ult_overlay = _ash_ultimate
 
 	# Fullscreen Crimson / White Flash overlay for Kain's Ultimate & Defeat Transition
 	_boss_flash_rect = ColorRect.new()
@@ -1098,22 +666,6 @@ func _make_panel_style(bg: Color, border: Color) -> StyleBoxFlat:
 	s.content_margin_bottom = 8
 	return s
 
-func _make_stat_pill(initial_txt: String) -> Dictionary:
-	var p: PanelContainer = PanelContainer.new()
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.09, 0.10, 0.16, 0.90)
-	st.border_color = Color(0.84, 0.72, 0.44, 0.48)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(4)
-	st.content_margin_left = 8
-	st.content_margin_right = 8
-	st.content_margin_top = 2
-	st.content_margin_bottom = 2
-	p.add_theme_stylebox_override("panel", st)
-	var l: Label = _make_label(initial_txt, 14, Color(0.92, 0.88, 0.78, 0.96))
-	p.add_child(l)
-	return {"panel": p, "label": l}
-
 func _make_progress_bar(fill_col: Color, h: int) -> ProgressBar:
 	var pb: ProgressBar = ProgressBar.new()
 	pb.show_percentage = false
@@ -1139,210 +691,6 @@ func _make_label(txt: String, sz: int, col: Color) -> Label:
 	if font_resource != null:
 		l.add_theme_font_override("font", font_resource)
 	return l
-
-func _make_square_action_btn(title: String, icon_tex: Texture2D, sp_cost: String, hotkey: String = "") -> Dictionary:
-	var b: Button = Button.new()
-	b.text = ""
-	b.custom_minimum_size = Vector2(86, 94)
-	b.size_flags_vertical = Control.SIZE_SHRINK_END
-
-	var st_n: StyleBoxFlat = _make_panel_style(Color(0.07, 0.08, 0.14, 0.92), Color(0.86, 0.74, 0.46, 0.76))
-	st_n.set_corner_radius_all(7)
-	st_n.shadow_size = 4
-	st_n.content_margin_left = 4
-	st_n.content_margin_right = 4
-	st_n.content_margin_top = 4
-	st_n.content_margin_bottom = 4
-	var st_h: StyleBoxFlat = st_n.duplicate() as StyleBoxFlat
-	st_h.bg_color = Color(0.18, 0.15, 0.10, 0.96)
-	st_h.border_color = Color(1.0, 0.90, 0.50, 0.98)
-	st_h.set_border_width_all(2)
-	st_h.shadow_color = Color(1.0, 0.82, 0.34, 0.36)
-	st_h.shadow_size = 7
-	var st_d: StyleBoxFlat = st_n.duplicate() as StyleBoxFlat
-	st_d.bg_color = Color(0.05, 0.05, 0.08, 0.62)
-	st_d.border_color = Color(0.38, 0.36, 0.34, 0.40)
-	st_d.shadow_size = 0
-
-	b.add_theme_stylebox_override("normal", st_n)
-	b.add_theme_stylebox_override("hover", st_h)
-	b.add_theme_stylebox_override("pressed", st_h)
-	b.add_theme_stylebox_override("focus", st_h)
-	b.add_theme_stylebox_override("disabled", st_d)
-	b.set_meta("st_normal", st_n)
-	b.set_meta("st_active", st_h)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.offset_left = 4
-	vb.offset_right = -4
-	vb.offset_top = 10
-	vb.offset_bottom = -5
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 5)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(vb)
-
-	var ico: TextureRect = TextureRect.new()
-	ico.custom_minimum_size = Vector2(44, 44)
-	ico.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ico.texture = icon_tex
-	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(ico)
-
-	var lbl: Label = _make_label(title, 15, Color(0.96, 0.93, 0.86, 1.0))
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(lbl)
-
-	if hotkey != "":
-		var hk_bg: PanelContainer = PanelContainer.new()
-		hk_bg.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		hk_bg.offset_left = 5
-		hk_bg.offset_top = 4
-		hk_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var hk_st: StyleBoxFlat = StyleBoxFlat.new()
-		hk_st.bg_color = Color(0.04, 0.05, 0.09, 0.86)
-		hk_st.border_color = Color(0.86, 0.74, 0.46, 0.62)
-		hk_st.set_border_width_all(1)
-		hk_st.set_corner_radius_all(3)
-		hk_st.content_margin_left = 4
-		hk_st.content_margin_right = 4
-		hk_st.content_margin_top = 0
-		hk_st.content_margin_bottom = 0
-		hk_bg.add_theme_stylebox_override("panel", hk_st)
-		var hk_lbl: Label = _make_label(hotkey, 11, Color(0.92, 0.84, 0.62, 0.92))
-		hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hk_bg.add_child(hk_lbl)
-		b.add_child(hk_bg)
-
-	if sp_cost != "":
-		var sp_badge: Label = _make_label(sp_cost, 13, Color(0.46, 0.92, 1.0, 1.0))
-		sp_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		sp_badge.offset_left = -36
-		sp_badge.offset_right = -5
-		sp_badge.offset_top = 3
-		sp_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		sp_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(sp_badge)
-
-	return {"btn": b, "icon": ico, "label": lbl}
-
-func _make_ult_circle_btn(title: String, icon_tex: Texture2D, hotkey: String = "R") -> Dictionary:
-	var holder: VBoxContainer = VBoxContainer.new()
-	holder.alignment = BoxContainer.ALIGNMENT_END
-	holder.add_theme_constant_override("separation", 2)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var orb_wrap: Control = Control.new()
-	orb_wrap.custom_minimum_size = Vector2(118, 118)
-	orb_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	orb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(orb_wrap)
-
-	var halo: UltOrbHalo = UltOrbHalo.new()
-	halo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	orb_wrap.add_child(halo)
-
-	var b: Button = Button.new()
-	b.text = ""
-	b.set_anchors_preset(Control.PRESET_CENTER)
-	b.offset_left = -49
-	b.offset_right = 49
-	b.offset_top = -49
-	b.offset_bottom = 49
-
-	var st_n: StyleBoxFlat = _make_panel_style(Color(0.16, 0.11, 0.05, 0.95), Color(1.0, 0.86, 0.42, 0.98))
-	st_n.set_border_width_all(2)
-	st_n.set_corner_radius_all(49)
-	st_n.shadow_color = Color(1.0, 0.78, 0.28, 0.44)
-	st_n.shadow_size = 10
-	var st_h: StyleBoxFlat = st_n.duplicate() as StyleBoxFlat
-	st_h.bg_color = Color(0.28, 0.20, 0.08, 0.98)
-	st_h.border_color = Color(1.0, 0.96, 0.68, 1.0)
-	st_h.set_border_width_all(3)
-	st_h.shadow_size = 14
-	var st_d: StyleBoxFlat = st_n.duplicate() as StyleBoxFlat
-	st_d.bg_color = Color(0.06, 0.06, 0.09, 0.68)
-	st_d.border_color = Color(0.42, 0.38, 0.32, 0.45)
-	st_d.shadow_size = 0
-
-	b.add_theme_stylebox_override("normal", st_n)
-	b.add_theme_stylebox_override("hover", st_h)
-	b.add_theme_stylebox_override("pressed", st_h)
-	b.add_theme_stylebox_override("focus", st_h)
-	b.add_theme_stylebox_override("disabled", st_d)
-	b.set_meta("st_normal", st_n)
-	b.set_meta("st_active", st_h)
-	orb_wrap.add_child(b)
-
-	var ico: TextureRect = TextureRect.new()
-	ico.set_anchors_preset(Control.PRESET_CENTER)
-	ico.offset_left = -28
-	ico.offset_right = 28
-	ico.offset_top = -32
-	ico.offset_bottom = 24
-	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ico.texture = icon_tex
-	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(ico)
-
-	var sp_tag: Label = _make_label("3◆", 13, Color(1.0, 0.92, 0.52, 1.0))
-	sp_tag.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	sp_tag.offset_left = -24
-	sp_tag.offset_right = 24
-	sp_tag.offset_top = -23
-	sp_tag.offset_bottom = -4
-	sp_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sp_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(sp_tag)
-
-	if hotkey != "":
-		var hk_bg: PanelContainer = PanelContainer.new()
-		hk_bg.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		hk_bg.offset_left = -26
-		hk_bg.offset_right = -4
-		hk_bg.offset_top = 4
-		hk_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var hk_st: StyleBoxFlat = StyleBoxFlat.new()
-		hk_st.bg_color = Color(0.08, 0.06, 0.04, 0.92)
-		hk_st.border_color = Color(1.0, 0.86, 0.44, 0.85)
-		hk_st.set_border_width_all(1)
-		hk_st.set_corner_radius_all(4)
-		hk_st.content_margin_left = 4
-		hk_st.content_margin_right = 4
-		hk_st.content_margin_top = 0
-		hk_st.content_margin_bottom = 0
-		hk_bg.add_theme_stylebox_override("panel", hk_st)
-		var hk_lbl: Label = _make_label(hotkey, 11, Color(1.0, 0.92, 0.58, 1.0))
-		hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hk_bg.add_child(hk_lbl)
-		orb_wrap.add_child(hk_bg)
-
-	var ribbon: PanelContainer = PanelContainer.new()
-	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rib_st: StyleBoxFlat = StyleBoxFlat.new()
-	rib_st.bg_color = Color(0.06, 0.05, 0.10, 0.88)
-	rib_st.border_color = Color(0.96, 0.82, 0.44, 0.72)
-	rib_st.set_border_width_all(1)
-	rib_st.set_corner_radius_all(8)
-	rib_st.content_margin_left = 10
-	rib_st.content_margin_right = 10
-	rib_st.content_margin_top = 2
-	rib_st.content_margin_bottom = 2
-	ribbon.add_theme_stylebox_override("panel", rib_st)
-	holder.add_child(ribbon)
-
-	var lbl: Label = _make_label(title, 14, Color(1.0, 0.92, 0.58, 1.0))
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ribbon.add_child(lbl)
-
-	return {"holder": holder, "btn": b, "icon": ico, "label": lbl, "halo": halo}
 
 func _grid_to_world(cell: Vector2i) -> Vector3:
 	return Vector3(ORIGIN_X + float(cell.x) * CELL_SIZE, 0.0, ORIGIN_Z + float(cell.y) * CELL_SIZE)
@@ -1563,9 +911,9 @@ func _process(delta: float) -> void:
 	if _active_indicator.visible and not _active_unit.is_empty():
 		var active_node: Node3D = _active_unit.get("node", null) as Node3D
 		if active_node != null and is_instance_valid(active_node) and bool(_active_unit.get("alive", false)):
-			_active_indicator.global_position = active_node.global_position
-			_active_ring.rotation.y = _indicator_time * 1.15
-			var pulse: float = 1.0 + sin(_indicator_time * 4.2) * 0.045
+			_active_indicator.global_position = Vector3(active_node.global_position.x, _grid_to_world(_active_unit["cell"]).y, active_node.global_position.z)
+			_active_ring.rotation.y = _indicator_time * 0.15
+			var pulse: float = 1.0 + sin(_indicator_time * 3.2) * 0.016
 			_active_ring.scale = Vector3(pulse, 1.0, pulse)
 			var uid_act: String = str(_active_unit.get("id", ""))
 			var ptr_base_y: float = 2.54 if uid_act == "kain" else (2.24 if uid_act == "captain" else (2.06 if uid_act.begins_with("heavy_") else 1.96))
@@ -1638,22 +986,53 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_cmd_ultimate()
 					return
 				elif bke.physical_keycode == KEY_ESCAPE and state != BattleState.PLAYER_COMMAND:
-					state = BattleState.PLAYER_COMMAND
-					_clear_tile_highlights()
-					_update_cmd_highlight("")
+					_cancel_grid_selection()
+					get_viewport().set_input_as_handled()
+					return
+				elif bke.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and state == BattleState.PLAYER_MOVE:
+					_confirm_move_destination()
+					get_viewport().set_input_as_handled()
 					return
 
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
-		if event is InputEventMouseButton:
+		# Godot also sends a mouse event for the primary finger on iOS.
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				if _grid_touch_index != -1 and _grid_touch_index != event.index:
+					_grid_touch_dragged = true
+				else:
+					_grid_touch_index = event.index
+					_grid_touch_start = event.position
+					_grid_touch_dragged = false
+			elif event.index == _grid_touch_index:
+				_grid_touch_index = -1
+				if not event.canceled and not _grid_touch_dragged and event.position.distance_to(_grid_touch_start) <= GRID_TAP_SLOP:
+					_pick_grid_position(event.position)
+		elif event is InputEventScreenDrag:
+			if event.index == _grid_touch_index and event.position.distance_to(_grid_touch_start) > GRID_TAP_SLOP:
+				_grid_touch_dragged = true
+		elif event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-				_update_mouse_hover(mb.position)
-				if _is_in_bounds(_hovered_cell):
-					_on_cell_clicked(_hovered_cell)
+				_pick_grid_position(mb.position)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
-				state = BattleState.PLAYER_COMMAND
-				_clear_tile_highlights()
-				_update_cmd_highlight("")
+				_cancel_grid_selection()
+
+func _pick_grid_position(position_in_viewport: Vector2) -> void:
+	_update_mouse_hover(position_in_viewport)
+	_on_cell_clicked(_hovered_cell)
+
+func _cancel_grid_selection() -> void:
+	if state != BattleState.PLAYER_MOVE and state != BattleState.PLAYER_TARGET:
+		return
+	state = BattleState.PLAYER_COMMAND
+	_clear_tile_highlights()
+	_forecast_panel.visible = false
+	_update_cmd_highlight("")
+	if not _btn_move.disabled:
+		_btn_move.grab_focus()
 
 func start_bridge_ambush() -> void:
 	if state != BattleState.INACTIVE:
@@ -1682,6 +1061,7 @@ func start_bridge_ambush() -> void:
 
 	_hud_root.visible = true
 	_tutorial_panel.visible = false
+	_refresh_turn_bar()
 	_sfx.play_ui_confirm()
 	_show_banner("击退一名暗铁重卫，护送米娅从西侧缺口撤离", 1.35)
 	await get_tree().create_timer(1.4).timeout
@@ -1730,7 +1110,7 @@ func _add_unit(id: String, uname: String, role: String, team: String, node: Node
 			var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 			animator = TacticsSpriteAnimator.new(sprite, resolved_stem, facing)
 	var hp_tier: String = "boss" if id == "kain" else ("elite" if id == "captain" else ("heavy" if id.begins_with("heavy_") else "normal"))
-	var hp_bar: Node3D = _attach_hp_bar(node, team == "player", hp_tier)
+	var hp_bar: Hd2dOverheadHpBar = _attach_hp_bar(node, team == "player", hp_tier, sp)
 	_units.append({
 		"id": id,
 		"sprite_stem": resolved_stem,
@@ -1936,18 +1316,18 @@ func _start_next_turn() -> void:
 	_refresh_unit_card()
 	_update_tutorial_hint()
 	_clear_tile_highlights()
+	_clear_hp_bar_previews()
 
 	# Clear turn-switch signals: camera center shift + 3D golden/crimson ring + light pillar + chime + banner
 	var active_node: Node3D = _active_unit.get("node", null) as Node3D
 	if active_node != null:
-		_active_indicator.global_position = active_node.global_position
+		_active_indicator.global_position = Vector3(active_node.global_position.x, _grid_to_world(_active_unit["cell"]).y, active_node.global_position.z)
 		_trigger_turn_indicator(is_hero)
 		if _camera_rig != null:
 			_camera_rig.set_tactics_focus(active_node.global_position)
 
 	_sfx.play_turn_chime()
-	var turn_txt: String = ("◆  " + str(_active_unit["name"]) + " 的回合  ◆") if is_hero else ("◆  敌军行动：" + str(_active_unit["name"]) + "  ◆")
-	_show_banner(turn_txt, 0.72, true)
+	_turn_header.announce(str(_active_unit["name"]))
 
 	# Pop-in pulse on the bottom-left Active Unit Card
 	_left_panel.scale = Vector2(0.95, 0.95)
@@ -1975,7 +1355,7 @@ func _update_tutorial_hint() -> void:
 	if uid == "ash" and _tutorial_step == 1:
 		_tutorial_lbl.text = "◆ 首战教学 1/4：点击【移动】靠近西侧伏兵，或释放【星陨断空斩】奥义"
 	elif uid == "ash" and _tutorial_step == 2:
-		_tutorial_lbl.text = "◆ 首战教学 2/4：左键点击蓝色高亮格移动到敌军身旁（右键可取消）"
+		_tutorial_lbl.text = "◆ 首战教学 2/4：选择青色行动格查看路线，再点【移至此格】靠近敌军"
 	elif uid == "ash" and _tutorial_step == 3:
 		_tutorial_lbl.text = "◆ 首战教学 3/4：点击【碎星斩】或右下圆形【星陨断空斩 (3◆)】释放必杀技"
 	elif uid == "lyra":
@@ -1986,88 +1366,15 @@ func _update_tutorial_hint() -> void:
 		_tutorial_lbl.text = "◆ 战术提示：3◆ SP 可释放专属奥义 · 悬停单位查看 VS 战果预测"
 
 func _refresh_turn_bar() -> void:
-	var objective := "护送米娅至撤离格" if _breach_open else "击退一名重卫"
-	_round_lbl.text = "回合 %d · %s" % [_round_num, objective]
-	for c: Node in _turn_bar_box.get_children():
-		c.queue_free()
-
-	var ordered: Array[Dictionary] = [_active_unit]
-	var cur_pos: int = _turn_idx
-	for _i: int in range(_units.size()):
-		var u: Dictionary = _units[cur_pos % _units.size()]
-		cur_pos += 1
-		if bool(u["alive"]) and str(u["id"]) != str(_active_unit["id"]):
-			ordered.append(u)
-
-	for idx: int in range(ordered.size()):
-		var u: Dictionary = ordered[idx]
-		var is_cur: bool = (idx == 0)
-		var is_hero: bool = (str(u["team"]) == "player")
-		var uid_i: String = str(u["id"])
-		var is_boss: bool = (uid_i == "kain")
-		var sz: int = 60 if is_cur else 48
-
-		var col_wrap: VBoxContainer = VBoxContainer.new()
-		col_wrap.alignment = BoxContainer.ALIGNMENT_END
-		col_wrap.add_theme_constant_override("separation", 1)
-
-		var crown_lbl: Label = _make_label("▼" if is_cur else ("★" if is_boss else " "), 11, Color(1.0, 0.90, 0.44, 1.0) if is_cur else Color(1.0, 0.42, 0.34, 0.92))
-		crown_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		crown_lbl.custom_minimum_size = Vector2(sz, 13)
-		col_wrap.add_child(crown_lbl)
-
-		var slot: PanelContainer = PanelContainer.new()
-		slot.custom_minimum_size = Vector2(sz, sz)
-		slot.size_flags_vertical = Control.SIZE_SHRINK_END
-		slot.tooltip_text = str(u["name"]) + " · " + str(u["role"]) + " (HP " + str(u["hp"]) + "/" + str(u["max_hp"]) + ")"
-		var border_col: Color = Color(1.0, 0.90, 0.46, 1.0) if is_cur else (Color(0.96, 0.36, 0.28, 0.88) if is_boss else (Color(0.42, 0.80, 0.96, 0.56) if is_hero else Color(0.62, 0.46, 0.44, 0.52)))
-		var bg_col: Color = Color(0.24, 0.18, 0.08, 0.95) if is_cur else (Color(0.18, 0.06, 0.08, 0.92) if is_boss else Color(0.07, 0.08, 0.14, 0.92))
-		var style: StyleBoxFlat = _make_panel_style(bg_col, border_col)
-		style.set_border_width_all(2 if (is_cur or is_boss) else 1)
-		style.set_corner_radius_all(5)
-		style.shadow_size = 7 if is_cur else 2
-		if is_cur:
-			style.shadow_color = Color(1.0, 0.82, 0.34, 0.48)
-		style.content_margin_left = 2
-		style.content_margin_right = 2
-		style.content_margin_top = 2
-		style.content_margin_bottom = 2
-		slot.add_theme_stylebox_override("panel", style)
-
-		var inner: Control = Control.new()
-		inner.custom_minimum_size = Vector2(sz - 4, sz - 4)
-		slot.add_child(inner)
-
-		var icon: TextureRect = TextureRect.new()
-		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-		icon.offset_bottom = -4
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var stem_i: String = str(u.get("sprite_stem", ""))
-		var pkey: String = uid_i if _portraits.has(uid_i) else (stem_i if _portraits.has(stem_i) else "enemy")
-		icon.texture = _portraits.get(pkey, null) as Texture2D
-		inner.add_child(icon)
-
-		# Live mini-HP track + fill at the bottom of each portrait slot
-		var hp_track: ColorRect = ColorRect.new()
-		hp_track.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		hp_track.offset_top = -4
-		hp_track.color = Color(0.05, 0.05, 0.09, 0.92)
-		inner.add_child(hp_track)
-
-		var hp_ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
-		var hp_fill: ColorRect = ColorRect.new()
-		hp_fill.anchor_left = 0.0
-		hp_fill.anchor_right = hp_ratio
-		hp_fill.anchor_top = 1.0
-		hp_fill.anchor_bottom = 1.0
-		hp_fill.offset_top = -4
-		hp_fill.offset_bottom = 0
-		hp_fill.color = Color(0.28, 0.90, 0.56, 1.0) if is_hero else (Color(1.0, 0.56, 0.24, 1.0) if is_boss else Color(0.95, 0.30, 0.28, 1.0))
-		inner.add_child(hp_fill)
-
-		col_wrap.add_child(slot)
-		_turn_bar_box.add_child(col_wrap)
+	var ordered: Array[Dictionary] = []
+	# Scripted handoffs can set the active actor outside the regular turn cursor.
+	var current := _units.find(_active_unit)
+	var first := maxi(0, current)
+	for offset in _units.size():
+		var unit: Dictionary = _units[(first + offset) % _units.size()]
+		if bool(unit["alive"]):
+			ordered.append(unit)
+	_turn_header.set_order(ordered, _portraits, _round_num, _breach_open)
 
 func _strip_skill_tag(raw_name: String) -> String:
 	var cleaned: String = raw_name.replace("★", "").strip_edges()
@@ -2077,52 +1384,30 @@ func _strip_skill_tag(raw_name: String) -> String:
 	return cleaned
 
 func _refresh_unit_card() -> void:
-	var uid: String = str(_active_unit["id"])
-	_unit_name_lbl.text = str(_active_unit["name"])
-	_unit_role_lbl.text = "· " + str(_active_unit["role"])
-
-	_unit_hp_bar.max_value = int(_active_unit["max_hp"])
-	_unit_hp_bar.value = int(_active_unit["hp"])
-	_unit_hp_lbl.text = str(_active_unit["hp"]) + "/" + str(_active_unit["max_hp"])
-
-	var sp_val: int = int(_active_unit["sp"])
-	var sp_max: int = int(_active_unit["max_sp"])
-	_sp_diamonds.set_sp(sp_val, sp_max)
-	_unit_sp_lbl.text = str(sp_val) + "/" + str(sp_max)
-
-	_stat_move_lbl.text = "移动 " + str(_active_unit["move"])
-	_stat_range_lbl.text = "射程 " + str(_active_unit["atk_range"])
-	_stat_atk_lbl.text = "攻 " + str(_active_unit["atk_dmg"])
-	var stem_c: String = str(_active_unit.get("sprite_stem", ""))
-	var pkey_c: String = uid if _portraits.has(uid) else (stem_c if _portraits.has(stem_c) else "enemy")
-	_unit_portrait.texture = _portraits.get(pkey_c, null) as Texture2D
-
-	var sk_short: String = _strip_skill_tag(str(_active_unit["skill_name"]))
-	_skill_name_lbl.text = sk_short if sk_short != "" else "技能"
-	var sk_key: String = uid + "_skill"
-	if _icons.has(sk_key):
-		_skill_icon_rect.texture = _icons[sk_key] as Texture2D
-
-	var ult_short: String = _strip_skill_tag(str(_active_unit.get("ult_name", "")))
-	_ult_name_lbl.text = ult_short if ult_short != "" else "终极奥义"
-	var ult_key: String = uid + "_ult"
-	if _icons.has(ult_key):
-		_ult_icon_rect.texture = _icons[ult_key] as Texture2D
+	_dock.show_unit(_active_unit, _portraits, _icons, _strip_skill_tag(str(_active_unit["skill_name"])), _strip_skill_tag(str(_active_unit["ult_name"])))
+	_sync_overhead_bars_state()
 
 func _update_cmd_highlight(active_mode: String) -> void:
-	var mapping: Dictionary = {
-		"move": _btn_move,
-		"attack": _btn_attack,
-		"skill": _btn_skill,
-		"ultimate": _btn_ult,
-	}
-	for k: String in mapping.keys():
-		var btn: Button = mapping[k] as Button
-		if btn == null:
-			continue
-		var st_key: String = "st_active" if (k == active_mode) else "st_normal"
-		if btn.has_meta(st_key):
-			btn.add_theme_stylebox_override("normal", btn.get_meta(st_key) as StyleBoxFlat)
+	_dock.select_action(active_mode)
+
+func _refresh_move_hud(distance: int) -> void:
+	if _dock == null:
+		return
+	var can_command := state in [BattleState.PLAYER_COMMAND, BattleState.PLAYER_TARGET]
+	var moving := state == BattleState.PLAYER_MOVE
+	_dock.show_mode(can_command and not _ash_result_active, moving and not _ash_result_active, distance, int(_active_unit.get("move", 0)), _ash_result_active)
+	if moving:
+		_forecast_panel.hide()
+
+func _set_ash_result_hud(active: bool) -> void:
+	_ash_result_active = active
+	_turn_header.visible = not active
+	if active:
+		_tutorial_panel.hide()
+		_banner_panel.hide()
+		_forecast_panel.hide()
+		_refresh_unit_card()
+	_refresh_move_hud(-1)
 
 func _set_commands_enabled(enabled: bool) -> void:
 	var sp_val: int = int(_active_unit.get("sp", 0))
@@ -2132,9 +1417,8 @@ func _set_commands_enabled(enabled: bool) -> void:
 	_btn_skill.disabled = (not enabled) or sp_val < 2
 	_btn_ult.disabled = (not enabled) or (not is_hero) or sp_val < 3
 	_btn_wait.disabled = not enabled
-	if _ult_halo != null:
-		_ult_halo.set_ready(not _btn_ult.disabled)
-	if not enabled:
+	_refresh_move_hud(-1)
+	if not enabled or state == BattleState.PLAYER_COMMAND:
 		_update_cmd_highlight("")
 	for b: Button in [_btn_move, _btn_attack, _btn_skill, _btn_ult, _btn_wait]:
 		b.modulate = Color(0.56, 0.56, 0.60, 0.68) if b.disabled else Color.WHITE
@@ -2146,6 +1430,7 @@ func _on_cmd_move() -> void:
 		return
 	_sfx.play_ui_move()
 	state = BattleState.PLAYER_MOVE
+	_turn_header.dismiss_announcement()
 	_update_cmd_highlight("move")
 	if _tutorial_step == 1:
 		_tutorial_step = 2
@@ -2188,6 +1473,7 @@ func _on_cmd_wait() -> void:
 	if state == BattleState.ANIMATING or state == BattleState.ENEMY_TURN:
 		return
 	_sfx.play_ui_move()
+	state = BattleState.ANIMATING
 	_clear_tile_highlights()
 	_forecast_panel.visible = false
 	_update_cmd_highlight("")
@@ -2195,6 +1481,7 @@ func _on_cmd_wait() -> void:
 
 func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 	state = BattleState.PLAYER_TARGET
+	_turn_header.dismiss_announcement()
 	_active_skill_mode = mode_name
 	_update_cmd_highlight(mode_name)
 	_targetable_cells.clear()
@@ -2209,6 +1496,8 @@ func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 				_set_tile_mat(c, _mat_tile_heal if is_heal else _mat_tile_attack)
 
 func _compute_reachable(start: Vector2i, move_range: int, can_escape: bool = false) -> Array[Vector2i]:
+	if _get_unit_at(start).get("team") == "player":
+		return _compute_player_routes(start, move_range, can_escape)
 	var result: Array[Vector2i] = []
 	for x: int in range(GRID_W):
 		for z: int in range(GRID_H):
@@ -2220,11 +1509,91 @@ func _compute_reachable(start: Vector2i, move_range: int, can_escape: bool = fal
 				result.append(c)
 	return result
 
+# A player can pass an ally but must stop on an empty tile. An enemy blocks transit.
+func _compute_player_routes(start: Vector2i, move_range: int, can_escape: bool) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var frontier: Array[Vector2i] = [start]
+	_move_parents.clear()
+	_move_parents[start] = start
+	for _step in move_range:
+		var next_frontier: Array[Vector2i] = []
+		for origin in frontier:
+			for direction: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var cell := origin + direction
+				if not _is_in_bounds(cell) or _move_parents.has(cell):
+					continue
+				var occupant := _get_unit_at(cell)
+				if occupant.get("team") == "enemy":
+					continue
+				_move_parents[cell] = origin
+				next_frontier.append(cell)
+				if occupant.is_empty() and (cell != ESCAPE_CELL or can_escape):
+					result.append(cell)
+		frontier = next_frontier
+	return result
+
 func _get_unit_at(cell: Vector2i) -> Dictionary:
 	for u: Dictionary in _units:
 		if bool(u["alive"]) and u["cell"] == cell:
 			return u
 	return {}
+
+func _move_steps(dest: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var cell := dest
+	while _move_parents.has(cell) and _move_parents[cell] != cell:
+		result.append(cell)
+		cell = _move_parents[cell]
+	result.reverse()
+	return result
+
+func _show_move_path(cell: Vector2i) -> void:
+	if state != BattleState.PLAYER_MOVE or not _reachable_cells.has(cell):
+		_clear_move_path()
+		_refresh_move_hud(-1)
+		return
+	if _move_path_cell == cell:
+		return
+	_clear_move_path()
+	_move_path_cell = cell
+	var tile := _tile_meshes[cell.x][cell.y] as MeshInstance3D
+	tile.material_override = _mat_tile_destination
+	var origin: Vector2i = _active_unit["cell"]
+	var steps := _move_steps(cell)
+	_refresh_move_hud(steps.size())
+	var previous := _grid_to_world(origin) + Vector3.UP * 0.068
+	var mesh := _move_path.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for step in steps:
+		var point := _grid_to_world(step) + Vector3.UP * 0.068
+		var direction := (point - previous).normalized()
+		var side := direction.cross(Vector3.UP)
+		_path_segment(mesh, previous + direction * 0.14, point - direction * 0.035, 0.035)
+		_path_segment(mesh, point - direction * 0.22 + side * 0.13, point, 0.040)
+		_path_segment(mesh, point - direction * 0.22 - side * 0.13, point, 0.040)
+		previous = point
+	mesh.surface_end()
+	_move_path.show()
+
+func _path_segment(mesh: ImmediateMesh, start: Vector3, end: Vector3, width: float) -> void:
+	var normal := (end - start).normalized().cross(Vector3.UP)
+	for outline: bool in [true, false]:
+		var side := normal * (width + 0.022 if outline else width)
+		var lift := Vector3.ZERO if outline else Vector3.UP * 0.005
+		mesh.surface_set_color(Color(0.17, 0.17, 0.12, 0.88) if outline else Color(1.0, 0.91, 0.62))
+		mesh.surface_add_vertex(start + side + lift)
+		mesh.surface_add_vertex(start - side + lift)
+		mesh.surface_add_vertex(end - side + lift)
+		mesh.surface_add_vertex(start + side + lift)
+		mesh.surface_add_vertex(end - side + lift)
+		mesh.surface_add_vertex(end + side + lift)
+
+func _clear_move_path() -> void:
+	if _is_in_bounds(_move_path_cell):
+		_set_tile_mat(_move_path_cell, _mat_tile_move)
+		_move_path_cell = Vector2i(-1, -1)
+	_move_path.hide()
 
 func _set_tile_mat(c: Vector2i, mat: Material) -> void:
 	if _is_in_bounds(c):
@@ -2232,10 +1601,13 @@ func _set_tile_mat(c: Vector2i, mat: Material) -> void:
 		mi.material_override = _mat_tile_heal if c == ESCAPE_CELL and _breach_open else mat
 
 func _clear_tile_highlights() -> void:
+	_grid_touch_index = -1
+	_clear_move_path()
 	for x: int in range(GRID_W):
 		for z: int in range(GRID_H):
 			_set_tile_mat(Vector2i(x, z), _mat_tile_base)
 	_hover_cursor.visible = false
+	_refresh_move_hud(-1)
 
 func _update_mouse_hover(mpos: Vector2) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -2252,15 +1624,21 @@ func _update_mouse_hover(mpos: Vector2) -> void:
 	var cell: Vector2i = _world_to_grid(hit)
 	if _is_in_bounds(cell):
 		_hovered_cell = cell
-		_hover_cursor.visible = true
+		_hover_cursor.visible = state == BattleState.PLAYER_TARGET
 		_hover_cursor.position = _grid_to_world(cell) + Vector3(0.0, 0.06, 0.0)
-		_update_forecast_card(cell)
+		if state == BattleState.PLAYER_MOVE:
+			_forecast_panel.visible = false
+			_clear_hp_bar_previews()
+		else:
+			_update_forecast_card(cell)
 	else:
 		_hovered_cell = Vector2i(-1, -1)
 		_hover_cursor.visible = false
 		_forecast_panel.visible = false
+		_clear_hp_bar_previews()
 
 func _update_forecast_card(cell: Vector2i) -> void:
+	_clear_hp_bar_previews()
 	var target: Dictionary = _get_unit_at(cell)
 	if target.is_empty():
 		_forecast_panel.visible = false
@@ -2283,6 +1661,9 @@ func _update_forecast_card(cell: Vector2i) -> void:
 	if state == BattleState.PLAYER_TARGET and cell in _targetable_cells:
 		if _active_skill_mode == "ultimate" and is_enemy:
 			var remain_u: int = maxi(0, cur_hp - 42)
+			var thb_u: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+			if thb_u != null:
+				thb_u.set_preview_hp(remain_u, max_hp)
 			_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain_u)
 			_forecast_dmg_lbl.text = "奥义伤害 42"
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.40, 1.0))
@@ -2301,6 +1682,9 @@ func _update_forecast_card(cell: Vector2i) -> void:
 			_forecast_sub_lbl.text = "命中 100%"
 		elif not is_heal and is_enemy:
 			var remain: int = maxi(0, cur_hp - pow_val)
+			var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+			if thb != null:
+				thb.set_preview_hp(remain, max_hp)
 			_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain)
 			_forecast_dmg_lbl.text = "预计伤害 " + str(pow_val)
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38, 1.0))
@@ -2322,22 +1706,28 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.88, 0.86, 0.80, 0.96))
 		_forecast_sub_lbl.text = str(target["role"])
 
+func _confirm_move_destination() -> void:
+	if state != BattleState.PLAYER_MOVE or _has_moved or not _reachable_cells.has(_move_path_cell):
+		return
+	var destination := _move_path_cell
+	state = BattleState.ANIMATING
+	_set_commands_enabled(false)
+	_sfx.play_ui_confirm()
+	_clear_tile_highlights()
+	await _move_unit_smooth(_active_unit, destination)
+	if _active_unit["id"] == "mia" and _breach_open and destination == ESCAPE_CELL:
+		await _complete_bridge_escort()
+		return
+	_has_moved = true
+	if _tutorial_step == 2:
+		_tutorial_step = 3
+		_update_tutorial_hint()
+	state = BattleState.PLAYER_COMMAND
+	_set_commands_enabled(true)
+
 func _on_cell_clicked(cell: Vector2i) -> void:
-	if state == BattleState.PLAYER_MOVE and cell in _reachable_cells:
-		state = BattleState.ANIMATING
-		_set_commands_enabled(false)
-		_sfx.play_ui_confirm()
-		_clear_tile_highlights()
-		await _move_unit_smooth(_active_unit, cell)
-		if _active_unit["id"] == "mia" and _breach_open and cell == ESCAPE_CELL:
-			await _complete_bridge_escort()
-			return
-		_has_moved = true
-		if _tutorial_step == 2:
-			_tutorial_step = 3
-			_update_tutorial_hint()
-		state = BattleState.PLAYER_COMMAND
-		_set_commands_enabled(true)
+	if state == BattleState.PLAYER_MOVE:
+		_show_move_path(cell)
 	elif state == BattleState.PLAYER_TARGET and cell in _targetable_cells:
 		var target: Dictionary = _get_unit_at(cell)
 		if target.is_empty():
@@ -2373,59 +1763,38 @@ func _move_unit_smooth(u: Dictionary, dest: Vector2i) -> void:
 	var animator: TacticsSpriteAnimator = u["animator"]
 	var end_pos: Vector3 = _grid_to_world(dest)
 	var travel: Vector3 = end_pos - node.global_position
-	if animator != null:
-		animator.play_walk(travel)
+	var steps: Array[Vector2i] = [dest]
+	if str(u["team"]) == "player":
+		steps = _move_steps(dest)
+	if steps.is_empty():
+		return
 	u["cell"] = dest
 	if _camera_rig != null:
 		_camera_rig.set_tactics_focus(end_pos)
 	var walk: Tween = create_tween()
 	var duration: float = clampf(travel.length() / 6.0, 0.28, 0.85)
-	walk.tween_property(node, "global_position", end_pos, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var previous := node.global_position
+	for step in steps:
+		var where := _grid_to_world(step)
+		if animator != null:
+			walk.tween_callback(animator.play_walk.bind(where - previous))
+		walk.tween_property(node, "global_position", where, duration / steps.size())
+		previous = where
 	await walk.finished
 	if animator != null:
 		animator.play_idle()
 
-func _find_scene_directional_light() -> DirectionalLight3D:
-	if _saved_dir_light != null and is_instance_valid(_saved_dir_light):
-		return _saved_dir_light
-	var root: Node = get_tree().current_scene
-	if root == null:
-		return null
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		if n is DirectionalLight3D:
-			_saved_dir_light = n as DirectionalLight3D
-			_saved_dir_light_energy = _saved_dir_light.light_energy
-			return _saved_dir_light
-		for ch: Node in n.get_children():
-			stack.append(ch)
-	return null
-
 func _enter_ultimate_stage(dim_tint: Color) -> void:
-	# Hide HUD cleanly, slide in cinema letterbox bars, and dim stage lighting so 3D VFX pop dramatically
-	var dlight: DirectionalLight3D = _find_scene_directional_light()
-	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(_hud_root, "modulate:a", 0.0, 0.22)
-	tw.tween_property(_ult_stage_dim, "color", Color(dim_tint.r, dim_tint.g, dim_tint.b, 0.36), 0.28)
-	tw.tween_property(_ult_letterbox_top, "offset_top", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_ult_letterbox_top, "offset_bottom", 64.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_ult_letterbox_bot, "offset_top", -64.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_ult_letterbox_bot, "offset_bottom", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if dlight != null:
-		tw.tween_property(dlight, "light_energy", _saved_dir_light_energy * 0.28, 0.30)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(_hud_root, "modulate:a", 0.0, 0.20)
+	tween.tween_property(_ult_stage_dim, "color", Color(dim_tint, 0.11), 0.24)
+	if _camera_rig != null:
+		_camera_rig.clear_action_focus()
 
 func _exit_ultimate_stage() -> void:
-	var dlight: DirectionalLight3D = _find_scene_directional_light()
-	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(_hud_root, "modulate:a", 1.0, 0.28)
-	tw.tween_property(_ult_stage_dim, "color:a", 0.0, 0.34)
-	tw.tween_property(_ult_letterbox_top, "offset_top", -72.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_ult_letterbox_top, "offset_bottom", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_ult_letterbox_bot, "offset_top", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_ult_letterbox_bot, "offset_bottom", 72.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	if dlight != null:
-		tw.tween_property(dlight, "light_energy", _saved_dir_light_energy, 0.38)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(_hud_root, "modulate:a", 1.0, 0.24)
+	tween.tween_property(_ult_stage_dim, "color:a", 0.0, 0.23)
 
 func _flash_screen(col: Color, duration: float = 0.36) -> void:
 	if _boss_flash_rect == null:
@@ -2435,92 +1804,16 @@ func _flash_screen(col: Color, duration: float = 0.36) -> void:
 	ftw.tween_property(_boss_flash_rect, "color:a", 0.0, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 func _play_ultimate_cutin(caster: Dictionary) -> void:
-	var uid: String = str(caster["id"])
-	var cutin_emo: String = "angry" if (uid == "kain" or uid == "ash") else "determined"
-	_ult_portrait.texture = _portraits.get(uid + "_" + cutin_emo, _portraits.get(uid, _portraits.get("enemy", null))) as Texture2D
-	_ult_title_lbl.text = str(caster.get("ult_name", "终极奥义"))
-	_ult_quote_lbl.text = "「" + str(caster.get("ult_quote", "")) + "」"
-
-	var band_style: StyleBoxFlat = _ult_band.get_theme_stylebox("panel") as StyleBoxFlat
-	var fx_primary: Color = Color(1.0, 0.80, 0.30, 1.0)
-	var fx_secondary: Color = Color(1.0, 0.96, 0.78, 1.0)
-	if uid == "kain":
-		fx_primary = Color(1.0, 0.24, 0.30, 1.0)
-		fx_secondary = Color(1.0, 0.68, 0.74, 1.0)
-		_ult_tag_lbl.text = "★  王 庭 猎 星 奥 义  ★"
-		_ult_tag_lbl.add_theme_color_override("font_color", Color(1.0, 0.56, 0.50, 0.98))
-		_ult_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32, 1.0))
-		_ult_band.rotation_degrees = -5.5
-		if band_style != null:
-			band_style.bg_color = Color(0.14, 0.03, 0.06, 0.92)
-			band_style.border_color = Color(1.0, 0.34, 0.28, 0.98)
-	elif uid == "lyra":
-		fx_primary = Color(0.36, 0.86, 1.0, 1.0)
-		fx_secondary = Color(0.86, 0.98, 1.0, 1.0)
-		_ult_tag_lbl.text = "★  星 穹 雷 域 奥 义  ★"
-		_ult_tag_lbl.add_theme_color_override("font_color", Color(0.60, 0.92, 1.0, 0.98))
-		_ult_title_lbl.add_theme_color_override("font_color", Color(0.76, 0.95, 1.0, 1.0))
-		_ult_band.rotation_degrees = -4.5
-		if band_style != null:
-			band_style.bg_color = Color(0.04, 0.08, 0.18, 0.92)
-			band_style.border_color = Color(0.46, 0.90, 1.0, 0.98)
-	elif uid == "mia":
-		fx_primary = Color(0.44, 1.0, 0.72, 1.0)
-		fx_secondary = Color(1.0, 0.94, 0.62, 1.0)
-		_ult_tag_lbl.text = "★  星 光 圣 域 奥 义  ★"
-		_ult_tag_lbl.add_theme_color_override("font_color", Color(0.68, 1.0, 0.84, 0.98))
-		_ult_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.58, 1.0))
-		_ult_band.rotation_degrees = -4.0
-		if band_style != null:
-			band_style.bg_color = Color(0.04, 0.13, 0.11, 0.92)
-			band_style.border_color = Color(0.56, 1.0, 0.78, 0.98)
-	else:
-		_ult_tag_lbl.text = "★  碎 星 终 极 奥 义  ★"
-		_ult_tag_lbl.add_theme_color_override("font_color", Color(0.76, 0.88, 1.0, 0.95))
-		_ult_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.48, 1.0))
-		_ult_band.rotation_degrees = -4.5
-		if band_style != null:
-			band_style.bg_color = Color(0.08, 0.06, 0.14, 0.92)
-			band_style.border_color = Color(1.0, 0.84, 0.42, 0.98)
-
-	if _ult_fx_canvas != null:
-		_ult_fx_canvas.set_theme_colors(fx_primary, fx_secondary)
-
-	_ult_overlay.visible = true
-	await get_tree().process_frame
-	_ult_band.pivot_offset = _ult_band.size * 0.5
-	_ult_backdrop.color.a = 0.0
-	_ult_band.modulate.a = 0.0
-	_ult_band.scale = Vector2(1.12, 0.08)
-	_ult_portrait.modulate.a = 0.0
-	_ult_portrait.position.x = -140.0
-	_ult_portrait.rotation_degrees = -7.0
-
+	var uid := str(caster["id"])
+	var expression := "_angry" if uid == "kain" else "_determined"
+	var portrait := _portraits.get(uid + expression, _portraits.get(uid)) as Texture2D
 	_sfx.play_ultimate_cutin()
-	_flash_screen(Color(fx_secondary.r, fx_secondary.g, fx_secondary.b, 0.28), 0.22)
-
-	var intro: Tween = create_tween().set_parallel(true)
-	intro.tween_property(_ult_backdrop, "color:a", 0.56, 0.14)
-	intro.tween_property(_ult_band, "modulate:a", 1.0, 0.14)
-	intro.tween_property(_ult_band, "scale", Vector2(1.0, 1.0), 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	intro.tween_property(_ult_portrait, "modulate:a", 1.0, 0.18)
-	intro.tween_property(_ult_portrait, "position:x", 0.0, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	intro.tween_property(_ult_portrait, "rotation_degrees", -2.0, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	await intro.finished
-
-	await get_tree().create_timer(0.50).timeout
-
-	var outro: Tween = create_tween().set_parallel(true)
-	outro.tween_property(_ult_backdrop, "color:a", 0.0, 0.16)
-	outro.tween_property(_ult_band, "modulate:a", 0.0, 0.16)
-	outro.tween_property(_ult_band, "scale", Vector2(1.08, 0.12), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	outro.tween_property(_ult_portrait, "position:x", 72.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await outro.finished
-	_ult_overlay.visible = false
-	_ult_portrait.rotation_degrees = 0.0
+	await _ash_ultimate.play_cutin(caster, portrait)
+	create_tween().tween_property(_ult_stage_dim, "color:a", 0.0, 0.22)
 
 func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
-	caster["sp"] = maxi(0, int(caster["sp"]) - 3)
+	var sp_before := int(caster["sp"])
+	caster["sp"] = maxi(0, sp_before - 3)
 	_refresh_unit_card()
 
 	var uid: String = str(caster["id"])
@@ -2529,7 +1822,7 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 	var animator: TacticsSpriteAnimator = caster["animator"]
 	var sprite_node: Sprite3D = actor.get_node_or_null("Sprite3D") as Sprite3D
 
-	# --- BEAT 1: Dramatic Stage Dimming + Low-Angle 3D Hero Charge Close-Up ---
+	# Charge in the tactical camera so the banner and both formations share a frame.
 	var stage_tint: Color = Color(0.02, 0.02, 0.07)
 	var charge_primary: Color = Color(1.0, 0.80, 0.30)
 	var charge_accent: Color = Color(1.0, 0.96, 0.72)
@@ -2544,16 +1837,28 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 
 	_enter_ultimate_stage(stage_tint)
 	_sfx.play_ult_charge()
-	if _camera_rig != null:
-		_camera_rig.focus_cinematic_action(origin + Vector3.UP * 0.95, 22.0 if uid != "lyra" else -20.0, 15.0, 0.42, 32.0, 3.2)
-	_vfx.play_ult_charge_aura(origin, charge_primary, charge_accent, 0.72)
+	_vfx.play_ult_charge_aura(origin, charge_primary, charge_accent, 0.72, true)
+	var facing := Vector3.LEFT
+	if not primary_target.is_empty():
+		facing = origin.direction_to((primary_target["node"] as Node3D).global_position)
 	if animator != null:
-		animator.play_action(Vector3.LEFT, uid != "ash")
-		animator.set_action_frame(1)
+		animator.play_action(facing, uid != "ash", uid == "ash")
 
-	# Subtle hero energy rise during charge
-	var charge_tw: Tween = create_tween()
-	charge_tw.tween_property(actor, "global_position", origin + Vector3.UP * (0.48 if uid != "ash" else 0.16), 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var rest_y := sprite_node.position.y if sprite_node != null else 0.0
+	var bar := caster.get("hp_bar") as Hd2dOverheadHpBar
+	var bar_was_visible := bar != null and bar.visible
+	if bar != null:
+		bar.hide()
+	var pointer_was_visible := _active_pointer.visible
+	_active_pointer.hide()
+	var charge_tw := create_tween().set_parallel(true)
+	if uid == "ash":
+		charge_tw.tween_property(actor, "global_position", origin - facing * 0.15, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	elif sprite_node != null:
+		charge_tw.tween_property(sprite_node, "position:y", rest_y + 0.24, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	charge_tw.tween_interval(0.42)
+	if animator != null:
+		charge_tw.tween_callback(animator.set_action_frame.bind(1)).set_delay(0.16)
 	await charge_tw.finished
 
 	# --- BEAT 2: Snappy Speed-Line Cut-In Flash ---
@@ -2565,44 +1870,43 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 		var hit_pos: Vector3 = victim.global_position
 		var direction: Vector3 = origin.direction_to(hit_pos)
 		if _camera_rig != null:
-			_camera_rig.focus_cinematic_action(hit_pos + Vector3.UP * 0.95, -18.0, 22.0, 0.54, 34.0, 3.4)
+			_camera_rig.set_tactics_focus(origin.lerp(hit_pos, 0.52))
 
-		# 3a. Ash leaps skyward above the target leaving golden afterimages
-		var apex_pos: Vector3 = hit_pos + Vector3(0.9, 3.3, 0.0)
-		var leap_tw: Tween = create_tween()
-		leap_tw.tween_property(actor, "global_position", apex_pos, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		for g_idx: int in range(3):
-			var g_delay: float = float(g_idx) * 0.06
-			var gtw: Tween = create_tween()
-			gtw.tween_interval(g_delay)
-			gtw.tween_callback(func() -> void: _vfx.spawn_afterimage(sprite_node, actor.global_position, Color(1.0, 0.86, 0.34), 0.34))
-		await leap_tw.finished
-
-		# 3b. Meteor Plunge straight onto the target cell!
-		_sfx.play_meteor_plunge()
+		var strike_pos := hit_pos - direction * 0.72
+		var travel_time := maxf(ASH_HOP_DURATION, actor.global_position.distance_to(strike_pos) / 6.8)
+		var takeoff := travel_time - ASH_HOP_DURATION
+		var hop := create_tween().set_parallel(true)
+		hop.tween_property(actor, "global_position", strike_pos, travel_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if sprite_node != null:
+			# Close longer gaps on the deck, then lift the sprite for the final step.
+			hop.tween_method(func(phase: float) -> void:
+				sprite_node.position.y = rest_y + 4.0 * ASH_HOP_HEIGHT * phase * (1.0 - phase)
+			, 0.0, 1.0, ASH_HOP_DURATION).set_delay(takeoff)
 		if animator != null:
-			animator.set_action_frame(CONTACT_FRAME)
-		var strike_pos: Vector3 = hit_pos - direction * 0.65
-		var plunge_tw: Tween = create_tween()
-		plunge_tw.tween_property(actor, "global_position", strike_pos, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-		_vfx.spawn_afterimage(sprite_node, apex_pos, Color(1.0, 0.94, 0.56), 0.36)
-		await plunge_tw.finished
+			hop.tween_callback(animator.set_action_frame.bind(2)).set_delay(takeoff)
+			hop.tween_callback(animator.set_action_frame.bind(3)).set_delay(takeoff + ASH_HOP_DURATION * 0.5)
+		hop.tween_callback(_sfx.play_meteor_plunge).set_delay(takeoff)
+		await hop.finished
 
+		if animator != null:
+			animator.set_action_frame(4)
 		_sfx.play_slash()
-		_vfx.play_ultimate_ash(hit_pos)
-		_flash_screen(Color(1.0, 0.90, 0.52, 0.38), 0.34)
+		_ash_ultimate.play_impact(self, hit_pos)
+		_set_ash_result_hud(true)
+		_hud_root.modulate.a = 1.0
 		if _camera_rig != null:
-			_camera_rig.punch_fov(-5.5, 0.32)
-			_camera_rig.shake(0.68, 0.44)
+			_camera_rig.shake(0.12, 0.22)
 
 		# Primary target hit immediately + Hitstop freeze
 		var center_cell: Vector2i = primary_target["cell"]
+		var main_damage := 0
+		var splash_hits: Array[int] = []
 		var splash_targets: Array[Dictionary] = []
 		for u: Dictionary in _units:
 			if bool(u["alive"]) and str(u["team"]) == "enemy":
 				var d: int = absi(u["cell"].x - center_cell.x) + absi(u["cell"].y - center_cell.y)
 				if d == 0:
-					_deal_ultimate_damage(caster, u, direction, 42, true)
+					main_damage = _deal_ultimate_damage(caster, u, direction, 42, true)
 				elif d == 1:
 					splash_targets.append(u)
 
@@ -2612,44 +1916,53 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 		await get_tree().create_timer(ULT_HITSTOP_SECONDS * 1.15, true, false, true).timeout
 		_release_hitstop()
 
+		if animator != null:
+			animator.set_action_frame(5)
 		# Staggered secondary shockwave hits adjacent enemies
 		if not splash_targets.is_empty():
 			await get_tree().create_timer(0.14).timeout
 			for su: Dictionary in splash_targets:
 				if bool(su["alive"]):
-					_deal_ultimate_damage(caster, su, direction, 28, false)
-			if _camera_rig != null:
-				_camera_rig.shake(0.40, 0.24)
+					splash_hits.append(_deal_ultimate_damage(caster, su, direction, 28, false))
 
+		_ash_ultimate.show_result(main_damage, splash_hits, sp_before, int(caster["sp"]))
 		await get_tree().create_timer(0.22).timeout
-		var recovery: Tween = create_tween()
-		recovery.tween_property(actor, "global_position", origin, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if animator != null:
+			animator.set_action_frame(6)
+		await get_tree().create_timer(0.14).timeout
+		var recovery := create_tween()
+		recovery.tween_property(actor, "global_position", origin, 0.29).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		await recovery.finished
+		if animator != null:
+			animator.play_idle()
+		await get_tree().create_timer(0.76).timeout
+		await _ash_ultimate.fade_result()
+		_set_ash_result_hud(false)
 
 	elif uid == "lyra":
 		var enemies: Array[Dictionary] = []
-		var target_positions: Array[Vector3] = []
 		var avg_pos: Vector3 = Vector3.ZERO
 		for u: Dictionary in _units:
 			if bool(u["alive"]) and str(u["team"]) == "enemy":
 				enemies.append(u)
 				var en_node: Node3D = u["node"]
-				target_positions.append(en_node.global_position)
 				avg_pos += en_node.global_position
 		if not enemies.is_empty():
 			avg_pos /= float(enemies.size())
 			if _camera_rig != null:
 				_camera_rig.focus_cinematic_action(avg_pos + Vector3.UP * 1.2, -20.0, 24.0, 0.72, 36.0, 2.8)
+		var sweep := create_tween().set_parallel(true)
+		sweep.tween_property(actor, "global_position", origin + origin.direction_to(avg_pos) * 0.12, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if sprite_node != null:
+			sweep.tween_property(sprite_node, "position:y", rest_y + 0.36, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		await sweep.finished
 		if animator != null:
-			animator.play_action_auto(Vector3.LEFT, true, TacticsSpriteAnimator.CAST_FPS)
-		await get_tree().create_timer(0.24).timeout
-
+			animator.set_action_frame(2)
 		_sfx.play_thunder()
-		_vfx.play_ultimate_lyra(origin, target_positions)
-		_flash_screen(Color(0.56, 0.92, 1.0, 0.34), 0.38)
+		_vfx.play_bridge_lyra_release(origin)
 		if _camera_rig != null:
-			_camera_rig.punch_fov(-4.8, 0.36)
-			_camera_rig.shake(0.58, 0.50)
+			_camera_rig.punch_fov(-1.0, 0.20)
+			_camera_rig.shake(0.11, 0.18)
 
 		# Staggered damage pop synced to each descending 3D lightning bolt
 		for idx: int in range(enemies.size()):
@@ -2658,6 +1971,7 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 				await get_tree().create_timer(0.11).timeout
 			if bool(u["alive"]):
 				var unode: Node3D = u["node"]
+				_vfx.play_bridge_lyra_strike(unode.global_position)
 				_deal_ultimate_damage(caster, u, origin.direction_to(unode.global_position), 34, false)
 				if idx == 0:
 					_prior_time_scale = Engine.time_scale
@@ -2666,9 +1980,13 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 					await get_tree().create_timer(ULT_HITSTOP_SECONDS, true, false, true).timeout
 					_release_hitstop()
 
-		await get_tree().create_timer(0.42).timeout
-		var land_tw: Tween = create_tween()
+		if animator != null:
+			animator.set_action_frame(3)
+		await get_tree().create_timer(0.23).timeout
+		var land_tw: Tween = create_tween().set_parallel(true)
 		land_tw.tween_property(actor, "global_position", origin, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if sprite_node != null:
+			land_tw.tween_property(sprite_node, "position:y", rest_y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		await land_tw.finished
 
 	elif uid == "mia":
@@ -2683,37 +2001,56 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 			avg_ally /= float(ally_positions.size())
 			if _camera_rig != null:
 				_camera_rig.focus_cinematic_action(avg_ally + Vector3.UP * 1.0, 18.0, 20.0, 0.60, 35.0, 2.4)
+		var lift := create_tween()
+		if sprite_node != null:
+			lift.tween_property(sprite_node, "position:y", rest_y + 0.44, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		else:
+			lift.tween_interval(0.20)
+		await lift.finished
 		if animator != null:
-			animator.play_action_auto(Vector3.LEFT, true, TacticsSpriteAnimator.CAST_FPS)
-		await get_tree().create_timer(0.22).timeout
-
+			animator.set_action_frame(2)
 		_sfx.play_heal()
 		_sfx.play_ember_pulse()
-		_vfx.play_ultimate_mia(ally_positions)
-		_flash_screen(Color(0.68, 1.0, 0.84, 0.28), 0.42)
-		if _camera_rig != null:
-			_camera_rig.punch_fov(-3.2, 0.40)
 
+		var blessed := 0
 		for u: Dictionary in _units:
 			if bool(u["alive"]) and str(u["team"]) == "player":
+				if blessed > 0:
+					await get_tree().create_timer(0.09).timeout
+				blessed += 1
 				var anode: Node3D = u["node"]
+				_vfx.play_bridge_mia_blessing(anode.global_position)
+				var hp_before := int(u["hp"])
+				var spirit_before := int(u["sp"])
 				u["hp"] = mini(int(u["max_hp"]), int(u["hp"]) + 45)
 				u["sp"] = mini(int(u["max_sp"]), int(u["sp"]) + 1)
 				_update_hp_bar(u)
-				_spawn_floating_text(anode.global_position + Vector3.UP * 1.72, "+45 HP  +1 SP", Color(0.50, 1.0, 0.72))
+				_spawn_floating_text(anode.global_position + Vector3.UP * 1.72, "+%d HP  +%d SP" % [int(u["hp"]) - hp_before, int(u["sp"]) - spirit_before], Color(0.50, 1.0, 0.72))
 		_refresh_unit_card()
-		await get_tree().create_timer(0.68).timeout
+		await get_tree().create_timer(0.12).timeout
+		if animator != null:
+			animator.set_action_frame(3)
+		await get_tree().create_timer(0.29).timeout
 		var desc_tw: Tween = create_tween()
-		desc_tw.tween_property(actor, "global_position", origin, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if sprite_node != null:
+			desc_tw.tween_property(sprite_node, "position:y", rest_y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			desc_tw.tween_interval(0.28)
 		await desc_tw.finished
 
+	if bar != null:
+		bar.visible = bar_was_visible
+	_active_pointer.visible = pointer_was_visible
+	if sprite_node != null:
+		sprite_node.position.y = rest_y
 	if animator != null:
 		animator.play_idle()
 	if _camera_rig != null:
 		_camera_rig.clear_action_focus()
-	_exit_ultimate_stage()
+	if uid != "ash":
+		_exit_ultimate_stage()
 
-func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, from_ultimate: bool, knockback: bool, use_skill: bool) -> void:
+func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, from_ultimate: bool, knockback: bool, use_skill: bool) -> int:
 	var victim: Node3D = target["node"]
 	var hit_pos: Vector3 = victim.global_position
 	var uid: String = str(target["id"])
@@ -2727,7 +2064,10 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 	var float_col: Color = Color(1.0, 0.90, 0.34) if from_ultimate else (Color(1.0, 0.86, 0.36) if use_skill else Color(1.0, 0.42, 0.34))
 	var prefix_txt: String = "★ -" if from_ultimate else "-"
 	var suffix_txt: String = "!" if (from_ultimate or use_skill) else ""
-	_spawn_floating_text(hit_pos + Vector3.UP * 1.70, prefix_txt + str(actual_dmg) + suffix_txt, float_col)
+	if from_ultimate and attacker["id"] == "ash":
+		_ash_ultimate.show_damage(self, hit_pos, actual_dmg, knockback)
+	else:
+		_spawn_floating_text(hit_pos + Vector3.UP * 1.70, prefix_txt + str(actual_dmg) + suffix_txt, float_col)
 
 	if uid == "kain" and next_hp <= min_hp and (from_ultimate or use_skill) and not _kain_ult_hit_spoken:
 		_kain_ult_hit_spoken = true
@@ -2760,14 +2100,22 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		_escape_label.visible = true
 		_set_tile_mat(ESCAPE_CELL, _mat_tile_heal)
 		_refresh_turn_bar()
-		_spawn_floating_text(_grid_to_world(ESCAPE_CELL) + Vector3.UP, "缺口已打开", Color(0.60, 1.0, 0.78))
+		if from_ultimate and attacker["id"] == "ash":
+			var notice := _escape_label.create_tween()
+			notice.tween_interval(0.92)
+			notice.tween_callback(_escape_label.set_text.bind("缺口已打开"))
+			notice.tween_interval(1.42)
+			notice.tween_callback(_escape_label.set_text.bind("撤离"))
+		else:
+			_spawn_floating_text(_grid_to_world(ESCAPE_CELL) + Vector3.UP, "缺口已打开", Color(0.60, 1.0, 0.78))
+	elif next_hp == 0:
+		_refresh_turn_bar()
+	return actual_dmg
 
-func _deal_ultimate_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, knockback: bool) -> void:
+func _deal_ultimate_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, knockback: bool) -> int:
 	var victim: Node3D = target["node"]
-	var hit_pos: Vector3 = victim.global_position
-	_vfx.play_hit_impact(hit_pos)
 	_flash_hit(victim, direction)
-	_apply_unit_damage(attacker, target, direction, power, true, knockback, true)
+	return _apply_unit_damage(attacker, target, direction, power, true, knockback, true)
 
 func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	caster["sp"] = 0
@@ -2778,11 +2126,9 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	var animator: TacticsSpriteAnimator = caster["animator"]
 	var sprite_node: Sprite3D = actor.get_node_or_null("Sprite3D") as Sprite3D
 
-	# Beat 1: Crimson Eclipse Dimming + Boss Charge Close-Up
+	# Beat 1: Crimson Eclipse charge in the tactical view
 	_enter_ultimate_stage(Color(0.08, 0.01, 0.03))
 	_sfx.play_ult_charge()
-	if _camera_rig != null:
-		_camera_rig.focus_cinematic_action(origin + Vector3.UP * 1.0, -24.0, 15.0, 0.44, 32.0, 3.0)
 	_vfx.play_ult_charge_aura(origin, Color(1.0, 0.22, 0.28), Color(0.88, 0.24, 1.0), 0.68)
 	await get_tree().create_timer(0.42).timeout
 
@@ -2858,13 +2204,20 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	var victim: Node3D = target["node"]
 	var origin: Vector3 = actor.global_position
 	var direction: Vector3 = origin.direction_to(victim.global_position)
-	var caster: bool = str(attacker["id"]) in ["lyra", "mia"]
+	var uid := str(attacker["id"])
+	var caster := uid in ["lyra", "mia"]
 	var animator: TacticsSpriteAnimator = attacker["animator"]
 	var sheet_frames: int = animator.play_action(direction, caster) if animator != null else 0
+	var sprite := actor.get_node_or_null("Sprite3D") as Sprite3D
+	var rest_y := sprite.position.y if sprite != null else 0.0
 	var frames: int = sheet_frames if sheet_frames > 1 else 6
-	var contact: int = mini(CONTACT_FRAME, frames - 1)
+	var contact: int = mini(2 if caster else CONTACT_FRAME, frames - 1)
 	var frame_time: float = 1.0 / (TacticsSpriteAnimator.CAST_FPS if caster else TacticsSpriteAnimator.ACTION_FPS)
 	var windup_time: float = contact * frame_time
+	if uid == "ash":
+		windup_time = 0.30 if use_skill else 0.22
+	elif caster:
+		windup_time = 0.36 if use_skill else 0.25
 
 	if use_skill:
 		attacker["sp"] = maxi(0, int(attacker["sp"]) - 2)
@@ -2872,39 +2225,53 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		_show_banner("◆  " + str(attacker["skill_name"]) + "  ◆", 0.55, true)
 		if _camera_rig != null:
 			var sk_yaw: float = -12.0 if str(attacker["team"]) == "player" else 12.0
-			_camera_rig.focus_cinematic_action(victim.global_position + Vector3.UP * 0.85, sk_yaw, 24.0, 0.66, 36.0, 2.4)
+			var focus := origin.lerp(victim.global_position, 0.49) if caster else victim.global_position
+			_camera_rig.focus_cinematic_action(focus + Vector3.UP * 0.85, sk_yaw, 24.0, 0.78 if caster else 0.66, 36.0, 2.4)
 
 	var windup: Tween = create_tween().set_parallel(true)
 	var charge: OmniLight3D
 	if caster:
 		charge = OmniLight3D.new()
-		charge.position.y = 0.9
+		charge.position = direction * 0.27 + Vector3.UP * 0.72
 		charge.light_color = Color("#85ffbc") if bool(attacker["is_heal"]) else Color("#83bfff")
 		charge.light_energy = 0.0
 		charge.omni_range = 2.1
 		actor.add_child(charge)
 		windup.tween_property(charge, "light_energy", 1.7, windup_time)
-		windup.tween_property(actor, "global_position", origin + Vector3.UP * 0.14, windup_time)
+		var gather_pos := origin - direction * 0.11 if uid == "lyra" else origin
+		if sprite != null:
+			windup.tween_property(sprite, "position:y", rest_y + (0.045 if uid == "lyra" else 0.10), windup_time)
+		windup.tween_property(actor, "global_position", gather_pos, windup_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		windup.tween_property(charge, "position:y", 1.35, windup_time)
 	else:
-		var ready_pos: Vector3 = origin - direction * 0.14
+		var ready_pos: Vector3 = origin - direction * (0.25 if uid == "ash" and use_skill else 0.14)
 		windup.tween_property(actor, "global_position", ready_pos, windup_time * 0.65)
-		windup.tween_property(actor, "global_position", origin + direction * 0.34, windup_time * 0.35).from(ready_pos).set_delay(windup_time * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var reach := 0.48 if uid == "ash" and use_skill else 0.34
+		windup.tween_property(actor, "global_position", origin + direction * reach, windup_time * 0.35).from(ready_pos).set_delay(windup_time * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if sheet_frames > 1:
-		windup.tween_method(func(phase: float) -> void: animator.set_action_frame(mini(floori(phase), contact - 1)), 0.0, float(contact), windup_time)
+		if uid == "ash":
+			animator.set_action_frame(1)
+			windup.tween_callback(animator.set_action_frame.bind(0)).set_delay(windup_time * 0.25)
+			windup.tween_callback(animator.set_action_frame.bind(2)).set_delay(windup_time * 0.74)
+		else:
+			windup.tween_method(func(phase: float) -> void: animator.set_action_frame(mini(floori(phase), contact - 1)), 0.0, float(contact), windup_time)
 	await windup.finished
 
 	if sheet_frames > 1:
 		animator.set_action_frame(contact)
 	if charge != null:
-		charge.queue_free()
+		var release := charge.create_tween()
+		release.tween_property(charge, "light_energy", 0.0, 0.17)
+		release.tween_callback(charge.queue_free)
 	var heal: bool = use_skill and bool(attacker["is_heal"])
 	var power: int = int(attacker["skill_pow"]) if use_skill else int(attacker["atk_dmg"])
 	if heal:
 		_sfx.play_heal()
 		_vfx.play_starlight_heal(victim.global_position)
-		target["hp"] = mini(int(target["max_hp"]), int(target["hp"]) + power)
+		var hp_before := int(target["hp"])
+		target["hp"] = mini(int(target["max_hp"]), hp_before + power)
 		_update_hp_bar(target)
-		_spawn_floating_text(victim.global_position + Vector3.UP * 1.65, "+" + str(power), Color(0.45, 1.0, 0.66))
+		_spawn_floating_text(victim.global_position + Vector3.UP * 1.65, "+" + str(int(target["hp"]) - hp_before), Color(0.45, 1.0, 0.66))
 	else:
 		_apply_strike(attacker, target, origin, direction, use_skill, power)
 		if use_skill and _camera_rig != null:
@@ -2918,6 +2285,8 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	var recovery_time: float = (frames - contact) * frame_time
 	var recovery: Tween = create_tween().set_parallel(true)
 	recovery.tween_property(actor, "global_position", origin, recovery_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if caster and sprite != null:
+		recovery.tween_property(sprite, "position:y", rest_y, recovery_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if sheet_frames > 1:
 		recovery.tween_method(func(phase: float) -> void: animator.set_action_frame(mini(floori(phase), frames - 1)), float(contact), float(frames), recovery_time)
 	await recovery.finished
@@ -3143,6 +2512,7 @@ func _complete_bridge_escort() -> void:
 	for unit: Dictionary in _units:
 		if unit["id"] == "kain":
 			_active_unit = unit
+			_refresh_turn_bar()
 			_refresh_unit_card()
 			await _execute_kain_ultimate(unit, true)
 			break
@@ -3235,60 +2605,41 @@ func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 		_hero_ash.in_tactics = false
 		_hero_ash.input_enabled = true
 
-func _attach_hp_bar(node: Node3D, is_player: bool, tier: String = "normal") -> Node3D:
+func _attach_hp_bar(node: Node3D, is_player: bool, tier: String = "normal", sp: int = 0) -> Hd2dOverheadHpBar:
 	if node == null:
 		return null
 	var is_boss: bool = (tier == "boss")
 	var is_elite: bool = (tier == "elite")
 	var is_heavy: bool = (tier == "heavy")
-	var bar_root: Node3D = Node3D.new()
-	var bar_y: float = 2.24 if is_boss else (1.96 if is_elite else (1.78 if is_heavy else 1.58))
-	bar_root.position = Vector3(0.0, bar_y, 0.0)
-	node.add_child(bar_root)
-	var bw: float = 1.40 if is_boss else (1.06 if is_elite else (0.98 if is_heavy else 0.90))
-	var bh: float = 0.175 if is_boss else (0.14 if is_elite else 0.125)
-	var fw: float = bw - (0.09 if is_boss else 0.075)
-	var fh: float = bh - (0.065 if is_boss else 0.05)
-	var bg: MeshInstance3D = MeshInstance3D.new()
-	var bg_m: QuadMesh = QuadMesh.new()
-	bg_m.size = Vector2(bw, bh)
-	var bg_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bg_mat.albedo_texture = _get_hp_frame_tex(is_boss)
-	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bg_mat.render_priority = 2
-	bg_m.material = bg_mat
-	bg.mesh = bg_m
-	bar_root.add_child(bg)
-	var fill: MeshInstance3D = MeshInstance3D.new()
-	fill.name = "Fill"
-	var f_m: QuadMesh = QuadMesh.new()
-	f_m.size = Vector2(fw, fh)
-	var f_mat: StandardMaterial3D = StandardMaterial3D.new()
-	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	f_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	f_mat.albedo_texture = _get_hp_fill_tex()
-	f_mat.albedo_color = Color(0.28, 0.92, 0.56, 1.0) if is_player else (Color(0.98, 0.22, 0.26, 1.0) if is_boss else Color(0.95, 0.30, 0.28, 1.0))
-	f_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	f_mat.render_priority = 3
-	f_m.material = f_mat
-	fill.mesh = f_m
-	fill.position = Vector3(0.0, 0.0, 0.01)
-	bar_root.add_child(fill)
-	bar_root.set_meta("half_w", fw * 0.5)
-	return bar_root
+	# Position above the visible hair, nudging ally bars slightly higher so bottom-left SP diamonds clear hair cleanly.
+	var bar_y: float = 1.19 if node == _hero_mia else 1.24
+	if not is_player:
+		bar_y = 1.81 if is_boss else (1.77 if is_elite else (1.59 if is_heavy else 1.43))
+	return Hd2dOverheadHpBar.attach(node, is_player, tier, bar_y, sp, 4)
 
 func _update_hp_bar(u: Dictionary) -> void:
-	var hb: Node3D = u.get("hp_bar", null) as Node3D
+	_turn_header.update_health(u)
+	var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
 	if hb == null:
 		return
-	var fill: MeshInstance3D = hb.get_node_or_null("Fill") as MeshInstance3D
-	if fill != null:
-		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
-		var hw: float = float(hb.get_meta("half_w", 0.41))
-		fill.scale.x = maxf(0.001, ratio)
-		fill.position.x = -hw * (1.0 - ratio)
+	hb.set_hp(int(u["hp"]), int(u["max_hp"]))
+	if str(u.get("team", "")) == "player":
+		hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _sync_overhead_bars_state() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb == null:
+			continue
+		hb.set_active(u == _active_unit and bool(u.get("alive", false)))
+		if str(u.get("team", "")) == "player":
+			hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _clear_hp_bar_previews() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb != null:
+			hb.clear_preview()
 
 func _transition_to_red_iron_town() -> void:
 	if ResourceLoader.exists("res://scenes/world/act1_red_iron_town.tscn"):
@@ -3320,14 +2671,15 @@ func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	stagger.tween_property(sprite, "position", rest, 0.11)
 
 func _show_banner(txt: String, duration: float, skill: bool = false) -> void:
+	_turn_header.dismiss_announcement()
 	if _banner_tween != null:
 		_banner_tween.kill()
 	if skill:
 		_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_banner_panel.offset_left = -260
 		_banner_panel.offset_right = 260
-		_banner_panel.offset_top = 102.0
-		_banner_panel.offset_bottom = 148.0
+		_banner_panel.offset_top = 177.0
+		_banner_panel.offset_bottom = 239.0
 	else:
 		_banner_panel.set_anchors_preset(Control.PRESET_CENTER)
 		_banner_panel.offset_left = -310
@@ -3372,6 +2724,11 @@ func _get_tactics_ring_tex() -> Texture2D:
 				var rem: float = absf(fmod(ang + PI + step_a * 0.5, step_a) - step_a * 0.5)
 				if rem < 0.055:
 					a = maxf(a, (1.0 - rem / 0.055) * 0.92)
+			# Four slim star points on the outer circle remain legible at the tactical distance.
+			var major: float = maxf(absf(dx), absf(dy)) / half
+			var minor: float = minf(absf(dx), absf(dy)) / half
+			var point: float = absf(major - 0.86) / 0.125 + minor / 0.045
+			a = maxf(a, 1.0 - smoothstep(0.72, 1.0, point))
 			# Soft inner radial aura
 			if r < 0.86:
 				a = maxf(a, pow(r / 0.86, 2.4) * 0.16)

@@ -2,12 +2,13 @@ shader_type spatial;
 render_mode cull_back, fog_disabled, ambient_light_disabled;
 
 #include "res://shaders/water_ripples.gdshaderinc"
+#include "res://shaders/bridge_rain_splashes.gdshaderinc"
 #include "res://shaders/bridge_vista_mist.gdshaderinc"
 
 uniform sampler2D vista_tex : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec3 channel_color : source_color = vec3(0.15, 0.25, 0.32);
-uniform vec3 bank_color : source_color = vec3(0.25, 0.35, 0.39);
-uniform vec3 sky_color : source_color = vec3(0.56, 0.52, 0.64);
+uniform vec3 channel_color : source_color = vec3(0.09, 0.16, 0.22);
+uniform vec3 bank_color : source_color = vec3(0.16, 0.24, 0.28);
+uniform vec3 sky_color : source_color = vec3(0.25, 0.31, 0.40);
 // Radius, center Z, bottom Y and height of the painted cylinder in level space.
 uniform vec4 vista_shape;
 uniform float vista_arc;
@@ -29,7 +30,11 @@ vec3 reflected_vista(vec3 ray, float shoreline) {
 	float travel = max(0.0, (-b + sqrt(max(b * b - a * c, 0.0))) / a);
 	vec2 hit = origin + ray.xz * travel;
 	float angle = atan(hit.x, -hit.y);
-	float v = 1.0 - (world_pos.y + ray.y * travel - vista_shape.z) / max(vista_shape.w, 0.001);
+	// Keep the shoreline registered with the matte. Steeper foreground ripples
+	// reflect the full sky above it, even when the battle camera crops the vista.
+	float sky_weight = smoothstep(0.14, 0.48, ray.y) * (1.0 - shoreline);
+	float sky_height = vista_shape.w * mix(vista_framing.y, 1.0, sky_weight);
+	float v = 1.0 - (world_pos.y + ray.y * travel - vista_shape.z) / max(sky_height, 0.001);
 	vec3 paint = bridge_vista_sample(vista_tex, angle, max(vista_arc, 0.001), clamp(v, 0.0, 1.0), mix(3.2, 1.0, shoreline));
 	float visible = smoothstep(-0.12, 0.06, v) * step(1.0, vista_shape.x);
 	return mix(sky_color, paint, visible);
@@ -40,6 +45,8 @@ void fragment() {
 	float radius = length(p - vec2(0.0, vista_shape.y));
 	float shoreline = smoothstep(vista_shape.x - 13.0, vista_shape.x - 0.2, radius) * step(1.0, vista_shape.x);
 	vec2 slope = water_slope(p, TIME * 0.85) * mix(1.0, 0.14, shoreline);
+	float ripple_detail = 1.0 - smoothstep(0.04, 0.12, length(fwidth(p)));
+	slope += 0.06 * bridge_rain_ring(p, TIME) * ripple_detail * (1.0 - shoreline);
 	vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - world_pos);
 	vec3 reflection = reflected_vista(reflect(-to_eye, normal), shoreline);

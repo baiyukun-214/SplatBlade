@@ -573,6 +573,11 @@ func _process(delta: float) -> void:
 	_hud_layer.visible = in_explore and not is_title and not _warp_root.visible
 	_explore_touch_layer.visible = mobile_active and in_explore and not _warp_root.visible
 	_btn_context_skip.visible = mobile_active and (not in_explore) and (not is_title) and (not menu_open) and (not _warp_root.visible)
+	if _btn_context_skip.visible and in_tactics:
+		var bridge := cur.get_node_or_null("BridgeTacticsManager") as BridgeTacticsManager
+		if bridge != null:
+			# Movement has its own return button. Target selection still needs a touch cancel.
+			_btn_context_skip.visible = bridge.state == BridgeTacticsManager.BattleState.PLAYER_TARGET
 	_btn_context_skip.text = "取消" if in_tactics else "跳过 ▸"
 
 	# Position enlarged [互动] (108px) and [疾跑] (90px) cleanly left of enlarged 196px minimap with zero bottom clipping

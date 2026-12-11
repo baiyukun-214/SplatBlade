@@ -120,7 +120,19 @@ func _ready() -> void:
 		var p: String = "res://assets/portraits/portrait_" + id + ".png"
 		if ResourceLoader.exists(p):
 			_portraits[id] = load(p) as Texture2D
-	if ResourceLoader.exists("res://assets/sprites/enemy_frost_wraith.png"):
+	var enemy_portraits: Dictionary = {
+		"boss_frost_warden": "res://assets/portraits/portrait_frost_warden.png",
+		"enemy_aurora_mage": "res://assets/portraits/portrait_aurora_mage.png",
+		"enemy_frost_wraith": "res://assets/portraits/portrait_frost_wraith.png",
+		"enemy_frost_scout": "res://assets/portraits/portrait_frost_scout.png",
+	}
+	for ek: String in enemy_portraits.keys():
+		var ep: String = str(enemy_portraits[ek])
+		if ResourceLoader.exists(ep):
+			_portraits[ek] = load(ep) as Texture2D
+	if _portraits.has("enemy_frost_wraith"):
+		_portraits["enemy"] = _portraits["enemy_frost_wraith"]
+	elif ResourceLoader.exists("res://assets/sprites/enemy_frost_wraith.png"):
 		_portraits["enemy"] = load("res://assets/sprites/enemy_frost_wraith.png") as Texture2D
 
 	var icon_map: Dictionary = {
@@ -573,8 +585,9 @@ func _start_frostlake_battle() -> void:
 	# Frostlake Enemies on the frozen lake & West glacier ridge
 	_spawn_unit("wraith_1", "星蚀冰灵·甲", "冰面游魂", "enemy", "enemy_frost_wraith", Vector2i(3, 2), 56, 0, 4, 1, 15, "寒冰利爪", 1, 19, false, false)
 	_spawn_unit("wraith_2", "星蚀冰灵·乙", "冰面游魂", "enemy", "enemy_frost_wraith", Vector2i(4, 3), 56, 0, 4, 1, 15, "寒冰利爪", 1, 19, false, false)
-	_spawn_unit("wraith_3", "极光冰巫", "冰晶术士", "enemy", "enemy_frost_wraith", Vector2i(1, 1), 48, 0, 3, 3, 14, "冰锥齐射", 3, 18, false, false)
-	_spawn_unit("warden", "寒渊守望者", "古塔精英", "enemy", "enemy_frost_wraith", Vector2i(2, 2), 92, 0, 3, 2, 18, "寒渊震荡", 2, 23, true, false)
+	_spawn_unit("wraith_3", "极光冰巫", "冰晶术士", "enemy", "enemy_aurora_mage", Vector2i(1, 1), 48, 0, 3, 3, 14, "冰锥齐射", 3, 18, false, false)
+	_spawn_unit("scout_1", "霜蚀猎星骸", "极寒游骑", "enemy", "enemy_frost_scout", Vector2i(1, 3), 52, 0, 4, 3, 15, "蚀骨霜矢", 3, 20, false, false)
+	_spawn_unit("warden", "寒渊守望者", "古塔精英", "enemy", "boss_frost_warden", Vector2i(2, 2), 92, 0, 3, 2, 18, "寒渊震荡", 2, 23, true, false)
 
 	if _story_mgr != null and FileAccess.file_exists("res://data/story/act2_battle_intro.json"):
 		_story_mgr.start_story("res://data/story/act2_battle_intro.json")
@@ -592,9 +605,12 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	_unit_root.add_child(root)
 	root.global_position = FrostlakeBattleBuilder.grid_to_world(cell)
 
+	var is_boss: bool = (id == "warden" or asset_stem.begins_with("boss_"))
+	var h_target: float = 2.15 if is_boss else (1.60 if asset_stem in ["enemy_aurora_mage", "enemy_frost_scout"] else 1.50)
+
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_m: PlaneMesh = PlaneMesh.new()
-	sh_m.size = Vector2(1.05, 0.72)
+	sh_m.size = Vector2(1.58, 1.06) if is_boss else Vector2(1.05, 0.72)
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_m.material = sh_mat
@@ -605,7 +621,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 
 	var sp_node: Sprite3D = Sprite3D.new()
 	sp_node.name = "Sprite3D"
-	sp_node.position = Vector3(0.0, 0.74, 0.0)
+	sp_node.position = Vector3(0.0, h_target * 0.5, 0.0)
 	sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp_node.shaded = true
@@ -615,7 +631,6 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	var tex: Texture2D = load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
 	if tex != null:
 		sp_node.texture = tex
-		var h_target: float = 1.66 if id == "warden" else 1.50
 		sp_node.pixel_size = h_target / float(maxi(tex.get_height(), 64))
 		if _volume_shader != null:
 			var mat: ShaderMaterial = ShaderMaterial.new()
@@ -625,6 +640,9 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 			if id == "luna":
 				mat.set_shader_parameter("rim_color", Vector3(0.58, 0.90, 1.0))
 				mat.set_shader_parameter("rim_strength", 0.42)
+			elif is_boss:
+				mat.set_shader_parameter("rim_color", Vector3(0.45, 0.88, 1.0))
+				mat.set_shader_parameter("rim_strength", 0.50)
 			elif team == "enemy":
 				mat.set_shader_parameter("rim_color", Vector3(0.70, 0.40, 0.96))
 				mat.set_shader_parameter("rim_strength", 0.40)
@@ -633,12 +651,14 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 
 	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 	var animator: TacticsSpriteAnimator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
-	var hp_bar: Node3D = _attach_hp_bar(root, team == "player")
+	var hp_tier: String = "boss" if is_boss else "normal"
+	var hp_bar: Hd2dOverheadHpBar = _attach_hp_bar(root, team == "player", hp_tier, h_target + 0.12, sp)
 	_units.append({
 		"id": id,
 		"name": uname,
 		"role": role,
 		"team": team,
+		"asset_stem": asset_stem,
 		"node": root,
 		"hp_bar": hp_bar,
 		"animator": animator,
@@ -815,6 +835,7 @@ func _start_next_turn() -> void:
 	_refresh_turn_bar()
 	_refresh_unit_card()
 	_clear_tile_highlights()
+	_clear_hp_bar_previews()
 
 	var active_node: Node3D = _active_unit.get("node", null) as Node3D
 	if active_node != null:
@@ -871,13 +892,15 @@ func _refresh_turn_bar() -> void:
 		icon.custom_minimum_size = Vector2(38, 38) if is_cur else Vector2(28, 28)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.texture = _portraits.get(str(u["id"]) if is_hero else "enemy", _portraits.get("enemy", null)) as Texture2D
+		var pkey: String = str(u["id"]) if is_hero else str(u.get("asset_stem", "enemy"))
+		icon.texture = _portraits.get(pkey, _portraits.get("enemy", null)) as Texture2D
 		hbox.add_child(icon)
 		var lbl: Label = _make_label(("▶ " if is_cur else "") + str(u["name"]), 18 if is_cur else 15, Color(0.82, 0.98, 1.0, 1.0) if is_cur else (Color(0.88, 0.94, 1.0, 0.92) if is_hero else Color(0.92, 0.68, 1.0, 0.92)))
 		hbox.add_child(lbl)
 		_turn_bar_box.add_child(slot)
 
 func _refresh_unit_card() -> void:
+	_sync_overhead_bars_state()
 	var uid: String = str(_active_unit["id"])
 	var is_hero: bool = (str(_active_unit["team"]) == "player")
 	var elev: int = FrostlakeBattleBuilder.get_cell_elevation(_active_unit["cell"])
@@ -892,7 +915,8 @@ func _refresh_unit_card() -> void:
 	_unit_sp_lbl.text = str(sp_val) + "/" + str(_active_unit["max_sp"])
 	var eff_rng: int = _get_effective_range(_active_unit, int(_active_unit["atk_range"]))
 	_unit_stats_lbl.text = "移动 " + str(_active_unit["move"]) + "  ·  射程 " + str(eff_rng) + "  ·  攻击 " + str(_active_unit["atk_dmg"])
-	_unit_portrait.texture = _portraits.get(uid if is_hero else "enemy", _portraits.get("enemy", null)) as Texture2D
+	var card_pkey: String = uid if is_hero else str(_active_unit.get("asset_stem", "enemy"))
+	_unit_portrait.texture = _portraits.get(card_pkey, _portraits.get("enemy", null)) as Texture2D
 	_btn_skill.text = "  " + str(_active_unit["skill_name"]) + " (2 SP)"
 	if _icons.has(uid + "_skill"):
 		_btn_skill.icon = _icons[uid + "_skill"] as Texture2D
@@ -979,8 +1003,10 @@ func _clear_tile_highlights() -> void:
 			var c: Vector2i = Vector2i(x, z)
 			_set_tile_mat(c, _mat_tile_ice if FrostlakeBattleBuilder.is_ice_cell(c) else _mat_tile_base)
 	_hover_cursor.visible = false
+	_clear_hp_bar_previews()
 
 func _update_forecast_card(cell: Vector2i) -> void:
+	_clear_hp_bar_previews()
 	var target: Dictionary = _get_unit_at(cell)
 	if target.is_empty():
 		_forecast_panel.visible = false
@@ -1001,6 +1027,9 @@ func _update_forecast_card(cell: Vector2i) -> void:
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
 		elif not is_heal and str(target["team"]) == "enemy":
 			var dmg: int = _compute_elevation_damage(_active_unit, target, base_pow)
+			var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+			if thb != null:
+				thb.set_preview_hp(maxi(0, int(target["hp"]) - dmg), int(target["max_hp"]))
 			var shatter_note: String = " [碎冰-10!]" if (use_sk and str(_active_unit["id"]) in ["lyra", "luna"] and FrostlakeBattleBuilder.is_ice_cell(cell)) else ""
 			var slide_note: String = " [冰面滑行!]" if (use_sk and bool(_active_unit["knockback"]) and FrostlakeBattleBuilder.is_ice_cell(cell)) else ""
 			_forecast_dmg_lbl.text = "预计伤害：-" + str(dmg) + shatter_note + slide_note
@@ -1432,44 +1461,31 @@ func _return_to_village_deferred() -> void:
 	await get_tree().create_timer(1.8).timeout
 	get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
 
-func _attach_hp_bar(node: Node3D, is_player: bool) -> Node3D:
-	var bar_root: Node3D = Node3D.new()
-	bar_root.position = Vector3(0.0, 1.56, 0.0)
-	node.add_child(bar_root)
-	var bg: MeshInstance3D = MeshInstance3D.new()
-	var bg_m: QuadMesh = QuadMesh.new()
-	bg_m.size = Vector2(0.84, 0.11)
-	var bg_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bg_mat.albedo_color = Color(0.05, 0.07, 0.12, 0.86)
-	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bg_m.material = bg_mat
-	bg.mesh = bg_m
-	bar_root.add_child(bg)
-	var fill: MeshInstance3D = MeshInstance3D.new()
-	fill.name = "Fill"
-	var f_m: QuadMesh = QuadMesh.new()
-	f_m.size = Vector2(0.78, 0.065)
-	var f_mat: StandardMaterial3D = StandardMaterial3D.new()
-	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	f_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	f_mat.albedo_color = Color(0.32, 0.90, 0.62, 1.0) if is_player else Color(0.78, 0.36, 0.98, 1.0)
-	f_m.material = f_mat
-	fill.mesh = f_m
-	fill.position = Vector3(0.0, 0.0, 0.01)
-	bar_root.add_child(fill)
-	return bar_root
+func _attach_hp_bar(node: Node3D, is_player: bool, tier: String = "normal", bar_y: float = 1.56, sp: int = 0) -> Hd2dOverheadHpBar:
+	return Hd2dOverheadHpBar.attach(node, is_player, tier, bar_y, sp, 4)
 
 func _update_hp_bar(u: Dictionary) -> void:
-	var hb: Node3D = u.get("hp_bar", null) as Node3D
+	var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
 	if hb == null:
 		return
-	var fill: MeshInstance3D = hb.get_node_or_null("Fill") as MeshInstance3D
-	if fill != null:
-		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
-		fill.scale.x = maxf(0.001, ratio)
-		fill.position.x = -0.39 * (1.0 - ratio)
+	hb.set_hp(int(u["hp"]), int(u["max_hp"]))
+	if str(u.get("team", "")) == "player":
+		hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _sync_overhead_bars_state() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb == null:
+			continue
+		hb.set_active(u == _active_unit and bool(u.get("alive", false)))
+		if str(u.get("team", "")) == "player":
+			hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _clear_hp_bar_previews() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb != null:
+			hb.clear_preview()
 
 func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	var sprite: Sprite3D = node.get_node_or_null("Sprite3D") as Sprite3D

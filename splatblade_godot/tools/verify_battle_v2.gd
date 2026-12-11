@@ -110,6 +110,7 @@ func _ready() -> void:
 	# 4. Move Ash to (5, 2) -> Select Skill (KEY_3: 碎星斩) -> Attack frontliner at (4, 2)
 	if _tactics != null:
 		_tactics.call("_on_cell_clicked", Vector2i(5, 2))
+		_tactics.call("_confirm_move_destination")
 		var mv_wait: float = 0.0
 		while mv_wait < 3.5 and int(_tactics.get("state")) != 1:
 			await get_tree().create_timer(0.05).timeout

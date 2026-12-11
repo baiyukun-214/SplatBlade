@@ -117,6 +117,7 @@ func _ready() -> void:
 		_press_key(KEY_1)
 		await _wait_frames(6)
 		_tactics.call("_on_cell_clicked", Vector2i(5, 2))
+		_tactics.call("_confirm_move_destination")
 		var mv_wait: float = 0.0
 		while mv_wait < 3.5 and int(_tactics.get("state")) != 1:
 			await get_tree().create_timer(0.05).timeout

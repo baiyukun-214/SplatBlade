@@ -413,12 +413,21 @@ var _party_summary_lbl: Label
 var _bag_grid: GridContainer
 var _bag_filter_btns: Dictionary = {}
 var _bag_category: String = "all"
+var _bag_summary_lbl: Label
 var _selected_item_id: String = "star_iron"
 var _detail_icon: TextureRect
 var _detail_name: Label
-var _detail_meta: Label
+var _detail_epithet: Label
+var _detail_rarity_lbl: Label
+var _detail_qty_lbl: Label
+var _detail_price_lbl: Label
 var _detail_desc: Label
+var _detail_banter_card: PanelContainer
+var _detail_banter_avatar: TextureRect
+var _detail_banter_quote: Label
+var _detail_banter_speaker: Label
 var _detail_usage_lbl: Label
+var _detail_obtain_lbl: Label
 var _btn_use_item: Button
 var _btn_sell_item: Button
 
@@ -426,11 +435,14 @@ var _font: Font
 var _portraits: Dictionary = {}
 var _hero_sprites: Dictionary = {}
 var _icon_cache: Dictionary = {}
+var _sfx: SfxManager
 var _is_open: bool = false
 var _active_tab: String = "equip" # "equip" | "skills" | "party" | "bag"
 
 func _ready() -> void:
 	layer = 30
+	_sfx = SfxManager.new()
+	add_child(_sfx)
 	if ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		_font = load("res://assets/fonts/classical_serif.tres") as Font
 	if ResourceLoader.exists("res://shaders/hd2d_ui_gloss_panel.gdshader"):
@@ -518,6 +530,11 @@ func open_tab(tab_name: String) -> void:
 func toggle_menu() -> void:
 	_is_open = not _is_open
 	_root.visible = _is_open
+	if _sfx != null:
+		if _is_open:
+			_sfx.play_menu_open()
+		else:
+			_sfx.play_ui_move()
 	if _is_open:
 		_hovered_equip_id = ""
 		_refresh_ui()
@@ -1127,7 +1144,7 @@ func _build_ui() -> void:
 	party_banner.add_child(_party_summary_lbl)
 
 	# =========================================================
-	# TAB 4: EXPEDITION BACKPACK ("远征背包" — Grid + Astrolabe Relic Showcase)
+	# TAB 4: EXPEDITION BACKPACK ("远征背包" — Jewel-Box Pixel Grid + Field Journal)
 	# =========================================================
 	_bag_panel = VBoxContainer.new()
 	_bag_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1138,14 +1155,14 @@ func _build_ui() -> void:
 	f_row.add_theme_constant_override("separation", 10)
 	_bag_panel.add_child(f_row)
 	var filter_defs: Array = [
-		["all", "全部物品"],
+		["all", "✦ 全部物品"],
 		["material", "锻造素材"],
 		["consumable", "补给消耗"],
 		["key", "贵重珍品"],
 	]
 	for fd: Array in filter_defs:
 		var cat_id: String = str(fd[0])
-		var fb: Button = _make_btn(str(fd[1]), 138, 38, 16)
+		var fb: Button = _make_btn(str(fd[1]), 132, 36, 15)
 		fb.pressed.connect(func() -> void:
 			_bag_category = cat_id
 			_refresh_bag_view()
@@ -1153,100 +1170,228 @@ func _build_ui() -> void:
 		_bag_filter_btns[cat_id] = fb
 		f_row.add_child(fb)
 
+	var f_spacer: Control = Control.new()
+	f_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f_row.add_child(f_spacer)
+	var bag_sum_pill: PanelContainer = PanelContainer.new()
+	bag_sum_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.055, 0.082, 0.138, 0.92), Color(0.84, 0.72, 0.44, 0.50)))
+	_bag_summary_lbl = _make_lbl("收录 0 / 10 种 · 合计 0 件", 14, Color(0.88, 0.84, 0.72, 0.94))
+	bag_sum_pill.add_child(_bag_summary_lbl)
+	f_row.add_child(bag_sum_pill)
+
 	var bag_split: HBoxContainer = HBoxContainer.new()
 	bag_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bag_split.add_theme_constant_override("separation", 16)
+	bag_split.add_theme_constant_override("separation", 18)
 	_bag_panel.add_child(bag_split)
+
+	# Left Jewel-Box Grid Host
+	var grid_panel: PanelContainer = PanelContainer.new()
+	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_panel.size_flags_stretch_ratio = 1.24
+	var gp_st: StyleBoxFlat = _make_style(Color(0.048, 0.072, 0.122, 0.76), Color(0.82, 0.70, 0.42, 0.44), 1)
+	gp_st.content_margin_left = 14
+	gp_st.content_margin_right = 14
+	gp_st.content_margin_top = 14
+	gp_st.content_margin_bottom = 14
+	grid_panel.add_theme_stylebox_override("panel", gp_st)
+	bag_split.add_child(grid_panel)
 
 	var grid_scroll: ScrollContainer = ScrollContainer.new()
 	grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_scroll.size_flags_stretch_ratio = 1.38
-	bag_split.add_child(grid_scroll)
+	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_panel.add_child(grid_scroll)
 
 	_bag_grid = GridContainer.new()
-	_bag_grid.columns = 2
+	_bag_grid.columns = 4
 	_bag_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bag_grid.add_theme_constant_override("h_separation", 10)
-	_bag_grid.add_theme_constant_override("v_separation", 10)
+	_bag_grid.add_theme_constant_override("h_separation", 12)
+	_bag_grid.add_theme_constant_override("v_separation", 12)
 	grid_scroll.add_child(_bag_grid)
 
+	# Right Field Journal Detail Showcase ("远征随笔 · 博物手札")
 	var detail_card: PanelContainer = PanelContainer.new()
 	detail_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_card.size_flags_stretch_ratio = 0.92
-	var dc_st: StyleBoxFlat = _make_style(Color(0.058, 0.078, 0.138, 0.92), Color(0.88, 0.74, 0.42, 0.70), 1)
-	dc_st.content_margin_left = 22
-	dc_st.content_margin_right = 22
-	dc_st.content_margin_top = 18
-	dc_st.content_margin_bottom = 18
+	detail_card.size_flags_stretch_ratio = 1.0
+	var dc_st: StyleBoxFlat = _make_style(Color(0.055, 0.078, 0.134, 0.94), Color(0.88, 0.74, 0.44, 0.74), 1)
+	dc_st.content_margin_left = 20
+	dc_st.content_margin_right = 20
+	dc_st.content_margin_top = 14
+	dc_st.content_margin_bottom = 16
 	detail_card.add_theme_stylebox_override("panel", dc_st)
 	bag_split.add_child(detail_card)
 	var d_frame: OrnateStarFrame = OrnateStarFrame.new(false, 5.0)
-	d_frame.gold_color = Color(0.92, 0.78, 0.46, 0.68)
+	d_frame.gold_color = Color(0.92, 0.78, 0.46, 0.72)
 	detail_card.add_child(d_frame)
 
 	var dv: VBoxContainer = VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 10)
+	dv.add_theme_constant_override("separation", 8)
 	detail_card.add_child(dv)
 
+	var journal_hdr: Label = _make_lbl("✦  远征随笔 · 博物手札  ✦", 13, Color(0.88, 0.78, 0.52, 0.86))
+	journal_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(journal_hdr)
+
 	var relic_stage: Control = Control.new()
-	relic_stage.custom_minimum_size = Vector2(0, 160)
+	relic_stage.custom_minimum_size = Vector2(0, 128)
 	dv.add_child(relic_stage)
-	relic_stage.add_child(AstrolabeStageBackdrop.new(Vector2(0.5, 0.5), 0.44, Color(0.96, 0.82, 0.46, 1.0), true))
+	relic_stage.add_child(AstrolabeStageBackdrop.new(Vector2(0.5, 0.5), 0.46, Color(0.96, 0.82, 0.46, 1.0), true))
 
 	var icon_center: CenterContainer = CenterContainer.new()
 	icon_center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	relic_stage.add_child(icon_center)
 	_detail_icon = TextureRect.new()
-	_detail_icon.custom_minimum_size = Vector2(92, 92)
+	_detail_icon.custom_minimum_size = Vector2(88, 88)
 	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_detail_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_center.add_child(_detail_icon)
 
-	_detail_name = _make_lbl("", 24, Color(1.0, 0.92, 0.58, 1.0))
+	_detail_name = _make_lbl("", 23, Color(1.0, 0.92, 0.58, 1.0))
 	_detail_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(_detail_name)
 
-	var meta_center: CenterContainer = CenterContainer.new()
-	dv.add_child(meta_center)
-	var meta_pill: PanelContainer = PanelContainer.new()
-	meta_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.05, 0.07, 0.13, 0.94), Color(0.72, 0.66, 0.44, 0.65)))
-	_detail_meta = _make_lbl("", 15, Color(0.76, 0.90, 1.0, 0.94))
-	meta_pill.add_child(_detail_meta)
-	meta_center.add_child(meta_pill)
+	_detail_epithet = _make_lbl("", 14, Color(0.82, 0.76, 0.62, 0.90))
+	_detail_epithet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(_detail_epithet)
 
+	# 3-Column Stat Strip (Rarity | Quantity | Value)
+	var stat_strip: PanelContainer = PanelContainer.new()
+	var ss_st: StyleBoxFlat = _make_style(Color(0.042, 0.062, 0.112, 0.92), Color(0.76, 0.66, 0.42, 0.48), 1)
+	ss_st.content_margin_left = 12
+	ss_st.content_margin_right = 12
+	ss_st.content_margin_top = 6
+	ss_st.content_margin_bottom = 6
+	stat_strip.add_theme_stylebox_override("panel", ss_st)
+	dv.add_child(stat_strip)
+	var sh: HBoxContainer = HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_theme_constant_override("separation", 14)
+	stat_strip.add_child(sh)
+	_detail_rarity_lbl = _make_lbl("稀有 ★★★", 14, Color(0.96, 0.84, 0.48, 1.0))
+	_detail_qty_lbl = _make_lbl("持有 ×0", 14, Color(0.86, 0.94, 1.0, 0.95))
+	_detail_price_lbl = _make_lbl("估值 35 G", 14, Color(1.0, 0.88, 0.54, 0.96))
+	sh.add_child(_detail_rarity_lbl)
+	sh.add_child(_make_lbl("｜", 13, Color(0.62, 0.58, 0.46, 0.52)))
+	sh.add_child(_detail_qty_lbl)
+	sh.add_child(_make_lbl("｜", 13, Color(0.62, 0.58, 0.46, 0.52)))
+	sh.add_child(_detail_price_lbl)
+
+	# Flavor Lore Box
 	var lore_box: PanelContainer = PanelContainer.new()
-	var lb_st: StyleBoxFlat = _make_style(Color(0.044, 0.056, 0.104, 0.94), Color(0.76, 0.64, 0.38, 0.46), 1)
+	var lb_st: StyleBoxFlat = _make_style(Color(0.042, 0.056, 0.102, 0.92), Color(0.78, 0.66, 0.40, 0.46), 1)
 	lb_st.border_width_left = 3
+	lb_st.content_margin_left = 14
+	lb_st.content_margin_right = 12
+	lb_st.content_margin_top = 8
+	lb_st.content_margin_bottom = 8
 	lore_box.add_theme_stylebox_override("panel", lb_st)
 	dv.add_child(lore_box)
-	_detail_desc = _make_lbl("", 16, Color(0.92, 0.90, 0.86, 0.95))
+	_detail_desc = _make_lbl("", 15, Color(0.92, 0.90, 0.85, 0.95))
 	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lore_box.add_child(_detail_desc)
 
+	# Warm Parchment Party Camp Banter Card ("旅团随行吐槽")
+	_detail_banter_card = PanelContainer.new()
+	var bc_st: StyleBoxFlat = StyleBoxFlat.new()
+	bc_st.bg_color = Color(0.93, 0.88, 0.77, 0.95)
+	bc_st.border_color = Color(0.70, 0.55, 0.32, 0.92)
+	bc_st.set_border_width_all(2)
+	bc_st.set_corner_radius_all(8)
+	bc_st.content_margin_left = 10
+	bc_st.content_margin_right = 12
+	bc_st.content_margin_top = 8
+	bc_st.content_margin_bottom = 8
+	_detail_banter_card.add_theme_stylebox_override("panel", bc_st)
+	dv.add_child(_detail_banter_card)
+
+	var bh: HBoxContainer = HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 10)
+	_detail_banter_card.add_child(bh)
+	var av_frame: PanelContainer = PanelContainer.new()
+	av_frame.custom_minimum_size = Vector2(54, 54)
+	av_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var av_st: StyleBoxFlat = StyleBoxFlat.new()
+	av_st.bg_color = Color(0.14, 0.16, 0.22, 0.96)
+	av_st.border_color = Color(0.68, 0.52, 0.26, 0.95)
+	av_st.set_border_width_all(2)
+	av_st.set_corner_radius_all(6)
+	av_st.content_margin_left = 2
+	av_st.content_margin_right = 2
+	av_st.content_margin_top = 2
+	av_st.content_margin_bottom = 2
+	av_frame.add_theme_stylebox_override("panel", av_st)
+	_detail_banter_avatar = TextureRect.new()
+	_detail_banter_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_detail_banter_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	av_frame.add_child(_detail_banter_avatar)
+	bh.add_child(av_frame)
+
+	var bv: VBoxContainer = VBoxContainer.new()
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.add_theme_constant_override("separation", 2)
+	bh.add_child(bv)
+	_detail_banter_quote = _make_lbl("", 14, Color(0.20, 0.15, 0.10, 0.98))
+	_detail_banter_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_banter_quote.remove_theme_color_override("font_shadow_color")
+	_detail_banter_speaker = _make_lbl("", 13, Color(0.46, 0.33, 0.16, 0.96))
+	_detail_banter_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_detail_banter_speaker.remove_theme_color_override("font_shadow_color")
+	bv.add_child(_detail_banter_quote)
+	bv.add_child(_detail_banter_speaker)
+
+	# Compact Structured Usage & Obtain Index
 	var usage_box: PanelContainer = PanelContainer.new()
 	usage_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	usage_box.add_theme_stylebox_override("panel", _make_style(Color(0.050, 0.066, 0.118, 0.90), Color(0.56, 0.72, 0.90, 0.42), 1))
+	var ub_st: StyleBoxFlat = _make_style(Color(0.044, 0.062, 0.112, 0.88), Color(0.56, 0.72, 0.88, 0.38), 1)
+	ub_st.content_margin_left = 12
+	ub_st.content_margin_right = 12
+	ub_st.content_margin_top = 8
+	ub_st.content_margin_bottom = 8
+	usage_box.add_theme_stylebox_override("panel", ub_st)
 	dv.add_child(usage_box)
 	var uv: VBoxContainer = VBoxContainer.new()
-	uv.add_theme_constant_override("separation", 6)
+	uv.alignment = BoxContainer.ALIGNMENT_CENTER
+	uv.add_theme_constant_override("separation", 5)
 	usage_box.add_child(uv)
-	uv.add_child(_make_lbl("✦ 远征用途与指引", 15, Color(0.68, 0.88, 1.0, 0.94)))
-	_detail_usage_lbl = _make_lbl("", 15, Color(0.82, 0.85, 0.92, 0.88))
+	var row_use: HBoxContainer = HBoxContainer.new()
+	row_use.add_theme_constant_override("separation", 8)
+	var use_tag: Label = _make_lbl("✦ 用途", 14, Color(0.96, 0.84, 0.52, 0.96))
+	use_tag.custom_minimum_size = Vector2(56, 0)
+	_detail_usage_lbl = _make_lbl("", 14, Color(0.86, 0.89, 0.94, 0.92))
+	_detail_usage_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_usage_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	uv.add_child(_detail_usage_lbl)
+	row_use.add_child(use_tag)
+	row_use.add_child(_detail_usage_lbl)
+	uv.add_child(row_use)
+
+	var row_obt: HBoxContainer = HBoxContainer.new()
+	row_obt.add_theme_constant_override("separation", 8)
+	var obt_tag: Label = _make_lbl("✦ 获取", 14, Color(0.58, 0.86, 0.98, 0.96))
+	obt_tag.custom_minimum_size = Vector2(56, 0)
+	_detail_obtain_lbl = _make_lbl("", 14, Color(0.78, 0.84, 0.92, 0.88))
+	_detail_obtain_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_obtain_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row_obt.add_child(obt_tag)
+	row_obt.add_child(_detail_obtain_lbl)
+	uv.add_child(row_obt)
 
 	var act_row: HBoxContainer = HBoxContainer.new()
 	act_row.add_theme_constant_override("separation", 10)
 	dv.add_child(act_row)
-	_btn_use_item = _make_btn("使用物品", 140, 42, 17)
+	_btn_use_item = _make_btn("使用物品", 140, 42, 16)
 	_btn_use_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_use_item.pressed.connect(func() -> void:
+		if _sfx != null:
+			_sfx.play_heal()
 		_status_lbl.text = GameState.use_bag_item(_selected_item_id)
 		_refresh_ui()
 	)
-	_btn_sell_item = _make_btn("出售换星币", 140, 42, 17)
+	_btn_sell_item = _make_btn("出售换星币", 140, 42, 16)
 	_btn_sell_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_sell_item.pressed.connect(func() -> void:
+		if _sfx != null:
+			_sfx.play_coin_clink()
 		_status_lbl.text = GameState.sell_bag_item(_selected_item_id)
 		_refresh_ui()
 	)
@@ -1295,6 +1440,8 @@ func _build_ui() -> void:
 
 func _do_forge_upgrade() -> void:
 	if GameState.forge_upgrade_weapon(_equip_hero_id):
+		if _sfx != null:
+			_sfx.play_anvil_forge()
 		var hname: String = str(GameState.party[_equip_hero_id]["name"])
 		_status_lbl.text = "★ 熔炉锻造成功！" + hname + " 武器强化至 +" + str(GameState.party[_equip_hero_id]["weapon_level"]) + "（攻击 +4、HP +8）"
 		_refresh_ui()
@@ -2029,6 +2176,19 @@ func _build_hero_showcase_card(h: Dictionary) -> PanelContainer:
 	btn_h.add_child(btn_forge)
 	return card
 
+func _load_bag_item_icon(meta: Dictionary) -> Texture2D:
+	var px_path: String = str(meta.get("pixel_icon", ""))
+	if px_path != "" and ResourceLoader.exists(px_path):
+		return _load_icon(px_path)
+	return _load_icon(str(meta.get("icon", "")))
+
+func _rarity_stars(r: String) -> String:
+	if r == "epic":
+		return "★★★★★"
+	if r == "rare":
+		return "★★★★"
+	return "★★★"
+
 func _refresh_bag_view() -> void:
 	for cid: String in _bag_filter_btns.keys():
 		var b: Button = _bag_filter_btns[cid] as Button
@@ -2038,6 +2198,16 @@ func _refresh_bag_view() -> void:
 		c.queue_free()
 
 	var ordered_ids: Array[String] = ["star_iron", "dragon_scale", "frost_core", "molten_core", "stardew_vial", "starlight_tea", "forge_roast", "starberry", "astral_compass", "red_iron_map"]
+	var owned_kinds: int = 0
+	var total_qty: int = 0
+	for iid: String in ordered_ids:
+		var q: int = GameState.get_item_count(iid)
+		if q > 0:
+			owned_kinds += 1
+			total_qty += q
+	if _bag_summary_lbl != null:
+		_bag_summary_lbl.text = "收录 " + str(owned_kinds) + " / " + str(ordered_ids.size()) + " 种 · 合计 " + str(total_qty) + " 件"
+
 	var visible_ids: Array[String] = []
 	for item_id: String in ordered_ids:
 		var meta: Dictionary = GameState.ITEM_CATALOG.get(item_id, {}) as Dictionary
@@ -2065,76 +2235,110 @@ func _category_label(cat: String) -> String:
 
 func _build_bag_slot(item_id: String, meta: Dictionary, cnt: int) -> PanelContainer:
 	var is_sel: bool = (item_id == _selected_item_id)
-	var r_col: Color = _rarity_color(str(meta.get("rarity", "common")))
+	var rarity: String = str(meta.get("rarity", "common"))
+	var r_col: Color = _rarity_color(rarity)
 	var slot: PanelContainer = PanelContainer.new()
 	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slot.custom_minimum_size = Vector2(220, 80)
-	var st: StyleBoxFlat = _make_style(
-		Color(0.20, 0.16, 0.09, 0.96) if is_sel else Color(0.068, 0.092, 0.155, 0.92),
-		Color(1.0, 0.88, 0.48, 1.0) if is_sel else Color(r_col.r, r_col.g, r_col.b, 0.62),
-		2 if is_sel else 1
-	)
-	st.border_width_left = 4
+	slot.custom_minimum_size = Vector2(126, 134)
+
+	var bg_col: Color = Color(0.22, 0.17, 0.09, 0.96) if is_sel else (Color(0.068, 0.096, 0.156, 0.94) if cnt > 0 else Color(0.048, 0.064, 0.106, 0.78))
+	var bd_col: Color = Color(1.0, 0.89, 0.50, 1.0) if is_sel else Color(r_col.r, r_col.g, r_col.b, 0.68 if cnt > 0 else 0.30)
+	var st: StyleBoxFlat = _make_style(bg_col, bd_col, 2 if is_sel else 1)
+	st.set_corner_radius_all(8)
+	st.content_margin_left = 8
+	st.content_margin_right = 8
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
 	slot.add_theme_stylebox_override("panel", st)
+
+	if is_sel:
+		var sel_frame: OrnateStarFrame = OrnateStarFrame.new(false, 3.0)
+		sel_frame.gold_color = Color(1.0, 0.90, 0.54, 0.92)
+		slot.add_child(sel_frame)
 
 	var btn: Button = Button.new()
 	btn.flat = true
 	btn.set_anchors_preset(Control.PRESET_FULL_RECT)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.pressed.connect(func() -> void:
+		if _sfx != null:
+			_sfx.play_ui_move()
 		_selected_item_id = item_id
 		_refresh_bag_view()
 	)
 	slot.add_child(btn)
 
-	var h: HBoxContainer = HBoxContainer.new()
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 12)
-	slot.add_child(h)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 5)
+	slot.add_child(vb)
 
-	var ic_box: PanelContainer = PanelContainer.new()
-	ic_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ic_box.custom_minimum_size = Vector2(54, 54)
-	ic_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ib_st: StyleBoxFlat = _make_style(Color(0.05, 0.065, 0.11, 0.95), r_col, 1)
-	ib_st.content_margin_left = 4
-	ib_st.content_margin_right = 4
-	ib_st.content_margin_top = 4
-	ib_st.content_margin_bottom = 4
-	ic_box.add_theme_stylebox_override("panel", ib_st)
+	# Square pixel icon recess with top-left rarity gem + bottom-right qty badge
+	var ic_stage: Control = Control.new()
+	ic_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic_stage.custom_minimum_size = Vector2(0, 86)
+	ic_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(ic_stage)
+
+	var ic_center: CenterContainer = CenterContainer.new()
+	ic_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic_stage.add_child(ic_center)
 	var ic: TextureRect = TextureRect.new()
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.custom_minimum_size = Vector2(74, 74)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.texture = _load_icon(str(meta.get("icon", "")))
-	ic_box.add_child(ic)
-	h.add_child(ic_box)
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ic.texture = _load_bag_item_icon(meta)
+	ic.modulate = Color(1.0, 1.0, 1.0, 1.0) if cnt > 0 else Color(0.55, 0.60, 0.68, 0.42)
+	ic_center.add_child(ic)
 
-	var v: VBoxContainer = VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(v)
-	var nm: Label = _make_lbl(str(meta.get("name", item_id)), 18, r_col)
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cl: Label = _make_lbl(_category_label(str(meta.get("category", "material"))), 13, Color(0.72, 0.78, 0.88, 0.82))
-	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(nm)
-	v.add_child(cl)
+	var gem_lbl: Label = _make_lbl("✦", 12, Color(r_col.r, r_col.g, r_col.b, 0.92 if cnt > 0 else 0.35))
+	gem_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gem_lbl.position = Vector2(2, -2)
+	ic_stage.add_child(gem_lbl)
 
-	var qty: Label = _make_lbl("×" + str(cnt), 19, Color(1.0, 0.92, 0.62, 0.96) if cnt > 0 else Color(0.50, 0.52, 0.58, 0.68))
+	var qty_pill: PanelContainer = PanelContainer.new()
+	qty_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qty_pill.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	qty_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	qty_pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var qp_st: StyleBoxFlat = StyleBoxFlat.new()
+	qp_st.bg_color = Color(0.05, 0.08, 0.14, 0.92)
+	qp_st.border_color = Color(0.92, 0.78, 0.44, 0.76) if cnt > 0 else Color(0.42, 0.46, 0.54, 0.40)
+	qp_st.set_border_width_all(1)
+	qp_st.set_corner_radius_all(5)
+	qp_st.content_margin_left = 6
+	qp_st.content_margin_right = 6
+	qp_st.content_margin_top = 1
+	qp_st.content_margin_bottom = 1
+	qty_pill.add_theme_stylebox_override("panel", qp_st)
+	var qty: Label = _make_lbl("×" + str(cnt), 13, Color(1.0, 0.93, 0.64, 0.98) if cnt > 0 else Color(0.52, 0.56, 0.64, 0.68))
 	qty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	qty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(qty)
+	qty_pill.add_child(qty)
+	ic_stage.add_child(qty_pill)
+
+	var nm: Label = _make_lbl(str(meta.get("name", item_id)), 14, r_col if cnt > 0 else Color(0.62, 0.66, 0.74, 0.65))
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(nm)
 	return slot
 
 func _refresh_item_detail() -> void:
 	var meta: Dictionary = GameState.ITEM_CATALOG.get(_selected_item_id, {}) as Dictionary
 	if meta.is_empty():
 		_detail_name.text = "空行囊"
-		_detail_meta.text = "暂无物品"
+		_detail_epithet.text = "「行囊空空如也」"
+		_detail_rarity_lbl.text = "—"
+		_detail_qty_lbl.text = "持有 ×0"
+		_detail_price_lbl.text = "—"
 		_detail_desc.text = "当前分类下暂无物品。"
+		_detail_banter_card.visible = false
 		_detail_usage_lbl.text = "探索边境石桥、红铁镇与野外裂谷可获得更多远征物资。"
+		_detail_obtain_lbl.text = "各地补给箱、采矿点与战利品"
 		_detail_icon.texture = null
 		_btn_use_item.disabled = true
 		_btn_sell_item.disabled = true
@@ -2142,20 +2346,32 @@ func _refresh_item_detail() -> void:
 
 	var cnt: int = GameState.get_item_count(_selected_item_id)
 	var cat: String = str(meta.get("category", "material"))
+	var rarity: String = str(meta.get("rarity", "common"))
 	var price: int = int(meta.get("sell_price", 0))
-	var r_col: Color = _rarity_color(str(meta.get("rarity", "common")))
-	_detail_icon.texture = _load_icon(str(meta.get("icon", "")))
-	_detail_name.text = str(meta.get("name", _selected_item_id))
+	var r_col: Color = _rarity_color(rarity)
+	_detail_icon.texture = _load_bag_item_icon(meta)
+	_detail_name.text = "✦ " + str(meta.get("name", _selected_item_id)) + " ✦"
 	_detail_name.add_theme_color_override("font_color", r_col)
-	_detail_meta.text = "【" + _rarity_label(str(meta.get("rarity", "common"))) + "】 " + _category_label(cat) + "  ·  持有 ×" + str(cnt) + (("  ·  " + str(price) + "G") if price > 0 else "  ·  非卖品")
+	var epithet: String = str(meta.get("epithet", _category_label(cat)))
+	_detail_epithet.text = "「" + epithet + "」"
+	_detail_rarity_lbl.text = _rarity_label(rarity) + " " + _rarity_stars(rarity)
+	_detail_rarity_lbl.add_theme_color_override("font_color", r_col)
+	_detail_qty_lbl.text = "持有 ×" + str(cnt)
+	_detail_price_lbl.text = ("估值 " + str(price) + " G") if price > 0 else "非卖珍品"
 	_detail_desc.text = str(meta.get("desc", ""))
 
-	if cat == "material":
-		_detail_usage_lbl.text = "· 可在红铁镇巴尔多铁匠铺用于高级兵器锻造与星蚀附魔。\n· 获取途径：边境据点补给箱、裂谷采矿点与强敌战利品。"
-	elif cat == "consumable":
-		_detail_usage_lbl.text = "· 点击下方「使用补给」可立即为旅团恢复状态或触发远征增益。\n· 获取途径：红铁镇杂货商、旅馆休息补给或野外营地拾取。"
+	var banter_q: String = str(meta.get("banter_quote", ""))
+	if banter_q != "":
+		_detail_banter_card.visible = true
+		var spk_id: String = str(meta.get("banter_speaker", "mia"))
+		_detail_banter_avatar.texture = _portraits.get(spk_id, _portraits.get("ash", null)) as Texture2D
+		_detail_banter_quote.text = "“" + banter_q + "”"
+		_detail_banter_speaker.text = "—— " + str(meta.get("banter_name", "旅团成员"))
 	else:
-		_detail_usage_lbl.text = "· 远征旅团核心贵重信物，永久保存于行囊中，不可出售或丢弃。\n· 随主线推进将解锁更多星盘共鸣与区域传送坐标。"
+		_detail_banter_card.visible = false
+
+	_detail_usage_lbl.text = str(meta.get("usage_short", "用于旅团远征强化与补给。"))
+	_detail_obtain_lbl.text = str(meta.get("obtain_short", "边境据点、野外采集与强敌战利品。"))
 
 	if cat == "consumable":
 		_btn_use_item.text = "✦ 使用补给"
@@ -2168,7 +2384,7 @@ func _refresh_item_detail() -> void:
 		_btn_use_item.text = "熔炉 / 剧情专用"
 		_btn_use_item.disabled = true
 
-	_btn_sell_item.text = ("出售 +" + str(price) + "G") if price > 0 else "不可出售"
+	_btn_sell_item.text = ("出售 +" + str(price) + " G") if price > 0 else "不可出售"
 	_btn_sell_item.disabled = (price <= 0 or cnt <= 0)
 
 # --- STYLING HELPERS ---

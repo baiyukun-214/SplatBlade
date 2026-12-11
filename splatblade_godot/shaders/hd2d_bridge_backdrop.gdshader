@@ -70,18 +70,12 @@ void fragment() {
 	float t = TIME * time_scale;
 
 	if (use_vista_tex) {
+		float paint_v = clamp(bridge_vista_v(uv.y), 0.0, 1.0);
 		float angle = (uv.x - 0.5) * TAU;
-		vec3 tex_col = bridge_vista_sample(vista_tex, angle, vista_arc, uv.y, 0.0);
-		// Subtle twinkling star shimmer in upper sky
-		vec2 star_cell = floor(uv * vec2(220.0, 95.0));
-		float star_rnd = hash21(star_cell);
-		if (star_rnd > 0.992 && uv.y < 0.36) {
-			float tw = 0.55 + 0.45 * sin(t * (2.2 + star_rnd * 4.0) + star_rnd * 40.0);
-			tex_col += vec3(0.95, 0.90, 0.78) * tw * 0.35 * (1.0 - uv.y / 0.36);
-		}
+		vec3 tex_col = bridge_vista_sample(vista_tex, angle, vista_arc, paint_v, 0.0);
 		// Seamless zenith fade at very top so cyclorama never shows a hard upper edge
-		float top_fade = smoothstep(0.14, 0.0, uv.y);
-		tex_col = mix(tex_col, vec3(0.055, 0.075, 0.16), top_fade * 0.92);
+		float top_fade = smoothstep(0.14, 0.0, paint_v);
+		tex_col = mix(tex_col, vec3(0.011, 0.021, 0.037), top_fade * 0.92);
 		ALBEDO = tex_col;
 		ALPHA = 1.0;
 	} else {

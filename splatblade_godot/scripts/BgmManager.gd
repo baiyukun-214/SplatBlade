@@ -8,21 +8,21 @@ extends Node
 # - [F9] quick mute toggle + PartyMenu volume/mute controls
 
 const TRACKS: Dictionary = {
-	"opening_overture": "res://assets/audio/bgm_opening_overture.ogg",
-	"title": "res://assets/audio/bgm_title_bridge.wav",
+	"opening_overture": "res://assets/audio/bgm_opening_overture.mp3",
+	"title": "res://assets/audio/bgm_title_bridge.mp3",
 	"town": "res://assets/audio/bgm_red_iron_town.wav",
 	"interior": "res://assets/audio/bgm_town_interior.wav",
 	"battle": "res://assets/audio/bgm_tactics_battle.wav",
-	"boss": "res://assets/audio/bgm_boss_kain.wav",
-	"boss_phase2": "res://assets/audio/bgm_boss_kain.wav",
+	"boss": "res://assets/audio/bgm_boss_kain.mp3",
+	"boss_phase2": "res://assets/audio/bgm_boss_kain.mp3",
 	"frostlake": "res://assets/audio/bgm_frostlake.wav",
 	"frostlake_battle": "res://assets/audio/bgm_tactics_battle.wav",
 	"wilderness": "res://assets/audio/bgm_frostlake.wav",
-	"dragon_boss": "res://assets/audio/bgm_boss_kain.wav",
+	"dragon_boss": "res://assets/audio/bgm_boss_kain.mp3",
 }
 
 const AMBIENCE_TRACKS: Dictionary = {
-	"rain_bridge": "res://assets/audio/amb_rain_bridge.ogg",
+	"rain_bridge": "res://assets/audio/amb_rain_bridge.wav",
 }
 
 const SCENE_TRACK_MAP: Dictionary = {
@@ -238,13 +238,36 @@ func get_current_track_label() -> String:
 func _load_audio_stream(res_path: String) -> AudioStream:
 	if _stream_cache.has(res_path):
 		return _stream_cache[res_path] as AudioStream
+	var base: String = res_path.get_basename()
+	var candidates: Array[String] = [res_path]
+	for ext: String in [".ogg", ".mp3", ".wav"]:
+		var alt: String = base + ext
+		if not candidates.has(alt):
+			candidates.append(alt)
+
 	var loaded: AudioStream = null
-	if ResourceLoader.exists(res_path):
-		loaded = ResourceLoader.load(res_path) as AudioStream
-	if loaded == null:
-		var abs_p: String = ProjectSettings.globalize_path(res_path)
-		if FileAccess.file_exists(abs_p) and res_path.ends_with(".wav"):
-			loaded = AudioStreamWAV.load_from_file(abs_p)
+	var chosen_path: String = res_path
+	for cand: String in candidates:
+		if ResourceLoader.exists(cand):
+			loaded = ResourceLoader.load(cand) as AudioStream
+			if loaded != null:
+				chosen_path = cand
+				break
+		var abs_p: String = ProjectSettings.globalize_path(cand)
+		if FileAccess.file_exists(abs_p):
+			if cand.ends_with(".wav"):
+				loaded = AudioStreamWAV.load_from_file(abs_p)
+			elif cand.ends_with(".mp3"):
+				var f := FileAccess.open(abs_p, FileAccess.READ)
+				if f != null:
+					var mp3 := AudioStreamMP3.new()
+					mp3.data = f.get_buffer(f.get_length())
+					mp3.loop = true
+					loaded = mp3
+			if loaded != null:
+				chosen_path = cand
+				break
+
 	if loaded is AudioStreamWAV:
 		var wav: AudioStreamWAV = (loaded as AudioStreamWAV).duplicate() as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -253,7 +276,20 @@ func _load_audio_stream(res_path: String) -> AudioStream:
 		if bytes_per_frame > 0:
 			wav.loop_end = wav.data.size() / bytes_per_frame
 		_stream_cache[res_path] = wav
+		_stream_cache[chosen_path] = wav
 		return wav
+	if loaded is AudioStreamMP3:
+		var mp3_dup: AudioStreamMP3 = (loaded as AudioStreamMP3).duplicate() as AudioStreamMP3
+		mp3_dup.loop = true
+		_stream_cache[res_path] = mp3_dup
+		_stream_cache[chosen_path] = mp3_dup
+		return mp3_dup
+	if loaded is AudioStreamOggVorbis:
+		var ogg_dup: AudioStreamOggVorbis = (loaded as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+		ogg_dup.loop = true
+		_stream_cache[res_path] = ogg_dup
+		_stream_cache[chosen_path] = ogg_dup
+		return ogg_dup
 	if loaded != null:
 		_stream_cache[res_path] = loaded
 	return loaded

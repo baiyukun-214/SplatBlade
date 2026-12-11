@@ -1,0 +1,42 @@
+[gd_resource type="Environment" load_steps=3 format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_dusk"]
+sky_top_color = Color(0.055, 0.075, 0.16, 1)
+sky_horizon_color = Color(0.16, 0.23, 0.31, 1)
+sky_curve = 0.18
+ground_bottom_color = Color(0.06, 0.07, 0.12, 1)
+ground_horizon_color = Color(0.09, 0.13, 0.19, 1)
+sun_angle_max = 14.0
+sun_curve = 0.10
+
+[sub_resource type="Sky" id="Sky_dusk"]
+sky_material = SubResource("ProceduralSkyMaterial_dusk")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_dusk")
+ambient_light_source = 3
+ambient_light_color = Color(0.46, 0.55, 0.65, 1)
+ambient_light_sky_contribution = 0.24
+ambient_light_energy = 0.68
+tonemap_mode = 3
+tonemap_exposure = 1.0
+tonemap_white = 4.5
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.4
+glow_enabled = true
+glow_intensity = 0.32
+glow_strength = 0.80
+glow_bloom = 0.06
+glow_hdr_threshold = 1.25
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0032
+volumetric_fog_albedo = Color(0.36, 0.46, 0.57, 1)
+volumetric_fog_emission = Color(0.07, 0.10, 0.15, 1)
+volumetric_fog_emission_energy = 0.12
+volumetric_fog_anisotropy = 0.62
+volumetric_fog_length = 88.0
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 0.94

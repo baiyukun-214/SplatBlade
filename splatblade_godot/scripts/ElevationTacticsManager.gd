@@ -126,6 +126,17 @@ func _ready() -> void:
 		var ep: String = "res://assets/sprites/" + estem + ".png"
 		if ResourceLoader.exists(ep):
 			_portraits[estem] = load(ep) as Texture2D
+	var enemy_portrait_map: Dictionary = {
+		"boss_lava_colossus": "res://assets/portraits/portrait_lava_colossus.png",
+		"enemy_crystal_fiend": "res://assets/portraits/portrait_crystal_fiend.png",
+		"enemy_spy_mage": "res://assets/portraits/portrait_spy_mage.png",
+		"enemy_mine_beetle": "res://assets/portraits/portrait_mine_beetle.png",
+		"enemy_lava_slime": "res://assets/portraits/portrait_lava_slime.png",
+	}
+	for estem: String in enemy_portrait_map.keys():
+		var epp: String = str(enemy_portrait_map[estem])
+		if ResourceLoader.exists(epp):
+			_portraits[estem] = load(epp) as Texture2D
 	if _portraits.has("enemy_raider"):
 		_portraits["enemy"] = _portraits["enemy_raider"]
 
@@ -614,12 +625,38 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	root.global_position = RedIronMineBuilder.grid_to_world(cell)
 
 	var is_boss_unit: bool = (asset_stem == "boss_lava_colossus")
-	var target_h: float = 2.28 if is_boss_unit else (1.86 if is_elite else 1.52)
+	var target_h: float = 1.52
+	var shadow_sz: Vector2 = Vector2(1.05, 0.72)
+	var hp_y: float = 1.56
+	if is_boss_unit:
+		target_h = 2.18
+		shadow_sz = Vector2(1.65, 1.12)
+		hp_y = 2.30
+	elif is_elite:
+		target_h = 1.86
+		shadow_sz = Vector2(1.32, 0.90)
+		hp_y = 1.96
+	elif asset_stem == "enemy_crystal_fiend":
+		target_h = 1.76
+		shadow_sz = Vector2(1.24, 0.84)
+		hp_y = 1.88
+	elif asset_stem == "enemy_spy_mage":
+		target_h = 1.56
+		shadow_sz = Vector2(1.05, 0.72)
+		hp_y = 1.68
+	elif asset_stem == "enemy_mine_beetle":
+		target_h = 1.22
+		shadow_sz = Vector2(1.12, 0.76)
+		hp_y = 1.34
+	elif asset_stem == "enemy_lava_slime":
+		target_h = 1.15
+		shadow_sz = Vector2(0.98, 0.66)
+		hp_y = 1.27
 
 	# Contact shadow
 	var sh: MeshInstance3D = MeshInstance3D.new()
 	var sh_m: PlaneMesh = PlaneMesh.new()
-	sh_m.size = Vector2(1.70, 1.15) if is_boss_unit else (Vector2(1.32, 0.90) if is_elite else Vector2(1.05, 0.72))
+	sh_m.size = shadow_sz
 	var sh_mat: ShaderMaterial = ShaderMaterial.new()
 	sh_mat.shader = _shadow_shader
 	sh_m.material = sh_mat
@@ -661,11 +698,8 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 
 	var facing: Vector3 = Vector3.LEFT if team == "player" else Vector3.RIGHT
 	var animator: TacticsSpriteAnimator = TacticsSpriteAnimator.new(sp_node, asset_stem, facing)
-	var hp_bar: Node3D = _attach_hp_bar(root, team == "player")
-	if is_boss_unit:
-		hp_bar.position.y = 2.34
-	elif is_elite:
-		hp_bar.position.y = 1.96
+	var hp_tier: String = "boss" if is_boss_unit else ("elite" if is_elite else "normal")
+	var hp_bar: Hd2dOverheadHpBar = _attach_hp_bar(root, team == "player", hp_tier, hp_y, sp)
 	_units.append({
 		"id": id,
 		"asset_stem": asset_stem,
@@ -860,6 +894,7 @@ func _start_next_turn() -> void:
 	_refresh_turn_bar()
 	_refresh_unit_card()
 	_clear_tile_highlights()
+	_clear_hp_bar_previews()
 
 	var active_node: Node3D = _active_unit.get("node", null) as Node3D
 	if active_node != null:
@@ -931,6 +966,7 @@ func _refresh_turn_bar() -> void:
 		_turn_bar_box.add_child(slot)
 
 func _refresh_unit_card() -> void:
+	_sync_overhead_bars_state()
 	var uid: String = str(_active_unit["id"])
 	var is_hero: bool = (str(_active_unit["team"]) == "player")
 	var elev: int = RedIronMineBuilder.get_cell_elevation(_active_unit["cell"])
@@ -1032,8 +1068,10 @@ func _clear_tile_highlights() -> void:
 		for z: int in range(RedIronMineBuilder.GRID_H):
 			_set_tile_mat(Vector2i(x, z), _mat_tile_base)
 	_hover_cursor.visible = false
+	_clear_hp_bar_previews()
 
 func _update_forecast_card(cell: Vector2i) -> void:
+	_clear_hp_bar_previews()
 	var target: Dictionary = _get_unit_at(cell)
 	if target.is_empty():
 		_forecast_panel.visible = false
@@ -1051,6 +1089,9 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		var elev_note: String = "【高地+20%】" if diff > 0 else ("【仰攻-15%】" if diff < 0 else "")
 		if _active_skill_mode == "ultimate" and str(target["team"]) == "enemy":
 			var u_dmg: int = _compute_elevation_damage(_active_unit, target, 42)
+			var thb_u: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+			if thb_u != null:
+				thb_u.set_preview_hp(maxi(0, int(target["hp"]) - u_dmg), int(target["max_hp"]))
 			_forecast_dmg_lbl.text = "★ 奥义：-" + str(u_dmg) + " " + elev_note + " + 周围溅射"
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36, 1.0))
 			return
@@ -1062,6 +1103,9 @@ func _update_forecast_card(cell: Vector2i) -> void:
 			_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
 		elif not is_heal and str(target["team"]) == "enemy":
 			var dmg: int = _compute_elevation_damage(_active_unit, target, base_pow)
+			var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
+			if thb != null:
+				thb.set_preview_hp(maxi(0, int(target["hp"]) - dmg), int(target["max_hp"]))
 			var fall_note: String = ""
 			if use_sk and bool(_active_unit["knockback"]):
 				var push_dest: Vector2i = cell + (cell - _active_unit["cell"]).sign()
@@ -1495,44 +1539,31 @@ func _return_to_town_deferred() -> void:
 	await get_tree().create_timer(1.9).timeout
 	get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")
 
-func _attach_hp_bar(node: Node3D, is_player: bool) -> Node3D:
-	var bar_root: Node3D = Node3D.new()
-	bar_root.position = Vector3(0.0, 1.56, 0.0)
-	node.add_child(bar_root)
-	var bg: MeshInstance3D = MeshInstance3D.new()
-	var bg_m: QuadMesh = QuadMesh.new()
-	bg_m.size = Vector2(0.84, 0.11)
-	var bg_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bg_mat.albedo_color = Color(0.06, 0.05, 0.09, 0.85)
-	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bg_m.material = bg_mat
-	bg.mesh = bg_m
-	bar_root.add_child(bg)
-	var fill: MeshInstance3D = MeshInstance3D.new()
-	fill.name = "Fill"
-	var f_m: QuadMesh = QuadMesh.new()
-	f_m.size = Vector2(0.78, 0.065)
-	var f_mat: StandardMaterial3D = StandardMaterial3D.new()
-	f_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	f_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	f_mat.albedo_color = Color(0.32, 0.90, 0.56, 1.0) if is_player else Color(0.95, 0.30, 0.28, 1.0)
-	f_m.material = f_mat
-	fill.mesh = f_m
-	fill.position = Vector3(0.0, 0.0, 0.01)
-	bar_root.add_child(fill)
-	return bar_root
+func _attach_hp_bar(node: Node3D, is_player: bool, tier: String = "normal", bar_y: float = 1.56, sp: int = 0) -> Hd2dOverheadHpBar:
+	return Hd2dOverheadHpBar.attach(node, is_player, tier, bar_y, sp, 4)
 
 func _update_hp_bar(u: Dictionary) -> void:
-	var hb: Node3D = u.get("hp_bar", null) as Node3D
+	var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
 	if hb == null:
 		return
-	var fill: MeshInstance3D = hb.get_node_or_null("Fill") as MeshInstance3D
-	if fill != null:
-		var ratio: float = clampf(float(u["hp"]) / float(maxi(int(u["max_hp"]), 1)), 0.0, 1.0)
-		fill.scale.x = maxf(0.001, ratio)
-		fill.position.x = -0.39 * (1.0 - ratio)
+	hb.set_hp(int(u["hp"]), int(u["max_hp"]))
+	if str(u.get("team", "")) == "player":
+		hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _sync_overhead_bars_state() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb == null:
+			continue
+		hb.set_active(u == _active_unit and bool(u.get("alive", false)))
+		if str(u.get("team", "")) == "player":
+			hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
+
+func _clear_hp_bar_previews() -> void:
+	for u: Dictionary in _units:
+		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
+		if hb != null:
+			hb.clear_preview()
 
 func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	var sprite: Sprite3D = node.get_node_or_null("Sprite3D") as Sprite3D

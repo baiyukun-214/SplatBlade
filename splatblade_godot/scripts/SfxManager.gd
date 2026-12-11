@@ -2,6 +2,9 @@ extends Node
 class_name SfxManager
 
 const SAMPLE_RATE: float = 22050.0
+const HD_RATE: float = 44100.0
+
+static var _hd_cache: Dictionary = {}
 
 func _sfx_bus_name() -> StringName:
 	return &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
@@ -9,32 +12,341 @@ func _sfx_bus_name() -> StringName:
 func _ui_bus_name() -> StringName:
 	return &"UI" if AudioServer.get_bus_index(&"UI") != -1 else &"Master"
 
+func _play_cached_hd(key: String, builder: Callable, bus_name: StringName, pitch_jitter: float = 0.03, vol_db: float = -2.0) -> void:
+	# Support drop-in custom WAV overrides under res://assets/audio/sfx/<key>.wav
+	var override_path: String = "res://assets/audio/sfx/" + key + ".wav"
+	var stream: AudioStream = null
+	if _hd_cache.has(key):
+		stream = _hd_cache[key] as AudioStream
+	elif ResourceLoader.exists(override_path):
+		stream = ResourceLoader.load(override_path) as AudioStream
+		_hd_cache[key] = stream
+	else:
+		stream = builder.call() as AudioStream
+		_hd_cache[key] = stream
+	if stream == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.bus = bus_name
+	p.volume_db = vol_db
+	if pitch_jitter > 0.0:
+		p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+func _build_wav_44k(pcm: PackedByteArray) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = int(HD_RATE)
+	wav.stereo = false
+	wav.data = pcm
+	return wav
+
 func play_ui_confirm() -> void:
-	_play_tone_sequence([587.33, 880.0], 0.065, 0.14, "sine", _ui_bus_name())
+	# Crystalline harp/celesta golden fifth chime with warm harmonic tail
+	_play_cached_hd("ui_confirm", func() -> AudioStreamWAV:
+		var dur: float = 0.28
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var s1: float = (sin(TAU * 587.33 * t) * 0.55 + sin(TAU * 1174.66 * t) * 0.28 + sin(TAU * 1762.0 * t) * 0.12) * exp(-t * 14.0) * minf(1.0, t * 240.0)
+			var t2: float = maxf(0.0, t - 0.045)
+			var s2: float = 0.0
+			if t >= 0.045:
+				s2 = (sin(TAU * 880.0 * t2) * 0.55 + sin(TAU * 1760.0 * t2) * 0.30 + sin(TAU * 2640.0 * t2) * 0.12) * exp(-t2 * 11.5) * minf(1.0, t2 * 240.0)
+			var s: float = (s1 * 0.65 + s2 * 0.80) * 0.24
+			pcm.encode_s16(i * 2, clampi(int(s * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.02, -3.0)
 
 func play_ui_move() -> void:
-	_play_tone_sequence([440.0], 0.035, 0.09, "triangle", _ui_bus_name())
+	# Soft antique wood-and-glass cursor tick
+	_play_cached_hd("ui_move", func() -> AudioStreamWAV:
+		var dur: float = 0.065
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var env: float = exp(-t * 58.0) * minf(1.0, t * 500.0)
+			var s: float = (sin(TAU * 520.0 * t) * 0.52 + sin(TAU * 1040.0 * t) * 0.28 + sin(TAU * 2080.0 * t) * 0.10) * env * 0.18
+			pcm.encode_s16(i * 2, clampi(int(s * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.035, -5.0)
 
 func play_turn_chime() -> void:
-	_play_tone_sequence([659.25, 987.77], 0.055, 0.12, "sine", _ui_bus_name())
+	# Luminous HD-2D tactical turn bell (D5 -> A5 -> D6 shimmer)
+	_play_cached_hd("turn_chime", func() -> AudioStreamWAV:
+		var dur: float = 0.42
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var notes: Array[float] = [587.33, 880.0, 1174.66]
+		var delays: Array[float] = [0.0, 0.055, 0.11]
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var s: float = 0.0
+			for k: int in range(3):
+				if t >= delays[k]:
+					var lt: float = t - delays[k]
+					var f: float = notes[k]
+					var env: float = exp(-lt * 9.5) * minf(1.0, lt * 260.0)
+					s += (sin(TAU * f * lt) * 0.6 + sin(TAU * f * 2.0 * lt) * 0.26 + sin(TAU * f * 3.0 * lt) * 0.10) * env
+			pcm.encode_s16(i * 2, clampi(int(s * 0.15 * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.015, -3.5)
 
 func play_ultimate_cutin() -> void:
-	_play_tone_sequence([392.0, 523.25, 659.25, 783.99, 1046.5], 0.085, 0.19, "triangle", _sfx_bus_name())
+	# Dramatic bronze gong + rising astral horn/bell chord for ultimate banner
+	_play_cached_hd("ultimate_cutin", func() -> AudioStreamWAV:
+		var dur: float = 0.88
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9001
+		var chord: Array[float] = [146.83, 220.0, 293.66, 440.0, 659.25, 880.0]
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var gong: float = (sin(TAU * 110.0 * t) * 0.45 + sin(TAU * 165.0 * t) * 0.28 + sin(TAU * 273.0 * t) * 0.18 + rng.randf_range(-1.0, 1.0) * 0.22 * exp(-t * 18.0)) * exp(-t * 2.8) * minf(1.0, t * 140.0)
+			var swell: float = 0.0
+			for f: float in chord:
+				swell += sin(TAU * f * t) * 0.16
+			var s_env: float = sin(minf(1.0, t / 0.35) * PI * 0.5) * exp(-maxf(0.0, t - 0.18) * 3.2)
+			var s: float = clampf((gong * 0.48 + swell * s_env * 0.52) * 0.42, -0.98, 0.98)
+			pcm.encode_s16(i * 2, int(s * 32767.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.015, -1.5)
 
 func play_slash() -> void:
-	_play_noise_burst(0.16, 0.24, 1150.0, 210.0, _sfx_bus_name())
+	# Multi-layered steel sword slash: air whoosh + metallic blade ring + crisp impact thump
+	_play_cached_hd("slash", func() -> AudioStreamWAV:
+		var dur: float = 0.24
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4421
+		var lp: float = 0.0
+		var ph_sw: float = 0.0
+		var ph_th: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var u: float = t / dur
+			var w: float = rng.randf_range(-1.0, 1.0)
+			lp = lp * 0.62 + w * 0.38
+			# Sharp air slice
+			ph_sw += TAU * lerpf(2200.0, 420.0, u) / HD_RATE
+			var air: float = (lp * 0.65 + sin(ph_sw) * 0.35) * exp(-t * 17.0) * minf(1.0, t * 300.0)
+			# High steel harmonic ring
+			var steel: float = (sin(TAU * 2480.0 * t) * 0.45 + sin(TAU * 3710.0 * t) * 0.30 + sin(TAU * 5120.0 * t) * 0.15) * exp(-t * 22.0) * minf(1.0, t * 400.0)
+			# Punchy sub impact thump
+			ph_th += TAU * lerpf(185.0, 52.0, minf(1.0, t / 0.10)) / HD_RATE
+			var thump: float = sin(ph_th) * exp(-t * 28.0) * minf(1.0, t * 420.0)
+			var s: float = clampf((air * 0.48 + steel * 0.24 + thump * 0.56) * 0.48, -0.98, 0.98)
+			pcm.encode_s16(i * 2, int(s * 32767.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.07, -1.5)
 
 func play_thunder() -> void:
-	_play_noise_burst(0.55, 0.30, 1400.0, 72.0, _sfx_bus_name())
+	# Sharp electric crack + deep resonant rolling thunder
+	_play_cached_hd("thunder", func() -> AudioStreamWAV:
+		var dur: float = 0.78
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7731
+		var lp_hi: float = 0.0
+		var lp_lo: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var w: float = rng.randf_range(-1.0, 1.0)
+			lp_hi = lp_hi * 0.55 + w * 0.45
+			lp_lo = lp_lo * 0.96 + w * 0.04
+			var crack: float = lp_hi * exp(-t * 22.0) * minf(1.0, t * 500.0)
+			var rumble_mod: float = 0.65 + 0.35 * sin(TAU * 7.5 * t)
+			var rumble: float = (lp_lo * 3.2 + sin(TAU * lerpf(78.0, 38.0, t / dur) * t) * 0.35) * exp(-t * 3.1) * rumble_mod
+			var s: float = clampf((crack * 0.55 + rumble * 0.65) * 0.46, -0.98, 0.98)
+			pcm.encode_s16(i * 2, int(s * 32767.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.05, -1.5)
 
 func play_heal() -> void:
-	_play_tone_sequence([523.25, 659.25, 783.99, 1046.5], 0.075, 0.14, "sine", _sfx_bus_name())
+	# Shimmering harp + celesta healing arpeggio (C5-E5-G5-B5-D6-G6)
+	_play_cached_hd("heal", func() -> AudioStreamWAV:
+		var dur: float = 0.68
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var notes: Array[float] = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98]
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var s: float = 0.0
+			for k: int in range(notes.size()):
+				var d: float = float(k) * 0.055
+				if t >= d:
+					var lt: float = t - d
+					var f: float = notes[k]
+					var env: float = exp(-lt * 6.8) * minf(1.0, lt * 220.0)
+					s += (sin(TAU * f * lt) * 0.58 + sin(TAU * f * 2.0 * lt) * 0.25 + sin(TAU * f * 3.0 * lt) * 0.09) * env
+			pcm.encode_s16(i * 2, clampi(int(s * 0.14 * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.02, -2.5)
 
 func play_victory() -> void:
-	_play_tone_sequence([523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5], 0.11, 0.16, "triangle", _sfx_bus_name())
+	# Noble JRPG orchestral bell/brass victory fanfare
+	_play_cached_hd("victory", func() -> AudioStreamWAV:
+		var dur: float = 1.25
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var notes: Array[float] = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5]
+		var times: Array[float] = [0.0, 0.10, 0.20, 0.32, 0.52, 0.66]
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var s: float = 0.0
+			for k: int in range(notes.size()):
+				if t >= times[k]:
+					var lt: float = t - times[k]
+					var f: float = notes[k]
+					var decay: float = 3.2 if k == 5 else 8.5
+					var env: float = exp(-lt * decay) * minf(1.0, lt * 180.0)
+					s += (sin(TAU * f * lt) * 0.52 + sin(TAU * f * 2.0 * lt) * 0.24 + sin(TAU * f * 0.5 * lt) * 0.22) * env
+			pcm.encode_s16(i * 2, clampi(int(s * 0.16 * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.0, -2.0)
 
 func play_boom() -> void:
-	_play_noise_burst(0.62, 0.32, 140.0, 38.0, _sfx_bus_name())
+	# Deep cinematic sub-drop + warm stone/debris lowpass rumble
+	_play_cached_hd("boom", func() -> AudioStreamWAV:
+		var dur: float = 0.72
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3119
+		var lp: float = 0.0
+		var ph: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var u: float = t / dur
+			var w: float = rng.randf_range(-1.0, 1.0)
+			lp = lp * 0.94 + w * 0.06
+			ph += TAU * lerpf(155.0, 34.0, pow(u, 0.65)) / HD_RATE
+			var sub: float = sin(ph) * exp(-t * 4.2) * minf(1.0, t * 280.0)
+			var debris: float = lp * 2.6 * exp(-t * 4.8)
+			var s: float = clampf((sub * 0.68 + debris * 0.45) * 0.50, -0.98, 0.98)
+			pcm.encode_s16(i * 2, int(s * 32767.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.05, -1.0)
+
+func play_coin_clink() -> void:
+	# Bright twin gold-coin clink for selling items
+	_play_cached_hd("coin_clink", func() -> AudioStreamWAV:
+		var dur: float = 0.28
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var c1: float = (sin(TAU * 1975.5 * t) * 0.55 + sin(TAU * 3951.0 * t) * 0.30) * exp(-t * 18.0) * minf(1.0, t * 400.0)
+			var c2: float = 0.0
+			if t >= 0.055:
+				var lt: float = t - 0.055
+				c2 = (sin(TAU * 2637.0 * lt) * 0.55 + sin(TAU * 5274.0 * lt) * 0.28) * exp(-lt * 14.0) * minf(1.0, lt * 400.0)
+			pcm.encode_s16(i * 2, clampi(int((c1 * 0.65 + c2 * 0.85) * 0.22 * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.03, -3.5)
+
+func play_start_expedition() -> void:
+	# Grand rising celestial harp & bell chord for Title Screen "Start Expedition"
+	_play_cached_hd("start_expedition", func() -> AudioStreamWAV:
+		var dur: float = 1.45
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var notes: Array[float] = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66, 1760.0]
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var s: float = 0.0
+			for k: int in range(notes.size()):
+				var d: float = float(k) * 0.065
+				if t >= d:
+					var lt: float = t - d
+					var f: float = notes[k]
+					var env: float = exp(-lt * 2.6) * minf(1.0, lt * 180.0)
+					s += (sin(TAU * f * lt) * 0.55 + sin(TAU * f * 2.0 * lt) * 0.25 + sin(TAU * f * 3.0 * lt) * 0.10) * env
+			pcm.encode_s16(i * 2, clampi(int(s * 0.14 * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.0, -1.5)
+
+func play_footstep_stone() -> void:
+	# Crisp wet cobblestone boot tap with subtle water-sheen transient
+	_play_cached_hd("footstep_stone", func() -> AudioStreamWAV:
+		var dur: float = 0.085
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6123
+		var lp: float = 0.0
+		var ph: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			var w: float = rng.randf_range(-1.0, 1.0)
+			lp = lp * 0.72 + w * 0.28
+			ph += TAU * lerpf(210.0, 72.0, minf(1.0, t / 0.045)) / HD_RATE
+			var heel: float = sin(ph) * exp(-t * 54.0) * minf(1.0, t * 600.0)
+			var grit: float = lp * exp(-t * 42.0) * minf(1.0, t * 450.0)
+			var s: float = (heel * 0.55 + grit * 0.48) * 0.26
+			pcm.encode_s16(i * 2, clampi(int(s * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.12, -9.0)
+
+func play_menu_open() -> void:
+	# Warm parchment journal rustle + soft star bell
+	_play_cached_hd("menu_open", func() -> AudioStreamWAV:
+		var dur: float = 0.24
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8191
+		var lp: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			lp = lp * 0.68 + rng.randf_range(-1.0, 1.0) * 0.32
+			var rustle: float = lp * sin(minf(1.0, t / 0.12) * PI) * 0.20
+			var bell: float = (sin(TAU * 698.46 * t) * 0.55 + sin(TAU * 1396.91 * t) * 0.28) * exp(-t * 14.0) * minf(1.0, t * 240.0) * 0.18
+			pcm.encode_s16(i * 2, clampi(int((rustle + bell) * 32767.0), -32767, 32767))
+		return _build_wav_44k(pcm)
+	, _ui_bus_name(), 0.03, -4.5)
+
+func play_anvil_forge() -> void:
+	# Resonant blacksmith hammer-on-anvil ring + hot spark hiss
+	_play_cached_hd("anvil_forge", func() -> AudioStreamWAV:
+		var dur: float = 0.65
+		var n: int = int(HD_RATE * dur)
+		var pcm := PackedByteArray()
+		pcm.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5507
+		var lp: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / HD_RATE
+			lp = lp * 0.55 + rng.randf_range(-1.0, 1.0) * 0.45
+			var ring: float = (sin(TAU * 1318.5 * t) * 0.45 + sin(TAU * 2637.0 * t) * 0.30 + sin(TAU * 3890.0 * t) * 0.18 + sin(TAU * 5240.0 * t) * 0.10) * exp(-t * 5.2) * minf(1.0, t * 500.0)
+			var impact: float = sin(TAU * lerpf(240.0, 68.0, minf(1.0, t / 0.08)) * t) * exp(-t * 32.0)
+			var hiss: float = lp * exp(-t * 9.5) * 0.22
+			var s: float = clampf((ring * 0.44 + impact * 0.36 + hiss) * 0.45, -0.98, 0.98)
+			pcm.encode_s16(i * 2, int(s * 32767.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.04, -2.0)
 
 func play_ult_charge() -> void:
 	# Rising resonant astral energy swell + sub-bass tension build
