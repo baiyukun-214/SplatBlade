@@ -1,0 +1,41 @@
+2026-12-14   R21 / Godot 4.8   导出资源回放与室内检查摘录
+route-bell-0.log  ROUTE_MENU_EXIT bell checks=201
+route-bell-1.log  ROUTE_MENU_EXIT bell checks=226
+route-bell-2.log  ROUTE_MENU_EXIT bell checks=227
+route-lamp-0.log  ROUTE_MENU_EXIT lamp checks=188
+route-lamp-1.log  ROUTE_MENU_EXIT lamp checks=220
+route-lamp-2.log  ROUTE_MENU_EXIT lamp checks=211
+rooms.log
+ROOM tavern lore=2 spots=5
+ROOM smithy lore=2 spots=5
+ROOM workshop lore=2 spots=4
+ROOM guild_hall lore=3 spots=5
+ROOM miner_hall lore=3 spots=5
+PACK_ROOMS models=24 rooms=5 errors=0
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+
+R22 / lampDesktop.log   隔离副本专项摘录
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M3 (Apple9)
+DOOR miner_hall 进入  ·  红铁矿工公会
+DOOR guild_hall 进入  ·  自由同盟议事厅    ·    灯扣线索
+DOOR tavern 进入  ·  余烬灯笼旅店    ·    灯扣线索
+DOOR workshop 进入  ·  加雷斯蒸汽工坊    ·    灯扣线索
+DOOR smithy 进入  ·  红铁铁匠铺    ·    灯扣线索
+DOOR miner_hall 进入  ·  红铁矿工公会    ·    找梅婶挂灯
+DOOR miner_hall 进入  ·  红铁矿工公会
+DOOR miner_hall 进入  ·  红铁矿工公会    ·    找梅婶挂灯
+LAMP_DONE checks=121 failed=0
+
+R22 / lampTouch.log   隔离副本专项摘录
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M3 (Apple9)
+DOOR miner_hall 进入  ·  红铁矿工公会
+DOOR guild_hall 进入  ·  自由同盟议事厅    ·    灯扣线索
+DOOR tavern 进入  ·  余烬灯笼旅店    ·    灯扣线索
+DOOR workshop 进入  ·  加雷斯蒸汽工坊    ·    灯扣线索
+DOOR smithy 进入  ·  红铁铁匠铺    ·    灯扣线索
+DOOR miner_hall 进入  ·  红铁矿工公会    ·    找梅婶挂灯
+DOOR miner_hall 进入  ·  红铁矿工公会
+DOOR miner_hall 进入  ·  红铁矿工公会    ·    找梅婶挂灯
+LAMP_DONE checks=121 failed=0
