@@ -34,7 +34,7 @@ billboard_mode = 1
 
 [sub_resource type="QuadMesh" id="Mesh_mine_ember"]
 material = SubResource("Mat_mine_ember")
-size = Vector2(0.09, 0.09)
+size = Vector2(0.038, 0.057)
 
 [node name="Act1RedIronMine" type="Node3D"]
 
@@ -43,8 +43,8 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
-light_color = Color(1.0, 0.64, 0.36, 1)
-light_energy = 1.85
+light_color = Color(0.84, 0.91, 1.0, 1)
+light_energy = 1.16
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -53,14 +53,19 @@ directional_shadow_max_distance = 55.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
-light_color = Color(0.54, 0.42, 0.86, 1)
-light_energy = 0.62
+light_color = Color(0.48, 0.69, 0.94, 1)
+light_energy = 0.46
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam_script")
-tactics_distance = 17.5
-tactics_pitch_deg = 35.0
+tactics_distance = 23.6
+tactics_pitch_deg = 38.5
+tactics_yaw_deg = -9.0
+tactics_look_height = 0.96
+tactics_unit_follow = Vector2(0.06, 0.03)
+tactics_screen_lift = 0.72
+tactics_orbit_margin = 6.6
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
@@ -70,7 +75,7 @@ far = 160.0
 
 [node name="MineEmbers" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
-amount = 75
+amount = 50
 lifetime = 4.8
 process_material = SubResource("PartMat_mine_embers")
 draw_pass_1 = SubResource("Mesh_mine_ember")

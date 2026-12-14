@@ -1,11 +1,13 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam_script"]
-[ext_resource type="Script" path="res://scripts/RedIronMineBuilder.gd" id="3_arena_builder"]
+[ext_resource type="Script" path="res://scripts/RiftArenaBuilder.gd" id="3_arena_builder"]
 [ext_resource type="Script" path="res://scripts/WildernessBattleManager.gd" id="4_wild_mgr"]
 [ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="5_story_mgr"]
 [ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="6_font"]
+
+[ext_resource type="Shader" path="res://shaders/rift_star.gdshader" id="9_star"]
 
 [sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
 dof_blur_far_enabled = true
@@ -27,10 +29,8 @@ gravity = Vector3(0, 0.12, 0)
 scale_min = 0.55
 scale_max = 1.35
 
-[sub_resource type="StandardMaterial3D" id="Mat_wild_star"]
-shading_mode = 0
-albedo_color = Color(0.62, 0.94, 1.0, 0.92)
-billboard_mode = 1
+[sub_resource type="ShaderMaterial" id="Mat_wild_star"]
+shader = ExtResource("9_star")
 
 [sub_resource type="QuadMesh" id="Mesh_wild_star"]
 material = SubResource("Mat_wild_star")
@@ -44,7 +44,7 @@ environment = ExtResource("1_env")
 [node name="StarlightKey" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
 light_color = Color(0.82, 0.90, 1.0, 1)
-light_energy = 1.9
+light_energy = 1.21
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -54,13 +54,17 @@ directional_shadow_max_distance = 65.0
 [node name="DragonRimLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -14, 12, -10)
 light_color = Color(0.55, 0.78, 1.0, 1)
-light_energy = 0.92
+light_energy = 0.55
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam_script")
-tactics_distance = 18.6
-tactics_pitch_deg = 35.0
+tactics_distance = 24.2
+tactics_unit_follow = Vector2(0.08, 0.09)
+tactics_yaw_deg = -8.0
+tactics_look_height = 0.95
+tactics_orbit_margin = 2.8
+tactics_pitch_deg = 36.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")

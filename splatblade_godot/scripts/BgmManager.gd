@@ -14,14 +14,15 @@ const TRACKS: Dictionary = {
 	"interior": "res://assets/audio/bgm_town_interior.wav",
 	"battle": "res://assets/audio/bgm_tactics_battle.wav",
 	"boss": "res://assets/audio/bgm_boss_kain.mp3",
-	"boss_phase2": "res://assets/audio/bgm_boss_kain.mp3",
+	"boss_phase2": "res://assets/audio/bgm_eclipse.wav",
 	"frostlake": "res://assets/audio/bgm_frostlake.wav",
 	"frostlake_battle": "res://assets/audio/bgm_tactics_battle.wav",
-	"wilderness": "res://assets/audio/bgm_frostlake.wav",
-	"dragon_boss": "res://assets/audio/bgm_boss_kain.mp3",
+	"wilderness": "res://assets/audio/bgm_rift.wav",
+	"dragon_boss": "res://assets/audio/bgm_valhara.wav",
 }
 
 const AMBIENCE_TRACKS: Dictionary = {
+	"rift_wind": "res://assets/audio/amb_rift.wav",
 	"rain_bridge": "res://assets/audio/amb_rain_bridge.wav",
 }
 
@@ -76,6 +77,17 @@ func _ready() -> void:
 
 	call_deferred("_sync_scene_bgm")
 
+func release_audio() -> void:
+	for tween: Tween in [_fade_tween,_amb_tween,_duck_tween]:
+		if tween: tween.kill()
+	for player: AudioStreamPlayer in [_player_a,_player_b,_ambience_player]:
+		player.stop()
+		player.stream=null
+	_stream_cache.clear()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): release_audio()
+
 func _ensure_commercial_audio_buses() -> void:
 	# Ensure Master limiter + BGM / Ambience / SFX / UI buses exist cleanly at runtime
 	var master_idx: int = AudioServer.get_bus_index(&"Master")
@@ -116,6 +128,13 @@ func _sync_scene_bgm() -> void:
 	if fname == "m0_border_bridge.tscn" and GameState.pending_prologue_intro:
 		# Let prologue_bridge.json drive the opening overture without double-switching
 		return
+	if fname=="act_wilderness_frontier.tscn":
+		start_ambience("rift_wind",1.6)
+	elif _current_ambience=="rift_wind":
+		stop_ambience(.7)
+	if fname=="act_wilderness_battle.tscn" and GameState.wilderness_encounter_mode=="dragon_boss":
+		play_track("dragon_boss")
+		return
 	if SCENE_TRACK_MAP.has(fname):
 		play_track(str(SCENE_TRACK_MAP[fname]))
 
@@ -137,7 +156,7 @@ func play_track(track_id: String, fade_sec: float = 1.1) -> void:
 		return
 
 	_current_track = track_id
-	var target_pitch: float = 1.07 if track_id == "boss_phase2" else (1.03 if track_id == "frostlake_battle" else 1.0)
+	var target_pitch: float = 1.03 if track_id == "frostlake_battle" else 1.0
 	var target_db: float = -80.0 if muted else (master_volume_db + (1.5 if track_id == "boss_phase2" else 0.0))
 
 	var incoming: AudioStreamPlayer = _player_b if _active_is_a else _player_a
@@ -223,6 +242,8 @@ func toggle_mute() -> bool:
 
 func get_current_track_label() -> String:
 	var labels: Dictionary = {
+		"wilderness": "苍穹裂谷 · 云上回声",
+		"dragon_boss": "瓦尔哈拉 · 第三响",
 		"opening_overture": "开幕组曲 · 星穹圣骸",
 		"title": "黄昏石桥 · 晨星之歌",
 		"town": "红铁镇 · 炉火集市",
@@ -272,9 +293,8 @@ func _load_audio_stream(res_path: String) -> AudioStream:
 		var wav: AudioStreamWAV = (loaded as AudioStreamWAV).duplicate() as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		var bytes_per_frame: int = (2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1) * (2 if wav.stereo else 1)
-		if bytes_per_frame > 0:
-			wav.loop_end = wav.data.size() / bytes_per_frame
+		# QOA-compressed import bytes do not represent PCM frames.
+		wav.loop_end = roundi(loaded.get_length()*wav.mix_rate)
 		_stream_cache[res_path] = wav
 		_stream_cache[chosen_path] = wav
 		return wav

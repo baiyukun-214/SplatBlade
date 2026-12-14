@@ -25,5 +25,14 @@ void fragment() {
 	NORMAL_MAP = n;
 	NORMAL_MAP_DEPTH = mix(0.80, 0.35, pooling);
 	ROUGHNESS = mix(0.58 + 0.14 * rough, 0.19, pooling);
-	SPECULAR = 0.45;
+	// Broken streaks from the five pool lights in the wet cart ruts.
+	float x = abs(deck_position.x);
+	float dx = min(x,min(abs(x-6.),abs(x-10.5)));
+	float spread = max(0.,deck_position.y+2.1);
+	float streak = exp(-dx*dx/(.021+spread*.058))*exp(-spread*.73);
+	float rut = 1.-smoothstep(.045,.16,abs(abs(deck_position.y)-.71)+rough*.048);
+	EMISSION = vec3(.98,.49,.185)*streak*(.042+pooling*.35)*pow(1.-rough,2.)
+		+ vec3(.02,.043,.07)*rut*pooling;
+	ROUGHNESS *= 1.-.44*rut;
+	SPECULAR = 0.54;
 }

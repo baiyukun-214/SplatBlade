@@ -1,0 +1,32 @@
+{
+  "dialogue": [
+    {
+      "speaker": "苍风游侠 露娜",
+      "portrait": "luna",
+      "side": "right",
+      "fx": "road",
+      "text": "第一盏给出门的人，第二盏给回家的人。小时候我问祖母，最后一盏呢？"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "emotion": "surprised",
+      "text": "它亮了以后，冰底的敲门声停了一下。"
+    },
+    {
+      "speaker": "苍风游侠 露娜",
+      "portrait": "luna",
+      "side": "right",
+      "fx": "watch",
+      "text": "她说，最后一盏留给认不出家门的人。她去塔里的那天，我守在这儿，把灯从早拨到晚。"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "fx": "road",
+      "text": "这回我们陪你去接她。冰潮来的时候，看准那一点金光，站上去就能躲过去。"
+    }
+  ]
+}

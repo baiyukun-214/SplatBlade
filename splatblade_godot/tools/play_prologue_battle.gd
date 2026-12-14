@@ -78,6 +78,8 @@ func _ready() -> void:
 	var last_state: int = -1
 	var state_held: float = 0.0
 	for _step: int in range(600):
+		if _failures >= 2:
+			break
 		var now_state: int = int(_tactics.state)
 		if now_state != last_state:
 			_log("state %d -> %d  round=%d active=%s" % [last_state, now_state, int(_tactics.get("_round_num")), str((_tactics.get("_active_unit") as Dictionary).get("id", "none"))])
@@ -259,7 +261,8 @@ func _tap_screen(screen_pos: Vector2) -> void:
 		var touch := InputEventScreenTouch.new()
 		touch.index = 0
 		touch.pressed = pressed
-		touch.position = screen_pos
+		# Input.parse_input_event takes window coordinates, even with canvas stretch.
+		touch.position = get_viewport().get_final_transform() * screen_pos
 		Input.parse_input_event(touch)
 		await get_tree().process_frame
 	await get_tree().process_frame
@@ -302,7 +305,7 @@ func _tap_accept() -> void:
 func _finish(verdict: String) -> void:
 	_log("%s (total finger taps on the battle: %d)" % [verdict, _taps])
 	print("PLAY_PROLOGUE_BATTLE_COMPLETE")
-	get_tree().quit()
+	get_tree().quit(0 if verdict.begins_with("PASS") and _failures == 0 else 1)
 
 func _log(message: String) -> void:
 	print("[+%6.2fs] %s" % [float(Time.get_ticks_msec() - _t0) / 1000.0, message])

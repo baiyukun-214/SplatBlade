@@ -29,15 +29,25 @@ var _nearest_npc: Dictionary = {}
 var _nearest_pickup: Dictionary = {}
 var _nearest_chest: Dictionary = {}
 var _nearest_door: Dictionary = {}
+var _lift_marker: Node3D
+var _near_lift := false
+var _near_cart := false
+@onready var _hoist: Node3D = get_node("../TownEnvironment/ShiftBell")
 var _near_bounty_board: bool = false
 var _bounty_pos: Vector3 = Vector3(6.6, 0.0, -3.2)
 var _bounty_open: bool = false
 var _chests_found: int = 0
 var _talking: bool = false
+var _hidden_during_dialogue: Array[Node3D] = []
+var _rail_echo: Node3D
+var _smith_step: Tween
+var _smith_home: Vector3
+var _smith_sprite: Sprite3D
+const SMITH_WALK := preload("res://assets/sprites/hero_baldo_walk.png")
+const SMITH_IDLE := preload("res://assets/sprites/hero_baldo.png")
 var _time: float = 0.0
 var _cur_district: String = ""
 var _opening_chest: bool = false
-var _closing_reward_card: bool = false
 
 var _emblem_tex_cache: Dictionary = {}
 var _spark_tex: Texture2D
@@ -47,26 +57,19 @@ var _door_emblems: Array[Dictionary] = []
 var _bounty_emblem: Node3D
 var _bounty_emblem_base_y: float = 2.45
 
-# Clean Minimal HUD (Prompt, Toast & Obsidian-Gold Chest Reward Card)
+const Field := preload("res://scripts/FieldHud.gd")
+const Board := preload("res://scripts/GuildBoard.gd")
 var _ui_layer: CanvasLayer
 var _bounty_label: Label3D
-var _prompt_panel: PanelContainer
-var _prompt_lbl: Label
-var _toast_panel: PanelContainer
-var _toast_lbl: Label
-var _toast_tween: Tween
-var _bounty_panel: PanelContainer
-var _chest_card_panel: PanelContainer
-var _chest_card_title: Label
-var _chest_card_reward: Label
-var _chest_card_lvl: Label
-var _chest_card_hint: Label
-var _chest_card_can_dismiss: bool = false
+var _field := Field.new()
+var _bounty_panel := Board.new()
 
 func _ready() -> void:
 	_hero = get_node_or_null(hero_path) as Hd2dHeroController
 	_camera_rig = get_node_or_null(camera_rig_path) as Hd2dCameraRig
 	_story_mgr = get_node_or_null(story_manager_path) as StoryDialogueManager
+	if _story_mgr != null:
+		_story_mgr.dialogue_fx_requested.connect(_on_town_story_cue)
 	_sfx = SfxManager.new()
 	add_child(_sfx)
 
@@ -79,10 +82,16 @@ func _ready() -> void:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
 
 	GameState.current_scene = "res://scenes/world/act1_red_iron_town.tscn"
-	GameState.save_game()
+	# Do not replace a restored position with the spawn point during _ready.
+	if GameState.flags.get("bridge_reply","") in ["lamp","bell"]:
+		var relay := preload("res://scripts/BridgeRelay.gd").new()
+		add_child(relay)
+		relay.position=Vector3(-4.51,0,-4.09)
+		relay.rotation.y=.25
+		relay.build(false,GameState.flags.bridge_reply)
 
 	if _hero != null and GameState.interior_id != "":
-		_hero.global_position = GameState.town_return_pos
+		_hero.travel_to_landmark(GameState.town_return_pos)
 		GameState.interior_id = ""
 	_spawn_town_npcs()
 	_spawn_lively_citizens()
@@ -90,6 +99,9 @@ func _ready() -> void:
 	_spawn_exploration_chests()
 	_spawn_building_doors()
 	_spawn_bounty_board_marker()
+	_lift_marker = _build_emblem_badge("main_quest", "◆", Color("ffe2a2"), 38, 0.014)
+	add_child(_lift_marker)
+	_lift_marker.position = RedIronTownBuilder.LIFT_POS + Vector3(0, 1.88, 0.84)
 	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
 	cp.setup(_hero, "红铁镇·星辉路龛", Vector3(5.6, 0.0, 2.0))
 	add_child(cp)
@@ -104,7 +116,7 @@ func _spawn_town_npcs() -> void:
 	# 1. Central Great Forge Plaza: 老铁匠 巴尔多
 	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-4.4, 0.0, -1.6), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.38), "mq_mine", "res://data/story/act1_baldo.json", "")
 	# 2. North Elevated Guild Terrace (+1.95m!): 铁腕统帅 瓦格纳 (east stairside near relocated Guild Hall)
-	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(4.6, 1.95, -9.4), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.48, 0.38), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
+	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(6.15, 1.95, -9.4), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.48, 0.38), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
 	# 3. East Steam Workshop Quarter: 蒸汽工匠 加雷斯
 	_add_npc("gareth", "蒸汽工匠 加雷斯", Vector3(18.6, 0.0, -2.3), "res://assets/sprites/npc_gareth.png", Color(0.76, 0.90, 1.0), "sq_valve", "res://data/story/act1_gareth.json", "res://data/story/act1_gareth_done.json")
 	# 4. East Ember-Lantern Tavern: 旅店老板娘 玛莎
@@ -120,12 +132,12 @@ func _spawn_town_npcs() -> void:
 func _spawn_lively_citizens() -> void:
 	var defs: Array = [
 		["guard_w", "西门红铁卫兵", "npc_guard", Vector3(-25.5, 0.0, 1.0), Vector3(-19.0, 0.0, 1.0), 1.35, ["西门商路一切安好。", "王庭最近查得很紧……", "带好武器再出城。"]],
-		["guard_c", "广场守卫", "npc_guard", Vector3(3.4, 0.0, -1.0), Vector3(7.6, 0.0, -1.0), 1.25, ["大熔炉的火绝不能灭。", "有悬赏任务去看布告栏。"]],
+		["guard_c", "广场守卫", "npc_guard", Vector3(6.98, 0.0, -0.10), Vector3(10.15, 0.0, -0.10), 1.25, ["大熔炉的火绝不能灭。", "有悬赏任务去看布告栏。"]],
 		["guard_n", "高台仪仗卫兵", "npc_guard", Vector3(-8.5, 1.95, -9.4), Vector3(8.5, 1.95, -9.4), 1.20, ["从高台俯瞰大熔炉真壮观。", "瓦格纳统帅正在议事厅前。"]],
 		["guard_e", "东门卫兵", "npc_guard", Vector3(25.5, 0.0, 1.2), Vector3(19.0, 0.0, 1.2), 1.35, ["霜冻之湖那边来信了吗？", "商队刚过东门。"]],
 		["merch_1", "矿石商贩", "npc_merchant", Vector3(-14.8, 0.0, -1.3), Vector3(-14.8, 0.0, -1.3), 0.0, ["上等星陨铁，童叟无欺！", "最近铁价又涨了两成。"]],
 		["merch_2", "布匹商贩", "npc_merchant", Vector3(14.8, 0.0, -1.3), Vector3(14.8, 0.0, -1.3), 0.0, ["耐寒毛毡，去北境必备！", "看看新到的红铁披风？"]],
-		["merch_3", "行脚商", "npc_merchant", Vector3(-6.2, 0.0, 2.4), Vector3(4.2, 0.0, 2.4), 1.40, ["听说苍穹裂谷出现了古龙……", "得趁天黑前把货卸了。"]],
+		["merch_3", "行脚商", "npc_merchant", Vector3(-11.0, 0.0, 2.95), Vector3(-4.4, 0.0, 2.95), 1.40, ["听说苍穹裂谷出现了古龙……", "得趁天黑前把货卸了。"]],
 		["merch_4", "西市铁商", "npc_merchant", Vector3(-21.8, 0.0, -1.3), Vector3(-21.8, 0.0, -1.3), 0.0, ["西区新开张的矿石摊！", "刚从深矿运出来的原石。"]],
 		["woman_1", "红铁镇大娘", "npc_townswoman", Vector3(-14.0, 0.0, 5.2), Vector3(-14.0, 0.0, 8.2), 1.15, ["运河的水灯真暖和。", "今晚炖点星莓热汤吧。"]],
 		["woman_2", "旅店常客", "npc_townswoman", Vector3(10.5, 0.0, 0.6), Vector3(16.8, 0.0, 0.6), 1.20, ["玛莎姐的麦酒全镇最香！", "听说矿道底下有动静。"]],
@@ -255,6 +267,9 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 			mat.set_shader_parameter("rim_strength", 0.20)
 			sp.material_override = mat
 	root.add_child(sp)
+	if id == "baldo":
+		_smith_home = pos
+		_smith_sprite = sp
 
 	var tag: Label3D = Label3D.new()
 	tag.text = uname
@@ -715,193 +730,12 @@ func _build_town_hud() -> void:
 	_ui_layer.layer = 12
 	add_child(_ui_layer)
 
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.055, 0.09, 0.90)
-	style.border_color = Color(0.90, 0.72, 0.38, 0.88)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(18)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-
-	# Mobile-Readable Bottom-Center Touchable Interactive Prompt
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -300
-	_prompt_panel.offset_right = 300
-	_prompt_panel.offset_top = -94
-	_prompt_panel.offset_bottom = -36
-	_prompt_panel.add_theme_stylebox_override("panel", style)
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_prompt_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_prompt_panel.gui_input.connect(_on_prompt_panel_gui_input)
-	_prompt_panel.visible = false
-	_ui_layer.add_child(_prompt_panel)
-
-	_prompt_lbl = _make_label("", 24, Color(1.0, 0.95, 0.72, 1.0))
-	_prompt_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
-	_prompt_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	_prompt_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_child(_prompt_lbl)
-
-	# Obsidian-Gold Chest Opening Reward Settlement Card (Upper-Center)
-	var card_st: StyleBoxFlat = StyleBoxFlat.new()
-	card_st.bg_color = Color(0.055, 0.05, 0.085, 0.95)
-	card_st.border_color = Color(0.96, 0.80, 0.36, 0.96)
-	card_st.set_border_width_all(3)
-	card_st.set_corner_radius_all(14)
-	card_st.content_margin_left = 28
-	card_st.content_margin_right = 28
-	card_st.content_margin_top = 18
-	card_st.content_margin_bottom = 16
-
-	_chest_card_panel = PanelContainer.new()
-	_chest_card_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_chest_card_panel.offset_left = -290
-	_chest_card_panel.offset_right = 290
-	_chest_card_panel.offset_top = 154
-	_chest_card_panel.offset_bottom = 318
-	_chest_card_panel.add_theme_stylebox_override("panel", card_st)
-	_chest_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_chest_card_panel.gui_input.connect(_on_chest_card_gui_input)
-	_chest_card_panel.visible = false
-	_ui_layer.add_child(_chest_card_panel)
-
-	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chest_card_panel.add_child(cv)
-	_chest_card_title = _make_label("★ 发现秘藏宝物", 26, Color(1.0, 0.90, 0.46, 1.0))
-	_chest_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_reward = _make_label("", 22, Color(0.98, 0.95, 0.86, 1.0))
-	_chest_card_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_lvl = _make_label("", 19, Color(0.56, 0.96, 0.68, 1.0))
-	_chest_card_lvl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_lvl.visible = false
-	_chest_card_hint = _make_label("轻触或按交互键继续", 16, Color(0.76, 0.72, 0.64, 0.88))
-	_chest_card_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cv.add_child(_chest_card_title)
-	cv.add_child(_chest_card_reward)
-	cv.add_child(_chest_card_lvl)
-	cv.add_child(_chest_card_hint)
-
-	# Mobile-Readable Top-Center District & Reward Toast Banner
-	_toast_panel = PanelContainer.new()
-	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -340
-	_toast_panel.offset_right = 340
-	_toast_panel.offset_top = 24
-	_toast_panel.offset_bottom = 78
-	_toast_panel.add_theme_stylebox_override("panel", style)
-	_toast_panel.visible = false
-	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_label("", 23, Color(1.0, 0.90, 0.50, 1.0))
-	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast_panel.add_child(_toast_lbl)
-
-	# Mobile-Readable Bounty Board Modal (Act I 5-Battle Hub)
-	_bounty_panel = PanelContainer.new()
-	_bounty_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_bounty_panel.offset_left = -390
-	_bounty_panel.offset_right = 390
-	_bounty_panel.offset_top = -265
-	_bounty_panel.offset_bottom = 265
-	var b_st: StyleBoxFlat = StyleBoxFlat.new()
-	b_st.bg_color = Color(0.06, 0.05, 0.09, 0.96)
-	b_st.border_color = Color(0.95, 0.78, 0.40, 0.92)
-	b_st.set_border_width_all(2)
-	b_st.set_corner_radius_all(10)
-	b_st.content_margin_left = 24
-	b_st.content_margin_right = 24
-	b_st.content_margin_top = 18
-	b_st.content_margin_bottom = 18
-	_bounty_panel.add_theme_stylebox_override("panel", b_st)
-	_bounty_panel.visible = false
+	_ui_layer.add_child(_field)
+	_field.prompt.pressed.connect(_trigger_current_interaction)
 	_ui_layer.add_child(_bounty_panel)
-
-	var bv: VBoxContainer = VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 12)
-	_bounty_panel.add_child(bv)
-	var btitle: Label = _make_label("◆  红铁镇 · 悬赏与讨伐布告栏", 28, Color(1.0, 0.88, 0.50, 1.0))
-	btitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bv.add_child(btitle)
-	var bsub: Label = _make_label("选择要出击的红铁镇战区（战后自动返回广场）：", 19, Color(0.84, 0.80, 0.72, 0.92))
-	bsub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bv.add_child(bsub)
-
-	var btn_st_n: StyleBoxFlat = StyleBoxFlat.new()
-	btn_st_n.bg_color = Color(0.10, 0.11, 0.16, 0.96)
-	btn_st_n.border_color = Color(0.76, 0.60, 0.30, 0.88)
-	btn_st_n.set_border_width_all(2)
-	btn_st_n.set_corner_radius_all(8)
-	btn_st_n.content_margin_left = 18
-	btn_st_n.content_margin_right = 18
-	var btn_st_h: StyleBoxFlat = btn_st_n.duplicate() as StyleBoxFlat
-	btn_st_h.bg_color = Color(0.22, 0.17, 0.10, 0.98)
-	btn_st_h.border_color = Color(1.0, 0.86, 0.46, 1.0)
-
-	var entries: Array = [
-		["◆  通风井口魔物清剿  ·  7只魔物（可重复刷级 / 采星铁）", "act1_vent_swarm", false],
-		["✦  精英悬赏：星蚀熔岩巨像  ·  掉落【星蚀熔核】", "act1_colossus_bounty", false],
-		["❖  主线：红铁下层矿道高地营救战  ·  7敌混编", "act1_mine_rescue", false],
-		["★  第一幕终章：红铁熔炉核心  ·  Boss 凯恩与四近卫", "boss_kain", true],
-	]
-	for ent: Array in entries:
-		var btn: Button = Button.new()
-		btn.text = str(ent[0])
-		btn.custom_minimum_size = Vector2(0, 60)
-		btn.add_theme_font_size_override("font_size", 22)
-		btn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84, 1.0))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.90, 0.52, 1.0))
-		btn.add_theme_stylebox_override("normal", btn_st_n)
-		btn.add_theme_stylebox_override("hover", btn_st_h)
-		btn.add_theme_stylebox_override("pressed", btn_st_h)
-		if font_resource != null:
-			btn.add_theme_font_override("font", font_resource)
-		var bid: String = str(ent[1])
-		var is_kain: bool = bool(ent[2])
-		btn.pressed.connect(func() -> void: _launch_bounty_battle(bid, is_kain))
-		bv.add_child(btn)
-
-	var close_btn: Button = Button.new()
-	close_btn.text = "关 闭"
-	close_btn.custom_minimum_size = Vector2(220, 52)
-	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	close_btn.add_theme_font_size_override("font_size", 22)
-	close_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
-	close_btn.add_theme_stylebox_override("normal", btn_st_n)
-	close_btn.add_theme_stylebox_override("hover", btn_st_h)
-	close_btn.add_theme_stylebox_override("pressed", btn_st_h)
-	if font_resource != null:
-		close_btn.add_theme_font_override("font", font_resource)
-	close_btn.pressed.connect(_close_bounty_board)
-	bv.add_child(close_btn)
-
-func _make_label(txt: String, sz: int, col: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_font_size_override("font_size", sz)
-	if font_resource != null:
-		l.add_theme_font_override("font", font_resource)
-	return l
-
-func _show_toast(txt: String) -> void:
-	if _toast_tween != null:
-		_toast_tween.kill()
-	_toast_lbl.text = txt
-	_toast_panel.visible = true
-	_toast_panel.modulate.a = 0.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.20)
-	_toast_tween.tween_interval(2.0)
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.30)
-	_toast_tween.tween_callback(_toast_panel.hide)
+	GameState.register_exploration_modal(_bounty_panel)
+	_bounty_panel.depart.connect(_launch_bounty_battle)
+	_bounty_panel.closed.connect(_close_bounty_board)
 
 func _update_district_toast() -> void:
 	if _hero == null:
@@ -922,9 +756,10 @@ func _update_district_toast() -> void:
 		var was_empty: bool = (_cur_district == "")
 		_cur_district = d_name
 		if not was_empty:
-			_show_toast("❖  红铁镇 · " + d_name)
+			_field.district("红铁镇  ·  " + d_name)
 
 func _refresh_quest_markers_and_hud() -> void:
+	_lift_marker.visible = bool(GameState.flags.get("baldo_met", false)) and not bool(GameState.flags.get("act1_boss_cleared", false))
 	for npc: Dictionary in _npcs:
 		var badge_root: Node3D = npc["badge_root"] as Node3D
 		var badge_bg: Sprite3D = npc["badge_bg"] as Sprite3D
@@ -943,10 +778,10 @@ func _refresh_quest_markers_and_hud() -> void:
 
 		if qid == "mq_mine":
 			var st_mq: String = GameState.get_quest_status(qid)
-			if st_mq != "completed":
+			if st_mq != "completed" and not bool(GameState.flags.get("baldo_met", false)):
 				show_badge = true
 				emb_kind = "main_quest"
-				b_text = "！" if not bool(GameState.flags.get("baldo_met", false)) else "◆"
+				b_text = "！"
 				b_col = Color(1.0, 0.90, 0.38, 1.0)
 				prefix = "【主线】"
 				t_col = Color(1.0, 0.88, 0.44)
@@ -986,11 +821,13 @@ func _refresh_quest_markers_and_hud() -> void:
 func _play_arrival_sequence() -> void:
 	if _hero != null:
 		_hero.input_enabled = false
-	if not bool(GameState.flags.get("baldo_met", false)) and _story_mgr != null and FileAccess.file_exists("res://data/story/act1_arrival.json"):
-		_talking = true
+	if not bool(GameState.flags.get("town_arrived", false)) and not bool(GameState.flags.get("baldo_met", false)) and _story_mgr != null and FileAccess.file_exists("res://data/story/act1_arrival.json"):
+		_set_talking(true)
 		_story_mgr.start_story("res://data/story/act1_arrival.json")
 		await _story_mgr.sequence_finished
-		_talking = false
+		GameState.flags["town_arrived"] = true
+		GameState.auto_save("抵达红铁镇",true)
+		_set_talking(false)
 	if _hero != null:
 		_hero.input_enabled = true
 
@@ -1072,7 +909,7 @@ func _apply_label_fade(lbl: Label3D, target_pos: Vector3, base_col: Color, fade_
 	if lbl == null or _hero == null:
 		return
 	var dist: float = _hero.global_position.distance_to(target_pos)
-	if dist > fade_end:
+	if _talking or dist > fade_end:
 		lbl.visible = false
 		return
 	lbl.visible = true
@@ -1117,6 +954,12 @@ func _process(delta: float) -> void:
 		var sp: Sprite3D = npc["sprite"] as Sprite3D
 		if sp != null:
 			sp.position.y = 0.72 + sin(_time * 2.8 + float(npc["phase"])) * 0.018
+			if _hero != null and _camera_rig != null:
+				var to_hero := _hero.global_position - sp.global_position
+				if to_hero.length_squared() < 10.0 and not (sp == _smith_sprite and _smith_step != null and _smith_step.is_running()):
+					var lateral := to_hero.dot(_camera_rig.camera.global_basis.x)
+					if absf(lateral) > 0.18:
+						sp.flip_h = lateral < 0.0
 		var badge_root: Node3D = npc["badge_root"] as Node3D
 		if badge_root != null and badge_root.visible:
 			var ph: float = float(npc["phase"])
@@ -1167,12 +1010,15 @@ func _process(delta: float) -> void:
 				if orb != null:
 					orb.position.y = float(pk.get("base_y", 0.22)) + sin(_time * 3.8 + pph) * 0.04
 
-	if _talking or _opening_chest or _hero == null or not _hero.input_enabled:
-		_prompt_panel.visible = false
+	if _lift_marker.visible:
+		_lift_marker.position.y = 1.86 + sin(_time * 3.2) * 0.06
+	if _talking or _opening_chest or _hero == null or not _hero.input_enabled or GameState.exploration_blocked():
+		_field.prompt.hide()
 		return
 
 	_update_district_toast()
 
+	_near_cart = false
 	# Priority 1: Hidden Exploration Chests
 	_nearest_chest = {}
 	for ch: Dictionary in _chests:
@@ -1185,8 +1031,7 @@ func _process(delta: float) -> void:
 	if not _nearest_chest.is_empty():
 		_nearest_pickup = {}
 		_nearest_npc = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "★ 开启宝箱 · 【" + str(_nearest_chest["name"]) + "】"
+		_field.offer("开启  ·  " + str(_nearest_chest["name"]))
 		return
 
 	# Priority 2: Side Quest Pickups
@@ -1202,17 +1047,40 @@ func _process(delta: float) -> void:
 			_nearest_pickup = pk
 	if not _nearest_pickup.is_empty():
 		_nearest_npc = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "◈ 搜查目标 · 【" + str(_nearest_pickup["name"]) + "】"
+		_field.offer("搜查  ·  " + str(_nearest_pickup["name"]))
 		return
+
+	var lift_distance := _hero.global_position.distance_to(RedIronTownBuilder.LIFT_POS)
+	_near_lift = lift_distance < 2.95 and lift_distance < _hero.global_position.distance_to(_bounty_pos)
+	if _near_lift:
+		_near_bounty_board = false
+		_nearest_npc = {}
+		_nearest_door = {}
+		if bool(GameState.flags.get("mine_cleared", false)):
+			_field.offer("乘升降机  ·  前往熔炉核心")
+		elif bool(GameState.flags.get("baldo_met", false)):
+			_field.offer("乘升降机  ·  下层矿道救援")
+		else:
+			_field.offer("升降机  ·  查看封条")
+		return
+
+	# The western cart only becomes a station after the miners return.
+	if GameState.flags.get("mine_cleared", false) and not GameState.trial_session:
+		var d := _hero.global_position.distance_to(RedIronTownBuilder.ORE_CART)
+		if d < 2.21 and d < _hero.global_position.distance_to(_smith_home):
+			_near_cart = true
+			_nearest_npc = {}
+			_nearest_door = {}
+			_near_bounty_board = false
+			_field.offer("矿工的归班牌  ·  领取" if GameState.shift_tag()=="" else "归班牌  ·  翻面")
+			return
 
 	# Priority 3: Bounty Board (Plaza)
 	_near_bounty_board = _hero.global_position.distance_to(_bounty_pos) < 2.3
 	if _near_bounty_board:
 		_nearest_door = {}
 		_nearest_npc = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "⚔ 查看 · 【悬赏与讨伐布告栏】"
+		_field.offer("查看委托  ·  矿工公会")
 		return
 
 	# Priority 4: Enterable Building Doorways
@@ -1224,8 +1092,14 @@ func _process(delta: float) -> void:
 			break
 	if not _nearest_door.is_empty():
 		_nearest_npc = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "▲ 进入 · 【" + str(_nearest_door["title"]) + "】"
+		var room_id := str(_nearest_door["id"])
+		var lamp := preload("res://scripts/TenthLamp.gd")
+		var hint := ""
+		if lamp.CLUES.has(room_id) and not GameState.flags.get("lamp_note_"+room_id,false):
+			hint = "    ·    灯扣线索"
+		elif room_id=="miner_hall" and lamp.ready():
+			hint = "    ·    找梅婶挂灯"
+		_field.offer("进入  ·  " + str(_nearest_door["title"]) + hint)
 		return
 
 	# Priority 5: Town NPCs
@@ -1239,92 +1113,45 @@ func _process(delta: float) -> void:
 			_nearest_npc = npc
 
 	if not _nearest_npc.is_empty():
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "✦ 对话 · " + str(_nearest_npc["name"])
+		_field.offer("交谈  ·  " + str(_nearest_npc["name"]))
 	else:
-		_prompt_panel.visible = false
+		_field.prompt.hide()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _talking:
 		return
 	if _opening_chest:
-		if _chest_card_panel.visible and _chest_card_can_dismiss:
-			if event is InputEventKey:
-				var kc: InputEventKey = event as InputEventKey
-				if kc.pressed and not kc.echo:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
-			elif event is InputEventMouseButton:
-				var mc: InputEventMouseButton = event as InputEventMouseButton
-				if mc.pressed:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
-			elif event is InputEventScreenTouch:
-				var tc: InputEventScreenTouch = event as InputEventScreenTouch
-				if tc.pressed:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
-			if ke.physical_keycode == KEY_F1:
-				get_tree().change_scene_to_file("res://scenes/world/m0_border_bridge.tscn")
-				return
-			elif ke.physical_keycode == KEY_F3:
-				get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
-				return
-			elif ke.physical_keycode == KEY_F4:
-				get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
-				return
-			elif ke.physical_keycode == KEY_F5:
-				get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_village.tscn")
-				return
-			elif ke.physical_keycode == KEY_F7:
-				get_tree().change_scene_to_file("res://scenes/world/act_wilderness_frontier.tscn")
-				return
 			if _bounty_open:
 				if ke.physical_keycode == KEY_ESCAPE:
 					_close_bounty_board()
+					get_viewport().set_input_as_handled()
+				return
+			if GameState.exploration_blocked():
 				return
 			if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE:
 				_trigger_current_interaction()
 
 func _trigger_current_interaction() -> void:
-	if _talking or _opening_chest or _bounty_open:
+	if _talking or _opening_chest or _bounty_open or GameState.exploration_blocked() or _hero == null or not _hero.input_enabled:
 		return
 	if not _nearest_chest.is_empty():
 		_open_chest(_nearest_chest)
 	elif not _nearest_pickup.is_empty():
 		_collect_pickup(_nearest_pickup)
+	elif _near_cart:
+		_open_shift_tag()
+	elif _near_lift:
+		_use_lift()
 	elif _near_bounty_board:
 		_open_bounty_board()
 	elif not _nearest_door.is_empty():
 		_enter_building(_nearest_door)
 	elif not _nearest_npc.is_empty():
 		_start_npc_dialogue(_nearest_npc)
-
-func _on_prompt_panel_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			_trigger_current_interaction()
-			_prompt_panel.accept_event()
-	elif event is InputEventScreenTouch:
-		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed:
-			_trigger_current_interaction()
-			_prompt_panel.accept_event()
-
-func _on_chest_card_gui_input(event: InputEvent) -> void:
-	if not _chest_card_can_dismiss:
-		return
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_closing_reward_card = true
-		_chest_card_panel.accept_event()
-	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
-		_closing_reward_card = true
-		_chest_card_panel.accept_event()
 
 func _enter_building(dr: Dictionary) -> void:
 	_sfx.play_ui_confirm()
@@ -1337,9 +1164,7 @@ func _open_chest(ch: Dictionary) -> void:
 		return
 	ch["opened"] = true
 	_opening_chest = true
-	_closing_reward_card = false
-	_chest_card_can_dismiss = false
-	_prompt_panel.visible = false
+	_field.prompt.hide()
 	if _hero != null:
 		_hero.input_enabled = false
 
@@ -1390,32 +1215,7 @@ func _open_chest(ch: Dictionary) -> void:
 	_sfx.play_victory()
 	_refresh_quest_markers_and_hud()
 
-	_chest_card_title.text = "★ 开启秘藏 · 【" + str(ch["name"]) + "】"
-	_chest_card_reward.text = "+" + str(r_gold) + " 星币   ·   +" + str(r_exp) + " EXP"
-	if not lvs.is_empty():
-		_chest_card_lvl.text = "✦ 等级提升：" + ", ".join(lvs)
-		_chest_card_lvl.visible = true
-	else:
-		_chest_card_lvl.visible = false
-	_chest_card_panel.visible = true
-	_chest_card_panel.modulate.a = 0.0
-	var card_in: Tween = create_tween()
-	card_in.tween_property(_chest_card_panel, "modulate:a", 1.0, 0.18)
-
-	var elapsed: float = 0.0
-	while elapsed < 1.50:
-		if elapsed >= 0.45:
-			_chest_card_can_dismiss = true
-		if _closing_reward_card:
-			break
-		await get_tree().process_frame
-		elapsed += get_process_delta_time()
-
-	var card_out: Tween = create_tween()
-	card_out.tween_property(_chest_card_panel, "modulate:a", 0.0, 0.18)
-	await card_out.finished
-	_chest_card_panel.visible = false
-	_chest_card_can_dismiss = false
+	_field.reward(ch.name,r_gold,r_exp,lvs)
 	_opening_chest = false
 	if _hero != null and not _talking and not _bounty_open:
 		_hero.input_enabled = true
@@ -1478,8 +1278,9 @@ func _spawn_chest_burst_fx(parent: Node3D) -> void:
 
 func _open_bounty_board() -> void:
 	_bounty_open = true
-	_prompt_panel.visible = false
-	_bounty_panel.visible = true
+	_field.prompt.hide()
+	_field.notice.hide()
+	_bounty_panel.open()
 	_sfx.play_ui_confirm()
 	if _hero != null:
 		_hero.input_enabled = false
@@ -1491,22 +1292,72 @@ func _close_bounty_board() -> void:
 	if _hero != null:
 		_hero.input_enabled = true
 
-func _launch_bounty_battle(battle_id: String, is_kain: bool) -> void:
+func _frame_machine(point: Vector3, yaw: float, pitch: float, distance: float, fov: float) -> void:
+	# At street level the following party can stand directly between lens and object.
+	# Restore only originally visible nodes, never force an unrecruited hero on screen.
+	_hide_actor(_hero.get_parent() as Node3D)
+	for npc in _npcs:
+		_hide_actor(npc.node)
+	for citizen in _citizens:
+		_hide_actor(citizen.node)
+	_camera_rig.focus_dialogue(point,yaw,pitch,distance,fov)
+
+func _open_shift_tag() -> void:
+	_set_talking(true)
+	_hero.input_enabled = false
+	_field.prompt.hide()
+	_frame_machine(RedIronTownBuilder.ORE_CART+Vector3(0,.41,.26),-18.,17.,3.86,33.)
+	var panel := preload("res://scripts/ShiftTagPanel.gd").new()
+	_ui_layer.add_child(panel)
+	_sfx.play_ui_confirm()
+	var face: String = await panel.chosen
+	if face != "" and GameState.turn_shift_tag(face):
+		_hoist.set_face(face)
+		_sfx.play_anvil_forge()
+		_camera_rig.shake(.042,.18)
+		await get_tree().create_timer(.43).timeout
+		var item: Dictionary = GameState.EQUIPMENT_CATALOG[face]
+		var who := GameState.get_equipment_owner(face)
+		var wearer := "已放入装备栏" if who=="" else str(GameState.party[who].name)+" 已佩戴"
+		_field.objective(str(item.name),wearer+"   ·   "+("生命 +18" if item.hp else "攻击 +5"),load(str(item.icon)))
+	_set_talking(false)
+	_hero.input_enabled = true
+
+func _use_lift() -> void:
+	var cleared := bool(GameState.flags.get("mine_cleared", false))
+	if not cleared and not bool(GameState.flags.get("baldo_met", false)):
+		_field.say("井口已封。钥匙由西侧熔炉的巴尔多保管。")
+		return
+	_set_talking(true)
+	_hero.input_enabled = false
+	_field.prompt.hide()
+	_frame_machine(RedIronTownBuilder.LIFT_POS+Vector3(0,1.96,.31),-13.,9.,7.79,35.)
+	_sfx.play_mine_release(true,false)
+	await get_tree().create_timer(.24).timeout
+	await _hoist.open_gate()
+	_sfx.play_mine_hit(true)
+	_camera_rig.shake(.083,.19)
+	await get_tree().create_timer(.19).timeout
+	GameState.town_return_pos = RedIronTownBuilder.LIFT_LANDING
+	if cleared:
+		SceneTransition.change_scene("res://scenes/world/act1_furnace_boss.tscn", "红铁熔炉  ·  核心")
+	else:
+		GameState.pending_act1_battle = "act1_mine_rescue"
+		SceneTransition.change_scene("res://scenes/world/act1_red_iron_mine.tscn", "升降机下行  ·  红铁下层矿道")
+
+func _launch_bounty_battle(battle_id: String) -> void:
 	_close_bounty_board()
 	_sfx.play_ui_confirm()
 	if _hero != null:
 		GameState.town_return_pos = _hero.global_position
-	if is_kain:
-		get_tree().change_scene_to_file("res://scenes/world/act1_furnace_boss.tscn")
-	else:
-		GameState.pending_act1_battle = battle_id
-		get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_mine.tscn")
+	GameState.pending_act1_battle = battle_id
+	SceneTransition.change_scene("res://scenes/world/act1_red_iron_mine.tscn", "矿工公会  ·  悬赏委托")
 
 func _collect_pickup(pk: Dictionary) -> void:
 	var qid: String = str(pk["quest_id"])
 	_sfx.play_ui_confirm()
 	if qid == "sq_spy" and not bool(GameState.flags.get("spy_ambush_cleared", false)):
-		_show_toast("⚠ 糟了！星枢密探在暗巷设伏——迎战！")
+		_field.say("⚠ 糟了！星枢密探在暗巷设伏——迎战！")
 		if _hero != null:
 			GameState.town_return_pos = _hero.global_position
 		GameState.pending_act1_battle = "act1_spy_ambush"
@@ -1515,11 +1366,156 @@ func _collect_pickup(pk: Dictionary) -> void:
 		return
 	GameState.set_quest_status(qid, "ready")
 	_refresh_quest_markers_and_hud()
-	_show_toast("✦ 获得任务物品【" + str(pk["name"]) + "】！回去交付委托吧")
+	_field.objective("获得  ·  " + str(pk.name),"回到委托人身边交付物品")
+
+func _hide_for_dialogue(marker: Node3D) -> void:
+	if marker != null and marker.visible:
+		_hidden_during_dialogue.append(marker)
+		marker.hide()
+
+var _street_actors: Array[Node3D] = []
+
+func _hide_actor(actor: Node3D) -> void:
+	if actor and actor.visible:
+		_street_actors.append(actor)
+		actor.hide()
+
+func _restore_street() -> void:
+	for actor in _street_actors:
+		if is_instance_valid(actor): actor.show()
+	_street_actors.clear()
+
+func _set_talking(enabled: bool) -> void:
+	_talking = enabled
+	if enabled:
+		for npc in _npcs:
+			_hide_for_dialogue(npc["badge_root"])
+		for citizen in _citizens:
+			_hide_for_dialogue(citizen["bubble"])
+		for door in _door_emblems:
+			_hide_for_dialogue(door["node"])
+		for pickup in _pickups:
+			_hide_for_dialogue(pickup.get("emblem"))
+		_hide_for_dialogue(_bounty_emblem)
+		_hide_for_dialogue(_lift_marker)
+		_field.notice.hide()
+	else:
+		_restore_street()
+		for marker in _hidden_during_dialogue:
+			if is_instance_valid(marker):
+				marker.show()
+		_hidden_during_dialogue.clear()
+		_reset_smith_pose()
+		if is_instance_valid(_rail_echo):
+			_rail_echo.queue_free()
+		if _camera_rig != null:
+			_camera_rig.clear_action_focus()
+
+func _on_town_story_cue(cue: String, _speaker: String) -> void:
+	if not _talking or _camera_rig == null or _hero == null:
+		return
+	if is_instance_valid(_rail_echo):
+		_rail_echo.queue_free()
+	match cue:
+		"town_bells":
+			_camera_rig.focus_dialogue(Vector3(-1.18,2.83,-4.76),-14.,10.,16.3,39.)
+		"sealed_wheel":
+			_frame_machine(RedIronTownBuilder.ORE_CART+Vector3(0,.45,.38),-19.,12.,3.87,32.)
+		"spot_smith":
+			_restore_street()
+			_camera_rig.focus_dialogue(Vector3(-5.47,.79,-1.67),-15.,13.,7.76,33.)
+		"river_reply":
+			var relay := get_node_or_null("RiverRelay") as Node3D
+			if relay:
+				relay.set_reply(GameState.flags.bridge_reply)
+				_camera_rig.focus_dialogue(relay.position+Vector3(0,1.1,.35),24.,12.,7.85,33.)
+		"forge_meet":
+			var smith := $Npc_baldo as Node3D
+			# The trail can place a companion directly between the lens and the rail.
+			for path: NodePath in [_hero.follower_lyra_path, _hero.follower_mia_path]:
+				_hide_for_dialogue(_hero.get_node_or_null(path) as Node3D)
+			_hero.face_point(smith.global_position)
+			var offset := _hero.global_position - smith.global_position
+			# Separate the two silhouettes even when Ash approaches from due south.
+			var yaw := -23.0 if offset.x * offset.z >= 0.0 else 23.0
+			var midpoint := smith.global_position + offset * 0.45
+			_camera_rig.focus_dialogue(midpoint + Vector3.UP * 0.63, yaw, 11.0, 6.6, 32.0)
+		"forge_rail":
+			_step_to_rail()
+			_camera_rig.focus_dialogue(Vector3(-4.26, 0.30, -1.12), -29.0, 23.0, 5.65, 30.0)
+			_play_rail_echo()
+		"forge_lift":
+			_reset_smith_pose()
+			# Keep the curve of the tracks in frame so the player can follow it on foot.
+			_camera_rig.focus_dialogue(RedIronTownBuilder.LIFT_POS + Vector3(-1.22, 1.52, 1.12), -24.0, 15.0, 10.7, 36.0)
+
+func _smith_frame(index: int) -> void:
+	var moving := index >= 0
+	var sheet := SMITH_WALK if moving else SMITH_IDLE
+	var sp := _smith_sprite
+	sp.texture = sheet
+	sp.hframes = 6 if moving else 1
+	sp.frame = maxi(0, index)
+	var mat := sp.material_override as ShaderMaterial
+	if mat != null:
+		mat.set_shader_parameter("sprite_tex", sheet)
+		mat.set_shader_parameter("frame_count", float(sp.hframes))
+		mat.set_shader_parameter("current_frame", float(sp.frame))
+
+func _reset_smith_pose() -> void:
+	if _smith_step != null:
+		_smith_step.kill()
+		_smith_step = null
+		_smith_frame(-1)
+		(_smith_sprite.get_parent() as Node3D).position = _smith_home
+
+func _step_to_rail() -> void:
+	var smith := _smith_sprite.get_parent() as Node3D
+	var mark := _smith_home + Vector3(-0.34, 0, 0.38)
+	if _hero.global_position.distance_to(mark) < 0.83:
+		return
+	_smith_step = create_tween()
+	for leg in 2:
+		var start := _smith_home if leg == 0 else mark
+		var end := mark if leg == 0 else _smith_home
+		_smith_step.tween_callback(func() -> void: _smith_sprite.flip_h = leg == 0)
+		for i in 6:
+			_smith_step.tween_callback(_smith_frame.bind(i))
+			_smith_step.tween_property(smith, "position", start.lerp(end, (i + 1) / 6.0), 0.068)
+		_smith_step.tween_callback(_smith_frame.bind(-1))
+		if leg == 0:
+			_smith_step.tween_interval(0.58)
+
+func _play_rail_echo() -> void:
+	_rail_echo = Node3D.new()
+	add_child(_rail_echo)
+	var glint := StandardMaterial3D.new()
+	glint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glint.albedo_color = Color(1.0, 0.82, 0.44, 0.0)
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.72, 0.012, 0.052)
+	strip.material = glint
+	for side in [-1.0, 1.0]:
+		var reflection := MeshInstance3D.new()
+		reflection.mesh = strip
+		reflection.position = Vector3(0, 0.084, RedIronTownBuilder.ORE_CART.z + side * 0.36)
+		reflection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rail_echo.add_child(reflection)
+	# The three sound transients in SfxManager.play_rail_signal are 400 ms apart.
+	var echo := _rail_echo.create_tween().set_loops(3)
+	echo.tween_property(_rail_echo, "position:x", -5.56, 0.40).from(-3.26)
+	echo.parallel().tween_property(glint, "albedo_color:a", 0.96, 0.06).from(0.0)
+	echo.parallel().tween_property(glint, "albedo_color:a", 0.0, 0.26).set_delay(0.13).from(0.96)
 
 func _start_npc_dialogue(npc: Dictionary) -> void:
-	_talking = true
-	_prompt_panel.visible = false
+	if str(npc["id"]) == "baldo" and bool(GameState.flags.get("baldo_met", false)):
+		_field.say("巴尔多  ·  " + ("炉火还没熄，红铁镇就还在。" if bool(GameState.flags.get("act1_boss_cleared", false)) else "顺着铁轨往东走，我在升降机那头等你。"))
+		return
+	_set_talking(true)
+	if _hero != null:
+		_hero.face_point((npc["node"] as Node3D).global_position)
+	_field.prompt.hide()
 	_sfx.play_ui_confirm()
 	if _hero != null:
 		_hero.input_enabled = false
@@ -1539,25 +1535,21 @@ func _start_npc_dialogue(npc: Dictionary) -> void:
 		await _story_mgr.sequence_finished
 
 	if nid == "baldo":
-		var first_map_gift: bool = not bool(GameState.flags.get("red_iron_map_unlocked", false))
 		GameState.flags["baldo_met"] = true
-		GameState.save_game()
-		if first_map_gift and _minimap != null:
-			_minimap.unlock_map_with_tutorial()
-		else:
-			_show_toast("★ 主线推进：前往下层矿道（点击右上角「传」快速前往）")
+		_minimap.grant_map()
+		GameState.auto_save("收到舆图",true)
+		_field.objective("获得红铁镇手绘舆图",GameState.get_active_objective(),Field.MAP)
 	elif completing_side:
 		var q_info: Dictionary = GameState.quests[qid]
 		var lvs: Array[String] = GameState.complete_side_quest(qid)
-		var lv_str: String = (" · 升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
 		_sfx.play_victory()
-		_show_toast("★ 支线完成！+" + str(q_info["reward_gold"]) + " 星币 · +" + str(q_info["reward_exp"]) + " EXP" + lv_str)
+		_field.reward("委托完成  ·  "+str(q_info.title).trim_prefix("支线 · "),q_info.reward_gold,q_info.reward_exp,lvs)
 	elif qid != "" and qid != "mq_mine" and st == "available":
 		GameState.set_quest_status(qid, "active")
-		_show_toast("◇ 接取支线：" + str(GameState.quests[qid]["title"]))
+		_field.objective("接取委托  ·  "+str(GameState.quests[qid].title).trim_prefix("支线 · "),str(GameState.quests[qid].desc))
 
+	_set_talking(false)
 	_refresh_quest_markers_and_hud()
-	_talking = false
 	if _hero != null:
 		_hero.input_enabled = true
 

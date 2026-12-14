@@ -1,34 +1,66 @@
 {
-  "chronicle": [
-    {
-      "chapter_tag": "第一幕 · 终章：熔炉深处的审判",
-      "text": "穿过下层矿道的裂隙，炙热的红铁熔炉核心展现在眼前。\n古老的星穹虹吸导管仍在脉动，而奉王庭之命抹除真相的猎星队长，早已拔剑静候。"
-    }
-  ],
   "dialogue": [
     {
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
       "side": "right",
-      "text": "到此为止了，艾什。还有晨星书院的莱拉小姐——王庭封锁红铁熔炉，是为了艾瑟兰八成民众的明天。退下，我可以当今天从未见过你们。"
+      "emotion": "determined",
+      "fx": "kain",
+      "text": "艾什，桥上替你挡剑的人，今天不在。把拓片留下，我让升降机再跑一趟。"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "left",
-      "text": "凯恩学长……矿工们的命难道就不是明天吗？！把星蚀的代价转嫁给边境，这种靠献祭换来的繁荣，我绝不认同！"
-    },
-    {
-      "speaker": "老铁匠 巴尔多",
-      "portrait": "baldo",
-      "side": "left",
-      "text": "少跟王庭的走狗废话！小子们，当心脚下发红的熔岩裂隙格——待会儿咱们把这帮铁罐头直接砸进熔炉口！"
+      "emotion": "angry",
+      "fx": "ash",
+      "text": "你知道矿道里还有人。刚才那趟车，巴尔多数了两遍才敢关门。"
     },
     {
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
       "side": "right",
-      "text": "……执迷不悟。既如此，便让我检验一下，你在边境磨出来的剑究竟有几分分量！"
+      "emotion": "sad",
+      "fx": "kain",
+      "text": "我也数过。王都、书院、北边的十二座城……停了圣骸，你让我先救哪一座？"
+    },
+    {
+      "speaker": "老铁匠 巴尔多",
+      "portrait": "baldo",
+      "side": "left",
+      "emotion": "determined",
+      "fx": "baldo",
+      "text": "听，回流阀响了。脚下发红的炉栅会烫穿靴底。别在上面停。"
+    },
+    {
+      "speaker": "猎星队长 凯恩",
+      "portrait": "kain",
+      "side": "right",
+      "emotion": "determined",
+      "fx": "kain",
+      "text": "我来守这道门。你要过去，就像当年在书院那样，先赢我。"
     }
-  ]
+  ],
+  "crew_lines": {
+    "1": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "left",
+        "fx": "baldo",
+        "sfx": "rail_signal",
+        "text": "阀房来信了。只有一次机会，开阀能冷却炉栅，等凯恩落印再开，就能断掉十字斩。"
+      }
+    ],
+    "2": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "left",
+        "fx": "baldo",
+        "sfx": "rail_signal",
+        "text": "两队人都到了。敲一下，八处炉栅就能冷下来。等凯恩落印再敲一下，还能断掉他的十字斩。"
+      }
+    ]
+  }
 }

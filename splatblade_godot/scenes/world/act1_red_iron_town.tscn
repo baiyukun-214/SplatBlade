@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="2_shadow_shader"]
@@ -28,7 +28,7 @@ size = Vector2(1.05, 0.72)
 
 [sub_resource type="ParticleProcessMaterial" id="PartMat_embers"]
 emission_shape = 3
-emission_box_extents = Vector3(24, 3.2, 11)
+emission_box_extents = Vector3(23, 2.9, 7)
 direction = Vector3(0.18, 0.75, 0)
 spread = 42.0
 initial_velocity_min = 0.35
@@ -37,14 +37,31 @@ gravity = Vector3(0, 0.12, 0)
 scale_min = 0.45
 scale_max = 1.15
 
+[sub_resource type="Gradient" id="Gradient_ember"]
+offsets = PackedFloat32Array(0, 0.19, 0.47, 1)
+colors = PackedColorArray(1, 0.9, 0.55, 1, 1, 0.73, 0.35, 0.86, 1, 0.52, 0.17, 0.24, 1, 0.43, 0.15, 0)
+
+[sub_resource type="GradientTexture2D" id="Texture_ember"]
+gradient = SubResource("Gradient_ember")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
 [sub_resource type="StandardMaterial3D" id="Mat_ember_quad"]
+transparency = 1
+blend_mode = 1
 shading_mode = 0
-albedo_color = Color(1.0, 0.68, 0.28, 0.9)
+albedo_texture = SubResource("Texture_ember")
 billboard_mode = 1
+distance_fade_mode = 1
+distance_fade_min_distance = 3.0
+distance_fade_max_distance = 7.0
 
 [sub_resource type="QuadMesh" id="Mesh_ember_quad"]
 material = SubResource("Mat_ember_quad")
-size = Vector2(0.06, 0.06)
+size = Vector2(0.115, 0.115)
 
 [sub_resource type="ParticleProcessMaterial" id="PartMat_dust"]
 emission_shape = 1
@@ -73,8 +90,8 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.809017, 0.257668, -0.528298, 0, 0.898794, 0.438371, 0.587785, -0.35465, 0.72714, -14, 14, 16)
-light_color = Color(1.0, 0.88, 0.74, 1)
-light_energy = 1.32
+light_color = Color(1.0, 0.84, 0.70, 1)
+light_energy = 1.13
 shadow_enabled = true
 shadow_bias = 0.035
 shadow_normal_bias = 1.1
@@ -83,8 +100,8 @@ directional_shadow_max_distance = 96.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, 12, 10, -10)
-light_color = Color(0.54, 0.62, 0.78, 1)
-light_energy = 0.82
+light_color = Color(0.48, 0.65, 0.91, 1)
+light_energy = 0.96
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
@@ -102,7 +119,7 @@ near = 0.2
 far = 220.0
 
 [node name="ForgeEmberParticles" type="GPUParticles3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 4.0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0.0)
 amount = 90
 lifetime = 5.5
 process_material = SubResource("PartMat_embers")

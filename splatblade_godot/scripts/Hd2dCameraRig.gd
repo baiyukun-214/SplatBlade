@@ -7,6 +7,8 @@ signal mode_changed(new_mode: Mode)
 @export var target_path: NodePath
 @export var title_offset := Vector3(-6.2, 7.6, 17.5)
 @export var title_look_offset := Vector3(5.5, 3.8, -22.0)
+## Limit the orbit inside a three-walled cutaway, with more follow when zoomed in.
+@export var cutaway_room := false
 @export var explore_distance := 12.2
 @export var explore_pitch_deg := 27.0
 @export var explore_look_height := 0.85
@@ -20,6 +22,8 @@ signal mode_changed(new_mode: Mode)
 ## Metres the tactical framing is pushed toward the camera, which lifts the board on screen
 ## so a bottom command dock does not cover its front rows. 0 keeps the board centred.
 @export var tactics_screen_lift := 0.0
+## Extra distance at oblique angles for wide boards with a bottom command dock.
+@export var tactics_orbit_margin := 0.0
 @export var transition_speed := 4.4
 
 @onready var camera: Camera3D = $Camera3D
@@ -44,6 +48,7 @@ var _dragging_orbit := false
 # Tactics active-unit soft focus, Action zoom, Cinematic combat framing & screen shake
 var _tactics_focus_pos := Vector3(0.0, 0.5, 0.0)
 var _action_focus_active := false
+var _dialogue_focus := false
 var _action_focus_pos := Vector3.ZERO
 var _action_yaw_offset := 0.0
 var _action_pitch_deg := 28.0
@@ -103,8 +108,9 @@ func set_cinematic_pose(pos: Vector3, look: Vector3) -> void:
 	_current_pos = pos
 	_current_look = look
 
-func end_cinematic_override() -> void:
+func end_cinematic_override(restore_orbit:=false) -> void:
 	_cinematic_override = false
+	if restore_orbit:return
 	_target_yaw_deg = 0.0
 	_yaw_deg = 0.0
 	_target_zoom_scale = 1.0
@@ -143,13 +149,21 @@ func punch_fov(delta_fov: float = -4.5, duration: float = 0.28) -> void:
 	_fov_punch_tween = create_tween()
 	_fov_punch_tween.tween_property(self, "_fov_punch", 0.0, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
+# Town dialogue is framed in world space. Leave the player's orbit and zoom untouched.
+func focus_dialogue(point: Vector3, yaw: float, pitch: float, distance: float, fov: float) -> void:
+	focus_cinematic_action(point, yaw, pitch, distance / explore_distance, fov, 1.16)
+	_dialogue_focus = true
+	_dragging_orbit = false
+
 func clear_action_focus() -> void:
+	_dialogue_focus = false
 	_action_focus_active = false
 	_action_yaw_offset = 0.0
 	_action_target_fov = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode == Mode.TITLE or _cinematic_override:
+	if mode == Mode.TITLE or _cinematic_override or _dialogue_focus or GameState.exploration_blocked():
+		_dragging_orbit = false
 		return
 	if event.is_action_pressed("toggle_tactics_cam"):
 		set_mode(Mode.TACTICS if mode == Mode.EXPLORE else Mode.EXPLORE)
@@ -189,11 +203,17 @@ func _process(delta: float) -> void:
 		_update_tilt_shift_dof(_current_look)
 		return
 
-	if mode != Mode.TITLE:
+	if _dialogue_focus or GameState.exploration_blocked():
+		_dragging_orbit = false
+	elif mode != Mode.TITLE:
 		if Input.is_key_pressed(KEY_Q):
 			_target_yaw_deg += 85.0 * delta
 		if Input.is_key_pressed(KEY_E):
 			_target_yaw_deg -= 85.0 * delta
+
+	if cutaway_room and mode==Mode.EXPLORE:
+		_target_yaw_deg=clampf(_target_yaw_deg,-13.,13.)
+		_target_zoom_scale=clampf(_target_zoom_scale,.72,1.03)
 
 	var orbit_w: float = 1.0 - exp(-9.0 * delta)
 	_yaw_deg = lerpf(_yaw_deg, _target_yaw_deg, orbit_w)
@@ -209,18 +229,25 @@ func _process(delta: float) -> void:
 		desired_look = title_look_offset + Vector3(sin(_time * 0.14) * 0.45, 0.0, 0.0)
 	else:
 		var focus_center: Vector3 = anchor + Vector3(0.0, explore_look_height, 0.0)
+		if cutaway_room and mode==Mode.EXPLORE:
+			var close := clampf((1.-_zoom_scale)/.28,0.,1.)
+			focus_center.x*=lerpf(.45,.76,close)
+			focus_center.z*=lerpf(.4,.71,close)
 		if mode == Mode.TACTICS:
 			var lift_rad: float = deg_to_rad(_yaw_deg)
 			focus_center = _tactics_focus_pos + Vector3(sin(lift_rad), 0.0, cos(lift_rad)) * tactics_screen_lift
 		if _action_focus_active:
 			focus_center = _action_focus_pos
 		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale
+		if mode == Mode.TACTICS and not _action_focus_active and tactics_orbit_margin > 0.0:
+			var along := absf(sin(deg_to_rad(_yaw_deg)))
+			base_dist += tactics_orbit_margin * smoothstep(0.08, 0.86, along) * _zoom_scale
 		var effective_pitch: float = tactics_pitch_deg if mode == Mode.TACTICS else explore_pitch_deg
 		var effective_yaw: float = _yaw_deg
 		if _action_focus_active:
-			base_dist = base_dist * _action_dist_mult
+			base_dist = (explore_distance if _dialogue_focus else base_dist) * _action_dist_mult
 			effective_pitch = _action_pitch_deg
-			effective_yaw = _yaw_deg + _action_yaw_offset
+			effective_yaw = _action_yaw_offset if _dialogue_focus else _yaw_deg + _action_yaw_offset
 		var pitch_rad: float = deg_to_rad(effective_pitch)
 		var yaw_rad: float = deg_to_rad(effective_yaw)
 		var horiz: float = cos(pitch_rad) * base_dist

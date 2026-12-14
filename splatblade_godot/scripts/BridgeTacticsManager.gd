@@ -1,6 +1,8 @@
 extends Node3D
 class_name BridgeTacticsManager
 
+const Focus := preload("res://scripts/CombatFocus.gd")
+
 const HITSTOP_SECONDS: float = 0.065
 const ULT_HITSTOP_SECONDS: float = 0.095
 const CONTACT_FRAME: int = 3
@@ -40,7 +42,8 @@ var _escape_label: Label3D
 var _guard_marker: Node3D
 var _guard_prompt: Label3D
 var _guard_cough_clock := 0.0
-var _resonance_marker: Node3D
+var _relay := preload("res://scripts/BridgeRelay.gd").new()
+var _field := preload("res://scripts/FieldHud.gd").new()
 var _story_emblems: Array[Dictionary] = []
 var _emblem_tex_cache: Dictionary = {}
 var _spark_tex: Texture2D
@@ -738,10 +741,11 @@ func _build_bridge_story_markers() -> void:
 	_guard_marker = _make_wounded_guard()
 	_guard_marker.position = Vector3(-2.1, 0.0, -1.55)
 	add_child(_guard_marker)
-	_resonance_marker = _make_resonance_marker()
-	_resonance_marker.position = Vector3(-4.0, 0.0, 0.0)
-	_resonance_marker.visible = _guard_event_done and not _resonance_event_done
-	add_child(_resonance_marker)
+	_ui_layer.add_child(_field)
+	_field.prompt.pressed.connect(_inspect_guard)
+	add_child(_relay)
+	_relay.position=Vector3(-3.84,0,-2.42)
+	_relay.build(true,GameState.flags.get("bridge_reply",""))
 
 func _make_wounded_guard() -> Node3D:
 	var root := Node3D.new()
@@ -796,74 +800,6 @@ func _make_wounded_guard() -> Node3D:
 	root.add_child(_guard_prompt)
 	return root
 
-func _make_resonance_marker() -> Node3D:
-	var root := Node3D.new()
-	var col := Color(0.56, 0.88, 1.0)
-	_add_story_stardust(root, col, 14, Vector3(0.0, 0.25, 0.0))
-
-	# Soft floor glow shimmer disc + vertical top-fading additive light beacon
-	var disc: MeshInstance3D = MeshInstance3D.new()
-	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(0.88, 0.88)
-	var dmat: StandardMaterial3D = StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.albedo_texture = _get_spark_tex()
-	dmat.albedo_color = Color(col.r, col.g, col.b, 0.16)
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pm.material = dmat
-	disc.mesh = pm
-	disc.position = Vector3(0.0, 0.03, 0.0)
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(disc)
-
-	var col_mi: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 0.16
-	cm.bottom_radius = 0.26
-	cm.height = 1.70
-	cm.radial_segments = 16
-	cm.cap_top = false
-	cm.cap_bottom = false
-	var bmat: StandardMaterial3D = StandardMaterial3D.new()
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bmat.albedo_texture = _get_beam_fade_tex()
-	bmat.albedo_color = Color(col.r, col.g, col.b, 0.18)
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	cm.material = bmat
-	col_mi.mesh = cm
-	col_mi.position = Vector3(0.0, 0.95, 0.0)
-	col_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(col_mi)
-
-	var glight: OmniLight3D = OmniLight3D.new()
-	glight.position = Vector3(0.0, 0.55, 0.0)
-	glight.light_color = col
-	glight.light_energy = 0.55
-	glight.omni_range = 2.4
-	root.add_child(glight)
-
-	# 48x48 pixel diamond emblem badge above interaction point
-	var emb: Node3D = _build_emblem_badge("side_avail", "✦", col, 36, 0.0120)
-	var emb_y := 1.42
-	emb.position = Vector3(0.0, emb_y, 0.0)
-	root.add_child(emb)
-	_story_emblems.append({"node": emb, "base_y": emb_y, "beam_mat": bmat, "col": col, "phase": randf() * 6.0})
-
-	# 弱化调试感浮字：缩小字号与不透明度，触发逻辑不变
-	var lbl: Label3D = Label3D.new()
-	lbl.text = "星灯共鸣"
-	lbl.font_size = 18
-	lbl.outline_size = 6
-	lbl.outline_modulate = Color(0.05, 0.04, 0.08, 0.85)
-	lbl.modulate = Color(col.r, col.g, col.b, 0.72)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, emb_y - 0.42, 0.0)
-	root.add_child(lbl)
-	return root
-
 func _guard_in_reach() -> bool:
 	var offset := _hero_ash.global_position - _guard_marker.global_position
 	return Vector2(offset.x, offset.z).length_squared() <= GUARD_INSPECT_RADIUS * GUARD_INSPECT_RADIUS
@@ -874,22 +810,37 @@ func _update_guard_discovery(delta: float) -> void:
 		_guard_cough_clock = 12.0
 	_guard_cough_clock -= delta
 	if _guard_in_reach():
-		if DisplayServer.is_touchscreen_available():
-			_guard_prompt.text = "查看伤兵"
-		elif not Input.get_connected_joypads().is_empty():
-			_guard_prompt.text = "Ⓐ  查看伤兵"
-		else:
-			_guard_prompt.text = "[F]  查看伤兵"
-		_guard_prompt.visible = true
+		_guard_prompt.hide()
+		_field.offer("查看  ·  石栏旁的伤兵")
 	else:
+		if _hero_ash.global_position.x < _guard_marker.position.x-.4:
+			_field.prompt.hide()
+			_guard_prompt.text="伤兵在这里"
+			_guard_prompt.show()
+			return
+		_field.prompt.hide()
 		_guard_prompt.text = "咳……"
 		_guard_prompt.visible = _guard_cough_clock > 10.5
 
 func _inspect_guard() -> void:
-	_guard_event_done = true
-	_guard_prompt.visible = false
-	await _trigger_bridge_story_beat("res://data/story/prologue_guard.json", "prologue_guard_examined")
-	_resonance_marker.visible = not _resonance_event_done
+	if _guard_event_done or _story_event_busy or not _guard_in_reach() or not _hero_ash.input_enabled or GameState.exploration_blocked(): return
+	_guard_event_done=true
+	_field.prompt.hide()
+	_guard_prompt.hide()
+	_hero_ash.face_point(_guard_marker.position)
+	_camera_rig.focus_dialogue(_guard_marker.position+Vector3(.34,.46,.2),-21.,14.,6.46,32.)
+	await _trigger_bridge_story_beat("res://data/story/prologue_guard.json","prologue_guard_examined")
+	_field.objective("半张密令","沿石栏向西，寻找渡口的铜钟和提灯。")
+
+func _choose_reply() -> void:
+	var reply := preload("res://scripts/BridgeReply.gd").new()
+	_ui_layer.add_child(reply)
+	var choice: String=await reply.selected
+	GameState.flags["bridge_reply"]=choice
+	_relay.set_reply(choice)
+	if choice=="lamp": _sfx.play_ember_pulse()
+	else: _sfx.play_rail_signal()
+	await get_tree().create_timer(.92).timeout
 
 func _trigger_bridge_story_beat(json_path: String, flag: String) -> void:
 	_story_event_busy = true
@@ -897,10 +848,15 @@ func _trigger_bridge_story_beat(json_path: String, flag: String) -> void:
 	if _story_mgr != null:
 		_story_mgr.start_story(json_path)
 		await _story_mgr.sequence_finished
+	_hero_ash.input_enabled=false
+	if flag=="prologue_resonance_seen" and not GameState.flags.has("bridge_reply"):
+		await _choose_reply()
 	GameState.flags[flag] = true
+	_camera_rig.clear_action_focus()
 	if state == BattleState.INACTIVE:
 		_hero_ash.input_enabled = true
 	_story_event_busy = false
+	GameState.auto_save("渡口回信" if flag=="prologue_resonance_seen" else "半张密令",true)
 
 func _process(delta: float) -> void:
 	_indicator_time += delta
@@ -915,6 +871,9 @@ func _process(delta: float) -> void:
 				sn.scale = Vector3.ONE * (1.0 + sin(_indicator_time * 3.2 + ph) * 0.05)
 			if bmat != null:
 				bmat.albedo_color = Color(scol.r, scol.g, scol.b, 0.28 + sin(_indicator_time * 3.0 + ph) * 0.09)
+		if GameState.exploration_blocked():
+			_field.prompt.hide()
+			return
 		if _hero_ash != null and _hero_ash.input_enabled and not _story_event_busy:
 			var hx: float = _hero_ash.global_position.x
 			if _battle_completed:
@@ -924,7 +883,9 @@ func _process(delta: float) -> void:
 				_update_guard_discovery(delta)
 			elif not _resonance_event_done and hx < -3.8:
 				_resonance_event_done = true
-				_resonance_marker.visible = false
+				_field.notice.hide()
+				_hero_ash.face_point(_relay.position)
+				_camera_rig.focus_dialogue(_relay.position+Vector3(0,.99,.29),14.,12.,6.44,34.)
 				_trigger_bridge_story_beat("res://data/story/prologue_resonance.json", "prologue_resonance_seen")
 			elif _resonance_event_done and hx < -5.8:
 				start_bridge_ambush()
@@ -964,8 +925,7 @@ func _process(delta: float) -> void:
 		_update_mouse_hover(get_viewport().get_mouse_position())
 
 func _unhandled_input(event: InputEvent) -> void:
-	var party_menu: Node = get_node_or_null("/root/PartyMenuOverlay")
-	if party_menu != null and bool(party_menu.get("_is_open")):
+	if GameState.exploration_blocked():
 		return
 	if state == BattleState.INACTIVE:
 		if not _guard_event_done and not _story_event_busy and _hero_ash != null and _hero_ash.input_enabled:
@@ -978,7 +938,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		if event is InputEventKey:
 			var ke: InputEventKey = event as InputEventKey
-			if ke.pressed and not ke.echo:
+			if OS.is_debug_build() and ke.pressed and not ke.echo:
 				if ke.physical_keycode == KEY_F2:
 					_request_scene_change("res://scenes/world/act1_red_iron_town.tscn", "前往红铁镇")
 					return
@@ -1088,8 +1048,8 @@ func start_bridge_ambush() -> void:
 	_kain_forced_ult_done = false
 	if _guard_marker != null:
 		_guard_marker.visible = false
-	if _resonance_marker != null:
-		_resonance_marker.visible = false
+	_field.hide()
+	_relay.hide()
 	if _hero_ash != null:
 		_hero_ash.input_enabled = false
 		_hero_ash.in_tactics = true
@@ -1136,6 +1096,9 @@ func _deploy_bridge_units() -> void:
 	_spawn_enemy("xbow_2", "星枢弩手·南", "星枢弩手", Vector2i(1, 3), 58, 15, 3, 3, "enemy_astral_crossbow", "星枢贯射", 3, 19)
 	_spawn_enemy("kain", "猎星队长 凯恩", "王庭猎星队长", Vector2i(0, 1), 420, 28, 4, 2, "boss_kain", "星蚀断刺", 2, 34, "★ 猎星断罪斩", "星钥不属于叛徒——在这道绯红余烬下跪伏吧！")
 
+	for ally in _units:
+		if ally.id=="mia" and GameState.flags.get("bridge_reply","")=="lamp": ally.move+=1
+		if ally.id=="lyra" and GameState.flags.get("bridge_reply","")=="bell": ally.skill_range+=1
 	_grid_root.visible = true
 	_round_num = 1
 	_tutorial_step = 1
@@ -1184,6 +1147,7 @@ func _add_unit(id: String, uname: String, role: String, team: String, node: Node
 		"ult_quote": ult_quote,
 		"alive": true,
 	})
+	Focus.prepare(_units.back())
 
 func _spawn_enemy(id: String, uname: String, role_name: String, cell: Vector2i, hp: int, dmg: int, move_r: int = 3, atk_r: int = 1, sprite_stem: String = "enemy_raider", sk_name: String = "暗矛突刺", sk_r: int = 1, sk_pow: int = 18, ult_name: String = "", ult_quote: String = "") -> void:
 	var root: Node3D = Node3D.new()
@@ -1355,7 +1319,12 @@ func _begin_player_phase() -> void:
 	for unit: Dictionary in _units:
 		if str(unit["team"]) == "player" and bool(unit["alive"]):
 			_set_unit_spent(unit, false)
-	_show_banner("我  方  阶  段", 0.85)
+	var heading := "我  方  阶  段"
+	if _round_num==1:
+		match GameState.flags.get("bridge_reply",""):
+			"lamp": heading="渡口亮灯    ·    米娅移动 +1"
+			"bell": heading="河谷鸣钟    ·    苍雷术射程 +1"
+	_show_banner(heading,1.26 if _round_num==1 else .85)
 	_select_next_ready_hero()
 
 func _select_next_ready_hero() -> void:
@@ -1532,11 +1501,11 @@ func _update_cmd_highlight(active_mode: String) -> void:
 func _sync_dock_mode() -> void:
 	if _dock == null:
 		return
-	_dock.show_mode(not _ash_result_active, _ash_result_active)
+	_dock.show_mode(_player_phase and not _ash_result_active, _ash_result_active)
 
 func _set_ash_result_hud(active: bool) -> void:
 	_ash_result_active = active
-	_turn_header.visible = not active
+	_turn_header.visible = not active and state!=BattleState.ANIMATING
 	if active:
 		_tutorial_panel.hide()
 		_banner_panel.hide()
@@ -1546,6 +1515,9 @@ func _set_ash_result_hud(active: bool) -> void:
 	_sync_dock_mode()
 
 func _set_commands_enabled(enabled: bool) -> void:
+	var cinematic := state in [BattleState.ANIMATING,BattleState.VICTORY]
+	_turn_header.fold(cinematic)
+	_dock.fold(cinematic)
 	var sp_val: int = int(_active_unit.get("sp", 0))
 	var is_hero: bool = (str(_active_unit.get("team", "")) == "player")
 	_btn_skill.disabled = (not enabled) or sp_val < 2
@@ -1555,7 +1527,7 @@ func _set_commands_enabled(enabled: bool) -> void:
 	if state != BattleState.PLAYER_TARGET:
 		_update_cmd_highlight("")
 	for b: Button in [_btn_skill, _btn_ult, _btn_wait, _btn_undo]:
-		b.modulate = Color(0.56, 0.56, 0.60, 0.68) if b.disabled else Color.WHITE
+		b.modulate = Color("a3aec4ec") if b.disabled else Color.WHITE
 	_sync_dock_mode()
 
 func _on_cmd_skill() -> void:
@@ -1621,8 +1593,12 @@ func _on_cmd_fast() -> void:
 	_show_banner("敌方行动加速 · 开" if _fast_forward else "敌方行动加速 · 关", 0.7, true)
 
 func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
+	if state==BattleState.PLAYER_TARGET and _active_skill_mode==mode_name:
+		_cancel_grid_selection()
+		return
 	state = BattleState.PLAYER_TARGET
 	_turn_header.dismiss_announcement()
+	_turn_header.intel.close()
 	_active_skill_mode = mode_name
 	_update_cmd_highlight(mode_name)
 	_targetable_cells.clear()
@@ -1877,12 +1853,12 @@ func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 		_forecast_sub_lbl.text = str(target["role"])
 		return
 	if mode == "ultimate" and is_enemy:
-		var remain_u: int = maxi(0, cur_hp - 42)
+		var remain_u: int = maxi(target.get("locked_min_hp", 0), cur_hp - 42)
 		var thb_u: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
 		if thb_u != null:
 			thb_u.set_preview_hp(remain_u, max_hp)
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain_u)
-		_forecast_dmg_lbl.text = "奥义伤害 42"
+		_forecast_dmg_lbl.text = "奥义伤害 %d" % (cur_hp - remain_u)
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.40, 1.0))
 		_forecast_sub_lbl.text = "命中 100%"
 		_forecast_badge_lbl.text = "★ 必杀!" if remain_u == 0 else "周围溅射 28"
@@ -1898,12 +1874,13 @@ func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
 		_forecast_sub_lbl.text = "命中 100%"
 	elif not is_heal and is_enemy:
-		var remain: int = maxi(0, cur_hp - pow_val)
+		pow_val = Focus.direct(_active_unit, target, pow_val)
+		var remain: int = maxi(target.get("locked_min_hp", 0), cur_hp - pow_val)
 		var thb: Hd2dOverheadHpBar = target.get("hp_bar", null) as Hd2dOverheadHpBar
 		if thb != null:
 			thb.set_preview_hp(remain, max_hp)
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain)
-		_forecast_dmg_lbl.text = "预计伤害 " + str(pow_val)
+		_forecast_dmg_lbl.text = ("暴击伤害 " if Focus.ready(_active_unit) else "预计伤害 ") + str(cur_hp - remain)
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38, 1.0))
 		_forecast_sub_lbl.text = "命中 100%"
 		if remain == 0:
@@ -2395,6 +2372,14 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 	var uid: String = str(target["id"])
 	var min_hp: int = int(target.get("locked_min_hp", 0))
 	var old_hp: int = int(target["hp"])
+	var critical := false
+	var blocked := 0
+	if not from_ultimate:
+		var amount := Focus.direct(attacker, target, power)
+		blocked = maxi(0, power - amount)
+		power = amount
+		critical = Focus.connect_hit(attacker)
+		if critical: _sfx.play_crystal_crack()
 	var next_hp: int = maxi(min_hp, old_hp - power)
 	var actual_dmg: int = maxi(0, old_hp - next_hp)
 	target["hp"] = next_hp
@@ -2403,6 +2388,12 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 	var float_col: Color = Color(1.0, 0.90, 0.34) if from_ultimate else (Color(1.0, 0.86, 0.36) if use_skill else Color(1.0, 0.42, 0.34))
 	var prefix_txt: String = "★ -" if from_ultimate else "-"
 	var suffix_txt: String = "!" if (from_ultimate or use_skill) else ""
+	if critical:
+		prefix_txt = "暴击 −"
+		float_col = Color("fff092")
+	elif blocked > 0:
+		suffix_txt = "  格挡 %d" % blocked
+		float_col = Color("90dcff")
 	if from_ultimate and attacker["id"] == "ash":
 		_ash_ultimate.show_damage(self, hit_pos, actual_dmg, knockback)
 	else:
@@ -2951,6 +2942,7 @@ func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 		_story_mgr.start_story("res://data/story/prologue_aftermath.json")
 		await _story_mgr.sequence_finished
 		GameState.flags["prologue_won"] = true
+		GameState.current_scene="res://scenes/world/act1_red_iron_town.tscn"
 		GameState.restore_full_party_status("逃离石桥·重整")
 		GameState.save_game()
 		_transition_to_red_iron_town()

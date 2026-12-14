@@ -50,7 +50,10 @@ void fragment() {
 	vec3 base_stone = mix(cool_stone_a, cool_stone_b, dust) * soft_lum;
 	base_stone *= mix(0.90, 1.07, grime) * mix(0.95, 1.05, stone_grain);
 
-	ALBEDO = base_stone;
+	// Soot collects around the hearth and along the ore tramway.
+	float yard = 1.0 - smoothstep(6.0, 12.0, length(wp * vec2(0.8, 1.0)));
+	float soot = (1.0 - smoothstep(0.32, 1.35, abs(wp.y + 1.36))) * yard;
+	ALBEDO = base_stone * mix(vec3(0.70), vec3(0.35, 0.44, 0.52), yard) * (1.0 - 0.40 * soot);
 	NORMAL_MAP = tex_nrm;
 	NORMAL_MAP_DEPTH = 0.52;
 	ROUGHNESS = clamp(0.85 + grime * 0.06, 0.82, 0.92);

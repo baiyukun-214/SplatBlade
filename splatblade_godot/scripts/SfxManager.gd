@@ -327,6 +327,111 @@ func play_menu_open() -> void:
 		return _build_wav_44k(pcm)
 	, _ui_bus_name(), 0.03, -4.5)
 
+## Three pulses resonate below the same fifth as the mine's answering bell.
+func play_dragon_call() -> void:
+	_play_cached_hd("dragon_call", func() -> AudioStreamWAV:
+		var pcm := PackedByteArray()
+		var length := int(HD_RATE * 1.65)
+		pcm.resize(length * 2)
+		var phase := 0.
+		var wind := 0.
+		var noise := RandomNumberGenerator.new()
+		noise.seed = 7793
+		for i in length:
+			var t := float(i) / HD_RATE
+			phase += TAU * (53. + 38.*exp(-t*2.8) + 4.*sin(t*28.)) / HD_RATE
+			var tone := sin(phase) + .53*sin(phase*2.03) + .32*sin(phase*4.93+sin(t*33.))
+			wind = lerpf(wind, noise.randf_range(-1.,1.), .072)
+			var swell := smoothstep(0.,.16,t)*(1.-smoothstep(.38,1.65,t))
+			var bell := sin(TAU*262.5*t)*(.45+.55*cos(TAU*2.5*(t-.15)))
+			var sample := ((tone+wind*1.85)*.76 + bell*.26)*swell
+			pcm.encode_s16(i*2,int(clampf(sample,-2.,2.)*14000.))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), .018, -3.)
+
+func play_lake_note(index:int) -> void:
+	var pitch:float=[293.66,440.,587.33][index]
+	_play_cached_hd("lake_%d"%index,func() -> AudioStreamWAV:
+		var pcm:=PackedByteArray()
+		pcm.resize(int(HD_RATE*1.08)*2)
+		for i in int(HD_RATE*1.08):
+			var t:=i/HD_RATE
+			var wave:=t*pitch*TAU
+			var tone:float=sin(wave)*.52+sin(wave*2.017)*.19+sin(wave*4.62)*.09*exp(-6.*t)
+			tone+=sin(wave*.5)*.13*exp(-3.*t)
+			pcm.encode_s16(i*2,int(30000.*tone*minf(t*800.,1.)*exp(-5.4*t)))
+		return _build_wav_44k(pcm)
+	,_sfx_bus_name(),0.,-4.)
+
+# Same pitches as the frozen lake, with a low hum and inharmonic bronze overtones.
+func play_sanctuary_bell(index:int) -> void:
+	var pitch:float=[146.83,220.,293.66][index]
+	_play_cached_hd("sanctuary_%d"%index,func() -> AudioStreamWAV:
+		var pcm:=PackedByteArray()
+		var frames:=int(HD_RATE*1.92)
+		pcm.resize(frames*2)
+		for i in frames:
+			var t:=i/HD_RATE
+			var phase:=t*pitch*TAU
+			var body:=sin(phase)*.36+sin(phase*2.01)*.26+sin(phase*.5)*.26
+			var rim:=sin(phase*2.397)*.19+sin(phase*3.016)*.11+sin(phase*5.21)*.17
+			var wave:=body*exp(-t*2.55)+rim*exp(-t*6.)+sin(phase*7.75)*.22*exp(-t*43.)
+			var env:=minf(1.,t*710.)*(1.-smoothstep(1.64,1.92,t))
+			pcm.encode_s16(i*2,int(26000.*clampf(wave*env,-1.,1.)))
+		return _build_wav_44k(pcm)
+	,_sfx_bus_name(),0.,-3.)
+
+func play_rail_signal() -> void:
+	_play_cached_hd("rail_signal", func() -> AudioStreamWAV:
+		var pcm := PackedByteArray()
+		var frames := int(HD_RATE * 1.52)
+		pcm.resize(frames * 2)
+		for i in range(frames):
+			var t := float(i) / HD_RATE
+			var hit := minf(2.0, floorf(t / 0.40))
+			t -= hit * 0.40
+			var impact := sin(TAU * 174.0 * t) * exp(-t * 46.0)
+			var ring := sin(TAU * 525.0 * t) + 0.48 * sin(TAU * 1392.0 * t)
+			var sample := (impact + ring * 0.42 * exp(-t * 10.0)) * minf(1.0, t * 900.0)
+			pcm.encode_s16(i * 2, int(sample * (10200.0 + hit * 1500.0)))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.01, -2.0)
+
+func play_mine_release(bolt: bool, dark: bool) -> void:
+	var key := "mine_bolt" if bolt else ("mine_hex" if dark else "mine_star")
+	_play_cached_hd(key, func() -> AudioStreamWAV:
+		var pcm := PackedByteArray()
+		var frames := int(HD_RATE * 0.27)
+		pcm.resize(frames * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6741
+		var hiss := 0.0
+		var pitch := 364.0 if dark else 713.0
+		for i in frames:
+			var t := float(i) / HD_RATE
+			hiss = 0.66 * hiss + 0.34 * rng.randf_range(-1.0, 1.0)
+			var phase := TAU * pitch * (t + (2.4 if dark else -1.35) * t * t)
+			var wave := (sin(phase) + 0.3 * sin(phase * 2.01)) * exp(-t * 13.0)
+			if bolt:
+				wave = (sin(TAU * 232.0 * t) + hiss * 1.85) * exp(-t * 33.0)
+			var s := wave * 0.42 + hiss * sin(t * PI / 0.27) * 0.60
+			pcm.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 22400.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.035, -3.5)
+
+func play_mine_hit(solid: bool) -> void:
+	_play_cached_hd("mine_thud" if solid else "mine_chime", func() -> AudioStreamWAV:
+		var pcm := PackedByteArray()
+		var frames := int(HD_RATE * 0.34)
+		pcm.resize(frames * 2)
+		for i in frames:
+			var t := float(i) / HD_RATE
+			var low := sin(TAU * (103.0 * t + 3.2 * (1.0 - exp(-t * 65.0)))) * exp(-t * 23.0)
+			var high := sin(TAU * (459.0 if solid else 1210.0) * t) * exp(-t * (52.0 if solid else 16.0))
+			pcm.encode_s16(i * 2, int((low + high * 0.41) * 16800.0))
+		return _build_wav_44k(pcm)
+	, _sfx_bus_name(), 0.06, -3.0)
+
 func play_anvil_forge() -> void:
 	# Resonant blacksmith hammer-on-anvil ring + hot spark hiss
 	_play_cached_hd("anvil_forge", func() -> AudioStreamWAV:

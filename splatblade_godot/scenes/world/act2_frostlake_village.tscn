@@ -16,7 +16,7 @@ dof_blur_far_transition = 9.0
 dof_blur_near_enabled = true
 dof_blur_near_distance = 7.5
 dof_blur_near_transition = 4.0
-dof_blur_amount = 0.11
+dof_blur_amount = 0.035
 
 [sub_resource type="ShaderMaterial" id="Mat_contact_shadow"]
 render_priority = 1
@@ -28,7 +28,7 @@ size = Vector2(1.05, 0.72)
 
 [sub_resource type="ParticleProcessMaterial" id="PartMat_snow"]
 emission_shape = 3
-emission_box_extents = Vector3(24, 6.0, 12)
+emission_box_extents = Vector3(23, 3.5, 14)
 direction = Vector3(-0.25, -1.0, 0.1)
 spread = 28.0
 initial_velocity_min = 0.8
@@ -38,13 +38,14 @@ scale_min = 0.55
 scale_max = 1.25
 
 [sub_resource type="StandardMaterial3D" id="Mat_snow_quad"]
+transparency = 1
 shading_mode = 0
 albedo_color = Color(0.88, 0.96, 1.0, 0.88)
 billboard_mode = 1
 
 [sub_resource type="QuadMesh" id="Mesh_snow_quad"]
 material = SubResource("Mat_snow_quad")
-size = Vector2(0.085, 0.085)
+size = Vector2(0.035, 0.038)
 
 [sub_resource type="ParticleProcessMaterial" id="PartMat_snow_step"]
 emission_shape = 1
@@ -58,6 +59,7 @@ scale_min = 0.5
 scale_max = 1.2
 
 [sub_resource type="StandardMaterial3D" id="Mat_snow_step_quad"]
+transparency = 1
 shading_mode = 0
 albedo_color = Color(0.86, 0.94, 1.0, 0.72)
 billboard_mode = 1
@@ -74,7 +76,7 @@ environment = ExtResource("1_env")
 [node name="MoonLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
 light_color = Color(0.68, 0.88, 1.0, 1)
-light_energy = 1.85
+light_energy = 0.60
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -83,25 +85,27 @@ directional_shadow_max_distance = 72.0
 
 [node name="AuroraFillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 10, -10)
-light_color = Color(0.58, 0.46, 0.98, 1)
-light_energy = 0.78
+light_color = Color(0.40, 0.63, 0.92, 1)
+light_energy = 0.26
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_cam_script")
 target_path = NodePath("../Party/HeroAsh")
-explore_distance = 13.8
-explore_pitch_deg = 28.0
+explore_distance = 15.6
+explore_pitch_deg = 13.2
+explore_look_height = 1.94
+explore_dof_far_min = 53.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
-fov = 34.0
+fov = 37.0
 near = 0.2
 far = 180.0
 
 [node name="SnowfallParticles" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, 0)
-amount = 180
+amount = 500
 lifetime = 6.5
 process_material = SubResource("PartMat_snow")
 draw_pass_1 = SubResource("Mesh_snow_quad")

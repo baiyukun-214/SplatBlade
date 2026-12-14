@@ -137,6 +137,7 @@ func _get_game_state() -> Node:
 	return get_node_or_null("/root/GameState")
 
 func _setup_menu_rows() -> void:
+	GameState.trial_session=false
 	var gs: Node = _get_game_state()
 	_has_save = (gs != null and bool(gs.call("has_save")))
 	var save_summary: String = str(gs.call("get_latest_save_summary")) if _has_save else ""
@@ -147,8 +148,15 @@ func _setup_menu_rows() -> void:
 		{"id": "quit", "label": "退  出  游  戏", "enabled": true},
 	]
 
+	if OS.has_feature("steam_demo"):
+		defs.insert(2,{"id":"trial","label":"苍穹裂谷  ·  独立试炼","enabled":true})
+		_menu_box.offset_top=391.
+		_menu_box.offset_bottom=818.
+		_menu_box.add_theme_constant_override("separation",10)
+		_save_hint_lbl.offset_top=828.
+		_save_hint_lbl.offset_bottom=883.
 	var row_style_normal := StyleBoxFlat.new()
-	row_style_normal.bg_color = Color(0.03, 0.05, 0.12, 0.42)
+	row_style_normal.bg_color = Color(0.03, 0.05, 0.12, 0.76)
 	row_style_normal.border_color = Color(0.95, 0.79, 0.45, 0.18)
 	row_style_normal.set_border_width_all(1)
 	row_style_normal.set_corner_radius_all(10)
@@ -240,9 +248,9 @@ func _setup_menu_rows() -> void:
 		_save_hint_lbl.text = "当前存档 · " + save_summary
 		_save_hint_lbl.visible = true
 	else:
-		_save_hint_lbl.text = "未检测到旅途存档"
+		_save_hint_lbl.text = "独立试炼与主线分开保存" if OS.has_feature("steam_demo") else "未检测到旅途存档"
 		_save_hint_lbl.visible = true
-		_save_hint_lbl.modulate.a = 0.45
+		_save_hint_lbl.modulate.a = 0.95
 
 	if font_resource != null:
 		_save_hint_lbl.add_theme_font_override("font", font_resource)
@@ -475,8 +483,9 @@ func _activate_index(idx: int) -> void:
 
 	var act_id: String = str(item["id"])
 	if act_id == "quit":
-		if _sfx != null:
-			_sfx.play_ui_confirm()
+		_transitioning=true
+		BgmManager.release_audio()
+		await get_tree().create_timer(.2,true,false,true).timeout
 		get_tree().quit()
 		return
 
@@ -491,6 +500,9 @@ func _activate_index(idx: int) -> void:
 			gs.call("reset_new_game", true)
 			gs.call("mark_session_started")
 			gs.set("pending_prologue_intro", true)
+	elif act_id=="trial":
+		GameState.enter_trial_session()
+		target_scene=GameState.current_scene
 	elif act_id == "continue":
 		if gs != null and bool(gs.call("has_save")) and bool(gs.call("load_game")):
 			gs.set("pending_prologue_intro", false)

@@ -1,0 +1,28 @@
+{
+  "dialogue": [
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "西哨的火跟过来了。再点一次，王庭就知道我们在这儿。"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "text": "看礁石边那两条船。他们也在等。把绞轮转到尽头，我来举火。"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "text": "哨塔的火灭了……岸上倒是一家接一家地点起了灯。"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "有人把一枚铜标挂回了绳上。背面刻着「灰烬港，老锁匠」。正面，是我们的火。"
+    }
+  ]
+}

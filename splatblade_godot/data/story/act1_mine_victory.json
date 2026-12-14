@@ -1,22 +1,25 @@
 {
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多",
-      "portrait": "baldo",
-      "side": "left",
-      "text": "痛快！好久没这么酣畅地挥过锻造锤了！你们几个小家伙的配合，比红铁自由盟那帮老兵还利索！"
-    },
-    {
       "speaker": "莱拉",
       "portrait": "lyra",
       "side": "right",
-      "text": "艾什，快看矿门后面的碑文——那不是魔物造成的裂痕，而是某种上古纪元的‘时间锚点’残片……王庭封锁矿区，就是怕我们发现圣骸的真相！"
+      "text": "艾什，矿门后那块石碑上，有一处和烬星灯一模一样的刻痕。旁边刻着四个字……时间锚点。",
+      "emotion": "surprised"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "left",
-      "text": "先救出被困在深处的矿工，再回红铁镇找加雷斯一起破解这块石碑。走吧，巴尔多大叔，以后并肩作战了！"
+      "text": "把拓片带回镇上。巴尔多，等矿工们都安顿好，我们再坐升降机去熔炉核心找凯恩。",
+      "emotion": "determined"
+    },
+    {
+      "speaker": "巴尔多",
+      "portrait": "baldo",
+      "side": "right",
+      "text": "西炉那辆矿车还记得吧？大伙儿说，要把锁车的铜熔了，给咱们打一块归班牌。等会儿去车边看看。",
+      "sfx": "chime"
     }
   ],
   "epilogue_chronicle": [
@@ -24,5 +27,37 @@
       "chapter_tag": "第一幕 · 阶段达成",
       "text": "老铁匠巴尔多正式加入碎星旅团。\n下层矿道深处显露的旧纪元碑文，悄然揭开了艾瑟兰千年圣骸背后的第一道裂痕……"
     }
-  ]
+  ],
+  "crew_lines": {
+    "0": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "left",
+        "fx": "baldo",
+        "sfx": "rail_signal",
+        "text": "守军撤了。我亲自把两笼人拉了上来，一个都没少。他们得歇口气，炉子那边靠我们了。"
+      }
+    ],
+    "1": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "left",
+        "fx": "baldo",
+        "sfx": "rail_signal",
+        "text": "我把剩下那笼也接上来了。先上去的那队已经赶到阀房，能替咱们开一次阀。"
+      }
+    ],
+    "2": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "left",
+        "fx": "baldo",
+        "sfx": "rail_signal",
+        "text": "两笼人都上去了。刚才铁管里敲了两声，两队人都在阀房等我们。"
+      }
+    ]
+  }
 }

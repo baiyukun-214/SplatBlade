@@ -11,6 +11,7 @@ class_name RedIronTownBuilder
 #   - Sightline-clean south canal promenade & lakeside dock (tall foliage pushed strictly outside the foreground camera corridor)
 
 var _scene_cache: Dictionary = {}
+var _facade_materials := {}
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_base_energies: Array[float] = []
 var _molten_mat: StandardMaterial3D
@@ -31,6 +32,10 @@ var _roof_slate_nrm: Texture2D
 
 static var _pixel_foliage_mats: Dictionary = {}
 
+const ORE_CART := Vector3(-6.05, 0.0, -1.36)
+const LIFT_POS := Vector3(4.38, 0.0, -3.98)
+const LIFT_LANDING := LIFT_POS + Vector3(0, 0, 2.05)
+
 # Static circular obstacle exclusions (x, z, radius) inside compact walkable zones
 const STATIC_OBSTACLES: Array = [
 	# Great Forge hearth & anvil/trough apron (-6.8, -4.4)
@@ -39,7 +44,9 @@ const STATIC_OBSTACLES: Array = [
 	[-4.6, -3.5, 0.80],
 	# Central Plaza Bounty Board & barrels (6.6, -3.2)
 	[6.6, -3.2, 1.05],
-	[5.4, -3.0, 0.78],
+	[7.75, -3.0, 0.65],
+	[LIFT_POS.x, LIFT_POS.z, 1.40],
+	[ORE_CART.x, ORE_CART.z, 0.91],
 	# West Market stalls, crates & wagons
 	[-14.8, -2.5, 1.05],
 	[-21.8, -2.5, 1.05],
@@ -196,6 +203,22 @@ func _make_village_2k_mat(tex_prefix: String, tint: Color, uv_scale: Vector3, ro
 	return m
 
 func _ready() -> void:
+	# The bridge shares the base resource. Keep the valley's aerial perspective local.
+	var world := get_node_or_null("../WorldEnvironment") as WorldEnvironment
+	if world != null and world.environment != null:
+		var dusk := world.environment.duplicate() as Environment
+		dusk.fog_enabled = true
+		dusk.fog_mode = Environment.FOG_MODE_DEPTH
+		dusk.fog_depth_begin = 15.0
+		dusk.fog_depth_end = 47.0
+		dusk.fog_depth_curve = 1.25
+		dusk.fog_density = 0.62
+		dusk.fog_light_color = Color("727ba6")
+		dusk.fog_light_energy = 0.66
+		dusk.fog_sky_affect = 0.18
+		dusk.glow_intensity = 0.44
+		dusk.glow_hdr_threshold = 1.09
+		world.environment = dusk
 	_mat_window_warm = StandardMaterial3D.new()
 	_mat_window_warm.albedo_color = Color(0.95, 0.72, 0.36, 1.0)
 	_mat_window_warm.roughness = 0.72
@@ -224,7 +247,7 @@ func _ready() -> void:
 	_mat_lantern_glass.roughness = 0.35
 	_mat_lantern_glass.emission_enabled = true
 	_mat_lantern_glass.emission = Color(1.0, 0.72, 0.32, 1.0)
-	_mat_lantern_glass.emission_energy_multiplier = 1.48
+	_mat_lantern_glass.emission_energy_multiplier = 2.15
 
 	# Cool weathered slate & warm oak PBR materials (cool stone vs warm lanterns)
 	_mat_stone_wall = _make_village_2k_mat("T_RockTrim", Color(0.56, 0.58, 0.62, 1.0), Vector3(0.48, 0.48, 0.48), 0.88, true)
@@ -238,11 +261,63 @@ func _ready() -> void:
 
 	_build_compact_ground_and_curbs()
 	_build_central_great_forge()
+	_build_mine_lift()
 	_build_north_avenue_and_skyline()
 	_build_west_ore_market_quarter()
 	_build_east_tavern_and_workshop_quarter()
 	_build_south_canal_and_lakeside_park()
 	_build_street_lamps_and_distant_horizon()
+	_batch_masonry()
+	_facade_materials.clear()
+	add_child(preload("res://scripts/RedIronStreets.gd").new())
+	var hoist := preload("res://scripts/TownHoist.gd").new()
+	add_child(hoist)
+	hoist.install(ORE_CART, LIFT_POS)
+
+func _batch_masonry() -> void:
+	# Only opaque, static, leaf meshes. Bucket by district-sized cells to retain
+	# frustum culling and keep local lights near their original geometry.
+	var groups := {}
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.get_child_count() or not mi.mesh or mi.skin or mi.material_overlay:
+			continue
+		if mi.mesh.get_surface_count() != 1 or mi.transparency > 0. or mi.visibility_range_end > 0.:
+			continue
+		var m := mi.get_active_material(0) as StandardMaterial3D
+		if not m or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+			continue
+		var t := mi.global_transform
+		if t.basis.determinant() <= 0.: continue
+		var zone := Vector2i(floori(t.origin.x / 9.), floori(t.origin.z / 9.))
+		var key := [zone, mi.cast_shadow, mi.layers, m]
+		# Preserve local UV projection by grouping like-sized parts only.
+		if mi.mesh is BoxMesh:
+			key.append((mi.mesh as BoxMesh).size)
+		else:
+			key.append(mi.mesh)
+		if not groups.has(key): groups[key] = []
+		groups[key].append(mi)
+	var inv := global_transform.affine_inverse()
+	for key in groups:
+		var pieces: Array = groups[key]
+		if pieces.size() < 3: continue
+		var sample := pieces[0] as MeshInstance3D
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = sample.mesh
+		batch.instance_count = pieces.size()
+		var cluster := MultiMeshInstance3D.new()
+		cluster.multimesh = batch
+		cluster.cast_shadow = sample.cast_shadow
+		cluster.layers = sample.layers
+		cluster.material_override = sample.get_active_material(0)
+		add_child(cluster)
+		for i in pieces.size():
+			var source := pieces[i] as MeshInstance3D
+			batch.set_instance_transform(i, inv * source.global_transform)
+			source.hide()
+			source.queue_free()
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -297,6 +372,10 @@ func _apply_octopath_matte_style(node: Node, is_roof_branch: bool = false, is_sh
 			for i: int in range(scount):
 				var mat: Material = mi.get_active_material(i)
 				if mat is StandardMaterial3D:
+					var style_key := [mat, roof_flag, shutter_flag]
+					if _facade_materials.has(style_key):
+						mi.set_surface_override_material(i, _facade_materials[style_key])
+						continue
 					var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 					dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					dup.metallic = 0.0
@@ -325,6 +404,7 @@ func _apply_octopath_matte_style(node: Node, is_roof_branch: bool = false, is_sh
 					else:
 						dup.albedo_color = dup.albedo_color * Color(0.80, 0.78, 0.75, 1.0)
 						dup.roughness = maxf(dup.roughness, 0.80)
+					_facade_materials[style_key] = dup
 					mi.set_surface_override_material(i, dup)
 	for child: Node in node.get_children():
 		_apply_octopath_matte_style(child, roof_flag, shutter_flag)
@@ -430,29 +510,69 @@ func _add_recessed_window_glow(pos: Vector3, parent: Node3D, bright: bool) -> vo
 		mullion_h.position = Vector3(0.0, hy, 0.024)
 		win_root.add_child(mullion_h)
 
+# Raised smelting hall in the sightline under the guild arch. The openings,
+# sawtooth roof and iron tie rods are actual geometry at the far end of the valley.
+func _build_foundry(block: Callable, brass: Material) -> void:
+	var facade := Vector3(0, 0.85, -20.60)
+	block.call(facade + Vector3(0, 2.18, -1.9), Vector3(6.34, 4.36, 3.8), _mat_stone_wall)
+	for i in range(-2, 3):
+		var base := facade + Vector3(i * 1.21, 1.52, 0.04)
+		var peak := 1.68 + (2 - absi(i)) * 0.34
+		block.call(base + Vector3.UP * peak * 0.5, Vector3(1.04, peak, 0.12), _mat_wood_dark)
+		for j in 3:
+			var pane := base + Vector3(0.29 * (j - 1), peak * 0.5, 0.075)
+			block.call(pane, Vector3(0.235, peak - 0.19, 0.045), _mat_window_dim if (i + j) % 4 == 0 else _mat_window_warm)
+		for h in [0.34, 0.68]:
+			block.call(base + Vector3(0, peak * h, 0.12), Vector3(1.0, 0.067, 0.07), _mat_iron_dark)
+		block.call(base + Vector3(0, -0.08, 0.08), Vector3(1.17, 0.15, 0.32), _mat_stone_step)
+		block.call(base + Vector3(0, peak + 0.05, 0.07), Vector3(1.18, 0.11, 0.33), _mat_iron_dark)
+	for side: float in [-1.0, 1.0]:
+		var roof := facade + Vector3(side * 1.73, 4.72, -1.85)
+		block.call(roof, Vector3(3.76, 0.26, 4.85), _mat_iron_dark, -side * 0.35)
+		block.call(roof + Vector3(0, -0.08, 2.44), Vector3(3.75, 0.14, 0.14), brass, -side * 0.35)
+		for k in 3:
+			block.call(facade + Vector3(side * (0.60 + k * 1.21), 2.22, 0.16), Vector3(0.12, 4.48, 0.26), _mat_wood_dark)
+		var flue := facade + Vector3(side * 2.13, 0, -1.87)
+		var height := 7.0 if side < 0 else 6.1
+		block.call(flue + Vector3.UP * height * 0.5, Vector3(0.84, height, 0.84), _mat_stone_wall)
+		for h: float in [height - 1.05, height - 0.23, height]:
+			block.call(flue + Vector3.UP * h, Vector3(1.04, 0.14, 1.04), _mat_iron_dark)
+		block.call(flue + Vector3.UP * (height - 0.12), Vector3(0.96, 0.13, 0.96), _mat_window_dim)
+	block.call(facade + Vector3(0, 4.21, 0.25), Vector3(6.50, 0.17, 0.36), _mat_wood_dark)
+
+# The canopy sags between supports. Sew the scalloped valance to the same front
+# edge so that even close rail-level dialogue shots have no seams between strips.
+func _awning_mesh(width: float, stripe: Color) -> ArrayMesh:
+	var cloth := SurfaceTool.new()
+	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dye := StandardMaterial3D.new()
+	dye.vertex_color_use_as_albedo = true
+	dye.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dye.roughness = 0.96
+	cloth.set_material(dye)
+	for i in 36:
+		var cream := floori(float(i) / 6.0) % 2 == 1
+		cloth.set_color((Color("d7bc8e") if cream else stripe).srgb_to_linear())
+		for j in 5:
+			for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]:
+				var u := (i + corner.x) / 36.0
+				var v := minf(1.0, (j + corner.y) * 0.25)
+				var sag := 0.09 * sin(PI * u) + 0.018 * sin(u * TAU * 6.0)
+				var y := 0.12 - v * 0.40 - sag * v - 0.07 * sin(PI * v)
+				if j + corner.y > 4:
+					y -= 0.10 + 0.09 * absf(sin(u * PI * 6.0))
+				cloth.add_vertex(Vector3((u - 0.5) * width, y, v * 0.94 - 0.12))
+	cloth.generate_normals()
+	cloth.index()
+	return cloth.commit()
+
 func _add_shop_awning(pos: Vector3, width: float, stripe_col: Color, parent: Node3D) -> void:
 	var aw: Node3D = Node3D.new()
 	aw.position = pos
 	parent.add_child(aw)
-
-	var cream_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cream_mat.albedo_color = Color(0.84, 0.79, 0.70, 1.0)
-	cream_mat.roughness = 0.90
-	var stripe_mat: StandardMaterial3D = StandardMaterial3D.new()
-	stripe_mat.albedo_color = stripe_col
-	stripe_mat.roughness = 0.88
-
-	var count: int = 6
-	var seg_w: float = width / float(count)
-	for i: int in range(count):
-		var panel: MeshInstance3D = MeshInstance3D.new()
-		var pbm: BoxMesh = BoxMesh.new()
-		pbm.size = Vector3(seg_w * 1.02, 0.05, 0.92)
-		pbm.material = stripe_mat if i % 2 == 0 else cream_mat
-		panel.mesh = pbm
-		panel.position = Vector3(-width * 0.5 + (float(i) + 0.5) * seg_w, -0.10, 0.34)
-		panel.rotation_degrees.x = 22.0
-		aw.add_child(panel)
+	var canopy := MeshInstance3D.new()
+	canopy.mesh = _awning_mesh(width, stripe_col)
+	aw.add_child(canopy)
 
 	for sx: float in [-width * 0.45, width * 0.45]:
 		var brace: MeshInstance3D = MeshInstance3D.new()
@@ -1720,7 +1840,203 @@ func _build_central_great_forge() -> void:
 
 	# Plaza East Bounty Board & Barrels (6.6, 0.0, -3.2) mirroring the Forge on the right
 	_add_bounty_board(Vector3(6.6, 0.0, -3.2), self)
-	_spawn_model("medieval/barrels.glb", Vector3(5.4, 0.0, -3.0), 18.0, Vector3(1.18, 1.18, 1.18), self)
+	_spawn_model("medieval/barrels.glb", Vector3(7.75, 0.0, -3.0), 18.0, Vector3(1.18, 1.18, 1.18), self)
+
+# Batch the rails, lift cage and cart by material rather than creating a node per bolt.
+func _build_mine_lift() -> void:
+	var root := Node3D.new()
+	root.name = "OreLift"
+	add_child(root)
+	var parts := {}
+	var block := func(p: Vector3, size: Vector3, mat: Material, roll: float = 0.0, yaw: float = 0.0, pitch: float = 0.0) -> void:
+		if not parts.has(mat):
+			parts[mat] = []
+		var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, pitch) * Basis.from_scale(size)
+		parts[mat].append(Transform3D(basis, p))
+	var bronze := StandardMaterial3D.new()
+	bronze.albedo_color = Color("b17b49")
+	bronze.metallic = 0.48
+	bronze.roughness = 0.58
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color("8b3028")
+	red.roughness = 0.88
+
+	var p := LIFT_POS
+	block.call(p + Vector3(0, 1.34, -0.86), Vector3(2.06, 2.68, 0.18), _mat_interior_dark)
+	block.call(p + Vector3(0, 0.06, -0.18), Vector3(2.44, 0.12, 1.72), _mat_iron_dark)
+	for i in range(8):
+		block.call(p + Vector3(0, 0.13, 0.60 - i * 0.18), Vector3(1.88, 0.06, 0.168), _mat_wood_plank)
+		block.call(p + Vector3((i - 3.5) * 0.245, 1.28, -0.71), Vector3(0.05, 2.36, 0.08), _mat_iron_dark)
+	for side: float in [-1.0, 1.0]:
+		var foot := p + Vector3(side * 1.04, 0, 0.28)
+		block.call(foot + Vector3.UP * 1.49, Vector3(0.25, 2.98, 0.32), _mat_wood_plank)
+		block.call(foot + Vector3.UP * 0.25, Vector3(0.38, 0.50, 0.44), _mat_stone_wall)
+		for h: float in [0.55, 1.98, 2.55, 2.86]:
+			block.call(foot + Vector3.UP * h, Vector3(0.31, 0.12, 0.38), _mat_iron_dark)
+			block.call(foot + Vector3(0, h, 0.20), Vector3.ONE * 0.06, bronze)
+		block.call(p + Vector3(side * 0.66, 2.25, 0.29), Vector3(0.95, 0.15, 0.21), _mat_wood_dark, side * 0.78)
+		block.call(p + Vector3(side * 0.52, 3.21, 0.10), Vector3(1.54, 0.14, 0.23), _mat_wood_plank, -side * 0.76)
+		block.call(p + Vector3(side * 0.48, 1.58, -0.12), Vector3(0.05, 2.98, 0.05), bronze)
+		_build_hex_lantern_head(root, foot + Vector3(0, 1.58, 0.26), 0.98)
+	block.call(p + Vector3(0, 2.67, 0.12), Vector3(2.74, 0.25, 0.78), _mat_wood_dark)
+	block.call(p + Vector3(0, 2.69, 0.53), Vector3(2.32, 0.19, 0.05), red)
+	for h: float in [2.56, 2.82]:
+		block.call(p + Vector3(0, h, 0.56), Vector3(1.88, 0.05, 0.06), bronze)
+	# The overhead wheel is animated by TownHoist.
+	var cart := ORE_CART
+	for hub: Vector3 in [cart + Vector3(-0.45, 0.26, 0.40), cart + Vector3(0.45, 0.26, 0.40)]:
+		var radius := 0.19
+		for i in range(16):
+			var a := TAU * i / 16.0
+			block.call(hub + Vector3(cos(a), sin(a), 0) * radius, Vector3(radius * 0.18, radius * 0.42, 0.12), bronze, a)
+			if i % 4 == 0:
+				block.call(hub, Vector3(radius * 1.9, 0.06, 0.08), _mat_iron_dark, a * 0.5)
+		block.call(hub, Vector3.ONE * radius * 0.48, bronze, PI * 0.25)
+	for i in range(4):
+		block.call(cart + Vector3(0, 0.44 + i * 0.13, 0), Vector3(1.18 + 0.12 * i, 0.12, 0.78), _mat_wood_plank)
+	for side: float in [-1.0, 1.0]:
+		block.call(cart + Vector3(side * 0.50, 0.64, 0.40), Vector3(0.09, 0.58, 0.06), _mat_iron_dark, -side * 0.24)
+	if not GameState.flags.get("mine_cleared", false):
+		_load_ore_cart(root)
+	else:
+		block.call(cart+Vector3(0,.873,0), Vector3(1.456,.053,.703), _mat_wood_dark)
+		for i in 4:
+			block.call(cart+Vector3(-.566+i*.38,.915,0), Vector3(.328,.047,.635), _mat_wood_plank)
+	_build_guild_arch(root, block, bronze, red)
+	_build_foundry(block, bronze)
+
+	# Flush tramway through the plaza, curving north into the cage.
+	var path := Curve3D.new()
+	path.add_point(Vector3(-7.65, 0, cart.z))
+	path.add_point(Vector3(p.x - 1.58, 0, cart.z), Vector3.ZERO, Vector3(0.88, 0, 0))
+	path.add_point(Vector3(p.x, 0, cart.z - 1.58), Vector3(0, 0, 0.88))
+	path.add_point(p)
+	var length := path.get_baked_length()
+	var steps := ceili(length / 0.42)
+	for i in range(steps):
+		var a := path.sample_baked(length * i / steps)
+		var b := path.sample_baked(length * (i + 1) / steps)
+		var center := (a + b) * 0.5
+		var yaw := atan2(a.z - b.z, b.x - a.x)
+		block.call(center + Vector3.UP * 0.017, Vector3(0.15, 0.032, 1.07), _mat_wood_dark, 0.0, yaw)
+		for side: float in [-1.0, 1.0]:
+			var rail := center + Vector3(sin(yaw), 0, cos(yaw)) * side * 0.36
+			block.call(rail + Vector3.UP * 0.048, Vector3(0.54, 0.049, 0.064), _mat_iron_dark, 0.0, yaw)
+			block.call(rail + Vector3.UP * 0.074, Vector3(0.54, 0.008, 0.046), bronze, 0.0, yaw)
+	for mat: Material in parts:
+		var mesh := BoxMesh.new()
+		mesh.material = mat
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = mesh
+		batch.instance_count = parts[mat].size()
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(i, parts[mat][i])
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = batch
+		root.add_child(instance)
+	var light := OmniLight3D.new()
+	light.position = p + Vector3(0, 1.7, 1.0)
+	light.light_color = Color("ffaf64")
+	light.omni_range = 4.2
+	root.add_child(light)
+	_register_flicker_light(light, 1.8)
+
+# The guild's gear and red-iron diamond repeat the motifs of the lift and the smith's brooch.
+func _build_guild_arch(root: Node3D, block: Callable, brass: Material, red: Material) -> void:
+	var top := Vector3(0, 5.25, -8.04)
+	block.call(top, Vector3(6.92, 0.35, 0.52), _mat_wood_plank)
+	block.call(top + Vector3(0, -0.19, 0.17), Vector3(6.98, 0.065, 0.30), brass)
+	block.call(top + Vector3(0, 0.25, 0), Vector3(7.22, 0.17, 0.91), _mat_iron_dark)
+	for side: float in [-1.0, 1.0]:
+		var pier := Vector3(side * 2.84, 1.95, top.z)
+		block.call(pier + Vector3.UP * 0.37, Vector3(0.74, 0.78, 0.74), _mat_stone_wall)
+		block.call(pier + Vector3.UP * 1.98, Vector3(0.40, 2.76, 0.44), _mat_wood_plank)
+		for h: float in [0.14, 0.77, 0.90, 2.78, 3.05]:
+			var w := 0.82 if h < 0.8 else 0.51
+			block.call(pier + Vector3.UP * h, Vector3(w, 0.105, w), _mat_stone_step if h < 0.8 else _mat_iron_dark)
+		# Segmented oak arch with a continuous brass inner lip.
+		for i in range(10):
+			var a := (float(i) + 0.5) * PI / 20.0
+			var joint := top + Vector3(side * (1.08 + 1.62 * sin(a)), -1.62 * (1.0 - cos(a)), 0)
+			block.call(joint, Vector3(0.29, 0.26, 0.33), _mat_wood_dark, -side * a)
+			block.call(joint + Vector3(-side * sin(a) * 0.11, -cos(a) * 0.11, 0.18), Vector3(0.27, 0.044, 0.042), brass, -side * a)
+		block.call(top + Vector3(side * 1.62, 0.62, 0), Vector3(3.46, 0.17, 0.64), _mat_iron_dark, -side * 0.20)
+		block.call(top + Vector3(side * 1.62, 0.56, 0.34), Vector3(3.44, 0.042, 0.06), brass, -side * 0.20)
+		block.call(pier + Vector3(0, 2.96, 0.41), Vector3(1.04, 0.058, 0.06), brass)
+		_guild_standard(root, pier + Vector3(0, 2.93, 0.42))
+		for j in range(9):
+			var cap := Vector3(side * 2.60, (j + 0.5) * 1.95 / 9.0 + 0.48, -4.0 - (j + 0.5) * 4.6 / 9.0)
+			block.call(cap, Vector3(0.46, 0.08, 0.56), _mat_stone_step)
+			if j % 2 == 0:
+				block.call(cap + Vector3.UP * 0.21, Vector3(0.085, 0.56, 0.085), _mat_iron_dark)
+				block.call(cap + Vector3.UP * 0.34, Vector3(0.13, 0.06, 0.13), brass)
+		block.call(Vector3(side * 2.60, 1.92, -6.24), Vector3(0.13, 0.11, 5.08), _mat_wood_dark, 0.0, 0.0, atan2(1.95, 4.6))
+	var crest := top + Vector3(0, 0.07, 0.45)
+	for i in range(24):
+		var angle := TAU * i / 24.0
+		var ray := Vector3(cos(angle), sin(angle), 0)
+		block.call(crest + ray * 0.61, Vector3(0.12, 0.19, 0.16), brass, angle)
+		if i % 2 == 0:
+			block.call(crest + ray * 0.74, Vector3(0.18, 0.15, 0.14), brass, angle)
+			block.call(crest, Vector3(1.12, 0.055, 0.10), _mat_iron_dark, angle * 0.5)
+	block.call(crest, Vector3(0.62, 0.62, 0.20), brass, PI * 0.25)
+	block.call(crest + Vector3.BACK * 0.095, Vector3(0.48, 0.48, 0.052), red, PI * 0.25)
+	block.call(crest + Vector3.BACK * 0.13, Vector3(0.20, 0.20, 0.06), _mat_lantern_glass, PI * 0.25)
+
+# Pleated cloth with a continuous woven border and a lozenge in the same mesh.
+func _guild_standard(parent: Node3D, origin: Vector3) -> void:
+	var cloth := SurfaceTool.new()
+	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dye := StandardMaterial3D.new()
+	dye.vertex_color_use_as_albedo = true
+	dye.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dye.roughness = 0.94
+	cloth.set_material(dye)
+	for x in range(20):
+		for y in range(32):
+			var u := (x + 0.5) / 20.0
+			var v := (y + 0.5) / 32.0
+			var d := absf(u - 0.5) + absf(v - 0.46) * 2.7
+			var gold := x == 1 or x == 18 or y == 2 or y == 29 or (d < 0.37 and d > 0.23) or d < 0.12
+			cloth.set_color((Color("e3a14b") if gold else Color("851e20")).srgb_to_linear())
+			for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]:
+				var t := (x + corner.x) / 20.0
+				var h := (y + corner.y) / 32.0
+				var drop := h * 1.89 + h * h * 0.42 * (1.0 - absf(2.0 * t - 1.0))
+				cloth.add_vertex(Vector3((t - 0.5) * 0.89, -drop, 0.052 * sin(5.0 * PI * t + h) + h * 0.06))
+	cloth.generate_normals()
+	cloth.index()
+	var banner := MeshInstance3D.new()
+	banner.mesh = cloth.commit()
+	banner.position = origin
+	parent.add_child(banner)
+
+func _load_ore_cart(parent: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42198
+	var ore := StandardMaterial3D.new()
+	ore.vertex_color_use_as_albedo = true
+	ore.albedo_color = Color("a99895")
+	ore.metallic = 0.18
+	ore.roughness = 0.68
+	var rock := RedIronMineBuilder.shale_mesh(rng, ore)
+	var stones := MultiMesh.new()
+	stones.transform_format = MultiMesh.TRANSFORM_3D
+	stones.use_colors = true
+	stones.mesh = rock
+	stones.instance_count = 27
+	var colors := [Color("423845"), Color("653a34"), Color("9e4a32"), Color("473f46"), Color("b45f3b")]
+	for i in range(stones.instance_count):
+		var angle := float(i) * 2.40
+		var r := sqrt(float(i) / stones.instance_count)
+		var pos := Vector3(0.62 * r * cos(angle), 1.05 - 0.24 * r, 0.29 * r * sin(angle))
+		var basis := Basis.from_euler(Vector3(0.38 * sin(i * 3.45), angle, 0.47 * cos(i * 0.74))) * Basis.from_scale(Vector3(0.165, 0.24, 0.14))
+		stones.set_instance_transform(i, Transform3D(basis, ORE_CART + pos))
+		stones.set_instance_color(i, colors[i % colors.size()].srgb_to_linear())
+	var pile := MultiMeshInstance3D.new()
+	pile.multimesh = stones
+	parent.add_child(pile)
 
 func _build_north_avenue_and_skyline() -> void:
 	var root: Node3D = Node3D.new()
@@ -1891,8 +2207,8 @@ func _build_north_avenue_and_skyline() -> void:
 		["nature/PineTree_1.glb", Vector3(-10.8, 0.85, -18.2), 15.0, Vector3(1.5, 1.7, 1.5)],
 		["nature/PineTree_4.glb", Vector3(-8.0, 0.85, -15.8), 32.0, Vector3(1.25, 1.4, 1.25)],
 		["nature/PineTree_2.glb", Vector3(-4.0, 0.85, -20.8), 45.0, Vector3(1.4, 1.6, 1.4)],
-		["nature/PineTree_3.glb", Vector3(0.1, 0.85, -17.6), -18.0, Vector3(1.3, 1.45, 1.3)],
-		["nature/PineTree_1.glb", Vector3(2.2, 0.85, -21.5), -30.0, Vector3(1.4, 1.6, 1.4)],
+		["nature/PineTree_3.glb", Vector3(-3.20, 0.85, -16.8), -18.0, Vector3(1.3, 1.45, 1.3)],
+		["nature/PineTree_1.glb", Vector3(4.1, 0.85, -22.0), -30.0, Vector3(1.4, 1.6, 1.4)],
 		["nature/PineTree_4.glb", Vector3(9.4, 0.85, -18.6), 65.0, Vector3(1.5, 1.7, 1.5)],
 		["nature/PineTree_2.glb", Vector3(7.2, 0.85, -15.6), -42.0, Vector3(1.25, 1.4, 1.25)],
 		["nature/PineTree_2.glb", Vector3(-20.0, 0.85, -24.5), 10.0, Vector3(1.6, 1.8, 1.6)],

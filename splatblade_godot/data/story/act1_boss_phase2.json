@@ -4,19 +4,33 @@
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
       "side": "right",
-      "text": "唔……竟然能把我逼到这一步！你们根本不懂，一旦圣骸停止运转，千年前被冻结的末日就会倾覆整片大陆！"
+      "emotion": "angry",
+      "fx": "kain",
+      "text": "看清楚，艾什。圣骸把那一天封住了整整一千年。它一停，天就会再塌一次。"
     },
     {
       "speaker": "莱拉",
       "portrait": "lyra",
       "side": "left",
-      "text": "艾什小心！他激活了王庭禁卫的星穹剑印——魔力正在剧烈攀升，后方还有禁卫援军赶来！"
+      "emotion": "surprised",
+      "fx": "core",
+      "text": "他把虹吸管接到了剑印上！炉盖要崩了，西侧还有人上来！"
     },
     {
-      "speaker": "猎星队长 凯恩",
-      "portrait": "kain",
-      "side": "right",
-      "text": "星穹解放——接我这一剑，【星蚀十字斩】！"
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "emotion": "determined",
+      "fx": "ash",
+      "text": "看他的左脚。书院那年，我就是这么赢的。十字斩落印以后，只要逼他退一步，剑印就散了。"
+    },
+    {
+      "speaker": "老铁匠 巴尔多",
+      "portrait": "baldo",
+      "side": "left",
+      "emotion": "determined",
+      "fx": "baldo",
+      "text": "那就看他身后！没空地，咱俩的招都推不动他。来不及就先撤出红印！"
     }
   ]
 }

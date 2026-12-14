@@ -103,9 +103,9 @@ var _shake_decay := 36.0
 var _shake_rng := RandomNumberGenerator.new()
 
 # --- 2. Cinematic Letterbox + Portrait Dialogue Layer ---
-var _letterbox_top: ColorRect
-var _letterbox_bot: ColorRect
-var _dialogue_root: Control
+const Stage := preload("res://scripts/DialogueStage.gd")
+var _dialogue_root: Stage
+var _phase_fade: Tween
 var _portrait_left: TextureRect
 var _portrait_right: TextureRect
 var _speaker_label: Label
@@ -122,6 +122,10 @@ func _ready() -> void:
 	_load_portraits()
 	_build_ui()
 	_hide_all()
+	# The story owns both the advancing tap and its controls, including on touch.
+	GameState.register_exploration_modal(_dialogue_root)
+	GameState.register_exploration_modal(_chronicle_root)
+	_dialogue_root.skip.pressed.connect(_finish_all)
 
 const PORTRAIT_EMOTIONS: Array[String] = ["neutral", "smile", "surprised", "angry", "sad", "determined"]
 
@@ -468,97 +472,13 @@ func _build_ui() -> void:
 	_chronicle_root.add_child(_btn_skip)
 
 	# --- 2. Cinematic Letterbox + Portrait Dialogue Overlay ---
-	_dialogue_root = Control.new()
-	_dialogue_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dialogue_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_dialogue_root = Stage.new()
 	add_child(_dialogue_root)
-
-	_letterbox_top = ColorRect.new()
-	_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_letterbox_top.offset_bottom = 58
-	_letterbox_top.color = Color(0.02, 0.02, 0.04, 0.94)
-	_dialogue_root.add_child(_letterbox_top)
-
-	_letterbox_bot = ColorRect.new()
-	_letterbox_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_letterbox_bot.offset_top = -58
-	_letterbox_bot.color = Color(0.02, 0.02, 0.04, 0.94)
-	_dialogue_root.add_child(_letterbox_bot)
-
-	_portrait_left = TextureRect.new()
-	_portrait_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_portrait_left.offset_left = 44
-	_portrait_left.offset_right = 454
-	_portrait_left.offset_top = -640
-	_portrait_left.offset_bottom = -230
-	_portrait_left.pivot_offset = Vector2(205.0, 410.0)
-	_portrait_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_dialogue_root.add_child(_portrait_left)
-
-	_portrait_right = TextureRect.new()
-	_portrait_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_portrait_right.offset_left = -454
-	_portrait_right.offset_right = -44
-	_portrait_right.offset_top = -640
-	_portrait_right.offset_bottom = -230
-	_portrait_right.pivot_offset = Vector2(205.0, 410.0)
-	_portrait_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait_right.flip_h = true
-	_dialogue_root.add_child(_portrait_right)
-
-	var dialog_panel := PanelContainer.new()
-	dialog_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dialog_panel.offset_left = 88
-	dialog_panel.offset_right = -88
-	dialog_panel.offset_top = -304
-	dialog_panel.offset_bottom = -34
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.045, 0.085, 0.94)
-	style.border_color = Color(0.90, 0.76, 0.46, 0.86)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 40
-	style.content_margin_right = 40
-	style.content_margin_top = 22
-	style.content_margin_bottom = 20
-	style.shadow_color = Color(0, 0, 0, 0.72)
-	style.shadow_size = 18
-	dialog_panel.add_theme_stylebox_override("panel", style)
-	_dialogue_root.add_child(dialog_panel)
-
-	var dbox := VBoxContainer.new()
-	dbox.add_theme_constant_override("separation", 12)
-	dialog_panel.add_child(dbox)
-
-	_speaker_label = Label.new()
-	_speaker_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52, 1.0))
-	_speaker_label.add_theme_font_size_override("font_size", 34)
-	if font_resource != null:
-		_speaker_label.add_theme_font_override("font", font_resource)
-	dbox.add_child(_speaker_label)
-
-	_body_label = Label.new()
-	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body_label.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90, 1.0))
-	_body_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.90))
-	_body_label.add_theme_constant_override("outline_size", 2)
-	_body_label.add_theme_constant_override("line_spacing", 10)
-	_body_label.add_theme_font_size_override("font_size", 32)
-	if font_resource != null:
-		_body_label.add_theme_font_override("font", font_resource)
-	dbox.add_child(_body_label)
-
-	_next_hint = Label.new()
-	_next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_next_hint.text = "▼ 点击继续"
-	_next_hint.add_theme_color_override("font_color", Color(0.96, 0.82, 0.50, 0.92))
-	_next_hint.add_theme_font_size_override("font_size", 26)
-	if font_resource != null:
-		_next_hint.add_theme_font_override("font", font_resource)
-	dbox.add_child(_next_hint)
+	_portrait_left = _dialogue_root.left
+	_portrait_right = _dialogue_root.right
+	_speaker_label = _dialogue_root.speaker
+	_body_label = _dialogue_root.body
+	_next_hint = _dialogue_root.hint
 
 	# --- 3. Full-Screen Lightning / Starlight Flash Overlay ---
 	_flash_rect = ColorRect.new()
@@ -602,6 +522,22 @@ func start_story(json_path: String) -> void:
 	_auto_paced = bool(data.get("auto_paced", false))
 	_chronicle_lines = data.get("chronicle", [])
 	_dialogue_lines = data.get("dialogue", [])
+	# Branch text lives beside the scene it changes. Older saves keep the shared script.
+	if data.has("bridge_reply_lines"):
+		var extra: Array=data.bridge_reply_lines.get(str(GameState.flags.get("bridge_reply","")),[])
+		_dialogue_lines=extra+_dialogue_lines
+	if data.has("crew_lines"):
+		var crew_key:=str(clampi(int(GameState.flags.get("mine_early_crews",0)),0,2))
+		_dialogue_lines=data.crew_lines.get(crew_key,[])+_dialogue_lines
+	if data.has("counter_lines"):
+		var counter := str(GameState.flags.get("kain_counter",""))
+		_dialogue_lines = data.counter_lines.get(counter,[]) + _dialogue_lines
+	if data.has("lake_lines"):
+		var tone:=str(GameState.flags.get("lake_tone",""))
+		_dialogue_lines=data.lake_lines.get(tone,[])+_dialogue_lines
+	if data.has("skiff_lines"):
+		var gift:=str(GameState.flags.get("rift_skiff",""))
+		_dialogue_lines=_dialogue_lines+data.skiff_lines.get(gift,[])
 	_epilogue_lines = data.get("epilogue_chronicle", [])
 	_index = 0
 	_skip_hold_time = 0.0
@@ -722,6 +658,8 @@ func _trigger_item_fx(item: Dictionary) -> void:
 				_sfx.play_crystal_shatter()
 			"flare_launch":
 				_sfx.play_flare_launch()
+			"rail_signal":
+				_sfx.play_rail_signal()
 			"ember_pulse":
 				_sfx.play_ember_pulse()
 
@@ -955,15 +893,21 @@ func _on_chronicle_phase_complete() -> void:
 	else:
 		_finish_all()
 
+# A skip during the dissolve must cancel queued lines, camera cues and audio.
+func _new_phase_fade() -> Tween:
+	if _phase_fade != null and _phase_fade.is_valid():
+		_phase_fade.kill()
+	_phase_fade = create_tween()
+	return _phase_fade
+
 func _begin_dialogue_phase() -> void:
 	_stop_chronicle_video()
 	_phase = 2
 	_index = 0
-	_portrait_left.texture = null
-	_portrait_right.texture = null
+	_dialogue_root.reset()
 	if BgmManager != null:
 		BgmManager.duck_bgm(-3.5, 0.65)
-	var tw := create_tween()
+	var tw := _new_phase_fade()
 	if _chronicle_root.visible:
 		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.60)
 		tw.tween_callback(func(): _chronicle_root.visible = false)
@@ -979,34 +923,14 @@ func _begin_dialogue_phase() -> void:
 func _show_dialogue_line() -> void:
 	var item: Dictionary = _dialogue_lines[_index]
 	var speaker: String = str(item.get("speaker", ""))
-	_speaker_label.text = "◆ " + speaker
 	_full_text = str(item.get("text", ""))
-	_body_label.text = _full_text
-	_body_label.visible_characters = 0
 	_visible_chars = 0.0
 	_typing = true
-	_next_hint.visible = false
-
 	var pid: String = str(item.get("portrait", ""))
 	var emo: String = _infer_emotion(_full_text, str(item.get("emotion", item.get("mood", ""))))
 	var side: String = str(item.get("side", "left"))
 	var tex: Texture2D = _portraits.get(pid + "_" + emo, _portraits.get(pid, null)) as Texture2D
-	var focus_tw := create_tween().set_parallel(true)
-	if side == "left":
-		if tex != null:
-			_portrait_left.texture = tex
-		_portrait_left.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		_portrait_right.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_right.texture != null else Color(1, 1, 1, 0)
-		focus_tw.tween_property(_portrait_left, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		focus_tw.tween_property(_portrait_right, "scale", Vector2(0.96, 0.96), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	else:
-		if tex != null:
-			_portrait_right.texture = tex
-		_portrait_right.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		_portrait_left.modulate = Color(0.55, 0.55, 0.62, 0.72) if _portrait_left.texture != null else Color(1, 1, 1, 0)
-		focus_tw.tween_property(_portrait_right, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		focus_tw.tween_property(_portrait_left, "scale", Vector2(0.96, 0.96), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
+	_dialogue_root.present(speaker,_full_text,tex,side,_index+1,_dialogue_lines.size())
 	_trigger_item_fx(item)
 	var fx_id: String = str(item.get("fx", ""))
 	if fx_id != "":
@@ -1089,6 +1013,8 @@ func _process(delta: float) -> void:
 				_advance_chronicle_beat()
 				return
 
+	if _phase == 2 and _dialogue_root._history.visible:
+		return
 	# Legacy / Dialogue typewriter
 	if _typing:
 		var is_chron: bool = (_phase == 1 or _phase == 3)
@@ -1104,6 +1030,8 @@ func _process(delta: float) -> void:
 			target_lbl.visible_characters = int(_visible_chars)
 
 func _input(event: InputEvent) -> void:
+	if _phase == 2 and _dialogue_root.visible and _dialogue_root.intercept(event):
+		return
 	if _phase == 0 or _phase == 4:
 		return
 	if event.is_action_pressed("ui_cancel"):
@@ -1125,6 +1053,9 @@ func _input(event: InputEvent) -> void:
 	if not advance:
 		return
 	get_viewport().set_input_as_handled()
+
+	if (_phase == 2 and not _dialogue_root.visible) or (_phase == 3 and not _chronicle_root.visible):
+		return
 
 	# In auto-paced cinema mode, clicking gently fast-forwards to the next subtitle or beat
 	if _phase == 1 and _auto_paced:
@@ -1173,7 +1104,7 @@ func _input(event: InputEvent) -> void:
 func _begin_epilogue_chronicle() -> void:
 	_phase = 3
 	_index = 0
-	var tw := create_tween()
+	var tw := _new_phase_fade()
 	if _dialogue_root.visible:
 		tw.tween_property(_dialogue_root, "modulate:a", 0.0, 0.5)
 		tw.tween_callback(func(): _dialogue_root.visible = false)
@@ -1185,6 +1116,8 @@ func _begin_epilogue_chronicle() -> void:
 	tw.tween_property(_chronicle_root, "modulate:a", 1.0, 0.6)
 
 func _finish_all() -> void:
+	if _phase == 0:
+		return
 	_stop_chronicle_video()
 	_phase = 0
 	_shake_intensity = 0.0
@@ -1192,7 +1125,7 @@ func _finish_all() -> void:
 	_dialogue_root.position = Vector2.ZERO
 	if BgmManager != null:
 		BgmManager.duck_bgm(0.0, 0.8)
-	var tw := create_tween()
+	var tw := _new_phase_fade()
 	if _chronicle_root.visible:
 		tw.tween_property(_chronicle_root, "modulate:a", 0.0, 0.45)
 	if _dialogue_root.visible:

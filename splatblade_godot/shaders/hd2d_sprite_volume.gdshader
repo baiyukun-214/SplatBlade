@@ -7,12 +7,19 @@ uniform float current_frame = 0.0;
 uniform vec3 rim_color : source_color = vec3(1.0, 0.84, 0.56);
 uniform float rim_strength = 0.20;
 uniform float normal_bend = 0.30;
+uniform float stride_lean = 0.0;
 uniform float tilt_follow = 0.72;
 uniform float hit_flash = 0.0;
 // Tactics: the unit already acted this phase and is greyed out on the board.
 uniform float spent_dim = 0.0;
+// Opt-in presentation for the stepped mine. All other scenes use the defaults.
+uniform float mine_light = 0.0;
+uniform float ledge_clearance = 0.0;
+uniform float cinder_fade = 0.0;
 
 void vertex() {
+	// Anchor the stride at the soles before camera-facing alignment.
+	VERTEX.x += stride_lean * max(VERTEX.y + 0.70, 0.0);
 	// Route A HD-2D tilted billboard (Octopath Traveler II / Triangle Strategy style)
 	vec3 cam_right = normalize(INV_VIEW_MATRIX[0].xyz);
 	vec3 cam_up = normalize(INV_VIEW_MATRIX[1].xyz);
@@ -30,6 +37,14 @@ void vertex() {
 	modified_model_view[0] *= length(MODEL_MATRIX[0].xyz);
 	modified_model_view[1] *= length(MODEL_MATRIX[1].xyz);
 	modified_model_view[2] *= length(MODEL_MATRIX[2].xyz);
+	// Move the sprite slightly towards the eye along its own camera rays.
+	// Preserve its projected size and foot position, even while orbiting.
+	if (ledge_clearance > 0.0 && PROJECTION_MATRIX[3].w == 0.0) {
+		float k = 1.0 - ledge_clearance / max(3.0, -modified_model_view[3].z);
+		for (int i = 0; i < 4; i++) {
+			modified_model_view[i].xyz *= k;
+		}
+	}
 	MODELVIEW_MATRIX = modified_model_view;
 }
 
@@ -69,10 +84,18 @@ void fragment() {
 	vec3 rim_em = rim_color * edge_mask * top_bias * rim_strength;
 	vec3 flash_em = vec3(1.0, 0.94, 0.82) * f * clamp(flash_detail_mask, 0.0, 1.15) * 0.46;
 
+	vec3 cinders = vec3(0.0);
+	if (cinder_fade > 0.0) {
+		vec2 block = floor(vec2(local_u, local_v) * 44.0);
+		float noise = fract(sin(dot(block, vec2(17.17, 43.31))) * 2048.0);
+		float front = local_v * 0.68 + noise * 0.32 - cinder_fade;
+		if (front <= 0.0) { discard; }
+		cinders = vec3(2.2, 0.66, 0.1) * (1.0 - smoothstep(0.0, 0.085, front));
+	}
 	ALBEDO = final_albedo;
 	ROUGHNESS = 0.76;
 	SPECULAR = 0.24;
-	EMISSION = rim_em + flash_em;
+	EMISSION = rim_em + flash_em + base_col * mine_light + cinders;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

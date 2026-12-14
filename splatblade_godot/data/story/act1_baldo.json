@@ -4,31 +4,75 @@
       "speaker": "老铁匠 巴尔多",
       "portrait": "baldo",
       "side": "right",
-      "text": "哼，哪来的毛头小子，一身硝烟味还往炉子边凑？……等等，你腰上那把剑的裂纹，是边境石桥上跟暗铁卫交手崩的吧？"
+      "text": "先别说话。手贴在铁轨上，数一数。",
+      "emotion": "neutral",
+      "fx": "forge_meet"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "left",
-      "text": "好眼力，大叔。我们在石桥遇上了王庭暗铁卫的伏击，听说红铁矿区最近也出了星蚀异变。"
+      "text": "一下、两下……三下。停了一会儿，又是三下。",
+      "sfx": "rail_signal",
+      "emotion": "surprised",
+      "fx": "forge_rail"
     },
     {
       "speaker": "老铁匠 巴尔多",
       "portrait": "baldo",
       "side": "right",
-      "text": "何止是异变！三天前下层矿道突然涌出紫黑色的星蚀雾气，连矿车都被掀翻了。王都派来的禁卫二话不说就封死了矿口，连被困的矿工都不准救！"
+      "text": "敲三下，井上就该回三下。这是矿里的规矩。王庭封了井口，底下的人已经敲了整整一夜。",
+      "emotion": "determined",
+      "fx": "forge_meet"
     },
     {
       "speaker": "莱拉",
       "portrait": "lyra",
       "side": "left",
-      "text": "强行封锁矿道、截杀边境旅人……晨星王庭到底想在红铁熔炉底下掩盖什么？"
+      "text": "把钥匙给我们。你留下来回信，别让他们以为上头没人了。",
+      "emotion": "determined"
     },
     {
       "speaker": "老铁匠 巴尔多",
       "portrait": "baldo",
       "side": "right",
-      "text": "小子，看你护着小姑娘挺有骨气。把剑递过来，老夫免费给你敲直！等加雷斯那个老顽固把蒸汽破障炮修好，老夫带你们从通风井杀进下层矿道！"
+      "text": "回过了。瞧，这是我画的舆图。顺着铁轨往东走，两盏灯底下就是升降机。老夫跟你们一块儿下去。",
+      "emotion": "neutral",
+      "fx": "forge_lift"
     }
-  ]
+  ],
+  "bridge_reply_lines": {
+    "lamp": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "right",
+        "fx": "river_reply",
+        "sfx": "chime",
+        "text": "你们在桥上点的灯？我家小女儿在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。"
+      },
+      {
+        "speaker": "米娅",
+        "portrait": "mia",
+        "side": "left",
+        "text": "那是栏杆上的七颗钉子。我还怕她看不见呢。"
+      }
+    ],
+    "bell": [
+      {
+        "speaker": "老铁匠 巴尔多",
+        "portrait": "baldo",
+        "side": "right",
+        "fx": "river_reply",
+        "sfx": "rail_signal",
+        "text": "桥上的钟一响，我女儿就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。"
+      },
+      {
+        "speaker": "莱拉",
+        "portrait": "lyra",
+        "side": "left",
+        "text": "是她在桥底下敲的？中间那一声脆响，原来是船桨磕在铜管上。"
+      }
+    ]
+  }
 }

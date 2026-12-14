@@ -89,7 +89,16 @@ void fragment() {
 	float rim_blend = smoothstep(plaza_radius - 0.18, plaza_radius, dist);
 	stone_col = mix(stone_col, vec3(0.34, 0.35, 0.39), rim_blend * 0.45);
 
-	stone_col *= fine_tex * mix(0.92, 1.05, wear);
+	// The foundry seal is set into the paving, with worn brass teeth and a star inlay.
+	float phase = angle * 8.0;
+	float tooth = smoothstep(0.25, 0.40, cos(phase * 3.0));
+	float rim = 1.0 - smoothstep(0.035, 0.060, abs(dist - 3.38));
+	float teeth = tooth * (1.0 - smoothstep(0.09, 0.125, abs(dist - 3.53)));
+	float tip = pow(max(0.0, 0.5 + cos(phase) * 0.5), 5.0);
+	float star = 1.0 - smoothstep(0.02, 0.070, abs(dist - 1.14 - tip * 1.30));
+	float inlay = max(rim, max(teeth, star));
+	stone_col *= vec3(0.27, 0.34, 0.40) * fine_tex * mix(0.64, 1.10, wear);
+	stone_col = mix(stone_col, vec3(0.40, 0.22, 0.082), inlay * mix(0.42, 0.95, wear));
 
 	// Soft natural mortar joints (muted slate-charcoal, never stark black or glowing white)
 	float seam = clamp(max(ring_seam, max(radial_seam, kerb_seam)), 0.0, 1.0);
@@ -98,7 +107,7 @@ void fragment() {
 	ALBEDO = stone_col;
 	NORMAL_MAP = tex_nrm;
 	NORMAL_MAP_DEPTH = 0.44;
-	ROUGHNESS = clamp(0.84 + wear * 0.06, 0.80, 0.92);
-	METALLIC = 0.0;
+	ROUGHNESS = mix(0.76, 0.46, inlay);
+	METALLIC = 0.44 * inlay;
 	SPECULAR = 0.24;
 }

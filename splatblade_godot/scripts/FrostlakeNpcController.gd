@@ -1,10 +1,18 @@
 extends Node3D
 class_name FrostlakeNpcController
 
-# Manages Act II Chapter 2 Frostlake Ferry Village (Mobile-first clean HUD, zero overlap with MobileTouchOverlay):
-# - NPCs: Luna the Frostlake Ranger, Old Ferryman Torin, Master Smith Baldo
-# - 2 Snowbound Exploration Chests
-# - Interactive East Ferry Pier departure point -> launches Frostlake Ice-Field Battle (touch-friendly, no F6 required!)
+## Conversations, supplies and the crossing to the ice field.
+@onready var _village: FrostlakeVillageBuilder = $"../FrostlakeEnvironment"
+var _destination: Node3D
+var _marker: Node3D
+var _luna_data: Dictionary
+var _luna: Node3D
+const ListeningPost:=preload("res://scripts/IceListeningPost.gd")
+var _post:=ListeningPost.new()
+const Road := preload("res://scripts/SunkenCauseway.gd")
+var _can_light:=false
+var _can_tune:=false
+var _cooldown := 0.0
 
 @export var hero_path: NodePath
 @export var camera_rig_path: NodePath
@@ -28,11 +36,9 @@ var _talking: bool = false
 var _time: float = 0.0
 
 var _ui_layer: CanvasLayer
-var _prompt_panel: PanelContainer
-var _prompt_lbl: Label
-var _toast_panel: PanelContainer
-var _toast_lbl: Label
-var _toast_tween: Tween
+const Field := preload("res://scripts/FieldHud.gd")
+var _field := Field.new()
+var _prompt := _field.prompt
 
 func _ready() -> void:
 	_hero = get_node_or_null(hero_path) as Hd2dHeroController
@@ -52,21 +58,25 @@ func _ready() -> void:
 	GameState.current_scene = "res://scenes/world/act2_frostlake_village.tscn"
 	if GameState.quests.has("mq_frostlake") and str(GameState.quests["mq_frostlake"]["status"]) == "available":
 		GameState.quests["mq_frostlake"]["status"] = "active"
-	GameState.save_game()
+	# GameState writes the arrival checkpoint after restoring the party position.
 
+	if _story_mgr:
+		_story_mgr.dialogue_fx_requested.connect(_on_story_shot)
 	_spawn_npcs()
 	_spawn_chests()
+	add_child(_post)
+	if not GameState.flags.get("luna_met",false): _post.perch(_luna)
 	_spawn_pier_departure_marker()
 	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
-	cp.setup(_hero, "霜冻之湖·星辉石碑", Vector3(-6.2, 0.0, 1.8))
+	cp.setup(_hero, "霜冻之湖·星辉石碑", Vector3(-6.63, 0.0, 0.05))
 	add_child(cp)
 	_build_hud()
 	call_deferred("_play_arrival_if_needed")
 
 func _spawn_npcs() -> void:
 	_add_npc("luna", "苍风游侠 露娜", Vector3(4.5, 0.0, -1.8), "res://assets/sprites/hero_luna.png", Color(0.55, 0.92, 1.0), "res://data/story/act2_luna.json", true)
-	_add_npc("torin", "老渡夫 托林", Vector3(10.8, 0.0, -4.4), "res://assets/sprites/npc_gareth.png", Color(0.75, 0.85, 1.0), "res://data/story/act2_torin.json", false)
-	_add_npc("baldo_camp", "老铁匠 巴尔多", Vector3(-3.8, 0.0, 0.6), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.36), "res://data/story/act1_baldo.json", false)
+	_add_npc("torin", "老渡夫 托林", Vector3(10.14, 0.0, -3.74), "res://assets/sprites/npc_gareth.png", Color(0.75, 0.85, 1.0), "res://data/story/act2_torin.json", false)
+	_add_npc("baldo_camp", "老铁匠 巴尔多", Vector3(-4.45, 0.0, -0.24), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.36), "res://data/story/act2_baldo.json", false)
 
 func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_tint: Color, story_file: String, is_main: bool) -> void:
 	var root: Node3D = Node3D.new()
@@ -106,39 +116,22 @@ func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_
 			sp.material_override = mat
 	root.add_child(sp)
 
-	var tag: Label3D = Label3D.new()
-	tag.text = uname
-	tag.font_size = 28
-	tag.outline_size = 8
-	tag.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
-	tag.modulate = Color(0.84, 0.96, 1.0, 0.98)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0.0, 1.66, 0.0)
-	root.add_child(tag)
-
-	var badge: Label3D = Label3D.new()
-	badge.text = "！" if (is_main and not bool(GameState.flags.get("act2_frostlake_cleared", false))) else ""
-	badge.font_size = 56
-	badge.outline_size = 10
-	badge.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
-	badge.modulate = Color(0.54, 0.94, 1.0, 1.0)
-	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge.position = Vector3(0.0, 2.08, 0.0)
-	root.add_child(badge)
-
 	_npcs.append({
 		"id": id,
 		"name": uname,
 		"node": root,
 		"sprite": sp,
-		"badge": badge,
 		"story_file": story_file,
 		"phase": randf() * 6.0,
 	})
 
+	if is_main:
+		_luna = root
+		_luna_data = _npcs.back()
+
 func _spawn_chests() -> void:
-	_add_chest("chest_frost_pier", "冰湖渡口补给箱", Vector3(11.6, 0.0, -6.4), 180, 70)
-	_add_chest("chest_frost_pine", "雪松林遗迹箱", Vector3(-13.8, 0.0, 2.4), 220, 90)
+	_add_chest("chest_frost_pier", "冰湖渡口补给箱", Vector3(12.95, 0.0, -5.45), 180, 70)
+	_add_chest("chest_frost_pine", "雪松林遗迹箱", Vector3(-13.8, 0.0, 0.49), 220, 90)
 
 func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_e: int) -> void:
 	var root: Node3D = Node3D.new()
@@ -146,200 +139,150 @@ func _add_chest(cid: String, cname: String, pos: Vector3, reward_g: int, reward_
 	root.position = pos
 	add_child(root)
 
-	var box: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.76, 0.56, 0.54)
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.42, 0.72, 0.92, 1.0)
-	mat.metallic = 0.5
-	mat.roughness = 0.35
-	mat.emission_enabled = true
-	mat.emission = Color(0.45, 0.88, 1.0, 1.0)
-	mat.emission_energy_multiplier = 0.65
-	bm.material = mat
-	box.mesh = bm
-	box.position = Vector3(0.0, 0.28, 0.0)
-	root.add_child(box)
-
-	var lbl: Label3D = Label3D.new()
-	lbl.text = "★ " + cname
-	lbl.font_size = 24
-	lbl.outline_size = 8
-	lbl.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
-	lbl.modulate = Color(0.68, 0.96, 1.0, 0.95)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 1.05, 0.0)
-	root.add_child(lbl)
-
 	var opened: bool = bool(GameState.flags.get(cid, false))
-	if opened:
-		root.visible = false
-	_chests.append({"id": cid, "name": cname, "node": root, "gold": reward_g, "exp": reward_e, "opened": opened})
+	var lid := _village.make_chest(root, opened)
+	_chests.append({"id": cid, "name": cname, "node": root, "lid": lid, "gold": reward_g, "exp": reward_e, "opened": opened})
 
 func _spawn_pier_departure_marker() -> void:
-	var root: Node3D = Node3D.new()
-	root.name = "FrostlakeDepartureMarker"
-	root.position = _departure_pos
-	add_child(root)
-
-	var ring: MeshInstance3D = MeshInstance3D.new()
-	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 0.56
-	tm.outer_radius = 0.70
-	ring.mesh = tm
-	ring.scale = Vector3(1.0, 0.22, 1.0)
-	ring.position = Vector3(0.0, 0.08, 0.0)
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.48, 0.94, 1.0, 0.86)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	ring.material_override = mat
-	root.add_child(ring)
-
-	var lbl: Label3D = Label3D.new()
-	lbl.text = "⚔ 踏上冰封湖面 · 前往寒渊古塔"
-	lbl.font_size = 26
-	lbl.outline_size = 8
-	lbl.outline_modulate = Color(0.04, 0.05, 0.10, 1.0)
-	lbl.modulate = Color(0.64, 0.96, 1.0, 0.98)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 1.45, 0.0)
-	root.add_child(lbl)
+	_destination = Node3D.new()
+	_destination.name = "FrostlakeDepartureMarker"
+	_destination.position = _departure_pos
+	add_child(_destination)
+	_marker = Node3D.new()
+	_marker.name = "NorthStar"
+	add_child(_marker)
+	for i in 2:
+		var mark := MeshInstance3D.new()
+		var shape := PrismMesh.new()
+		shape.size = Vector3(.39,.28,.09) if i == 0 else Vector3(.22,.16,.1)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("182440") if i == 0 else Color("ffe59c")
+		shape.material = mat
+		mark.mesh = shape
+		mark.rotation.z = PI
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_marker.add_child(mark)
 
 func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.layer = 12
 	add_child(_ui_layer)
+	_ui_layer.add_child(_field)
+	_prompt.pressed.connect(_interact)
 
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.07, 0.13, 0.90)
-	style.border_color = Color(0.52, 0.86, 1.0, 0.88)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(18)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-
-	# Clean Mobile Bottom-Center Prompt (top corners belong exclusively to MobileTouchOverlay)
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -290
-	_prompt_panel.offset_right = 290
-	_prompt_panel.offset_top = -92
-	_prompt_panel.offset_bottom = -36
-	_prompt_panel.add_theme_stylebox_override("panel", style)
-	_prompt_panel.visible = false
-	_ui_layer.add_child(_prompt_panel)
-
-	_prompt_lbl = _make_label("", 22, Color(0.84, 0.98, 1.0, 1.0))
-	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prompt_panel.add_child(_prompt_lbl)
-
-	# Clean Mobile Top-Center Toast Banner
-	_toast_panel = PanelContainer.new()
-	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -350
-	_toast_panel.offset_right = 350
-	_toast_panel.offset_top = 24
-	_toast_panel.offset_bottom = 80
-	_toast_panel.add_theme_stylebox_override("panel", style)
-	_toast_panel.visible = false
-	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_label("", 23, Color(0.76, 0.96, 1.0, 1.0))
-	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast_panel.add_child(_toast_lbl)
-
-func _make_label(txt: String, sz: int, col: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_font_size_override("font_size", sz)
-	if font_resource != null:
-		l.add_theme_font_override("font", font_resource)
-	return l
-
-func _show_toast(txt: String) -> void:
-	if _toast_tween != null:
-		_toast_tween.kill()
-	_toast_lbl.text = txt
-	_toast_panel.visible = true
-	_toast_panel.modulate.a = 0.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.20)
-	_toast_tween.tween_interval(2.4)
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.30)
-	_toast_tween.tween_callback(_toast_panel.hide)
+func _on_story_shot(shot: String, _speaker: String) -> void:
+	if not _camera_rig: return
+	match shot:
+		"moor":
+			_camera_rig.focus_dialogue(Vector3(8.54,.11,-7.18),14.,25.,10.75,35.)
+		"road":
+			_camera_rig.focus_dialogue(Vector3(5.73,2.68,-15.2),-13.,13.5,21.9,41.)
+		"watch":
+			_camera_rig.focus_dialogue(FrostlakeVillageBuilder.TOWER+Vector3.UP*3.73,-13.,12.,23.9,36.)
+		"village":
+			_camera_rig.focus_dialogue(Vector3(.42,1.87,1.03),-7.,13.,18.1,36.)
+		"ranger":
+			_camera_rig.focus_dialogue(_luna.global_position+Vector3.UP*.79,12.,12.5,7.92,33.)
+		"post":
+			_post.fly_home()
+			_camera_rig.focus_dialogue(ListeningPost.SITE+Vector3.UP*1.87,-14.,12.,7.96,34.)
+			_post.listen()
+		"pier":
+			_camera_rig.focus_dialogue(Vector3(11.4,1.04,-4.98),-11.,17.,13.9,36.)
 
 func _play_arrival_if_needed() -> void:
-	if _hero != null:
-		_hero.input_enabled = false
-	if not bool(GameState.flags.get("luna_met", false)) and _story_mgr != null and FileAccess.file_exists("res://data/story/act2_arrival.json"):
-		_talking = true
-		_story_mgr.start_story("res://data/story/act2_arrival.json")
-		await _story_mgr.sequence_finished
-		_talking = false
-	if _hero != null:
-		_hero.input_enabled = true
-	_show_toast("❖  第二幕 · 霜冻之湖渡口（极光雪原）")
+	if not _hero: return
+	if not GameState.flags.get("luna_met",false) and not GameState.flags.get("frost_arrived",false) and _story_mgr:
+		await _play_story("res://data/story/act2_arrival.json")
+		GameState.flags["frost_arrived"] = true
+		GameState.save_game()
+	_hero.input_enabled = true
+
+func _play_story(path: String) -> void:
+	_talking = true
+	_prompt.hide()
+	_field.notice.hide()
+	_marker.hide()
+	_hero.input_enabled = false
+	_story_mgr.start_story(path)
+	await _story_mgr.sequence_finished
+	if _camera_rig: _camera_rig.clear_action_focus()
+	_hero.input_enabled = true
+	_talking = false
+	_cooldown = .24
 
 func _process(delta: float) -> void:
 	_time += delta
+	_cooldown = maxf(0,_cooldown-delta)
 	for npc: Dictionary in _npcs:
-		var sp: Sprite3D = npc["sprite"] as Sprite3D
-		if sp != null:
-			sp.position.y = 0.72 + sin(_time * 2.6 + float(npc["phase"])) * 0.018
-		var badge: Label3D = npc["badge"] as Label3D
-		if badge != null and badge.text != "":
-			badge.position.y = 2.08 + sin(_time * 4.5 + float(npc["phase"])) * 0.09
-
-	if _talking or _hero == null or not _hero.input_enabled:
-		_prompt_panel.visible = false
+		npc.sprite.position.y = 0.72 + sin(_time * 2.6 + float(npc.phase)) * 0.014
+	if _talking or not _hero or not _hero.input_enabled or GameState.exploration_blocked():
+		_prompt.hide()
+		_marker.hide()
 		return
 
+	var met := bool(GameState.flags.get("luna_met",false))
+	_marker.visible = not GameState.flags.get("act2_frostlake_cleared",false)
+	_marker.position = (_destination.position if met else _luna.position) + Vector3.UP*((1.13 if met else 1.96)+.063*sin(_time*3.4))
+	var camera := get_viewport().get_camera_3d()
+	if camera: _marker.global_basis = camera.global_basis
+	# Choose the closest available action. A chest must never take over the whole pier.
 	_nearest_chest = {}
-	for ch: Dictionary in _chests:
-		if bool(ch["opened"]):
-			continue
-		if _hero.global_position.distance_to((ch["node"] as Node3D).global_position) < 2.2:
-			_nearest_chest = ch
-			break
-	if not _nearest_chest.is_empty():
-		_nearest_npc = {}
-		_near_departure = false
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "互动开启【" + str(_nearest_chest["name"]) + "】"
-		return
-
-	_near_departure = _hero.global_position.distance_to(_departure_pos) < 2.4
-	if _near_departure:
-		_nearest_npc = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "互动出发：踏上冰封湖面迎战星蚀冰灵"
-		return
-
 	_nearest_npc = {}
-	var best_d: float = 2.6
-	for npc: Dictionary in _npcs:
-		var d: float = _hero.global_position.distance_to((npc["node"] as Node3D).global_position)
-		if d < best_d:
-			best_d = d
+	_near_departure = false
+	var best := 2.2
+	var action := ""
+	for npc in _npcs:
+		var d := _hero.global_position.distance_to(npc.node.global_position)
+		if d < best:
+			best = d
 			_nearest_npc = npc
-	if not _nearest_npc.is_empty():
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "与 " + str(_nearest_npc["name"]) + " 对话"
-	else:
-		_prompt_panel.visible = false
+			action = "交谈   ·   " + str(npc.name)
+	for ch in _chests:
+		if ch.opened: continue
+		var d := _hero.global_position.distance_to(ch.node.global_position)
+		if d < minf(best,1.8):
+			best = d
+			_nearest_npc = {}
+			_nearest_chest = ch
+			action = "开启   ·   " + str(ch.name)
+	if _hero.global_position.distance_to(_departure_pos) < minf(best,1.65):
+		_nearest_chest = {}
+		_nearest_npc = {}
+		_near_departure = true
+		action = "出发   ·   踏上冰湖" if met else "会合   ·   呼唤露娜"
+		if GameState.flags.get("act2_frostlake_cleared",false):action="再战   ·   寒渊守望者"
+	_can_tune=false
+	var post_distance:=Vector2(_hero.global_position.x-ListeningPost.SITE.x,_hero.global_position.z-ListeningPost.SITE.z).length()
+	if met and post_distance<minf(best,2.14):
+		_can_tune=true
+		_nearest_npc={}
+		_nearest_chest={}
+		action="调音   ·   听冰台"
+		if GameState.flags.has("lake_tone"):
+			action="听冰台   ·   "+("归巢" if GameState.flags.lake_tone=="harbor" else "回潮")+"   ·   改调"
+		if _awaiting_letter():action="听冰台   ·   取下白羽捎回的纸条"
+	_can_light=false
+	var d_road:=_hero.global_position.distance_to(Road.SITE)
+	if met and d_road < minf(best,1.92):
+		_can_tune=false
+		_can_light=true
+		_nearest_npc={}
+		_nearest_chest={}
+		action="沉桥引灯   ·   校准航灯" if not GameState.flags.get("causeway_lit",false) else "沉桥引灯   ·   查看航道"
+	_field.offer(action)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.exploration_blocked():
+		return
 	if _talking:
 		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
+			if not OS.is_debug_build() and ke.physical_keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7]:
+				return
 			if ke.physical_keycode == KEY_F1:
 				get_tree().change_scene_to_file("res://scenes/world/m0_border_bridge.tscn")
 				return
@@ -359,40 +302,125 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_tree().change_scene_to_file("res://scenes/world/act_wilderness_frontier.tscn")
 				return
 			if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE:
-				if not _nearest_chest.is_empty():
-					_open_chest(_nearest_chest)
-				elif _near_departure:
-					_sfx.play_ui_confirm()
-					get_tree().change_scene_to_file("res://scenes/world/act2_frostlake_battle.tscn")
-				elif not _nearest_npc.is_empty():
-					_talk_to_npc(_nearest_npc)
+				_interact()
 
-func _open_chest(ch: Dictionary) -> void:
-	ch["opened"] = true
-	(ch["node"] as Node3D).visible = false
-	GameState.flags[str(ch["id"])] = true
-	var lvs: Array[String] = GameState.grant_battle_rewards(int(ch["exp"]), int(ch["gold"]), false, false)
-	var lv_s: String = (" · 升级：" + ", ".join(lvs)) if not lvs.is_empty() else ""
-	_sfx.play_victory()
-	_show_toast("★ 开启【" + str(ch["name"]) + "】！+" + str(ch["gold"]) + " 星币 · +" + str(ch["exp"]) + " EXP" + lv_s)
+func _interact() -> void:
+	if _cooldown > 0 or _talking or not _hero.input_enabled or not _prompt.visible or GameState.exploration_blocked(): return
+	_cooldown = .27
+	_sfx.play_ui_confirm()
+	if _can_light:
+		_light_road()
+		return
+	if _can_tune:
+		_listen()
+		return
+	if not _nearest_chest.is_empty():
+		var ch := _nearest_chest
+		if ch.opened: return
+		ch.opened = true
+		GameState.flags[str(ch.id)] = true
+		var tween := create_tween()
+		tween.tween_property(ch.lid,"rotation:x",-1.96,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var levels := GameState.grant_battle_rewards(ch.exp,ch.gold)
+		_field.reward(ch.name,ch.gold,ch.exp,levels)
+		GameState.save_game()
+		return
+	if _near_departure:
+		if not GameState.flags.get("luna_met",false):
+			_talk_to_npc(_luna_data)
+		else:
+			SceneTransition.change_scene("res://scenes/world/act2_frostlake_battle.tscn","横渡霜冻之湖")
+	elif not _nearest_npc.is_empty():
+		_talk_to_npc(_nearest_npc)
 
 func _talk_to_npc(npc: Dictionary) -> void:
-	_talking = true
-	_prompt_panel.visible = false
-	_sfx.play_ui_confirm()
-	if _hero != null:
-		_hero.input_enabled = false
-
-	var sf: String = str(npc["story_file"])
-	if _story_mgr != null and sf != "" and FileAccess.file_exists(sf):
-		_story_mgr.start_story(sf)
-		await _story_mgr.sequence_finished
-
-	if str(npc["id"]) == "luna":
+	if not _story_mgr: return
+	var ranger: bool = npc.id == "luna"
+	if ranger and GameState.flags.get("luna_met",false):
+		_field.say("露娜   ·   白羽在东侧栈桥等我们。" if not GameState.flags.get("act2_frostlake_cleared",false) else "露娜   ·   听，冰底终于静下来了。")
+		return
+	_hero.face_point(npc.node.global_position)
+	if _camera_rig:
+		_camera_rig.focus_dialogue(npc.node.global_position + Vector3.UP*.87, -12., 14.5, 9.4, 33.)
+	await _play_story(npc.story_file)
+	if ranger:
+		_post.fly_home(true)
 		GameState.flags["luna_met"] = true
 		GameState.save_game()
-		_show_toast("★ 主线推进：前往东侧木栈道尽头，随露娜踏上冰封湖面！")
+		_field.objective("与露娜会合",GameState.get_active_objective())
 
-	_talking = false
-	if _hero != null:
-		_hero.input_enabled = true
+func _awaiting_letter() -> bool:
+	return GameState.flags.get("act2_frostlake_cleared",false) and not GameState.flags.get("lake_note_claimed",false)
+
+func _listen() -> void:
+	if _awaiting_letter():
+		await _play_story("res://data/story/act2_white_feather.json")
+		GameState.flags["lake_note_claimed"]=true
+		var loot:=GameState.add_materials({"dragon_scale":1,"star_iron":1})
+		GameState.auto_save("白羽捎来的纸条",true)
+		_field.objective("白羽捎来的纸条",loot)
+		return
+	_talking=true
+	_hero.input_enabled=false
+	_prompt.hide()
+	_marker.hide()
+	_field.notice.hide()
+	_camera_rig.focus_dialogue(ListeningPost.SITE+Vector3.UP*1.92,-14.,13.5,7.69,32.)
+	_post.listen()
+	var panel:=preload("res://scripts/IceTuning.gd").new()
+	_ui_layer.add_child(panel)
+	var tone:String=await panel.chosen
+	if not tone.is_empty():
+		_post.tune(tone)
+		_sfx.play_lake_note(0 if tone=="harbor" else 2)
+		GameState.flags["lake_tone"]=tone
+		GameState.auto_save("听冰台调音",true)
+		_field.objective("归巢   ·   首波护航" if tone=="harbor" else "回潮   ·   首波反击",GameState.get_active_objective())
+	_camera_rig.clear_action_focus()
+	_talking=false
+	_hero.input_enabled=true
+	_cooldown=.31
+
+func _light_road() -> void:
+	_talking=true
+	_hero.input_enabled=false
+	_prompt.hide()
+	_marker.hide()
+	_field.notice.hide()
+	var engine:=_village.causeway
+	var known:=bool(GameState.flags.get("causeway_lit",false))
+	if not known:
+		_camera_rig.focus_dialogue(Road.SITE+Vector3.UP*.81,-4.,14.,5.41,33.)
+		var party:=_hero.get_parent() as Node3D
+		var was_visible:=party.visible
+		party.hide()
+		var panel:=preload("res://scripts/CausewayPanel.gd").new()
+		_ui_layer.add_child(panel)
+		panel.rotated.connect(func(indices:Array,index:int):
+			engine.set_angles(indices,index<0)
+			if index>=0:_sfx.play_lake_note(index)
+		)
+		var success:bool=await panel.finished
+		party.visible=was_visible
+		if success:
+			GameState.flags["causeway_lit"]=true
+			GameState.auto_save("沉桥引灯",true)
+		else:
+			engine.restore()
+	if GameState.flags.get("causeway_lit",false):
+		_on_story_shot("road","")
+		_field.notice.hide()
+		_sfx.play_lake_note(0)
+		if not known:
+			engine.ignite()
+			for j in 2:
+				await get_tree().create_timer(.51).timeout
+				_sfx.play_lake_note(j+1)
+		await get_tree().create_timer(1.42).timeout
+		if not known:
+			await _play_story("res://data/story/act2_causeway.json")
+		_field.objective("沉桥引灯   ·   航道已通","冰潮金格可以避险，归巢调音仍能保护整行队友。")
+	_camera_rig.clear_action_focus()
+	_talking=false
+	_hero.input_enabled=true
+	_cooldown=.32

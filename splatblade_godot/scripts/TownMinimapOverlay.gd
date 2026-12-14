@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name TownMinimapOverlay
 
-# Route A HD-2D Cartographic Minimap + Illustrated Parchment Full Map & Key-Item Modal
+# Route A HD-2D Cartographic Minimap + Illustrated Parchment Full Map & Discovery Toast
 # Unified Obsidian-Gold JRPG UI aesthetic synced to 6-District Red Iron Town
 
 const WORLD_MIN_X: float = -30.0
@@ -19,7 +19,7 @@ const COL_GOLD_DIM: Color = Color(0.68, 0.54, 0.28, 0.90)
 const COL_IVORY: Color = Color(0.96, 0.93, 0.84, 1.0)
 const COL_SUBTEXT: Color = Color(0.78, 0.75, 0.68, 0.92)
 
-var _hero: Node3D
+var _hero: Hd2dHeroController
 var _npcs: Array[Dictionary] = []
 var _pickups: Array[Dictionary] = []
 var _chests: Array[Dictionary] = []
@@ -39,7 +39,6 @@ var _full_root: Control
 var _scroll_frame: Control
 var _full_canvas: Control
 var _map_rect: TextureRect
-var _tutorial_root: Control
 var _modal_layer: CanvasLayer
 var _scroll_tween: Tween
 
@@ -49,7 +48,7 @@ var _pulse: float = 0.0
 var _last_hero_pos: Vector3 = Vector3.ZERO
 var _hero_heading: Vector2 = Vector2(1.0, 0.0)
 
-func setup(hero: Node3D, npcs: Array[Dictionary], pickups: Array[Dictionary], chests: Array[Dictionary], doors: Array[Dictionary], font_res: Font) -> void:
+func setup(hero: Hd2dHeroController, npcs: Array[Dictionary], pickups: Array[Dictionary], chests: Array[Dictionary], doors: Array[Dictionary], font_res: Font) -> void:
 	_hero = hero
 	_npcs = npcs
 	_pickups = pickups
@@ -61,7 +60,6 @@ func setup(hero: Node3D, npcs: Array[Dictionary], pickups: Array[Dictionary], ch
 
 func _ready() -> void:
 	layer = 16
-	add_to_group("town_minimap_modal")
 	_modal_layer = CanvasLayer.new()
 	_modal_layer.layer = 32
 	add_child(_modal_layer)
@@ -72,25 +70,20 @@ func _ready() -> void:
 	_map_unlocked = bool(GameState.flags.get("red_iron_map_unlocked", false)) or bool(GameState.flags.get("baldo_met", false))
 	_build_minimap_ui()
 	_build_fullmap_ui()
-	_build_tutorial_ui()
 	_mini_root.visible = _map_unlocked
 
-func unlock_map_with_tutorial() -> void:
-	if _map_unlocked:
-		return
+func grant_map() -> void:
 	_map_unlocked = true
 	GameState.flags["red_iron_map_unlocked"] = true
 	if GameState.get_item_count("red_iron_map") <= 0:
 		GameState.set_item_count("red_iron_map", 1)
 	GameState.save_game()
 	_mini_root.visible = true
-	_tutorial_root.visible = true
-	_tutorial_root.modulate.a = 0.0
-	var tw: Tween = create_tween()
-	tw.tween_property(_tutorial_root, "modulate:a", 1.0, 0.24)
 
 func _process(delta: float) -> void:
 	_pulse += delta
+	var exploring := _hero != null and _hero.input_enabled and not GameState.exploration_blocked()
+	_mini_root.visible = _map_unlocked and exploring
 	if _hero != null:
 		var delta_pos: Vector3 = _hero.global_position - _last_hero_pos
 		if Vector2(delta_pos.x, delta_pos.z).length_squared() > 0.0004:
@@ -129,11 +122,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				toggle_full_map()
 				get_viewport().set_input_as_handled()
 
-func is_modal_open() -> bool:
-	return _is_expanded or (_full_root != null and _full_root.visible) or (_tutorial_root != null and _tutorial_root.visible)
-
 func toggle_full_map() -> void:
 	if not _map_unlocked:
+		return
+	if not _is_expanded and (GameState.exploration_blocked() or _hero == null or not _hero.input_enabled):
 		return
 	if _scroll_tween != null:
 		_scroll_tween.kill()
@@ -265,6 +257,7 @@ func _build_fullmap_ui() -> void:
 	_full_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_full_root.visible = false
 	_modal_layer.add_child(_full_root)
+	GameState.register_exploration_modal(_full_root)
 
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -310,7 +303,7 @@ func _build_fullmap_ui() -> void:
 	var title: Label = _make_lbl("✦  红铁镇手绘舆图", 28, COL_GOLD_BRIGHT)
 	title_row.add_child(title)
 
-	var sub: Label = _make_lbl("六大街区一览 · 点击下方路标快速传送", 22, COL_SUBTEXT)
+	var sub: Label = _make_lbl("矿工公会藏本  ·  巴尔多手绘", 22, COL_SUBTEXT)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(sub)
@@ -348,17 +341,18 @@ func _build_fullmap_ui() -> void:
 	_full_canvas.draw.connect(func() -> void: _draw_full_map_overlay(_full_canvas))
 	map_holder.add_child(_full_canvas)
 
-	# Bottom Fast-Travel Dock (6 crisp gilded pill buttons)
+	# Bottom Fast-Travel Dock (town landmarks)
 	var ft_row: HBoxContainer = HBoxContainer.new()
 	ft_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ft_row.add_theme_constant_override("separation", 10)
 	mv.add_child(ft_row)
 
-	var ft_lbl: Label = _make_lbl("快速传送", 22, COL_GOLD_BRIGHT)
+	var ft_lbl: Label = _make_lbl("路标", 22, COL_GOLD_BRIGHT)
 	ft_row.add_child(ft_lbl)
 
 	var landmarks: Array = [
 		["大熔炉广场", Vector3(0.0, 0.0, 2.0)],
+		["矿井升降机", RedIronTownBuilder.LIFT_LANDING],
 		["北区高台", Vector3(0.0, 1.95, -9.2)],
 		["西区集市", Vector3(-16.0, 0.0, 1.0)],
 		["东区工坊", Vector3(16.0, 0.0, 1.0)],
@@ -368,73 +362,14 @@ func _build_fullmap_ui() -> void:
 	for lm: Array in landmarks:
 		var b: Button = _make_btn(str(lm[0]), true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(126, 60)
+		b.custom_minimum_size = Vector2(110, 60)
 		var dest: Vector3 = lm[1] as Vector3
 		b.pressed.connect(func() -> void:
 			if _hero != null:
-				_hero.global_position = dest
+				_hero.travel_to_landmark(dest)
 			toggle_full_map()
 		)
 		ft_row.add_child(b)
-
-func _build_tutorial_ui() -> void:
-	_tutorial_root = Control.new()
-	_tutorial_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_tutorial_root.visible = false
-	_modal_layer.add_child(_tutorial_root)
-
-	var dim: ColorRect = ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.015, 0.02, 0.035, 0.78)
-	_tutorial_root.add_child(dim)
-
-	var card: PanelContainer = PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -360
-	card.offset_right = 360
-	card.offset_top = -195
-	card.offset_bottom = 195
-	var c_st: StyleBoxFlat = _make_style(COL_BG_DARK, COL_GOLD_BRIGHT, 2, 12)
-	c_st.content_margin_left = 34
-	c_st.content_margin_right = 34
-	c_st.content_margin_top = 26
-	c_st.content_margin_bottom = 26
-	c_st.shadow_color = Color(0.0, 0.0, 0.0, 0.70)
-	c_st.shadow_size = 20
-	card.add_theme_stylebox_override("panel", c_st)
-	_tutorial_root.add_child(card)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	card.add_child(vb)
-
-	var eyebrow: Label = _make_lbl("✦  获得关键道具  ✦", 18, COL_GOLD_DIM)
-	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(eyebrow)
-
-	var h: Label = _make_lbl("【 红铁镇手绘舆图 】", 30, COL_GOLD_BRIGHT)
-	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(h)
-
-	var divider: ColorRect = ColorRect.new()
-	divider.custom_minimum_size = Vector2(0, 2)
-	divider.color = Color(0.84, 0.68, 0.34, 0.45)
-	vb.add_child(divider)
-
-	var body: Label = _make_lbl(
-		"巴尔多将红铁镇的手绘舆图交给了你（已收入行囊）。\n\n" +
-		"右下角已解锁【罗盘小地图】，实时标注周边街区、可进入店铺与任务线索；轻触小地图即可展开完整舆图并快速传送至六大街区。",
-		21, COL_IVORY
-	)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(body)
-
-	var ok_btn: Button = _make_btn("收好舆图 · 继续探索", true)
-	ok_btn.custom_minimum_size = Vector2(280, 54)
-	ok_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ok_btn.pressed.connect(func() -> void: _tutorial_root.visible = false)
-	vb.add_child(ok_btn)
 
 func _world_to_uv(wpos: Vector3) -> Vector2:
 	var nx: float = clampf((wpos.x - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X), 0.07, 0.93)
@@ -502,17 +437,24 @@ func _draw_circular_minimap() -> void:
 	# Quest NPC markers (bold obsidian-rimmed badges)
 	for npc: Dictionary in _npcs:
 		var qid: String = str(npc.get("quest_id", ""))
-		if qid == "":
+		if qid == "" or qid == "mq_mine":
 			continue
 		var st: String = GameState.get_quest_status(qid)
 		if st == "completed":
 			continue
 		var np: Vector2 = _world_to_mini((npc["node"] as Node3D).global_position, c)
 		if np.distance_to(c) < clip_r - 5.0:
-			var col: Color = Color(1.0, 0.72, 0.18, 1.0) if qid == "mq_mine" else (Color(0.32, 0.86, 1.0, 1.0) if st == "available" else Color(1.0, 0.88, 0.30, 1.0))
+			var col := Color(0.32, 0.86, 1.0) if st == "available" else Color(1.0, 0.88, 0.30)
 			_mini_canvas.draw_circle(np, 6.2, Color(0.05, 0.06, 0.09, 0.94))
 			_mini_canvas.draw_arc(np, 6.2, 0.0, TAU, 18, col, 1.6)
 			_mini_canvas.draw_circle(np, 3.0, col)
+
+	var lift := _world_to_mini(RedIronTownBuilder.LIFT_POS, c)
+	if lift.distance_to(c) < clip_r - 9.0:
+		_mini_canvas.draw_circle(lift, 9.0, COL_BG_DARK)
+		_mini_canvas.draw_arc(lift, 8.0, 0, TAU, 16, COL_GOLD_BRIGHT, 2.0)
+		_mini_canvas.draw_line(lift + Vector2(-4, -2), lift + Vector2(0, 3), COL_IVORY, 2.0)
+		_mini_canvas.draw_line(lift + Vector2(4, -2), lift + Vector2(0, 3), COL_IVORY, 2.0)
 
 	# Player Live Position Cone + Golden Arrow (exact world-synced position)
 	var hp: Vector2 = _world_to_mini(_hero.global_position if _hero != null else Vector3.ZERO, c)
@@ -596,18 +538,26 @@ func _draw_full_map_overlay(canvas: Control) -> void:
 	# Active Quest NPCs (crisp badge icon only — zero text overlap!)
 	for npc: Dictionary in _npcs:
 		var qid: String = str(npc.get("quest_id", ""))
-		if qid == "":
+		if qid == "" or qid == "mq_mine":
 			continue
 		var st: String = GameState.get_quest_status(qid)
 		if st == "completed":
 			continue
 		var np: Vector2 = _world_to_full((npc["node"] as Node3D).global_position, sz)
-		var badge_col: Color = Color(1.0, 0.72, 0.18, 1.0) if qid == "mq_mine" else (Color(0.32, 0.84, 1.0, 1.0) if st == "available" else Color(1.0, 0.88, 0.32, 1.0))
-		var sym: String = "！" if (st == "available" or qid == "mq_mine") else "？"
+		var badge_col := Color(0.32, 0.84, 1.0) if st == "available" else Color(1.0, 0.88, 0.32)
+		var sym: String = "！" if st == "available" else "？"
 		canvas.draw_circle(np, 12.0, Color(0.05, 0.06, 0.09, 0.94))
 		canvas.draw_arc(np, 12.0, 0.0, TAU, 24, badge_col, 2.0)
 		if _font != null:
 			canvas.draw_string(_font, np + Vector2(-6.0, 6.0), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, badge_col)
+
+	var lift := _world_to_full(RedIronTownBuilder.LIFT_POS, sz)
+	var label_pos := lift + Vector2(92, -54)
+	canvas.draw_line(lift, label_pos, COL_BG_DARK, 5.0)
+	canvas.draw_line(lift, label_pos, COL_GOLD_BRIGHT, 2.0)
+	canvas.draw_circle(lift, 9.0, COL_BG_DARK)
+	canvas.draw_circle(lift, 5.0, COL_GOLD_BRIGHT)
+	_draw_pill_tag(canvas, label_pos, "矿井升降机", 19, COL_GOLD_BRIGHT, COL_GOLD_BRIGHT)
 
 	# Player Live Position Marker (pulsing gilded beacon)
 	if _hero != null:

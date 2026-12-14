@@ -5,7 +5,7 @@ class_name TownInteriorController
 # Supports 5 story-linked interiors in Red Iron Town:
 #   1. "tavern"     - 余烬灯笼旅店 (Bar counter, dining tables, 2F staircase, hearth rest/save, spy ledger)
 #   2. "smithy"     - 红铁铁匠铺 (Brick forge hearth + sparks, anvil, quench trough, weapon racks, forge menu)
-#   3. "workshop"   - 加雷斯蒸汽工坊 (Brass steam boiler & cannon prototype + steam puffs, drafting table)
+#   3. "workshop"   - 加雷斯蒸汽工坊 (Wind pipes, drafting table)
 #   4. "guild_hall" - 自由同盟议事厅 (War-table relief map, crimson banners, bookshelves, Free-Alliance intel)
 #   5. "miner_hall" - 红铁矿工公会 (Glowing star-iron ore crates, shift roster board, trapped miner lore)
 
@@ -25,8 +25,6 @@ var _labels: Array[Dictionary] = []
 var _nearest: Dictionary = {}
 var _reading: bool = false
 var _opening_chest: bool = false
-var _closing_reward_card: bool = false
-var _chest_card_can_dismiss: bool = false
 var _time: float = 0.0
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_base_energies: Array[float] = []
@@ -46,19 +44,20 @@ var _mat_ember: StandardMaterial3D
 
 # Compact Mobile-Friendly HUD & Lore Modal
 var _ui_layer: CanvasLayer
-var _prompt_panel: PanelContainer
-var _prompt_lbl: Label
-var _lore_panel: PanelContainer
+const Art := preload("res://scripts/ExpeditionArt.gd")
+var _field := preload("res://scripts/FieldHud.gd").new()
+var _lore_panel := Control.new()
+var _page := Control.new()
 var _lore_title_lbl: Label
 var _lore_body_lbl: Label
-var _toast_panel: PanelContainer
-var _toast_lbl: Label
-var _toast_tween: Tween
-var _chest_card_panel: PanelContainer
-var _chest_card_title: Label
-var _chest_card_reward: Label
-var _chest_card_lvl: Label
-var _chest_card_hint: Label
+const Lamp := preload("res://scripts/TenthLamp.gd")
+const PRINT := preload("res://assets/ui/lamplight.png")
+var _details := preload("res://scripts/RedIronRooms.gd").new()
+var _note := {}
+var _reverse := false
+var _flip: Button
+var _close: Button
+var _choices: Array[Button] = []
 
 func _ready() -> void:
 	_hero = get_node_or_null(hero_path) as Hd2dHeroController
@@ -80,7 +79,9 @@ func _ready() -> void:
 	var room_id: String = GameState.interior_id if GameState.interior_id != "" else "tavern"
 	_build_room_shell(room_id)
 	_populate_room_contents(room_id)
-	_build_hud(room_id)
+	add_child(_details)
+	_details.dress(room_id)
+	_build_hud()
 
 func _make_pbr_tex_mat(alb_path: String, nrm_path: String, tint: Color, uv_scale: Vector3, rough_val: float, metallic_val: float = 0.0) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
@@ -153,11 +154,16 @@ func _process(delta: float) -> void:
 				lbl.visible = false
 				continue
 			var dist: float = _hero.global_position.distance_to(pos)
-			if dist > 7.2:
+			# Only name objects within reach. Distant floating text can cross a
+			# character's face or run out of frame at the edge of the cutaway.
+			var cam := get_viewport().get_camera_3d()
+			var margin := 24.+float(lbl.text.length())*15.
+			var view := get_viewport().get_visible_rect().grow_individual(-margin,-168.,-margin,-72.)
+			if dist > 3.7 or not cam or not view.has_point(cam.unproject_position(lbl.global_position)):
 				lbl.visible = false
 			else:
 				lbl.visible = true
-				var alpha: float = clampf((7.2 - dist) / 2.2, 0.0, 1.0) * 0.94
+				var alpha: float = clampf((3.7 - dist) / 1.02, 0.0, 1.0) * 0.94
 				lbl.modulate = Color(col.r, col.g, col.b, alpha)
 				lbl.outline_modulate = Color(0.05, 0.04, 0.08, alpha)
 
@@ -176,8 +182,8 @@ func _process(delta: float) -> void:
 				st_lbl.position.y = 0.74 + sin(_time * 4.0 + cph) * 0.05
 				st_lbl.modulate.a = 0.76 + sin(_time * 5.2 + cph) * 0.22
 
-	if _reading or _opening_chest or _hero == null or not _hero.input_enabled:
-		_prompt_panel.visible = false
+	if _reading or _opening_chest or GameState.exploration_blocked() or _hero == null or not _hero.input_enabled:
+		_field.prompt.hide()
 		return
 
 	# Auto-exit if player walks straight out the south doorway threshold
@@ -192,59 +198,45 @@ func _process(delta: float) -> void:
 			continue
 		var p: Vector3 = item["pos"] as Vector3
 		var d: float = _hero.global_position.distance_to(p)
+		if item.kind=="exit" and d>0.74: continue
 		if d < best_d:
 			best_d = d
 			_nearest = item
 
-	if not _nearest.is_empty():
-		_prompt_panel.visible = true
-		var nkind: String = str(_nearest["kind"])
-		var ptext: String = str(_nearest["prompt"])
-		match nkind:
-			"chest":
-				_prompt_lbl.text = "★ " + ptext
-			"forge":
-				_prompt_lbl.text = "⚔ " + ptext
-			"lore":
-				_prompt_lbl.text = "◈ " + ptext
-			"exit":
-				_prompt_lbl.text = "▲ " + ptext
-			_:
-				_prompt_lbl.text = "✦ " + ptext
+	if _nearest.is_empty():
+		_field.prompt.hide()
 	else:
-		_prompt_panel.visible = false
+		var text := str(_nearest.prompt).replace("【","").replace("】","")
+		_field.offer(text)
+
+func _interact() -> void:
+	if _field.prompt.visible and not GameState.exploration_blocked() and not _nearest.is_empty() and not _reading and not _opening_chest:
+		_activate_interactable(_nearest)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _opening_chest:
-		if _chest_card_panel.visible and _chest_card_can_dismiss:
-			if event is InputEventKey:
-				var kc: InputEventKey = event as InputEventKey
-				if kc.pressed and not kc.echo:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
-			elif event is InputEventMouseButton:
-				var mc: InputEventMouseButton = event as InputEventMouseButton
-				if mc.pressed:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
-			elif event is InputEventScreenTouch:
-				var tc: InputEventScreenTouch = event as InputEventScreenTouch
-				if tc.pressed:
-					_closing_reward_card = true
-					get_viewport().set_input_as_handled()
+	if GameState.exploration_blocked() and not _reading:
+		return
+	if _opening_chest: return
+	if _reading and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+		_close_lore_modal()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
 			if _reading:
-				if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE or ke.physical_keycode == KEY_ESCAPE:
-					_close_lore_modal()
-					get_viewport().set_input_as_handled()
+				match ke.physical_keycode:
+					KEY_F, KEY_SPACE, KEY_ESCAPE: _close_lore_modal()
+					KEY_LEFT, KEY_RIGHT, KEY_ENTER: _turn_page()
+					KEY_1: _place_light("lift")
+					KEY_2: _place_light("hall")
+				get_viewport().set_input_as_handled()
 				return
 			if ke.physical_keycode == KEY_ESCAPE or ke.physical_keycode == KEY_F2:
 				_exit_to_town()
 				return
 			if not _nearest.is_empty() and (ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE):
+				get_viewport().set_input_as_handled()
 				_activate_interactable(_nearest)
 
 func _close_lore_modal() -> void:
@@ -259,24 +251,22 @@ func _activate_interactable(item: Dictionary) -> void:
 	if kind == "exit":
 		_exit_to_town()
 	elif kind == "forge":
-		PartyMenuOverlay.toggle_menu()
+		PartyMenuOverlay.open_tab("equip")
 	elif kind == "rest":
-		for hero_d: Dictionary in GameState.party:
-			hero_d["hp"] = int(hero_d.get("max_hp", 100))
-			hero_d["sp"] = int(hero_d.get("max_sp", 30))
-		GameState.save_game()
+		GameState.restore_full_party_status("旅店壁炉")
 		_sfx.play_heal()
-		_show_toast("★ 在温暖的壁炉旁小憩片刻，全队 HP/SP 已回满并自动存档！")
 	elif kind == "chest":
 		_open_indoor_chest(item)
 	elif kind == "lore":
 		_reading = true
-		_prompt_panel.visible = false
+		_field.prompt.hide()
 		if _hero != null:
 			_hero.input_enabled = false
-		_lore_title_lbl.text = "◆  " + str(item["title"])
-		_lore_body_lbl.text = str(item["body"])
-		_lore_panel.visible = true
+		_field.notice.hide()
+		_note = item
+		_show_note(item.has("clue"))
+		_lore_panel.show()
+		create_tween().tween_property(_lore_panel,"modulate:a",1.,.18).from(.15)
 
 func _exit_to_town() -> void:
 	get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_town.tscn")
@@ -350,20 +340,10 @@ func _build_room_shell(room_id: String) -> void:
 		root.add_child(fl_light)
 
 	# Proper 3D Stone Hearth / Fireplace with iron grate & flickering embers (North Center)
-	if room_id != "workshop":
+	if room_id in ["tavern","smithy"]:
 		_build_stone_hearth(Vector3(0.0, 0.0, -3.75), root)
 
-	# South Exit Woven Pixel Rug with Gold Trim & Fringe + Soft Pixel Threshold Glow
-	var rug: MeshInstance3D = MeshInstance3D.new()
-	var rm: PlaneMesh = PlaneMesh.new()
-	rm.size = Vector2(2.75, 1.42)
-	rm.material = _make_woven_rug_mat()
-	rug.mesh = rm
-	rug.position = Vector3(0.0, 0.025, 3.55)
-	rug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(rug)
-
-	_add_ground_ring(Vector3(0.0, 0.0, 3.55), Color(1.0, 0.88, 0.52), root)
+	# Exit through the south end of the runner.
 	_interactables.append({"kind": "exit", "pos": Vector3(0.0, 0.0, 3.5), "prompt": "离开建筑返回红铁镇"})
 
 func _add_interior_wall_sconce(pos: Vector3, dir_in_x: float, parent: Node3D) -> void:
@@ -533,6 +513,7 @@ func _build_tavern_interior(root: Node3D) -> void:
 	# Interactables
 	_add_spot("rest", "温暖的余烬壁炉", "在壁炉旁休息回满并存档", Vector3(0.0, 0.0, -2.2), Color(1.0, 0.72, 0.34), root)
 	_add_lore_spot("旅店柜台旧账本", "查阅旅店宿客登记簿", Vector3(-4.2, 0.0, -1.3), "【余烬灯笼旅店 · 宿客登记簿】\n\n“三日前，三名身穿深蓝斗篷的王都来客包下了二楼东厢房。他们整夜未曾熄灯，次日黎明便带走了通往下层矿道通风井的旧地图……老板娘玛莎在页边批注：‘千万别让矿工们单独撞见这帮人’。”", root)
+	_interactables.back()["clue"]="tavern"
 	_add_lore_spot("微醺的老佣兵", "向老佣兵打听边境往事", Vector3(3.2, 0.0, 1.3), "【酒馆里的老佣兵】\n\n“嗝……十年前瓦格纳还是红铁矿坑里的奴工，是巴尔多用锻造锤砸断了他的铁链。如今一个想靠炉火救乡亲，一个想直接炸了晨星圣骸——唉，希望你们这群年轻人能找到第三条路吧。”", root)
 	_add_indoor_chest("chest_int_tavern", "旅店储藏箱", Vector3(5.3, 0.0, 1.8), 120, 45, root)
 
@@ -575,13 +556,14 @@ func _build_smithy_interior(root: Node3D) -> void:
 	_add_indoor_npc("锻造学徒 小锤", Vector3(2.4, 0.0, -2.0), "res://assets/sprites/npc_mechanic.png", root)
 
 	# Interactables
-	_add_spot("forge", "巴尔多的锻造铁砧", "使用铁砧强化武器", Vector3(0.0, 0.0, -1.1), Color(1.0, 0.62, 0.24), root)
+	_add_spot("forge", "巴尔多的锻造铁砧", "在铁砧旁整备队伍", Vector3(0.0, 0.0, -1.1), Color(1.0, 0.62, 0.24), root)
 	_add_lore_spot("褪色的旧矿图与徽章", "调查巴尔多的工作台", Vector3(-4.2, 0.0, -0.4), "【巴尔多的工作台手记】\n\n台面上摆着一枚沾满煤灰的学徒铁锤徽章，旁边压着一张泛黄的红铁矿层手绘图。\n背面用粗犷的字迹写着：『小托姆，上次矿难老头子没能把你拉上来……这一次，绝不会再让任何一个矿工留在底下。』", root)
+	_interactables.back()["clue"]="smithy"
 	_add_lore_spot("锻造学徒 小锤", "和锻造学徒聊聊", Vector3(2.4, 0.0, -1.2), "【锻造学徒 小锤】\n\n“巴尔多师傅的星铁淬火手艺全边境独一份！只要把收集到的星铁矿带回来，在铁砧边就能把大家的武器锻造升级！”", root)
 	_add_indoor_chest("chest_int_smithy", "铁匠铺秘藏武器箱", Vector3(5.1, 0.0, 1.6), 140, 50, root)
 
 func _build_workshop_interior(root: Node3D) -> void:
-	# Central Brass Steam Boiler & Cannon Prototype with rising steam!
+	# Central boiler for the ventilation pipes.
 	var boiler: MeshInstance3D = MeshInstance3D.new()
 	var bcm: CylinderMesh = CylinderMesh.new()
 	bcm.top_radius = 0.72
@@ -592,51 +574,7 @@ func _build_workshop_interior(root: Node3D) -> void:
 	boiler.position = Vector3(0.0, 0.98, -3.2)
 	root.add_child(boiler)
 	_add_box(Vector3(1.8, 0.24, 1.6), Vector3(0.0, 0.12, -3.2), _mat_iron, root)
-	# Cannon barrel protruding forward
-	var barrel: MeshInstance3D = MeshInstance3D.new()
-	var br_cm: CylinderMesh = CylinderMesh.new()
-	br_cm.top_radius = 0.22
-	br_cm.bottom_radius = 0.28
-	br_cm.height = 1.65
-	br_cm.material = _mat_iron
-	barrel.mesh = br_cm
-	barrel.position = Vector3(0.0, 1.05, -2.05)
-	barrel.rotation_degrees.x = 78.0
-	root.add_child(barrel)
-
-	# Glowing Steam Core Light + Rising Steam Particles
-	var wl: OmniLight3D = OmniLight3D.new()
-	wl.position = Vector3(0.0, 1.8, -1.8)
-	wl.light_color = Color(0.68, 0.90, 1.0, 1.0)
-	wl.light_energy = 3.8
-	wl.omni_range = 14.0
-	wl.shadow_enabled = true
-	root.add_child(wl)
-	_flicker_lights.append(wl)
-	_flicker_base_energies.append(3.8)
-
-	var steam: GPUParticles3D = GPUParticles3D.new()
-	steam.position = Vector3(0.0, 2.05, -3.2)
-	steam.amount = 16
-	steam.lifetime = 2.4
-	var stpm: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	stpm.direction = Vector3(0.0, 1.0, 0.0)
-	stpm.spread = 24.0
-	stpm.initial_velocity_min = 0.55
-	stpm.initial_velocity_max = 1.1
-	stpm.gravity = Vector3(0.0, 0.12, 0.0)
-	steam.process_material = stpm
-	var stq: QuadMesh = QuadMesh.new()
-	stq.size = Vector2(0.45, 0.45)
-	var stmat: StandardMaterial3D = StandardMaterial3D.new()
-	stmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	stmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	stmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	stmat.albedo_color = Color(0.88, 0.94, 1.0, 0.26)
-	stq.material = stmat
-	steam.draw_pass_1 = stq
-	root.add_child(steam)
-
+	# The copper return pipes and steam are batched by RedIronRooms.
 	# Drafting Table & Brass Conduits
 	_add_box(Vector3(2.5, 0.88, 1.05), Vector3(-4.2, 0.44, -2.0), _mat_wood_warm, root)
 	_add_box(Vector3(1.4, 0.04, 0.72), Vector3(-4.2, 0.90, -2.0), _mat_parchment, root)
@@ -649,33 +587,15 @@ func _build_workshop_interior(root: Node3D) -> void:
 	_add_indoor_npc("工坊学徒 小铁", Vector3(-3.8, 0.0, 0.4), "res://assets/sprites/npc_mechanic.png", root)
 
 	# Interactables
-	_add_lore_spot("蒸汽破障炮设计蓝图", "查看加雷斯的黄铜蓝图", Vector3(0.0, 0.0, -1.1), "【加雷斯的黄铜蓝图 · 第 17 稿】\n\n图纸左半边画着轰开封锁矿岩的便携蒸汽炮，右半边却密密麻麻画满了‘地热自动抽水机’和‘矿道新风鼓风机’。\n页脚写着：『等这场破仗打完，我要把这些炮管全熔了改成矿工的抽水机！——加雷斯』", root)
+	_add_lore_spot("工坊图纸", "查看黄铜风管图纸", Vector3(0.0, 0.0, -1.1), "图纸上密密麻麻画满了地热抽水机和矿道新风鼓风机。页脚的字压得很重。\n「再试一次。哪怕只能把风送到最底下一层。」——加雷斯", root)
+	_interactables.back()["clue"]="workshop"
 	_add_lore_spot("工坊学徒 小铁", "与工坊学徒交谈", Vector3(-3.8, 0.0, 1.2), "【工坊学徒 小铁】\n\n“别看加雷斯师傅天天和巴尔多大叔吵架，昨晚大叔的鼓风机坏了，师傅嘴上骂骂咧咧，半夜还是偷偷帮他焊好了黄铜叶片呢！”", root)
 	_add_indoor_chest("chest_int_workshop", "黄铜齿轮秘藏箱", Vector3(5.1, 0.0, 1.5), 160, 60, root)
 
 func _build_guild_hall_interior(root: Node3D) -> void:
-	# Grand Crimson Carpet Runner
-	var runner: MeshInstance3D = MeshInstance3D.new()
-	var rpm: PlaneMesh = PlaneMesh.new()
-	rpm.size = Vector2(2.8, 6.2)
-	rpm.material = _mat_crimson
-	runner.mesh = rpm
-	runner.position = Vector3(0.0, 0.022, 0.2)
-	root.add_child(runner)
-
 	# Central Tactical War Table with Miniature Red Iron Mine Relief Map
 	_add_box(Vector3(3.2, 0.86, 1.75), Vector3(0.0, 0.43, -0.4), _mat_wood_dark, root)
 	_add_box(Vector3(2.85, 0.05, 1.45), Vector3(0.0, 0.88, -0.4), _mat_parchment, root)
-	# Miniature tactical blocks & glowing objectives on war table
-	_add_box(Vector3(0.45, 0.24, 0.35), Vector3(-0.6, 1.00, -0.5), _mat_stone, root)
-	_add_box(Vector3(0.32, 0.34, 0.32), Vector3(0.55, 1.05, -0.35), _mat_crimson, root)
-	_add_box(Vector3(0.24, 0.22, 0.24), Vector3(0.05, 0.99, -0.42), _mat_ember, root)
-
-	# Crimson Free-Alliance Wall Banners flanking the Hearth
-	for bx: float in [-2.6, 2.6]:
-		_add_box(Vector3(0.95, 2.15, 0.08), Vector3(bx, 1.95, -4.15), _mat_crimson, root)
-		_add_box(Vector3(1.12, 0.10, 0.12), Vector3(bx, 3.04, -4.15), _mat_brass, root)
-
 	# Tall Oak Bookshelves & Weapon Racks
 	_add_box(Vector3(1.85, 2.35, 0.52), Vector3(-5.2, 1.18, -3.7), _mat_wood_dark, root)
 	_add_box(Vector3(1.85, 2.35, 0.52), Vector3(5.2, 1.18, -3.7), _mat_wood_dark, root)
@@ -685,7 +605,8 @@ func _build_guild_hall_interior(root: Node3D) -> void:
 	_add_indoor_npc("自由盟参谋 凯尔", Vector3(-2.3, 0.0, -0.4), "res://assets/sprites/npc_guard.png", root)
 
 	# Interactables
-	_add_lore_spot("自由盟作战沙盘", "查看红铁矿道突入沙盘", Vector3(0.0, 0.0, 0.85), "【红铁自由盟 · 下层矿道作战沙盘】\n\n沙盘用红漆标出了三条矿道竖井：主矿口已被王庭暗铁卫筑起铁闸封死，唯有东侧旧通风井仅由两名弩手看守。\n瓦格纳的批注写着：『若巴尔多与加雷斯修好蒸汽破障炮，便可从东侧通风井直插熔炉底层，切莫与王庭主力在正面消耗。』", root)
+	_add_lore_spot("自由盟作战沙盘", "细看矿道沙盘", Vector3(0.0, 0.0, 0.85), "巴尔多在图上刻出两道金色的圆环。走上去就能让那边的吊笼升起来。北边刻了一道槽，南边两道。", root)
+	_interactables.back()["clue"]="guild_hall"
 	_add_lore_spot("王庭密探通缉档案", "翻阅书架上的密探卷宗", Vector3(-4.6, 0.0, -2.5), "【晨星王庭密探通缉档案】\n\n“近期潜入红铁镇的深蓝斗篷密探隶属王庭‘星枢司’。他们并非为镇压矿工而来，而是奉命回收熔炉深处的一枚‘星穹碎片’。一旦被他们强行引爆熔炉，整座红铁镇都将化为焦土。”", root)
 	_add_lore_spot("自由盟参谋 凯尔", "向自由盟参谋询问局势", Vector3(-2.3, 0.0, 0.5), "【自由盟参谋 凯尔】\n\n“瓦格纳统帅虽然说话硬邦邦的，但他每晚都会在沙盘前推演到深夜。如果你们能帮他拿到旅店那封密函，就能彻底摸清王庭禁卫的换防时间。”", root)
 	_add_indoor_chest("chest_int_guild", "自由盟军备秘藏箱", Vector3(5.2, 0.0, 1.6), 180, 70, root)
@@ -694,18 +615,6 @@ func _build_miner_hall_interior(root: Node3D) -> void:
 	# Miner Supply Table + Glowing Star-Iron & Violet Star-Eclipse Ore Crates
 	_add_box(Vector3(2.8, 0.84, 1.05), Vector3(-3.4, 0.42, -1.6), _mat_wood_warm, root)
 	_add_box(Vector3(0.95, 0.62, 0.78), Vector3(3.6, 0.31, -2.4), _mat_wood_dark, root)
-	var ore_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ore_mat.albedo_color = Color(0.68, 0.38, 0.96, 1.0)
-	ore_mat.emission_enabled = true
-	ore_mat.emission = Color(0.58, 0.28, 0.94, 1.0)
-	ore_mat.emission_energy_multiplier = 1.8
-	_add_box(Vector3(0.42, 0.36, 0.38), Vector3(3.6, 0.76, -2.4), ore_mat, root)
-
-	# Wall Shift Roster Board
-	_add_box(Vector3(2.2, 1.35, 0.12), Vector3(-3.6, 1.65, -4.15), _mat_wood_dark, root)
-	for fi: int in range(3):
-		_add_box(Vector3(0.45, 0.52, 0.04), Vector3(-4.2 + float(fi) * 0.60, 1.68, -4.06), _mat_parchment, root)
-
 	# Dining / Rest Bench & Crates
 	_add_dining_table(Vector3(3.2, 0.0, 1.2), root)
 	_spawn_model("medieval/barrels.glb", Vector3(-5.6, 0.0, 1.4), 12.0, Vector3(1.25, 1.25, 1.25), root)
@@ -715,9 +624,11 @@ func _build_miner_hall_interior(root: Node3D) -> void:
 	_add_indoor_npc("矿工家属 梅婶", Vector3(-2.4, 0.0, 0.8), "res://assets/sprites/npc_townswoman.png", root)
 
 	# Interactables
-	_add_lore_spot("下层矿道排班与失联名册", "查看矿工公会排班名册", Vector3(-3.4, 0.0, -0.7), "【红铁矿工公会 · 三号竖井排班名册】\n\n三日前夜班下井的 14 名矿工中，仅有阿铁等 5 人从应急绳索逃出，其余 9 名弟兄仍被困在通风井下层的避难石室里。\n名单末尾用炭笔圈着一行字：『给他们留足干粮与星莓汤，只要炉火还在烧，大家就一定能活着回来！』", root)
+	_add_lore_spot("三号井排班簿", "查看矿工公会排班名册", Vector3(-3.4, 0.0, -0.7), "【红铁矿工公会 · 三号竖井排班名册】\n\n三日前夜班下井的 14 名矿工中，仅有阿铁等 5 人从应急绳索逃出，其余 9 名弟兄仍被困在通风井下层的避难石室里。\n名单末尾用炭笔圈着一行字：『给他们留足干粮与星莓汤，只要炉火还在烧，大家就一定能活着回来！』", root)
+	if GameState.flags.get("mine_cleared",false): _interactables.back()["body"] = Lamp.after_mine()
 	_add_lore_spot("星蚀矿脉地质勘探样本", "调查发光的紫晶矿石箱", Vector3(3.6, 0.0, -1.5), "【异常星蚀矿石样本】\n\n这块刚从深矿开采出的星铁原石表面缠绕着淡淡紫雾，触手竟有微微的脉动。莱拉低声判断：『这是星蚀能量与地热炉芯产生共鸣的征兆——下层矿道里一定藏着一块正在苏醒的星骸碎片。』", root)
-	_add_lore_spot("矿工家属 梅婶", "安慰焦急等待的梅婶", Vector3(-2.4, 0.0, 1.6), "【矿工家属 梅婶】\n\n“年轻的旅人们，听说巴尔多老爹请你们帮忙去救井下的弟兄们？求求你们一定平安把我家老汉带回来……这点星莓干粮你们路上带着！”", root)
+	_add_lore_spot("梅婶", "和梅婶说话", Vector3(-2.4, 0.0, 1.6), Lamp.mei(), root)
+	_interactables.back()["mei"]=true
 	_add_indoor_chest("chest_int_miner", "矿工互助储备箱", Vector3(5.3, 0.0, 1.6), 150, 55, root)
 
 func _add_dining_table(pos: Vector3, parent: Node3D) -> void:
@@ -848,34 +759,6 @@ func _make_soft_glow_tex(col: Color) -> Texture2D:
 			img.set_pixel(px, py, Color(col.r, col.g, col.b, a))
 	return ImageTexture.create_from_image(img)
 
-func _make_woven_rug_mat() -> StandardMaterial3D:
-	var w: int = 48
-	var h: int = 24
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for py: int in range(h):
-		for px: int in range(w):
-			var c: Color = Color(0.44, 0.14, 0.15, 1.0)
-			if ((px + py) % 2) == 0:
-				c = Color(0.40, 0.12, 0.13, 1.0)
-			# Fringe ends left/right
-			if px == 0 or px == w - 1:
-				c = Color(0.68, 0.62, 0.48, 1.0) if (py % 2 == 0) else Color(0.20, 0.14, 0.12, 0.0)
-			# Dark woven outer border & gold inner trim
-			elif px <= 2 or px >= w - 3 or py <= 1 or py >= h - 2:
-				c = Color(0.24, 0.08, 0.09, 1.0)
-			elif px == 4 or px == w - 5 or py == 3 or py == h - 4:
-				c = Color(0.72, 0.56, 0.24, 1.0) if ((px + py) % 2 == 0) else Color(0.56, 0.42, 0.18, 1.0)
-			elif abs(px - 24) + abs(py - 12) * 2 <= 10:
-				c = Color(0.32, 0.09, 0.11, 1.0)
-			img.set_pixel(px, py, c)
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.5
-	m.roughness = 0.94
-	m.metallic = 0.0
-	return m
 
 func _add_tavern_bottle(pos: Vector3, glass_col: Color, sc: float, parent: Node3D) -> void:
 	var b: Node3D = Node3D.new()
@@ -1095,7 +978,7 @@ func _add_indoor_chest(cid: String, title: String, pos: Vector3, reward_g: int, 
 	var star_lbl: Label3D = Label3D.new()
 	star_lbl.text = "★"
 	star_lbl.font_size = 32
-	star_lbl.outline_size = 7
+	star_lbl.outline_size = 9
 	star_lbl.outline_modulate = Color(0.08, 0.05, 0.02, 1.0)
 	star_lbl.modulate = Color(1.0, 0.90, 0.44, 0.94)
 	star_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1133,7 +1016,7 @@ func _add_indoor_chest(cid: String, title: String, pos: Vector3, reward_g: int, 
 func _add_label_marker(txt: String, pos: Vector3, col: Color, parent: Node3D) -> Dictionary:
 	var l: Label3D = Label3D.new()
 	l.text = txt
-	l.font_size = 24
+	l.font_size = 30
 	l.outline_size = 7
 	l.outline_modulate = Color(0.05, 0.04, 0.08, 0.0)
 	l.modulate = Color(col.r, col.g, col.b, 0.0)
@@ -1146,189 +1029,104 @@ func _add_label_marker(txt: String, pos: Vector3, col: Color, parent: Node3D) ->
 	_labels.append(entry)
 	return entry
 
-func _get_room_display_name(room_id: String) -> String:
-	match room_id:
-		"tavern":
-			return "余烬灯笼旅店 · 室内"
-		"smithy":
-			return "红铁铁匠铺 · 室内"
-		"workshop":
-			return "加雷斯蒸汽工坊 · 室内"
-		"guild_hall":
-			return "自由同盟议事厅 · 室内"
-		"miner_hall":
-			return "红铁矿工公会 · 室内"
-		_:
-			return "红铁镇 · 室内"
-
-func _build_hud(room_id: String) -> void:
+func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.layer = 14
 	add_child(_ui_layer)
-
-	var pill_style: StyleBoxFlat = StyleBoxFlat.new()
-	pill_style.bg_color = Color(0.06, 0.055, 0.09, 0.88)
-	pill_style.border_color = Color(0.90, 0.72, 0.38, 0.86)
-	pill_style.set_border_width_all(1)
-	pill_style.set_corner_radius_all(14)
-	pill_style.content_margin_left = 16
-	pill_style.content_margin_right = 16
-	pill_style.content_margin_top = 5
-	pill_style.content_margin_bottom = 5
-
-	# Compact Top-Center Room Title Pill (Zero overlap with top-left portraits & top-right buttons!)
-	var top_p: PanelContainer = PanelContainer.new()
-	top_p.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top_p.offset_left = -165
-	top_p.offset_right = 165
-	top_p.offset_top = 14
-	top_p.offset_bottom = 48
-	top_p.add_theme_stylebox_override("panel", pill_style)
-	_ui_layer.add_child(top_p)
-	var title_lbl: Label = _make_lbl("◆  " + _get_room_display_name(room_id), 15, Color(1.0, 0.90, 0.54, 1.0))
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top_p.add_child(title_lbl)
-
-	# Compact Bottom-Center Touchable Interaction Prompt
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -275
-	_prompt_panel.offset_right = 275
-	_prompt_panel.offset_top = -84
-	_prompt_panel.offset_bottom = -34
-	_prompt_panel.add_theme_stylebox_override("panel", pill_style)
-	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_prompt_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_prompt_panel.gui_input.connect(_on_prompt_panel_gui_input)
-	_prompt_panel.visible = false
-	_ui_layer.add_child(_prompt_panel)
-	_prompt_lbl = _make_lbl("", 22, Color(1.0, 0.94, 0.64, 1.0))
-	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_child(_prompt_lbl)
-
-	# Obsidian-Gold Chest Settlement Card (Upper-Center)
-	var card_st: StyleBoxFlat = StyleBoxFlat.new()
-	card_st.bg_color = Color(0.055, 0.05, 0.085, 0.95)
-	card_st.border_color = Color(0.96, 0.80, 0.36, 0.96)
-	card_st.set_border_width_all(3)
-	card_st.set_corner_radius_all(14)
-	card_st.content_margin_left = 26
-	card_st.content_margin_right = 26
-	card_st.content_margin_top = 16
-	card_st.content_margin_bottom = 14
-
-	_chest_card_panel = PanelContainer.new()
-	_chest_card_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_chest_card_panel.offset_left = -275
-	_chest_card_panel.offset_right = 275
-	_chest_card_panel.offset_top = 152
-	_chest_card_panel.offset_bottom = 308
-	_chest_card_panel.add_theme_stylebox_override("panel", card_st)
-	_chest_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_chest_card_panel.gui_input.connect(_on_chest_card_gui_input)
-	_chest_card_panel.visible = false
-	_ui_layer.add_child(_chest_card_panel)
-
-	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chest_card_panel.add_child(cv)
-	_chest_card_title = _make_lbl("★ 发现秘藏宝物", 24, Color(1.0, 0.90, 0.46, 1.0))
-	_chest_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_reward = _make_lbl("", 21, Color(0.98, 0.95, 0.86, 1.0))
-	_chest_card_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_lvl = _make_lbl("", 18, Color(0.56, 0.96, 0.68, 1.0))
-	_chest_card_lvl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_chest_card_lvl.visible = false
-	_chest_card_hint = _make_lbl("轻触或按交互键继续", 15, Color(0.76, 0.72, 0.64, 0.88))
-	_chest_card_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cv.add_child(_chest_card_title)
-	cv.add_child(_chest_card_reward)
-	cv.add_child(_chest_card_lvl)
-	cv.add_child(_chest_card_hint)
-
-	# Lore Inspection Modal with Touchable Close Button (iPhone friendly!)
-	var modal_style: StyleBoxFlat = StyleBoxFlat.new()
-	modal_style.bg_color = Color(0.07, 0.06, 0.10, 0.94)
-	modal_style.border_color = Color(0.92, 0.74, 0.40, 0.92)
-	modal_style.set_border_width_all(2)
-	modal_style.set_corner_radius_all(12)
-	modal_style.content_margin_left = 24
-	modal_style.content_margin_right = 24
-	modal_style.content_margin_top = 18
-	modal_style.content_margin_bottom = 16
-
-	_lore_panel = PanelContainer.new()
-	_lore_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_lore_panel.offset_left = -320
-	_lore_panel.offset_right = 320
-	_lore_panel.offset_top = -155
-	_lore_panel.offset_bottom = 155
-	_lore_panel.add_theme_stylebox_override("panel", modal_style)
-	_lore_panel.visible = false
+	_ui_layer.add_child(_field)
+	_field.prompt.pressed.connect(_interact)
+	_lore_panel.name = "FieldNotes"
+	_lore_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lore_panel.hide()
 	_ui_layer.add_child(_lore_panel)
-
-	var lv: VBoxContainer = VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 12)
-	_lore_panel.add_child(lv)
-	_lore_title_lbl = _make_lbl("", 21, Color(1.0, 0.88, 0.50, 1.0))
-	_lore_body_lbl = _make_lbl("", 17, Color(0.96, 0.94, 0.88, 0.98))
+	GameState.register_exploration_modal(_lore_panel)
+	_lore_panel.draw.connect(_draw_shade)
+	_lore_panel.resized.connect(_layout_page)
+	_page.size = Vector2(1350,734)
+	_page.draw.connect(_draw_page)
+	_lore_panel.add_child(_page)
+	_layout_page()
+	_lore_title_lbl = Art.label(_page,Rect2(589,100,696,77),43,Art.GOLD)
+	_lore_body_lbl = Art.label(_page,Rect2(589,208,693,303),31,Art.IVORY)
 	_lore_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lore_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lore_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_lore_body_lbl.add_theme_constant_override("line_spacing",10)
+	_close = Art.button(_page,Rect2(1116,606,165,76),"合上",29)
+	_close.pressed.connect(_close_lore_modal)
+	_flip = Art.button(_page,Rect2(589,606,258,76),"翻到背面",28)
+	_flip.pressed.connect(_turn_page)
+	for i in 2:
+		var button := Art.button(_page,Rect2(589+262*i,606,243,76),["1   挂在井口","2   挂在公会"][i],28)
+		button.pressed.connect(_place_light.bind(["lift","hall"][i]))
+		_choices.append(button)
+	for b: Button in [_flip,_close,_choices[0],_choices[1]]:
+		b.focus_mode = Control.FOCUS_NONE
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "合上"
-	close_btn.custom_minimum_size = Vector2(110, 36)
-	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close_btn.add_theme_font_size_override("font_size", 20)
-	close_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62, 1.0))
-	if font_resource != null:
-		close_btn.add_theme_font_override("font", font_resource)
-	close_btn.add_theme_stylebox_override("normal", pill_style)
-	close_btn.pressed.connect(_close_lore_modal)
+func _layout_page() -> void:
+	var area := _lore_panel.size
+	_page.scale = Vector2.ONE*maxf(.1,minf(1.,minf((area.x-128.)/_page.size.x,(area.y-78.)/_page.size.y)))
+	_page.position = (area-_page.size*_page.scale)*.5
 
-	lv.add_child(_lore_title_lbl)
-	lv.add_child(_lore_body_lbl)
-	lv.add_child(close_btn)
+func _turn_page() -> void:
+	if not _reading or not _flip.visible: return
+	_sfx.play_menu_open()
+	_show_note(not _reverse)
 
-	# Compact Toast Banner
-	_toast_panel = PanelContainer.new()
-	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -280
-	_toast_panel.offset_right = 280
-	_toast_panel.offset_top = 52
-	_toast_panel.offset_bottom = 82
-	_toast_panel.add_theme_stylebox_override("panel", pill_style)
-	_toast_panel.visible = false
-	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_lbl("", 16, Color(1.0, 0.90, 0.46, 1.0))
-	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast_panel.add_child(_toast_lbl)
+func _place_light(where: String) -> void:
+	if not _reading or not _choices[0].visible or not Lamp.choose(where): return
+	_sfx.play_sanctuary_bell(2)
+	_details.reveal_lamp()
+	_show_note(false)
 
-func _make_lbl(txt: String, sz: int, col: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_font_size_override("font_size", sz)
-	if font_resource != null:
-		l.add_theme_font_override("font", font_resource)
-	return l
+func _show_note(reverse: bool) -> void:
+	_reverse = reverse
+	var clue := str(_note.get("clue",""))
+	var mei: bool = _note.get("mei",false) == true
+	var choosing: bool = mei and Lamp.ready()
+	_flip.visible = not clue.is_empty()
+	_flip.text = "原页   ›" if reverse else "第十盏灯   ›"
+	_close.text = "再想想" if choosing else "合上"
+	for b: Button in _choices: b.visible = choosing
+	_lore_title_lbl.text = _note.title
+	var pages := str(_note.body).split("\n\n",true,1)
+	_lore_body_lbl.text = pages[1] if pages.size()==2 and pages[0].begins_with("【") else _note.body
+	if mei:
+		_lore_title_lbl.text = "第十盏灯" if choosing or Lamp.placed() else "梅婶的汤"
+		_lore_body_lbl.text = Lamp.mei()
+	elif reverse and Lamp.CLUES.has(clue):
+		if Lamp.mark(clue): _sfx.play_turn_chime()
+		_lore_title_lbl.text = Lamp.CLUES[clue][1]
+		_lore_body_lbl.text = Lamp.CLUES[clue][2]
+	_page.queue_redraw()
 
-func _show_toast(txt: String) -> void:
-	if _toast_tween != null:
-		_toast_tween.kill()
-	_toast_lbl.text = txt
-	_toast_panel.visible = true
-	_toast_panel.modulate.a = 0.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.18)
-	_toast_tween.tween_interval(2.0)
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.28)
-	_toast_tween.tween_callback(_toast_panel.hide)
+func _draw_shade() -> void:
+	_lore_panel.draw_rect(Rect2(Vector2.ZERO,_lore_panel.size),Color("050c18c4"))
+
+func _draw_page() -> void:
+	Art.plate(_page,Rect2(Vector2.ZERO,_page.size),Color("102331"),Art.BRASS,24.)
+	_page.draw_texture_rect(PRINT,Rect2(22,22,514,690),false)
+	Art.wash(_page,Rect2(40,454,478,232),Color("08202a00"),Color("08151ffb"),true)
+	Art.caption(_page,"红 铁 镇    /    见 闻",Rect2(62,497,432,50),22,Art.GOLD)
+	Art.caption(_page,Lamp.ROOMS.get(GameState.interior_id,"余烬灯笼旅店"),Rect2(52,549,454,70),40,Art.IVORY)
+	Art.caption(_page,"第 十 盏 灯     ·     %d  /  4"%Lamp.count(),Rect2(589,38,398,55),23,Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
+	var i := 0
+	for id in Lamp.CLUES:
+		var p := Vector2(1138+42*i,64)
+		var lit: bool = GameState.flags.get("lamp_note_"+id,false) == true
+		_page.draw_arc(p,15,0,TAU,32,Art.GOLD if lit else Art.MUTED,1.6,true)
+		if lit: Art.star(_page,p,12.)
+		i+=1
+	Art.wash(_page,Rect2(589,184,693,2),Art.BRASS,Color(Art.BRASS,.08))
+	Art.wash(_page,Rect2(589,522,693,2),Color(Art.BRASS,.1),Art.BRASS)
+	var hint := Lamp.hint()
+	if _choices[0].visible:
+		hint="挂好后位置固定  ·  获得饰品「学徒的灯扣」"
+	elif _note.get("mei",false) and Lamp.placed():
+		hint="学徒的灯扣已收入装备  ·  速度 +3   暴击 +5"
+	elif _flip.visible and not _reverse:
+		hint="这页背面还夹着一张便条。"
+	Art.star(_page,Vector2(600,561),11.,Art.MINT)
+	Art.caption(_page,hint,Rect2(626,535,656,53),25,Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _spawn_model(rel_path: String, pos: Vector3, rot_deg_y: float, sc: Vector3, parent: Node3D) -> void:
 	var full_path: String = "res://assets/models/" + rel_path
@@ -1377,38 +1175,12 @@ func _apply_hd2d_nearest(node: Node) -> void:
 	for child: Node in node.get_children():
 		_apply_hd2d_nearest(child)
 
-func _on_prompt_panel_gui_input(event: InputEvent) -> void:
-	if _reading or _opening_chest or _nearest.is_empty():
-		return
-	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			_activate_interactable(_nearest)
-			_prompt_panel.accept_event()
-	elif event is InputEventScreenTouch:
-		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed:
-			_activate_interactable(_nearest)
-			_prompt_panel.accept_event()
-
-func _on_chest_card_gui_input(event: InputEvent) -> void:
-	if not _chest_card_can_dismiss:
-		return
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_closing_reward_card = true
-		_chest_card_panel.accept_event()
-	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
-		_closing_reward_card = true
-		_chest_card_panel.accept_event()
-
 func _open_indoor_chest(item: Dictionary) -> void:
 	if _opening_chest or bool(item.get("consumed", false)):
 		return
 	item["consumed"] = true
 	_opening_chest = true
-	_closing_reward_card = false
-	_chest_card_can_dismiss = false
-	_prompt_panel.visible = false
+	_field.prompt.hide()
 	if _hero != null:
 		_hero.input_enabled = false
 
@@ -1459,32 +1231,7 @@ func _open_indoor_chest(item: Dictionary) -> void:
 	var lvs: Array[String] = GameState.grant_battle_rewards(e, g, false)
 	_sfx.play_victory()
 
-	_chest_card_title.text = "★ 开启室内秘藏 · 【" + str(item["title"]) + "】"
-	_chest_card_reward.text = "+" + str(g) + " 星币   ·   +" + str(e) + " EXP"
-	if not lvs.is_empty():
-		_chest_card_lvl.text = "✦ 等级提升：" + ", ".join(lvs)
-		_chest_card_lvl.visible = true
-	else:
-		_chest_card_lvl.visible = false
-	_chest_card_panel.visible = true
-	_chest_card_panel.modulate.a = 0.0
-	var card_in: Tween = create_tween()
-	card_in.tween_property(_chest_card_panel, "modulate:a", 1.0, 0.18)
-
-	var elapsed: float = 0.0
-	while elapsed < 1.50:
-		if elapsed >= 0.45:
-			_chest_card_can_dismiss = true
-		if _closing_reward_card:
-			break
-		await get_tree().process_frame
-		elapsed += get_process_delta_time()
-
-	var card_out: Tween = create_tween()
-	card_out.tween_property(_chest_card_panel, "modulate:a", 0.0, 0.18)
-	await card_out.finished
-	_chest_card_panel.visible = false
-	_chest_card_can_dismiss = false
+	_field.reward(item.title,g,e,lvs)
 	_opening_chest = false
 	if _hero != null and not _reading:
 		_hero.input_enabled = true

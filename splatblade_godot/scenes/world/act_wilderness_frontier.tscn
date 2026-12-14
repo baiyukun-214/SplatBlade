@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="2_shadow_shader"]
@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/WildernessFrontierBuilder.gd" id="6_wild_builder"]
 [ext_resource type="Script" path="res://scripts/WildernessController.gd" id="7_wild_ctrl"]
 [ext_resource type="Font" path="res://assets/fonts/classical_serif.tres" id="8_font"]
+
+[ext_resource type="Shader" path="res://shaders/rift_star.gdshader" id="9_star"]
 
 [sub_resource type="CameraAttributesPractical" id="CamAttr_tiltshift"]
 dof_blur_far_enabled = true
@@ -37,10 +39,8 @@ gravity = Vector3(0, 0.08, 0)
 scale_min = 0.55
 scale_max = 1.35
 
-[sub_resource type="StandardMaterial3D" id="Mat_stardust_quad"]
-shading_mode = 0
-albedo_color = Color(0.66, 0.92, 1.0, 0.88)
-billboard_mode = 1
+[sub_resource type="ShaderMaterial" id="Mat_stardust_quad"]
+shader = ExtResource("9_star")
 
 [sub_resource type="QuadMesh" id="Mesh_stardust_quad"]
 material = SubResource("Mat_stardust_quad")
@@ -74,7 +74,7 @@ environment = ExtResource("1_env")
 [node name="StarlightSun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 18, 12)
 light_color = Color(0.78, 0.86, 1.0, 1)
-light_energy = 1.85
+light_energy = 1.21
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -84,18 +84,19 @@ directional_shadow_max_distance = 80.0
 [node name="RiftFillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -14, 12, -12)
 light_color = Color(0.64, 0.44, 1.0, 1)
-light_energy = 0.85
+light_energy = 0.55
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_cam_script")
 target_path = NodePath("../Party/HeroAsh")
-explore_distance = 14.5
-explore_pitch_deg = 28.0
+explore_distance = 18.1
+explore_look_height = 2.03
+explore_pitch_deg = 18.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
-fov = 34.0
+fov = 36.5
 near = 0.2
 far = 190.0
 
@@ -167,6 +168,42 @@ cast_shadow = 0
 mesh = SubResource("Mesh_contact_shadow")
 
 [node name="Sprite3D" type="Sprite3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroBaldo" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.0, 8.6)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
+cast_shadow = 1
+pixel_size = 0.022
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+
+[node name="HeroLuna" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 0.0, 8.6)
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLuna"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_contact_shadow")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLuna"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.70, 0)
 cast_shadow = 1
 pixel_size = 0.022

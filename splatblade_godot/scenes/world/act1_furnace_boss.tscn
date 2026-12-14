@@ -14,7 +14,7 @@ dof_blur_far_transition = 9.0
 dof_blur_near_enabled = true
 dof_blur_near_distance = 7.0
 dof_blur_near_transition = 4.0
-dof_blur_amount = 0.11
+dof_blur_amount = 0.075
 
 [sub_resource type="ParticleProcessMaterial" id="PartMat_boss_embers"]
 emission_shape = 3
@@ -34,7 +34,7 @@ billboard_mode = 1
 
 [sub_resource type="QuadMesh" id="Mesh_boss_ember"]
 material = SubResource("Mat_boss_ember")
-size = Vector2(0.11, 0.11)
+size = Vector2(0.038, 0.065)
 
 [node name="Act1FurnaceBoss" type="Node3D"]
 
@@ -43,8 +43,8 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
-light_color = Color(1.0, 0.54, 0.28, 1)
-light_energy = 2.0
+light_color = Color(0.96, 0.89, 0.80, 1)
+light_energy = 1.08
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -53,14 +53,21 @@ directional_shadow_max_distance = 60.0
 
 [node name="AstralRimLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -14, 12, -10)
-light_color = Color(0.72, 0.36, 0.98, 1)
-light_energy = 0.92
+light_color = Color(0.51, 0.65, 0.98, 1)
+light_energy = 0.49
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam_script")
-tactics_distance = 18.2
-tactics_pitch_deg = 35.0
+title_offset = Vector3(-6.7, 5.2, 3.3)
+title_look_offset = Vector3(-5.35, 3.19, -6.14)
+tactics_distance = 24.8
+tactics_pitch_deg = 38.0
+tactics_yaw_deg = -7.0
+tactics_look_height = 1.14
+tactics_unit_follow = Vector2(0.035, 0.025)
+tactics_screen_lift = 0.47
+tactics_orbit_margin = 6.5
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
@@ -70,7 +77,7 @@ far = 170.0
 
 [node name="FurnaceEmbers" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
-amount = 110
+amount = 78
 lifetime = 4.2
 process_material = SubResource("PartMat_boss_embers")
 draw_pass_1 = SubResource("Mesh_boss_ember")

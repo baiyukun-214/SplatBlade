@@ -1,0 +1,28 @@
+{
+  "dialogue": [
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "text": "刚才还在海上打转的那点光，怎么停了？"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "right",
+      "text": "前面是暗礁。把灯借我一下。你数三声，我把影子投到水面上。"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "text": "一、二……第三下是船上敲的！艾什，他们靠岸了。"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "灯芯里夹着张湿纸。上面写着「灰烬港，找修锁的」。后面还画了只歪歪扭扭的小船。"
+    }
+  ]
+}

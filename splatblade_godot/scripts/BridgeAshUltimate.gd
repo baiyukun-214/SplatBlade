@@ -38,6 +38,8 @@ func play_cutin(caster: Dictionary, portrait: Texture2D) -> void:
 	cutin_portrait = portrait
 	match caster_id:
 		"lyra": cutin_accent = Color("#aae5ff")
+		"baldo": cutin_accent = Color("#ffb079")
+		"luna": cutin_accent = Color("#8ef5e9")
 		"mia": cutin_accent = Color("#bbf4ce")
 		"kain": cutin_accent = Color("#ffb3ad")
 		_: cutin_accent = Color("#ffe0a1")
@@ -155,7 +157,9 @@ func _draw() -> void:
 		draw_texture_rect(TITLE, Rect2(123 + text_shift, 42, 450, 165), false, ink)
 	else:
 		if cutin_portrait != null:
-			draw_texture_rect(cutin_portrait, Rect2(696 + portrait_shift, -5, 260, 260), false, portrait_color)
+			var crop := Rect2(Vector2.ZERO, cutin_portrait.get_size())
+			crop.size.y = minf(crop.size.y, crop.size.x)
+			draw_texture_rect_region(cutin_portrait, Rect2(696 + portrait_shift, -5, 260, 260), crop, portrait_color)
 		draw_string(FONT, Vector2(134 + text_shift, 82), cutin_caption, HORIZONTAL_ALIGNMENT_LEFT, 550, 23, Color(cutin_accent, ink.a))
 		draw_string(FONT, Vector2(130 + text_shift, 147), cutin_title, HORIZONTAL_ALIGNMENT_LEFT, 560, 54, Color(cutin_accent.lightened(0.32), ink.a))
 		draw_string(FONT, Vector2(132 + text_shift, 181), cutin_quote, HORIZONTAL_ALIGNMENT_LEFT, 580, 21, ink)

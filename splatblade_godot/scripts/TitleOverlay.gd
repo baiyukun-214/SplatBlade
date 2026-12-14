@@ -36,8 +36,8 @@ func _ready() -> void:
 	add_child(_prologue_director)
 	_prologue_director.setup(_camera_rig, _hero, _party_root, _story_mgr)
 
-	if _story_mgr != null:
-		_story_mgr.sequence_finished.connect(_on_prologue_finished)
+	if _story_mgr != null and GameState.pending_prologue_intro:
+		_story_mgr.sequence_finished.connect(_on_prologue_finished, CONNECT_ONE_SHOT)
 
 	if GameState.pending_prologue_intro:
 		GameState.pending_prologue_intro = false

@@ -9,6 +9,8 @@ class_name AstralCheckpointNode
 @export var trigger_radius: float = 2.6
 @export var cooldown_sec: float = 12.0
 
+# An offset lets a roadside shrine keep its trigger on the center of the path.
+var trigger_offset:=Vector3.ZERO
 var _hero: Node3D
 var _vfx: Hd2dCombatVfx
 var _sfx: SfxManager
@@ -18,6 +20,7 @@ var _light: OmniLight3D
 var _label: Label3D
 var _time: float = 0.0
 var _cooldown_left: float = 0.0
+var _inside := false
 
 func setup(hero_node: Node3D, cp_name: String, world_pos: Vector3) -> void:
 	_hero = hero_node
@@ -197,7 +200,7 @@ func _process(delta: float) -> void:
 			_label.visible = false
 		return
 
-	var dist: float = _hero.global_position.distance_to(global_position)
+	var dist: float = _hero.global_position.distance_to(global_position+trigger_offset)
 	if _label != null:
 		if dist > 5.0:
 			_label.visible = false
@@ -207,11 +210,15 @@ func _process(delta: float) -> void:
 			_label.modulate = Color(0.96, 0.90, 0.72, alpha)
 			_label.outline_modulate = Color(0.05, 0.04, 0.08, alpha)
 
-	if _cooldown_left > 0.0:
-		_cooldown_left = maxf(0.0, _cooldown_left - delta)
+	_cooldown_left = maxf(0.0, _cooldown_left - delta)
+	if dist > trigger_radius + .25:
+		_inside = false
+	if _inside or dist > trigger_radius or GameState.exploration_blocked():
 		return
-
-	if dist <= trigger_radius:
+	if _hero is Hd2dHeroController and (_hero.in_tactics or not _hero.input_enabled):
+		return
+	_inside = true
+	if _cooldown_left <= 0.0:
 		_trigger_checkpoint()
 
 func _trigger_checkpoint() -> void:

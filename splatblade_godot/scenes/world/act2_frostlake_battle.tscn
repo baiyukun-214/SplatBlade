@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
 [ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam_script"]
@@ -27,14 +27,29 @@ gravity = Vector3(0, -0.35, 0)
 scale_min = 0.55
 scale_max = 1.25
 
+[sub_resource type="Gradient" id="SnowFalloff"]
+offsets = PackedFloat32Array(0, 0.44, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.8, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="SnowDisc"]
+gradient = SubResource("SnowFalloff")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
 [sub_resource type="StandardMaterial3D" id="Mat_battle_snow"]
+albedo_texture = SubResource("SnowDisc")
+transparency = 1
+distance_fade_mode = 1
+distance_fade_min_distance = 2.0
+distance_fade_max_distance = 5.0
 shading_mode = 0
 albedo_color = Color(0.88, 0.96, 1.0, 0.90)
 billboard_mode = 1
 
 [sub_resource type="QuadMesh" id="Mesh_battle_snow"]
 material = SubResource("Mat_battle_snow")
-size = Vector2(0.09, 0.09)
+size = Vector2(0.056, 0.056)
 
 [node name="Act2FrostlakeBattle" type="Node3D"]
 
@@ -44,7 +59,7 @@ environment = ExtResource("1_env")
 [node name="GlacierLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 16, 12)
 light_color = Color(0.70, 0.90, 1.0, 1)
-light_energy = 1.9
+light_energy = 1.18
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.2
@@ -54,13 +69,18 @@ directional_shadow_max_distance = 60.0
 [node name="AuroraRimLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -14, 12, -10)
 light_color = Color(0.62, 0.46, 0.98, 1)
-light_energy = 0.88
+light_energy = 0.5
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam_script")
-tactics_distance = 18.0
-tactics_pitch_deg = 35.0
+tactics_distance = 23.3
+tactics_pitch_deg = 41.0
+tactics_yaw_deg = -12.0
+tactics_look_height = 1.12
+tactics_unit_follow = Vector2(0.032, 0.024)
+tactics_screen_lift = 1.05
+tactics_orbit_margin = 6.5
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_tiltshift")
@@ -70,7 +90,10 @@ far = 170.0
 
 [node name="SnowParticles" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.5, 0)
-amount = 140
+cast_shadow = 0
+amount = 198
+preprocess = 3.4
+visibility_aabb = AABB(-18,-14,-13,36,22,26)
 lifetime = 5.5
 process_material = SubResource("PartMat_battle_snow")
 draw_pass_1 = SubResource("Mesh_battle_snow")

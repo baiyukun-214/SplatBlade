@@ -3,6 +3,7 @@ extends Node
 # Persistent Global RPG State, Quest Tracker & Auto-Save / Manual Save Manager for SplatBlade (碎星远征)
 # Registered as Autoload "GameState" in project.godot.
 
+signal save_notice_changed(message: String)
 signal autosave_completed(reason: String, timestamp: String)
 
 const SAVE_PATH: String = "user://splatblade_save.json"
@@ -28,9 +29,14 @@ var interior_id: String = ""
 var town_return_pos: Vector3 = Vector3(0.0, 0.0, 2.0)
 var pending_act1_battle: String = "act1_mine_rescue"
 var wilderness_encounter_mode: String = "mob" # "mob" | "dragon_boss"
+var trial_session := false
+const TRIAL_PATH := "user://rift_preview.json"
+var returning_to_rift := false
 var wilderness_return_pos: Vector3 = Vector3(0.0, 0.0, 4.0)
 var saved_hero_pos: Vector3 = Vector3.ZERO
-var has_saved_hero_pos: bool = false
+# A loaded position is a one-shot request for one specific scene. Saving the
+# current party must never teleport it on a later, unrelated scene change.
+var _resume_position_scene: String = ""
 var autosave_enabled: bool = true
 var last_autosave_time: String = ""
 var _autosave_timer: float = 0.0
@@ -52,7 +58,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "lyra",
 		"banter_name": "莱拉",
 		"banter_quote": "别拿它当枕头，艾什！上次你把星陨铁垫在睡袋底下，半夜差点把整顶帐篷磁化了。",
-		"usage_short": "红铁镇巴尔多铁匠铺武器强化 · 星蚀附魔",
+		"usage_short": "出售换取星币，可用于旅团装备强化",
 		"obtain_short": "边境补给箱 · 裂谷星铁矿脉 · 强敌战利品",
 	},
 	"dragon_scale": {
@@ -82,7 +88,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "luna",
 		"banter_name": "露娜",
 		"banter_quote": "别被它可爱的冰晶造型骗了——要是和星蚀熔核塞在同一个口袋里，背包会当场表演放烟花。",
-		"usage_short": "高阶冰霜锻造主材 · 商贩高价收购换取星币",
+		"usage_short": "可出售给商贩，换取星币",
 		"obtain_short": "霜湖冰原战利品 · 极地裂谷结晶采集",
 	},
 	"molten_core": {
@@ -97,7 +103,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "baldo",
 		"banter_name": "巴尔多",
 		"banter_quote": "哈哈哈！这成色老头子我二十年没见过了！拿来打把大剑，劈开矿脉石壁跟切黄油似的！",
-		"usage_short": "顶级熔炉锻造核心 · 换取高额远征星币",
+		"usage_short": "可出售，换取大量星币",
 		"obtain_short": "击败精英【星蚀熔岩巨像】 · 下层熔炉秘藏",
 	},
 	"stardew_vial": {
@@ -112,7 +118,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "mia",
 		"banter_name": "米娅",
 		"banter_quote": "这批我多加了半勺蜂蜜星露，再也不苦啦！艾什不许再趁我不注意偷偷倒给路边野花喝！",
-		"usage_short": "立即恢复全队 HP 与 SP 至满状态",
+		"usage_short": "全队恢复所有生命和 SP",
 		"obtain_short": "红铁镇杂货铺购买 · 营地补给箱拾取",
 	},
 	"starlight_tea": {
@@ -127,7 +133,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "lyra",
 		"banter_name": "莱拉",
 		"banter_quote": "喝完这一杯，原本记不住的古代星纹咒式都清晰了三分——米娅，能不能再续半壶？",
-		"usage_short": "全队恢复元气并额外获得 +40 旅团经验",
+		"usage_short": "全队成员各获得 40 点经验",
 		"obtain_short": "旅馆歇脚赠礼 · 杂货商购入 · 营地烹茶",
 	},
 	"forge_roast": {
@@ -157,7 +163,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "mia",
 		"banter_name": "米娅",
 		"banter_quote": "说好采两篮留着熬星光暖茶的，怎么走到半路就只剩一篮半了？……诶，我嘴角没沾紫色吧？",
-		"usage_short": "旅店炖汤与炼药素材 · 商贩处换取零花星币",
+		"usage_short": "可出售给商贩，换取星币",
 		"obtain_short": "南岸枫林灌木采集 · 野外探索随机拾取",
 	},
 	"astral_compass": {
@@ -192,7 +198,26 @@ const ITEM_CATALOG: Dictionary = {
 	},
 }
 
+const SHIFT_FACES := ["rel_shift_haven", "rel_shift_ember"]
 const EQUIPMENT_CATALOG: Dictionary = {
+	"rel_tenth_light": {
+		"name": "学徒的灯扣", "slot": "relic", "rarity": "rare",
+		"atk": 0, "hp": 0, "def": 0, "spd": 3, "crit": 5,
+		"icon": "res://assets/icons/tenth_light.png",
+		"desc": "巴尔多照着托姆的灯扣又打了一枚。这次，他把学徒的名字刻在了背面。",
+	},
+	"rel_shift_haven": {
+		"name": "归班牌 · 归灯", "slot": "relic", "rarity": "rare",
+		"atk": 0, "hp": 18, "def": 0, "spd": 0, "crit": 0,
+		"icon": "res://assets/icons/shift_haven.png",
+		"desc": "取自红铁矿车的铜牌。三道刻痕向下，指着回家的路。可回西炉翻面。",
+	},
+	"rel_shift_ember": {
+		"name": "归班牌 · 添火", "slot": "relic", "rarity": "rare",
+		"atk": 5, "hp": 0, "def": 0, "spd": 0, "crit": 0,
+		"icon": "res://assets/icons/shift_ember.png",
+		"desc": "铜牌背面有三道朝上的火纹，每一笔都是矿工亲手敲的。可回西炉翻面。",
+	},
 	"wpn_star_blade": {
 		"name": "碎星残剑", "slot": "weapon", "rarity": "rare",
 		"atk": 6, "hp": 0, "def": 0, "spd": 2, "crit": 4,
@@ -348,22 +373,24 @@ func _process(delta: float) -> void:
 	if cur == null:
 		return
 	var sf: String = cur.scene_file_path
-	if sf == "":
+	if sf == "" or sf.begins_with("res://tools/"):
 		return
 
 	# Detect scene changes & auto-save on entering any non-title scene
 	if sf == "res://scenes/title/title_screen.tscn":
+		_session_started = false
 		_last_tracked_scene = sf
 		_autosave_timer = 0.0
 		return
 	if sf != _last_tracked_scene:
 		_last_tracked_scene = sf
-		if sf != "res://scenes/world/m0_border_bridge.tscn":
+		# Place the party before a checkpoint at the default spawn can trigger.
+		_apply_saved_hero_pos_if_needed()
+		if not sf.ends_with("m0_border_bridge.tscn"):
 			_session_started = true
 			if _is_safe_resume_scene(sf):
 				current_scene = sf
-			call_deferred("_apply_saved_hero_pos_if_needed")
-			call_deferred("auto_save", "切换场景")
+			call_deferred("auto_save", "切换场景", _is_safe_resume_scene(sf))
 		_autosave_timer = 0.0
 
 	# Periodic background auto-save during active gameplay
@@ -382,6 +409,8 @@ func _is_safe_resume_scene(sf: String) -> bool:
 	]
 
 func get_safe_resume_scene() -> String:
+	if current_scene.ends_with("m0_border_bridge.tscn") and flags.get("prologue_won",false):
+		return "res://scenes/world/act1_red_iron_town.tscn"
 	if _is_safe_resume_scene(current_scene) and ResourceLoader.exists(current_scene):
 		return current_scene
 	if current_scene.contains("frostlake"):
@@ -395,7 +424,6 @@ func get_safe_resume_scene() -> String:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		if autosave_enabled and _session_started:
-			_capture_live_hero_pos()
 			_write_save_file(AUTOSAVE_PATH, "退出自动存档", false)
 
 func mark_session_started() -> void:
@@ -408,17 +436,17 @@ func _build_autosave_toast() -> void:
 
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -260
-	_toast_panel.offset_right = 260
-	_toast_panel.offset_top = 86
-	_toast_panel.offset_bottom = 126
+	_toast_panel.offset_left = -181
+	_toast_panel.offset_right = 181
+	_toast_panel.offset_top = 18
+	_toast_panel.offset_bottom = 65
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.05, 0.05, 0.10, 0.88)
 	st.border_color = Color(0.95, 0.80, 0.44, 0.84)
 	st.set_border_width_all(1)
-	st.set_corner_radius_all(14)
+	st.set_corner_radius_all(5)
 	st.content_margin_left = 16
 	st.content_margin_right = 16
 	st.content_margin_top = 4
@@ -432,10 +460,15 @@ func _build_autosave_toast() -> void:
 	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
-	_toast_lbl.add_theme_font_size_override("font_size", 18)
+	_toast_lbl.add_theme_font_size_override("font_size", 22)
 	if ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		_toast_lbl.add_theme_font_override("font", load("res://assets/fonts/classical_serif.tres") as Font)
 	_toast_panel.add_child(_toast_lbl)
+
+func route_save_notice(in_folio: bool) -> void:
+	_toast_layer.visible = not in_folio
+	if in_folio:
+		save_notice_changed.emit(_toast_lbl.text if _toast_panel.visible else "")
 
 func _show_autosave_toast(msg: String) -> void:
 	if _toast_panel == null or not is_instance_valid(_toast_panel):
@@ -443,6 +476,7 @@ func _show_autosave_toast(msg: String) -> void:
 	if _toast_tween != null:
 		_toast_tween.kill()
 	_toast_lbl.text = msg
+	save_notice_changed.emit(msg)
 	_toast_panel.visible = true
 	_toast_panel.modulate.a = 0.0
 	_toast_tween = create_tween()
@@ -450,42 +484,69 @@ func _show_autosave_toast(msg: String) -> void:
 	_toast_tween.tween_interval(1.65)
 	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.35)
 	_toast_tween.tween_callback(_toast_panel.hide)
+	_toast_tween.tween_callback(save_notice_changed.emit.bind(""))
 
-func _capture_live_hero_pos() -> void:
-	var cur: Node = get_tree().current_scene
+func _live_hero_position() -> Array:
+	var cur := get_tree().current_scene
 	if cur == null or not _is_safe_resume_scene(cur.scene_file_path):
-		has_saved_hero_pos = false
-		return
-	var hero: Node3D = cur.get_node_or_null("Party/HeroAsh") as Node3D
-	if hero != null:
-		saved_hero_pos = hero.global_position
-		has_saved_hero_pos = true
-	else:
-		has_saved_hero_pos = false
+		return []
+	if cur.scene_file_path == _resume_position_scene:
+		return [saved_hero_pos.x, saved_hero_pos.y, saved_hero_pos.z]
+	var hero := cur.get_node_or_null("Party/HeroAsh") as Hd2dHeroController
+	if not hero: return []
+	if cur.scene_file_path.ends_with("m0_border_bridge.tscn"):
+		if flags.get("prologue_won",false): return []
+		if hero.in_tactics: return [-5.33,0,.15]
+	var pos:=hero.global_position
+	return [pos.x,pos.y,pos.z]
 
 func _apply_saved_hero_pos_if_needed() -> void:
-	if not has_saved_hero_pos or interior_id != "":
-		return
-	var cur: Node = get_tree().current_scene
-	if cur == null or not _is_safe_resume_scene(cur.scene_file_path):
-		has_saved_hero_pos = false
+	if _resume_position_scene.is_empty(): return
+	var target:=_resume_position_scene
+	_resume_position_scene=""
+	var cur:=get_tree().current_scene
+	if cur==null or cur.scene_file_path!=target or interior_id!="" or not _is_safe_resume_scene(target):
 		return
 	var hero: Hd2dHeroController = cur.get_node_or_null("Party/HeroAsh") as Hd2dHeroController
 	if hero != null:
 		var bx: Vector2 = hero.bridge_bounds_x
 		var bz: Vector2 = hero.bridge_bounds_z
-		hero.global_position = Vector3(
+		var point := Vector3(
 			clampf(saved_hero_pos.x, bx.x + 0.5, bx.y - 0.5),
 			0.0,
 			clampf(saved_hero_pos.z, bz.x + 0.5, bz.y - 0.5)
 		)
-	has_saved_hero_pos = false
+		if cur.scene_file_path.ends_with("act1_red_iron_town.tscn") and flags.get("prologue_won",false) and not flags.get("town_arrived",false):
+			point=Vector3(0,0,2)
+		if cur.scene_file_path.ends_with("act_wilderness_frontier.tscn"):
+			point=WildernessFrontierBuilder.safe_landing(point)
+		elif cur.scene_file_path.ends_with("m0_border_bridge.tscn"):
+			if not flags.get("prologue_guard_examined",false): point.x=maxf(point.x,-2.1)
+		hero.travel_to_landmark(point)
+
+## A self-contained party for the local demo's second title-screen entry.
+func enter_trial_session() -> void:
+	reset_new_game(false)
+	trial_session=true
+	pending_prologue_intro=false
+	_session_started=true
+	if not load_game():
+		for id: String in party:
+			party[id].recruited=true
+			party[id].level=4
+			party[id].cur_hp=get_hero_max_hp(id)
+		for key: String in ["prologue_won","baldo_met","mine_cleared","act1_boss_cleared","luna_met","act2_frostlake_cleared"]:
+			flags[key]=true
+	current_scene="res://scenes/world/act_wilderness_frontier.tscn"
 
 func reset_new_game(save_after: bool = false) -> void:
+	trial_session=false
+	returning_to_rift=false
+	wilderness_encounter_mode="mob"
 	gold = 240
 	current_scene = "res://scenes/world/m0_border_bridge.tscn"
 	interior_id = ""
-	has_saved_hero_pos = false
+	_resume_position_scene = ""
 	dragon_pact_level = 0
 	materials = {
 		"star_iron": 2,
@@ -511,7 +572,7 @@ func reset_new_game(save_after: bool = false) -> void:
 		"mq_mine": {
 			"type": "main",
 			"title": "主线 · 封锁的红铁矿道",
-			"desc": "与大熔炉旁的老铁匠巴尔多交谈，随后经由右上角「传」潜入下层矿道击退王庭监矿官。",
+			"desc": "向西侧熔炉旁的巴尔多打听消息，沿铁轨向东乘升降机，营救下层矿道的工人。",
 			"status": "active",
 			"reward_gold": 350,
 			"reward_exp": 260,
@@ -519,7 +580,7 @@ func reset_new_game(save_after: bool = false) -> void:
 		"mq_boss": {
 			"type": "main",
 			"title": "主线 · 熔炉深处的猎星队长",
-			"desc": "矿道已通！按 [F4] 深入红铁熔炉核心，迎战王庭禁卫第一剑客【猎星队长 凯恩】。",
+			"desc": "从红铁镇广场的升降机深入熔炉核心，追上猎星队长凯恩。",
 			"status": "available",
 			"reward_gold": 600,
 			"reward_exp": 420,
@@ -700,7 +761,37 @@ func _get_equip_stat_sum(hero_id: String, stat_key: String) -> int:
 			total += int((EQUIPMENT_CATALOG[eid] as Dictionary).get(stat_key, 0))
 	return total
 
+# The tag exists once. Turning it over keeps the wearer's identity, including
+# a deliberately empty slot. Older saves acquire it through the same cart.
+func shift_tag() -> String:
+	for id: String in SHIFT_FACES:
+		if id in owned_equipment: return id
+	return ""
+
+func turn_shift_tag(id: String) -> bool:
+	if trial_session or not flags.get("mine_cleared", false) or id not in SHIFT_FACES:
+		return false
+	var previous := shift_tag()
+	if previous == id: return false
+	var wearer := ""
+	if previous.is_empty():
+		if party.get("baldo",{}).get("recruited",false) and get_hero_equipped_id("baldo","relic").is_empty():
+			wearer = "baldo"
+		owned_equipment.append(id)
+	else:
+		wearer = get_equipment_owner(previous)
+		owned_equipment[owned_equipment.find(previous)] = id
+	if not wearer.is_empty():
+		party[wearer].equipped.relic = id
+		_sync_hero_equip_labels(wearer)
+	auto_save("红铁镇 · 归班牌", true)
+	return true
+
 func equip_item(hero_id: String, equip_id: String) -> String:
+	if equip_id == "rel_tenth_light" and equip_id not in owned_equipment:
+		return "先替梅婶挂好第十盏灯"
+	if equip_id in SHIFT_FACES and equip_id not in owned_equipment:
+		return "请先在西炉的矿车旁翻面"
 	if not party.has(hero_id) or not EQUIPMENT_CATALOG.has(equip_id):
 		return "无法装备该物品"
 	var meta: Dictionary = EQUIPMENT_CATALOG[equip_id] as Dictionary
@@ -838,23 +929,23 @@ func get_hero_skills(id: String) -> Array[Dictionary]:
 			]
 		"lyra":
 			return [
-				{"name": "苍雷术", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_bolt.webp", "desc": "4 格远程雷霆精准打击"},
+				{"name": "苍雷术", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_bolt.webp", "desc": "基础射程 4 格，雷击一名敌人。在冰湖可击碎目标脚下的冰面。"},
 				{"name": "天穹极雷葬", "cost": "3◆ 奥义", "icon": "res://assets/icons/spell_chain_lightning.webp", "desc": "召唤星穹落雷轰击全体敌军"},
 			]
 		"mia":
 			return [
 				{"name": "星光愈合", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_heal.webp", "desc": "3 格内恢复单个友军大量生命"},
-				{"name": "星穹圣光降临", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_sera_sanctuary.webp", "desc": "全体友军回血 +45 并回复 +1 SP"},
+				{"name": "星穹圣光降临", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_sera_sanctuary.webp", "desc": "为全体在场队友恢复生命，并各回复 1 SP。冰湖可恢复 48 点生命。"},
 			]
 		"baldo":
 			return [
 				{"name": "裂地重锤", "cost": "2◆", "icon": "res://assets/icons/skill_bram_knock.webp", "desc": "重击敌阵并强力击退目标"},
-				{"name": "熔岩锻魂破", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_bram_quake.webp", "desc": "震裂地脉造成范围重创与护盾"},
+				{"name": "熔岩锻魂破", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_bram_quake.webp", "desc": "以最近的敌人为中心，重击周围 2 格内的敌人并尝试击退。"},
 			]
 		"luna":
 			return [
-				{"name": "贯霜长箭", "cost": "2◆", "icon": "res://assets/icons/skill_kael_shot.webp", "desc": "超远距离寒霜穿透狙击"},
-				{"name": "苍风雪鸮星雨", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_kael_rain.webp", "desc": "覆盖敌阵的高暴击霜羽箭雨"},
+				{"name": "贯霜长箭", "cost": "2◆", "icon": "res://assets/icons/skill_kael_shot.webp", "desc": "射程 4 格，命中单个敌人。在冰湖可击碎目标脚下的冰面。"},
+				{"name": "苍风雪鸮星雨", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_kael_rain.webp", "desc": "霜羽从高处落下，逐个命中全场敌人。在冰湖可引发碎冰。"},
 			]
 	return []
 
@@ -875,7 +966,7 @@ func forge_upgrade_weapon(id: String) -> bool:
 		return false
 	gold -= cost
 	party[id]["weapon_level"] = wlv + 1
-	auto_save("武器锻造")
+	auto_save("武器锻造", true)
 	return true
 
 func grant_battle_rewards(exp_gain: int, gold_gain: int, recruit_baldo: bool = false, recruit_luna: bool = false) -> Array[String]:
@@ -900,25 +991,74 @@ func grant_battle_rewards(exp_gain: int, gold_gain: int, recruit_baldo: bool = f
 			h["exp"] = int(h["exp"]) - int(h["level"]) * 120
 			h["level"] = int(h["level"]) + 1
 			level_ups.append(str(h["name"]) + " Lv." + str(h["level"]))
-	auto_save("战果结算")
+	auto_save("战果结算",true)
 	return level_ups
 
+# Track the actual panel lifetime, including fade-out and scene removal.
+func register_exploration_modal(panel: Control) -> void:
+	panel.visibility_changed.connect(func() -> void:
+		if panel.is_visible_in_tree():
+			panel.add_to_group("exploration_modal")
+		elif panel.is_in_group("exploration_modal"):
+			panel.remove_from_group("exploration_modal")
+	)
+
+func exploration_blocked() -> bool:
+	return get_tree().has_group("exploration_modal")
+
+# R3 stored power and harvest together. Keep the first activation across battles.
+func rift_powered(west: bool) -> bool:
+	var id := "iron" if west else "scale"
+	return flags.get("rift_aligned",false) or flags.get("rift_power_"+id,false) or flags.get("rift_vein_"+id,false)
+
+func skiff_available() -> bool:
+	return not trial_session and flags.get("lake_note_claimed",false) and party.get("luna",{}).get("recruited",false) and not flags.has("rift_skiff")
+
+func rift_beacon_target() -> String:
+	if not flags.get("rift_aligned",false) or not flags.get("wild_dragon_defeated",false) or flags.has("rift_beacon"):
+		return ""
+	match flags.get("rift_answer",""):
+		"flare": return "vein_iron"
+		"lantern": return "vein_scale"
+	return ""
+
 func get_active_objective() -> String:
+	if current_scene.ends_with("act_wilderness_frontier.tscn"):
+		if skiff_available():
+			var hero:=get_tree().current_scene.get_node_or_null("Party/HeroAsh") as Node3D if get_tree().current_scene else null
+			if hero and hero.global_position.z>3.35:return "北上祭坛   ·   可先在东栏陪露娜还船"
+		var target := rift_beacon_target()
+		if target=="vein_iron": return "回西岛，点燃海岸的引航火"
+		if target=="vein_scale": return "回东岛，把灯借给迷航的渡船"
+		if flags.get("rift_aligned",false):
+			return "再战古龙，收集晶鳞强化龙契" if flags.has("rift_beacon") else "北上回应古龙，首轮护盾已破"
+		var west := rift_powered(true)
+		var east := rift_powered(false)
+		if west and east: return "回到中央星盘，奏出三响"
+		if west or east: return "向东拨动冰晶仪" if west else "向西启动星铁绞轮"
+		if flags.get("wild_dragon_defeated",false): return "启动两翼机关，接通海岸的灯"
+		return "向北回应古龙，或调查两翼浮岛"
 	if bool(flags.get("act2_frostlake_cleared", false)):
-		return "第二章阶段达成：已净除冰湖冰灵并招募露娜！可继续探索三境与强化装备。"
+		if current_scene.ends_with("act2_frostlake_village.tscn") and not flags.get("lake_note_claimed",false):
+			return "露娜已入队   ·   听冰台上落了一封信"
+		return "露娜已入队，可在行程中探索三境"
+	if current_scene.ends_with("act2_frostlake_village.tscn"):
+		if not flags.get("luna_met",false):return "去村东的湖岸找露娜"
+		if not flags.has("lake_tone"):return "到东侧栈桥出发   ·   可先在听冰台调音"
+		return "沿东侧栈桥走到尽头，踏上冰湖"
 	if bool(flags.get("act1_boss_cleared", false)):
-		return "第二章主线：前往【霜冻之湖】寻找游侠露娜，调查冰湖古塔（从「传送」进入）"
+		return "在「行程」前往霜冻之湖，寻找露娜"
 	if bool(flags.get("mine_cleared", false)):
-		return "第一幕终章：深入红铁熔炉核心，迎战【猎星队长 凯恩】（从「传送」进入）"
+		return "乘广场升降机前往熔炉核心，追上凯恩"
 	if bool(flags.get("baldo_met", false)):
-		return "主线：随老铁匠巴尔多潜入红铁下层矿道（从「传送」前往）"
-	if bool(flags.get("prologue_won", false)):
-		return "主线：前往红铁镇大熔炉旁与老铁匠巴尔多交谈（也可探索镇上支线委托）。"
+		return "沿铁轨向东，乘升降机下井救人"
+	if bool(flags.get("prologue_won", false)) or current_scene.ends_with("act1_red_iron_town.tscn"):
+		return "到广场西侧的熔炉旁找巴尔多"
 	if bool(flags.get("prologue_resonance_seen", false)):
-		return "序章：前往西桥头哨站"
+		return "向西突围，护送米娅过桥"
 	if bool(flags.get("prologue_guard_examined", false)):
-		return "序章：继续向西，留意烬星灯的异动"
-	return "序章：循着咳声查看石栏旁的动静"
+		return "沿石栏向西，寻找渡口铜钟"
+	return "查看西边石栏旁的伤兵"
 
 func get_scene_label(scene_path: String = "") -> String:
 	var target: String = scene_path if scene_path != "" else current_scene
@@ -941,29 +1081,27 @@ func get_latest_save_summary() -> String:
 	var tag: String = "自动" if latest_path == AUTOSAVE_PATH else "手动"
 	return label + " · " + tag
 
-func auto_save(reason: String = "自动存档") -> void:
+func auto_save(reason: String = "自动存档", checkpoint := false) -> void:
 	if not autosave_enabled:
 		return
 	var now_ms: int = Time.get_ticks_msec()
-	if now_ms - _last_autosave_msec < int(AUTOSAVE_COOLDOWN_SEC * 1000.0):
+	if not checkpoint and now_ms - _last_autosave_msec < int(AUTOSAVE_COOLDOWN_SEC * 1000.0):
 		return
 	_last_autosave_msec = now_ms
-	_capture_live_hero_pos()
 	_write_save_file(AUTOSAVE_PATH, reason, true)
 
-func save_game() -> void:
-	_capture_live_hero_pos()
-	_write_save_file(SAVE_PATH, "手动存档", false)
+func save_game() -> bool:
+	return _write_save_file(SAVE_PATH, "手动存档", false)
 
 func restore_full_party_status(checkpoint_name: String = "星辉检查点") -> void:
 	for id: String in party.keys():
 		var h: Dictionary = party[id]
 		h["cur_hp"] = get_hero_max_hp(id)
 		h["cur_sp"] = 4
-	_capture_live_hero_pos()
+	# Explicit checkpoint restores must save even when the periodic timer is off.
 	_last_autosave_msec = -99999
-	_write_save_file(AUTOSAVE_PATH, "检查点：" + checkpoint_name, false)
-	_show_autosave_toast("✦ " + checkpoint_name + " · 全队 HP/SP 全满 + 自动存档完成")
+	if _write_save_file(AUTOSAVE_PATH, "检查点：" + checkpoint_name, false):
+		_show_autosave_toast(checkpoint_name + "  ·  全队已恢复并存档")
 
 func get_item_count(item_id: String) -> int:
 	if materials.has(item_id):
@@ -1010,7 +1148,7 @@ func use_bag_item(item_id: String) -> String:
 		if upgrade_dragon_pact():
 			return "🐉 消耗古龙晶鳞，【龙契降临】已强化至 Lv." + str(dragon_pact_level) + "！"
 		if not bool(flags.get("dragon_pact_unlocked", false)):
-			return "需先在苍穹裂谷击败苍穹星龙解锁【龙契降临】"
+			return "需先在苍穹裂谷击败星穹古龙解锁【龙契降临】"
 		var need: int = dragon_pact_level * 2
 		return "龙契强化需要古龙晶鳞×" + str(need) + "（最高 Lv.5）"
 	return "该物品无法直接使用"
@@ -1022,8 +1160,8 @@ func sell_bag_item(item_id: String) -> String:
 		return "该物品不可出售"
 	set_item_count(item_id, get_item_count(item_id) - 1)
 	gold += price
-	auto_save("背包出售")
-	return "✓ 出售【" + str(meta.get("name", item_id)) + "】×1，获得 +" + str(price) + " G！"
+	auto_save("背包出售", true)
+	return "✓ 出售【" + str(meta.get("name", item_id)) + "】×1，获得 +" + str(price) + " 星币！"
 
 func unlock_dragon_pact() -> void:
 	flags["dragon_pact_unlocked"] = true
@@ -1039,20 +1177,22 @@ func upgrade_dragon_pact() -> bool:
 		return false
 	materials["dragon_scale"] = int(materials["dragon_scale"]) - need
 	dragon_pact_level += 1
-	auto_save("龙契强化")
+	auto_save("龙契强化", true)
 	return true
 
-func _write_save_file(path: String, reason: String, show_toast: bool) -> void:
-	var ts_unix: int = int(Time.get_unix_time_from_system())
+func _write_save_file(path: String, reason: String, show_toast: bool) -> bool:
+	var ts := Time.get_unix_time_from_system()
+	var ts_unix: int = int(ts)
 	var dt: Dictionary = Time.get_datetime_dict_from_system()
 	var ts_str: String = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
 	var payload: Dictionary = {
 		"saved_at_unix": ts_unix,
+		"saved_at_millis": int(ts*1000.),
 		"saved_at_text": ts_str,
 		"reason": reason,
 		"gold": gold,
 		"current_scene": current_scene,
-		"hero_pos": [saved_hero_pos.x, saved_hero_pos.y, saved_hero_pos.z] if has_saved_hero_pos else [],
+		"hero_pos": _live_hero_position(),
 		"dragon_pact_level": dragon_pact_level,
 		"owned_equipment": owned_equipment,
 		"materials": materials,
@@ -1061,25 +1201,30 @@ func _write_save_file(path: String, reason: String, show_toast: bool) -> void:
 		"quests": quests,
 		"party": party,
 	}
+	var is_auto := path==AUTOSAVE_PATH
+	if trial_session: path=TRIAL_PATH
 	var tmp_path: String = path + ".tmp"
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(payload, "\t"))
-		f.close()
-		DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp_path), ProjectSettings.globalize_path(path))
-	else:
-		var fb: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-		if fb != null:
-			fb.store_string(JSON.stringify(payload, "\t"))
-			fb.close()
+	if f==null:
+		_show_autosave_toast("无法创建存档，请检查磁盘空间")
+		return false
+	f.store_string(JSON.stringify(payload,"\t"))
+	f.flush()
+	var result := f.get_error()
+	f.close()
+	if result!=OK or DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp_path),ProjectSettings.globalize_path(path))!=OK:
+		_show_autosave_toast("未能保存，原存档仍保留")
+		return false
 
-	if path == AUTOSAVE_PATH:
+	if is_auto:
 		last_autosave_time = ts_str
 		autosave_completed.emit(reason, ts_str)
-		if show_toast:
-			_show_autosave_toast("✦ 自动存档完成（" + get_scene_label() + " · " + reason + "）")
+		if show_toast and reason!="切换场景":
+			_show_autosave_toast("已存档   ·   " + reason)
+	return true
 
 func _pick_latest_save_path() -> String:
+	if trial_session: return TRIAL_PATH if FileAccess.file_exists(TRIAL_PATH) else ""
 	var has_auto: bool = FileAccess.file_exists(AUTOSAVE_PATH)
 	var has_manual: bool = FileAccess.file_exists(SAVE_PATH)
 	if has_auto and has_manual:
@@ -1096,7 +1241,7 @@ func _read_save_unix(path: String) -> int:
 	var raw: String = FileAccess.get_file_as_string(path)
 	var parsed: Variant = JSON.parse_string(raw)
 	if typeof(parsed) == TYPE_DICTIONARY:
-		return int((parsed as Dictionary).get("saved_at_unix", 0))
+		return int(parsed.get("saved_at_millis",int(parsed.get("saved_at_unix",0))*1000))
 	return 0
 
 func load_game() -> bool:
@@ -1108,6 +1253,10 @@ func load_game() -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	var d: Dictionary = parsed as Dictionary
+	# Missing fields in an older campaign must not inherit a previous trial's roster.
+	var keep_trial := trial_session
+	reset_new_game(false)
+	trial_session=keep_trial
 	gold = int(d.get("gold", 240))
 	current_scene = str(d.get("current_scene", "res://scenes/world/m0_border_bridge.tscn"))
 	dragon_pact_level = int(d.get("dragon_pact_level", 0))
@@ -1126,16 +1275,17 @@ func load_game() -> bool:
 	if d.has("hero_pos") and typeof(d["hero_pos"]) == TYPE_ARRAY and (d["hero_pos"] as Array).size() == 3:
 		var hp: Array = d["hero_pos"] as Array
 		saved_hero_pos = Vector3(float(hp[0]), float(hp[1]), float(hp[2]))
-		has_saved_hero_pos = true
-	else:
-		has_saved_hero_pos = false
+		_resume_position_scene = current_scene
 	if d.has("flags") and typeof(d["flags"]) == TYPE_DICTIONARY:
 		for fk: String in (d["flags"] as Dictionary).keys():
 			flags[fk] = d["flags"][fk]
 	if d.has("quests") and typeof(d["quests"]) == TYPE_DICTIONARY:
 		for qk: String in (d["quests"] as Dictionary).keys():
 			if quests.has(qk):
-				quests[qk] = d["quests"][qk]
+				var saved_quest: Dictionary = d["quests"][qk]
+				if qk in ["mq_mine", "mq_boss"]:
+					saved_quest["desc"] = quests[qk]["desc"]
+				quests[qk] = saved_quest
 	if d.has("party") and typeof(d["party"]) == TYPE_DICTIONARY:
 		for pk: String in (d["party"] as Dictionary).keys():
 			if party.has(pk) and typeof(d["party"][pk]) == TYPE_DICTIONARY:

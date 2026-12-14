@@ -1,208 +1,185 @@
 extends Control
-## The queue follows the scheduler. Frame art contains no portraits, text or HP values.
-
+## Keep one button per combatant so moving the order does not rebuild the HUD.
 signal hint_requested
 
-const ART := preload("res://assets/ui/bridge_turn_header.png")
-const CURRENT_FRAME := Rect2(2, 2, 107, 137)
-const ALLY_FRAME := Rect2(113, 2, 105, 113)
-const ENEMY_FRAME := Rect2(222, 2, 105, 113)
-const ROUND_PLATE := Rect2(332, 2, 162, 60)
-const OBJECTIVE_PLATE := Rect2(500, 2, 217, 54)
-const ANNOUNCEMENT_PLATE := Rect2(332, 68, 366, 68)
-const RAIL_END := Rect2(2, 149, 96, 106)
-const RAIL_CENTER := Rect2(110, 149, 402, 19)
-const STEP := 110.0
-const GOLD := Color("f8e8c5")
-const ALLY := Color("a6d4dc")
-const ENEMY := Color("ce9990")
+const Art := preload("res://scripts/TacticsArt.gd")
+const STEP := 79.
 const CROPS := {
+	"baldo": Rect2(86, 18, 494, 494),
+	"luna": Rect2(80, 0, 400, 355),
+	"boss_frost_warden": Rect2(76, 29, 292, 252),
+	"enemy_aurora_mage": Rect2(109, 36, 296, 251),
+	"enemy_frost_wraith": Rect2(60, 7, 325, 278),
+	"enemy_frost_scout": Rect2(100, 20, 284, 240),
+	"enemy_mine_captain": Rect2(55, 24, 142, 129),
+	"enemy_mine_axe": Rect2(45, 21, 147, 133),
+	"enemy_mine_shield": Rect2(58, 16, 145, 132),
+	"enemy_mine_bow": Rect2(48, 24, 142, 129),
+	"enemy_mine_seer": Rect2(48, 21, 141, 128),
 	"ash": Rect2(89, 17, 359, 327), "lyra": Rect2(54, 7, 365, 344),
 	"mia": Rect2(86, 13, 362, 340), "kain": Rect2(78, 38, 348, 318),
 	"enemy_iron_heavy": Rect2(81, 54, 100, 92), "enemy_raider": Rect2(97, 54, 100, 92),
 	"enemy_astral_crossbow": Rect2(77, 54, 100, 92),
 }
 
-var _ui := Control.new()
 var _rail := Control.new()
-var _round: Label
-var _objective: Label
-var _announcement: TextureRect
-var _announcement_text: Label
+var _goal := Button.new()
+var _announcement := Control.new()
+var _announcement_text := ""
 var _announcement_tween: Tween
+var intel := preload("res://scripts/TacticalIntel.gd").new()
+var _round := 1
+var _objective := ""
 var _portraits: Dictionary
+var _units := {}
+var _spent: Array[String] = []
+var objective_text := ""
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_ui)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_goal.name = "TacticalHintToggle"
+	_goal.size = Vector2(322,94)
+	Art.clear_button(_goal)
+	_goal.tooltip_text = "查看战术提示"
+	_goal.draw.connect(_paint_goal)
+	_goal.pressed.connect(func() -> void: hint_requested.emit())
+	add_child(_goal)
 	_rail.name = "TurnOrder"
-	_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_rail)
-	var round_plate := _art(_ui, ROUND_PLATE, Rect2(36, 33, 162, 60))
-	_round = _label(round_plate, "回合 1", Rect2(8, 0, 146, 60), 25)
-	var objective_plate := _art(_ui, OBJECTIVE_PLATE, Rect2(36, 96, 217, 54))
-	_objective = _label(objective_plate, "击退一名重卫", Rect2(9, 0, 199, 54), 23)
-	var hint := Button.new()
-	hint.name = "TacticalHintToggle"
-	hint.text = "?"
-	hint.tooltip_text = "战术提示"
-	hint.position = Vector2(207, 39)
-	hint.size = Vector2(50, 50)
-	hint.add_theme_font_size_override("font_size", 24)
-	hint.add_theme_color_override("font_color", GOLD)
-	hint.add_theme_stylebox_override("normal", _hint_style(Color("23313ce6")))
-	hint.add_theme_stylebox_override("hover", _hint_style(Color("514833")))
-	hint.add_theme_stylebox_override("pressed", _hint_style(Color("514833")))
-	hint.pressed.connect(func() -> void: hint_requested.emit())
-	_ui.add_child(hint)
-	_announcement = _art(_ui, ANNOUNCEMENT_PLATE, Rect2(0, 177, 366, 68))
+	_rail.mouse_filter = MOUSE_FILTER_IGNORE
+	_rail.draw.connect(_paint_rail)
+	add_child(_rail)
+	intel.opened.connect(dismiss_announcement)
 	_announcement.name = "TurnAnnouncement"
-	_announcement_text = _label(_announcement, "", Rect2(27, 0, 312, 65), 30)
-	_announcement.hide()
+	_announcement.size = Vector2(330,54)
+	_announcement.draw.connect(_paint_announcement)
+	for c: Control in [intel,_announcement]:
+		c.mouse_filter = MOUSE_FILTER_IGNORE
+		c.hide()
+		add_child(c)
 	resized.connect(_layout_header)
 	_layout_header()
 
 func _layout_header() -> void:
-	# Canvas stretch already fits the display. Shrink further only when the left HUD and queue would collide.
-	var factor := clampf(size.x / 1690.0, 0.05, 1.0)
-	_ui.scale = Vector2.ONE * factor
-	var center := size.x / (factor * 2.0)
-	_rail.position.x = roundf(center - _rail.size.x * 0.5)
-	_announcement.position.x = roundf(center - _announcement.size.x * 0.5)
+	var left := MobileTouchOverlay._pad_left
+	var safe := size.x-left-MobileTouchOverlay._pad_right
+	var k := clampf(safe/1690.,.1,1.)
+	_goal.scale = Vector2.ONE*k
+	_goal.position = Vector2(left,24.*k)
+	# Leave room for the widest right-hand panel (the furnace boss).
+	var center := left+clampf(safe*.5,(350.+_rail.size.x*.5)*k,safe-(451.+_rail.size.x*.5)*k)
+	for c: Control in [_rail,intel,_announcement]:
+		c.scale = Vector2.ONE*k
+		c.position = Vector2(roundf(center-c.size.x*k*.5),roundf((17. if c==_rail else 132.)*k))
 
-func _hint_style(fill: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.set_corner_radius_all(22)
-	style.set_border_width_all(1)
-	style.border_color = Color("c5a973")
-	return style
+func _paint_goal() -> void:
+	var tint := Art.GOLD if _goal.is_hovered() else Art.BRASS
+	Art.plate(_goal,Rect2(24,2,298,90),Art.SHADOW,tint,18.)
+	_goal.draw_circle(Vector2(50,47),50,Art.INK)
+	Art.compass(_goal,Vector2(50,47),48,tint)
+	_goal.draw_circle(Vector2(50,47),30.,Art.INK)
+	Art.caption(_goal,"%02d"%_round,Rect2(18,20,64,53),34,Art.GOLD)
+	Art.caption(_goal,"回 合",Rect2(109,9,90,32),19,Art.MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.caption(_goal,_objective,Rect2(109,38,164,43),26,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	_goal.draw_arc(Vector2(290,47),17.,0,TAU,36,tint,1.6,true)
+	Art.caption(_goal,"?",Rect2(275,29,30,35),23,Art.GOLD)
 
-func _art(parent: Control, region: Rect2, bounds: Rect2) -> TextureRect:
-	var atlas := AtlasTexture.new()
-	atlas.atlas = ART
-	atlas.region = region
-	atlas.filter_clip = true
-	var view := TextureRect.new()
-	view.texture = atlas
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	view.position = bounds.position
-	view.size = bounds.size
-	parent.add_child(view)
-	return view
-
-func _label(parent: Control, caption: String, bounds: Rect2, font_size: int) -> Label:
-	var label := Label.new()
-	label.text = caption
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", GOLD)
-	label.add_theme_constant_override("outline_size", 2)
-	label.add_theme_color_override("font_outline_color", Color("19232c"))
-	label.position = bounds.position
-	label.size = bounds.size
-	parent.add_child(label)
-	return label
+func _paint_rail() -> void:
+	if _units.is_empty(): return
+	Art.plate(_rail,Rect2(20,19,_rail.size.x-23,62),Art.SHADOW,Art.BRASS,24.)
 
 func set_order(ordered: Array[Dictionary], portraits: Dictionary, round_number: int, breach: bool, spent: Array[String] = []) -> void:
-	_round.text = "回合 %d" % round_number
-	_objective.text = "护送米娅撤离" if breach else "击退一名重卫"
+	intel.set_units(ordered,spent)
+	_round = round_number
+	_objective = objective_text if objective_text != "" else ("护送米娅撤离" if breach else "击退一名重卫")
+	_goal.queue_redraw()
 	_portraits = portraits
-	for child in _rail.get_children():
-		_rail.remove_child(child)
-		child.queue_free()
-	if ordered.is_empty():
-		return
-	var width: float = ordered.size() * STEP - 7.0
-	_rail.size = Vector2(width, 164)
-	_art(_rail, RAIL_END, Rect2(-94, 59, 96, 106))
-	_art(_rail, RAIL_CENTER, Rect2(0, 144, width, 19))
-	var right := _art(_rail, RAIL_END, Rect2(width - 2.0, 59, 96, 106))
-	right.flip_h = true
-	for index in ordered.size():
-		_add_card(ordered[index], index)
-	# Heroes that already acted wait for the next phase: keep them readable but clearly out of turn.
-	for id: String in spent:
-		var card := _rail.get_node_or_null("TurnCard_" + id) as Control
-		if card != null:
-			card.modulate = Color(0.56, 0.57, 0.62, 0.92)
+	_spent = spent
+	_units.clear()
+	var x := 0.
+	for i in ordered.size():
+		var u := ordered[i]
+		var id := str(u.id)
+		_units[id] = u
+		var card := _rail.get_node_or_null("TurnCard_"+id) as Button
+		if not card:
+			card = Button.new()
+			card.name = "TurnCard_"+id
+			Art.clear_button(card)
+			card.draw.connect(_paint_card.bind(card,id))
+			intel.bind_card(card,id)
+			_rail.add_child(card)
+		card.size = Vector2(104 if i==0 else STEP,100)
+		card.position = Vector2(x,0)
+		card.modulate = Color("8993a6dc") if id in spent else Color.WHITE
+		card.queue_redraw()
+		x+=card.size.x
+	for card in _rail.get_children():
+		if not _units.has(str(card.name).trim_prefix("TurnCard_")):
+			_rail.remove_child(card)
+			card.queue_free()
+	_rail.size = Vector2(x+7.,104.)
+	_rail.queue_redraw()
 	_layout_header()
 
-func _add_card(unit: Dictionary, index: int) -> void:
-	var active := index == 0
-	var ally: bool = unit["team"] == "player"
-	var id := str(unit["id"])
-	var region := ALLY_FRAME if ally else ENEMY_FRAME
-	var bounds := Rect2(index * STEP - 1.0, 34, 105, 113)
-	if active:
-		region = CURRENT_FRAME
-		bounds = Rect2(-2, 10, 107, 137)
-	var card := _art(_rail, region, bounds)
-	card.name = "TurnCard_" + id
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	var portrait_key := id + "_determined"
-	var crop_key := id
-	if not _portraits.has(portrait_key):
-		portrait_key = str(unit.get("sprite_stem", "enemy"))
-		crop_key = portrait_key
-	var texture := _portraits.get(portrait_key, _portraits.get(id)) as Texture2D
-	if texture != null:
-		var cut := AtlasTexture.new()
-		cut.atlas = texture
-		cut.region = CROPS.get(crop_key, Rect2(Vector2.ZERO, texture.get_size()))
-		cut.filter_clip = true
-		var portrait := TextureRect.new()
-		portrait.texture = cut
-		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if crop_key.begins_with("enemy_") else CanvasItem.TEXTURE_FILTER_LINEAR
-		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.position = Vector2(6, 23 if active else 7)
-		portrait.size = Vector2(card.size.x - 12, 76 if active else 68)
-		card.add_child(portrait)
-	var full_name := str(unit["name"])
-	var caption := full_name.replace("暗铁重卫·", "重卫·").replace("星枢弩手·", "弩手·").trim_prefix("猎星队长 ")
-	_label(card, caption, Rect2(2, 100 if active else 76, card.size.x - 4, 32), 23 if caption.length() <= 2 else 19)
-	var track := ColorRect.new()
-	track.name = "HealthTrack"
-	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	track.position = Vector2(10, 130 if active else 106)
-	track.size = Vector2(card.size.x - 20, 2)
-	track.color = Color("374346")
-	card.add_child(track)
-	var hp := ColorRect.new()
-	hp.name = "Fill"
-	hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hp.color = ALLY if ally else ENEMY
-	track.add_child(hp)
-	update_health(unit)
+func _paint_card(card: Button, id: String) -> void:
+	if not _units.has(id): return
+	var u: Dictionary = _units[id]
+	var ally: bool = u.team=="player"
+	var first := card.position.x==0.
+	var p := card.size*.5
+	var r := 40. if first else 29.
+	var key := id+"_determined"
+	var crop := id
+	if not _portraits.has(key):
+		key=str(u.get("sprite_stem","enemy"))
+		crop=key
+	var tex := _portraits.get(key,_portraits.get(id)) as Texture2D
+	var tint := Art.MINT if ally else Art.CORAL
+	if first:
+		card.draw_circle(p,51.,Art.SHADOW)
+		Art.compass(card,p,49.,Art.GOLD)
+	Art.portrait(card,p,r,tex,CROPS.get(crop,Rect2()),Art.GOLD if first or card.is_hovered() else tint)
+	if not ally:
+		var v := p+Vector2(0,-r+1)
+		card.draw_colored_polygon(PackedVector2Array([v+Vector2(-10,-5),v+Vector2(10,-5),v+Vector2(0,8)]),Art.CORAL)
+	var bar := Rect2(p.x-r*.78,p.y+r-5,r*1.56,5.)
+	card.draw_rect(bar.grow(2.),Art.SHADOW)
+	card.draw_rect(bar,Color("354352"))
+	bar.size.x *= clampf(float(u.hp)/maxi(1,u.max_hp),0.,1.)
+	card.draw_rect(bar,tint)
+	if first: Art.star(card,p+Vector2(0,49),11.,Art.GOLD)
+	elif id in _spent:
+		card.draw_line(p+Vector2(-20,-20),p+Vector2(20,20),Art.IVORY,3.,true)
 
 func update_health(unit: Dictionary) -> void:
-	var card := _rail.get_node_or_null("TurnCard_" + str(unit["id"])) as Control
-	if card == null:
-		return
-	card.tooltip_text = "%s · %s  HP %d/%d" % [unit["name"], unit["role"], unit["hp"], unit["max_hp"]]
-	var track := card.get_node("HealthTrack") as ColorRect
-	var fill := track.get_node("Fill") as ColorRect
-	var fraction := clampf(float(unit["hp"]) / maxi(1, int(unit["max_hp"])), 0.0, 1.0)
-	fill.size = Vector2(track.size.x * fraction, track.size.y)
+	var id := str(unit.id)
+	if not _units.has(id): return
+	_units[id] = unit
+	_rail.get_node("TurnCard_"+id).queue_redraw()
+	intel.update_health(unit)
+
+func _paint_announcement() -> void:
+	Art.plate(_announcement,Rect2(Vector2.ZERO,_announcement.size),Art.SHADOW)
+	Art.caption(_announcement,_announcement_text,Rect2(14,0,302,54),25,Art.IVORY)
 
 func announce(actor: String, phase: String = "") -> void:
 	dismiss_announcement()
-	var short_name := actor.trim_prefix("猎星队长 ")
-	_announcement_text.text = (phase + " · " + short_name) if phase != "" else (short_name + "的回合")
+	_announcement_text = (phase + " · " + actor.trim_prefix("猎星队长 ")) if phase != "" else (actor + "的回合")
 	_announcement.modulate.a = 0.0
 	_announcement.show()
+	_announcement.queue_redraw()
 	_announcement_tween = create_tween()
-	_announcement_tween.tween_property(_announcement, "modulate:a", 1.0, 0.12)
-	_announcement_tween.tween_interval(0.85)
-	_announcement_tween.tween_property(_announcement, "modulate:a", 0.0, 0.18)
+	_announcement_tween.tween_property(_announcement,"modulate:a",1.,.1)
+	_announcement_tween.tween_interval(.67)
+	_announcement_tween.tween_property(_announcement,"modulate:a",0.,.18)
 	_announcement_tween.tween_callback(_announcement.hide)
 
+func fold(value: bool) -> void:
+	if value:
+		intel.close()
+		dismiss_announcement()
+	visible = not value
+
 func dismiss_announcement() -> void:
-	if _announcement_tween != null:
-		_announcement_tween.kill()
+	if _announcement_tween: _announcement_tween.kill()
 	_announcement.hide()

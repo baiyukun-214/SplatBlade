@@ -21,6 +21,12 @@ var _volume_shader: Shader
 var _shadow_shader: Shader
 
 var _mobs: Array[Dictionary] = []
+const Resonator := preload("res://scripts/RiftResonator.gd")
+var _hub := Resonator.new()
+var _at_hub := false
+const Skiff := preload("res://scripts/RiftSkiff.gd")
+var _skiff: Skiff
+var _at_skiff := false
 var _veins: Array[Dictionary] = []
 var _dragon_node: Node3D
 var _dragon_3d: AstralDragon3D
@@ -32,14 +38,10 @@ var _busy: bool = false
 var _time: float = 0.0
 
 var _ui_layer: CanvasLayer
-var _status_lbl: Label
-var _prompt_panel: PanelContainer
-var _prompt_lbl: Label
-var _toast_panel: PanelContainer
-var _toast_lbl: Label
-var _toast_tween: Tween
+var _field := preload("res://scripts/FieldHud.gd").new()
 
 func _ready() -> void:
+	GameState.current_scene = "res://scenes/world/act_wilderness_frontier.tscn"
 	_hero = get_node_or_null(hero_path) as Hd2dHeroController
 	_camera_rig = get_node_or_null(camera_rig_path) as Hd2dCameraRig
 	_story_mgr = get_node_or_null(story_manager_path) as StoryDialogueManager
@@ -58,7 +60,8 @@ func _ready() -> void:
 
 	# 1. Entrance Astral Checkpoint Node (Auto-Save + Full Party Heal!)
 	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
-	cp.setup(_hero, "苍穹裂谷·星辉石碑", Vector3(0.0, 0.0, 5.2))
+	cp.setup(_hero, "苍穹裂谷·星辉石碑", Vector3(-2.82, 0.0, 5.2))
+	cp.trigger_offset=Vector3.RIGHT*2.82
 	add_child(cp)
 
 	# 2. Roaming Material-Farming Mob Packs (3 distinct archetypes with animated walk cycles)
@@ -71,7 +74,12 @@ func _ready() -> void:
 	_spawn_elder_dragon()
 
 	_build_hud()
-	_refresh_status()
+	if GameState.skiff_available() or GameState.flags.has("rift_skiff"):
+		_skiff=Skiff.new()
+		add_child(_skiff)
+	if GameState.returning_to_rift:
+		GameState.returning_to_rift=false
+		_hero.travel_to_landmark(WildernessFrontierBuilder.safe_landing(GameState.wilderness_return_pos))
 
 func _detect_frames(tex: Texture2D) -> int:
 	if tex == null:
@@ -132,9 +140,9 @@ func _spawn_mob_packs() -> void:
 
 	# [id, display_name, origin, idle_path, walk_path, radius, height_m, move_speed, archetype, is_hover]
 	var defs: Array = [
-		["pack_west", "荒原星蚀游骑 [刷星陨铁]", Vector3(-12.5, 0.0, 1.6), "res://assets/sprites/enemy_raider.png", "res://assets/sprites/enemy_raider_walk.png", 2.8, 1.52, 1.75, "raider", false],
-		["pack_east", "裂谷霜晶灵 [刷霜晶核]", Vector3(12.2, 0.0, 0.6), "res://assets/sprites/enemy_frost_wraith.png", "res://assets/sprites/enemy_frost_wraith_walk.png", 2.8, 1.54, 1.95, "wraith", true],
-		["pack_mid", "荒原熔岩巨傀 [刷龙鳞残片]", Vector3(-11.8, 0.0, -3.2), "res://assets/sprites/enemy_golem.png", "res://assets/sprites/enemy_golem_walk.png", 2.2, 1.84, 1.15, "golem", false],
+		["pack_west", "荒原星蚀游骑", Vector3(-12.5, 0.0, 1.6), "res://assets/sprites/enemy_raider.png", "res://assets/sprites/enemy_raider_walk.png", 2.8, 1.52, 1.75, "raider", false],
+		["pack_east", "裂谷霜晶灵", Vector3(12.2, 0.0, 0.6), "res://assets/sprites/enemy_frost_wraith.png", "res://assets/sprites/enemy_frost_wraith_walk.png", 2.8, 1.54, 1.95, "wraith", true],
+		["pack_mid", "荒原熔岩巨傀", Vector3(-11.8, 0.0, -3.2), "res://assets/sprites/enemy_golem.png", "res://assets/sprites/enemy_golem_walk.png", 2.2, 1.84, 1.15, "golem", false],
 	]
 	for d: Array in defs:
 		var root: Node3D = Node3D.new()
@@ -207,14 +215,6 @@ func _spawn_mob_packs() -> void:
 				sp.material_override = mat
 		root.add_child(sp)
 
-		var lbl: Label3D = Label3D.new()
-		lbl.text = "⚔ " + str(d[1])
-		lbl.font_size = 26
-		lbl.outline_size = 6
-		lbl.modulate = Color(0.62, 0.94, 1.0, 0.96) if is_hover else (Color(1.0, 0.56, 0.34, 0.98) if archetype == "golem" else Color(1.0, 0.72, 0.46, 0.96))
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.position = Vector3(0.0, height_m + 0.38, 0.0)
-		root.add_child(lbl)
 
 		var init_target: Vector3 = _pick_patrol_target(start_pos, float(d[5]))
 		_mobs.append({
@@ -260,37 +260,80 @@ func _set_mob_tex(m: Dictionary, use_walk: bool) -> void:
 	m["using_walk"] = use_walk
 
 func _spawn_material_veins() -> void:
-	var defs: Array = [
-		["vein_iron", "星陨铁矿脉", Vector3(-15.2, 0.0, -1.8), Color(1.0, 0.72, 0.32), {"star_iron": 2}],
-		["vein_scale", "散落的古龙晶鳞", Vector3(14.8, 0.0, -2.5), Color(0.52, 0.94, 1.0), {"dragon_scale": 1, "frost_core": 1}],
-	]
-	for d: Array in defs:
-		var root: Node3D = Node3D.new()
-		var p: Vector3 = d[2] as Vector3
-		p.y = WildernessFrontierBuilder.get_ground_y(p)
-		root.position = p
+	for i in 2:
+		var root := Resonator.new()
 		add_child(root)
-		var crystal: MeshInstance3D = MeshInstance3D.new()
-		var pm: PrismMesh = PrismMesh.new()
-		pm.size = Vector3(0.55, 0.95, 0.55)
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.albedo_color = d[3] as Color
-		mat.emission_enabled = true
-		mat.emission = d[3] as Color
-		mat.emission_energy_multiplier = 2.0
-		pm.material = mat
-		crystal.mesh = pm
-		crystal.position = Vector3(0.0, 0.48, 0.0)
-		root.add_child(crystal)
-		var lbl: Label3D = Label3D.new()
-		lbl.text = "✦ " + str(d[1])
-		lbl.font_size = 24
-		lbl.outline_size = 6
-		lbl.modulate = d[3] as Color
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.position = Vector3(0.0, 1.35, 0.0)
-		root.add_child(lbl)
-		_veins.append({"id": str(d[0]), "name": str(d[1]), "node": root, "rewards": d[4], "collected": false})
+		root.build(i)
+		var id := "vein_iron" if i==0 else "vein_scale"
+		var rewards := {"star_iron":2} if i==0 else {"dragon_scale":1,"frost_core":1}
+		_veins.append({"id":id,"node":root,"rewards":rewards,"collected":GameState.flags.get("rift_"+id,false)})
+	add_child(_hub)
+	_hub.build(2)
+	_refresh_devices()
+
+func _refresh_devices() -> void:
+	for v in _veins:
+		var west: bool=v.id=="vein_iron"
+		var beacon: bool=GameState.flags.get("rift_beacon","")==("flare" if west else "lantern")
+		v.node.refresh(GameState.rift_powered(west),not v.collected,beacon)
+	_hub.refresh(GameState.flags.get("rift_aligned",false))
+	var causeway := get_node("../WildernessEnvironment") as WildernessFrontierBuilder
+	causeway.illuminate(GameState.rift_powered(true),GameState.rift_powered(false),GameState.flags.get("rift_aligned",false))
+
+func _sound(index: int) -> void:
+	_veins[index].node.pulse()
+	if index==0: _sfx.play_anvil_forge()
+	else: _sfx.play_turn_chime()
+
+func _open_echo() -> void:
+	if not GameState.rift_powered(true) or not GameState.rift_powered(false):
+		_field.objective("星盘上有两道空槽","西边刻着绞轮，东边刻着一块六棱冰晶。")
+		return
+	_busy=true
+	_hero.input_enabled=false
+	var eye := _camera_rig.camera.global_position
+	var focus:Vector3=_camera_rig._current_look
+	_camera_rig.start_cinematic_override(eye,focus)
+	var shot := create_tween()
+	shot.tween_method(func(t:float):
+		_camera_rig.set_cinematic_pose(eye.lerp(Vector3(2.45,6.8,6.44),t),focus.lerp(Vector3(0.,.13,2.02),t))
+	,0.,1.,.55).set_trans(Tween.TRANS_SINE)
+	_hub.begin_notes()
+	var panel := preload("res://scripts/RiftEcho.gd").new()
+	_ui_layer.add_child(panel)
+	panel.sounded.connect(_sound)
+	panel.sounded.connect(_hub.note)
+	var solved: bool=await panel.finished
+	shot.kill()
+	_camera_rig.end_cinematic_override()
+	_hub.end_notes()
+	if solved and not GameState.flags.get("rift_aligned",false):
+		GameState.flags["rift_aligned"]=true
+		GameState.add_materials({"dragon_scale":2})
+		_refresh_devices()
+		_hub.pulse()
+		_sfx.play_rail_signal()
+		_field.objective("双岛星盘   ·   合印","古龙晶鳞 ×2    ·    试炼首轮封住晶卫护盾")
+		GameState.auto_save("双岛合印",true)
+	_hero.input_enabled=true
+	_busy=false
+
+func _light_beacon(v: Dictionary) -> void:
+	if v.id!=GameState.rift_beacon_target(): return
+	_busy=true
+	_hero.input_enabled=false
+	var west: bool=v.id=="vein_iron"
+	var answer := "flare" if west else "lantern"
+	v.node.refresh(true,not v.collected,true)
+	_sound(0 if west else 1)
+	_story_mgr.start_story("res://data/story/rift_beacon_"+answer+".json")
+	await _story_mgr.sequence_finished
+	GameState.flags["rift_beacon"]=answer
+	_refresh_devices()
+	GameState.auto_save("海岸回信",true)
+	_field.objective("余烬航标   ·   龙契伤害 +12" if west else "归航灯芯   ·   龙契治疗 +15","信物已嵌入龙契。下次召唤时自动生效。")
+	_hero.input_enabled=true
+	_busy=false
 
 func _spawn_elder_dragon() -> void:
 	_dragon_node = Node3D.new()
@@ -318,102 +361,13 @@ func _spawn_elder_dragon() -> void:
 	_dragon_3d.hover_height = 2.68
 	_dragon_node.add_child(_dragon_3d)
 
-	var lbl: Label3D = Label3D.new()
-	var unlocked: bool = bool(GameState.flags.get("dragon_pact_unlocked", false))
-	lbl.text = "★ 野外高战 BOSS · 苍穹星龙 瓦尔哈拉\n" + ("[已缔结龙契 · 可重复试炼刷龙鳞]" if unlocked else "[击败或共鸣解锁【🐉 龙契降临】新技能!]")
-	lbl.font_size = 34
-	lbl.outline_size = 8
-	lbl.modulate = Color(0.68, 0.96, 1.0, 1.0)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = Vector3(0.0, 6.2, 0.0)
-	_dragon_node.add_child(lbl)
-
 func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.layer = 12
 	add_child(_ui_layer)
 
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.06, 0.12, 0.88)
-	style.border_color = Color(0.56, 0.88, 1.0, 0.84)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-
-	var top: PanelContainer = PanelContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	top.offset_left = 20
-	top.offset_right = 760
-	top.offset_top = 16
-	top.offset_bottom = 110
-	top.add_theme_stylebox_override("panel", style)
-	_ui_layer.add_child(top)
-
-	var v: VBoxContainer = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	top.add_child(v)
-	v.add_child(_make_lbl("◆  苍穹裂谷 · 野外自由探索区（刷材料 / 挑战古龙 Boss）", 19, Color(0.74, 0.96, 1.0, 1.0)))
-	_status_lbl = _make_lbl("", 14, Color(0.92, 0.94, 0.98, 0.96))
-	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_lbl.custom_minimum_size = Vector2(700, 0)
-	v.add_child(_status_lbl)
-
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -310
-	_prompt_panel.offset_right = 310
-	_prompt_panel.offset_top = -94
-	_prompt_panel.offset_bottom = -46
-	_prompt_panel.add_theme_stylebox_override("panel", style)
-	_prompt_panel.visible = false
-	_ui_layer.add_child(_prompt_panel)
-
-	_prompt_lbl = _make_lbl("", 19, Color(1.0, 0.92, 0.56, 1.0))
-	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prompt_panel.add_child(_prompt_lbl)
-
-	_toast_panel = PanelContainer.new()
-	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.offset_left = -330
-	_toast_panel.offset_right = 330
-	_toast_panel.offset_top = 118
-	_toast_panel.offset_bottom = 170
-	_toast_panel.add_theme_stylebox_override("panel", style)
-	_toast_panel.visible = false
-	_ui_layer.add_child(_toast_panel)
-	_toast_lbl = _make_lbl("", 20, Color(0.76, 0.96, 1.0, 1.0))
-	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast_panel.add_child(_toast_lbl)
-
-func _make_lbl(txt: String, sz: int, col: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_font_size_override("font_size", sz)
-	if font_resource != null:
-		l.add_theme_font_override("font", font_resource)
-	return l
-
-func _refresh_status() -> void:
-	var iron_cnt: int = GameState.get_item_count("star_iron")
-	_status_lbl.text = "星币 " + str(GameState.gold) + "G · 星陨铁×" + str(iron_cnt) + "  |  WASD 探索 · F 交互 · B 背包 · Tab 编队 · R 刷新野怪"
-
-func _show_toast(txt: String) -> void:
-	if _toast_tween != null:
-		_toast_tween.kill()
-	_toast_lbl.text = txt
-	_toast_panel.visible = true
-	_toast_panel.modulate.a = 0.0
-	_toast_tween = create_tween()
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.20)
-	_toast_tween.tween_interval(2.0)
-	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.30)
-	_toast_tween.tween_callback(_toast_panel.hide)
+	_ui_layer.add_child(_field)
+	_field.prompt.pressed.connect(_interact)
 
 func _update_mobs(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -459,8 +413,12 @@ func _update_mobs(delta: float) -> void:
 
 			var move_dir: Vector3 = to_target / dist
 			var step: float = minf(dist, float(m["speed"]) * delta)
-			n.position.x += move_dir.x * step
-			n.position.z += move_dir.z * step
+			var candidate := n.position+move_dir*step
+			if not WildernessFrontierBuilder.is_walkable(candidate):
+				m["ai_state"]="idle"
+				m["state_timer"]=.4
+				continue
+			n.position=candidate
 			var target_y: float = WildernessFrontierBuilder.get_ground_y(n.position)
 			n.position.y = lerpf(n.position.y, target_y, 1.0 - exp(-16.0 * delta))
 
@@ -496,36 +454,46 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_mobs(delta)
 
-	if _busy or _hero == null or not _hero.input_enabled:
-		_prompt_panel.visible = false
+	if _busy or _hero == null or not _hero.input_enabled or GameState.exploration_blocked():
+		_field.prompt.hide()
 		return
 
 	# Check proximity to Elder Dragon Boss
 	_near_dragon = _hero.global_position.distance_to(_dragon_node.global_position) < 6.0
 	if _near_dragon and not _was_near_dragon and _dragon_3d != null:
 		_dragon_3d.play_roar(1.1)
+		_sfx.play_dragon_call()
 	_was_near_dragon = _near_dragon
 
 	if _near_dragon:
 		_nearest_mob = {}
 		_nearest_vein = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "按 [F] 或 [Space] 挑战高战世界 BOSS【苍穹星龙 瓦尔哈拉】！"
+		_field.offer("再战  ·  瓦尔哈拉" if GameState.flags.get("wild_dragon_defeated",false) else "回应  ·  星穹古龙")
 		return
 
-	# Check proximity to Material Veins
-	_nearest_vein = {}
-	for v: Dictionary in _veins:
-		if bool(v["collected"]):
-			continue
-		if _hero.global_position.distance_to((v["node"] as Node3D).global_position) < 2.2:
-			_nearest_vein = v
-			break
-	if not _nearest_vein.is_empty():
-		_nearest_mob = {}
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "按 [F] 或 [Space] 采集【" + str(_nearest_vein["name"]) + "】"
+	_at_skiff=_skiff!=null and GameState.skiff_available() and _hero.global_position.distance_to(_skiff.global_position)<2.95
+	if _at_skiff:
+		_field.offer("还船  ·  露娜和白羽")
 		return
+	_at_hub=not GameState.flags.get("rift_aligned",false) and _hero.global_position.distance_to(_hub.global_position)<1.78
+	_nearest_vein={}
+	_nearest_mob={}
+	if _at_hub:
+		_field.offer("奏出三响  ·  双岛星盘" if GameState.rift_powered(true) and GameState.rift_powered(false) else "查看  ·  双岛星盘")
+		return
+	for v in _veins:
+		if _hero.global_position.distance_to(v.node.global_position)>2.64: continue
+		var west: bool=v.id=="vein_iron"
+		var message := ""
+		if v.id==GameState.rift_beacon_target():
+			message="点燃  ·  引航火" if west else "借灯  ·  接渡船回家"
+		elif not v.collected:
+			if GameState.rift_powered(west): message="采集  ·  星陨铁" if west else "采集  ·  晶鳞"
+			else: message="启动  ·  星铁绞轮" if west else "拨动  ·  冰晶仪"
+		if message!="":
+			_nearest_vein=v
+			_field.offer(message)
+			return
 
 	# Check proximity to Roaming Mob Packs
 	_nearest_mob = {}
@@ -534,17 +502,20 @@ func _process(delta: float) -> void:
 			_nearest_mob = m
 			break
 	if not _nearest_mob.is_empty():
-		_prompt_panel.visible = true
-		_prompt_lbl.text = "按 [F] 或 [Space] 迎战【" + str(_nearest_mob["name"]) + "】"
+		_field.offer("迎战  ·  " + str(_nearest_mob["name"]))
 	else:
-		_prompt_panel.visible = false
+		_field.prompt.hide()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.exploration_blocked():
+		return
 	if _busy:
 		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
+			if not OS.is_debug_build() and ke.physical_keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7]:
+				return
 			if ke.physical_keycode == KEY_F1:
 				get_tree().change_scene_to_file("res://scenes/world/m0_border_bridge.tscn")
 				return
@@ -560,23 +531,122 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif ke.physical_keycode == KEY_R:
 				_spawn_mob_packs()
 				_sfx.play_ui_confirm()
-				_show_toast("⚔ 野外魔物群已重新刷新！可继续刷取星陨铁与龙鳞素材")
+				_field.say("裂谷的魔物再次聚集了。")
 				return
 			if ke.physical_keycode == KEY_F or ke.physical_keycode == KEY_SPACE:
-				if _near_dragon:
-					_enter_wilderness_battle("dragon_boss")
-				elif not _nearest_vein.is_empty():
-					_collect_vein(_nearest_vein)
-				elif not _nearest_mob.is_empty():
-					_enter_wilderness_battle("mob")
+				_interact()
+
+func _interact() -> void:
+	if _busy or not _field.prompt.visible or GameState.exploration_blocked() or not _hero.input_enabled: return
+	_field.prompt.hide()
+	_field.notice.hide()
+	if _near_dragon:
+		if GameState.flags.get("wild_dragon_defeated",false) and GameState.flags.has("rift_answer"):
+			_enter_wilderness_battle("dragon_boss")
+		else:
+			_open_vow()
+	elif _at_skiff:
+		_return_skiff()
+	elif _at_hub:
+		_open_echo()
+	elif not _nearest_vein.is_empty():
+		if _nearest_vein.id==GameState.rift_beacon_target(): _light_beacon(_nearest_vein)
+		elif not _nearest_vein.collected: _collect_vein(_nearest_vein)
+	elif not _nearest_mob.is_empty():
+		_enter_wilderness_battle("mob")
+
+func _return_skiff() -> void:
+	if not GameState.skiff_available():return
+	_busy=true
+	_hero.input_enabled=false
+	_sfx.play_lake_note(1)
+	var start:=_camera_rig.camera.global_position
+	var initial:=_camera_rig._current_look
+	var eye:=_skiff.global_position+Vector3(.62,2.48,4.74)
+	var focus:=_skiff.global_position+Vector3(-.16,.99,0.)
+	_camera_rig.start_cinematic_override(start,initial)
+	var move:=create_tween()
+	move.tween_method(func(t:float):
+		_camera_rig.set_cinematic_pose(start.lerp(eye,t),initial.lerp(focus,t))
+	,0.,1.,.76).set_trans(Tween.TRANS_SINE)
+	var panel:=preload("res://scripts/RiftVow.gd").new()
+	panel.skiff=true
+	_ui_layer.add_child(panel)
+	panel.modulate.a=0.
+	create_tween().tween_property(panel,"modulate:a",1.,.38)
+	var gift:String=await panel.answered
+	move.kill()
+	if not gift.is_empty():
+		var veil:=gift=="veil"
+		_sfx.play_lake_note(0 if veil else 2)
+		_skiff.launch(veil)
+		var from:=_camera_rig.camera.global_position
+		var look:=_camera_rig._current_look
+		var flight:=create_tween()
+		flight.tween_method(func(t:float):
+			_skiff.sail(t)
+			var point:=_skiff.boat.global_position
+			var follow:=point+Vector3(1.38+sin(PI*t)*1.55,1.39,5.+5.*t)
+			var gaze:=point+Vector3(-.32,.41,-.6)
+			var k:=smoothstep(0.,.25,t)
+			_camera_rig.set_cinematic_pose(from.lerp(follow,k),look.lerp(gaze,k))
+		,0.,1.,3.16).set_trans(Tween.TRANS_SINE)
+		await flight.finished
+		_skiff.dock()
+		_dragon_3d.play_roar(1.34)
+		_sfx.play_dragon_call()
+		_story_mgr.start_story("res://data/story/skiff_"+gift+".json")
+		await _story_mgr.sequence_finished
+		GameState.flags.rift_skiff=gift
+		_skiff.berth()
+		GameState.auto_save("露娜的铁皮船",true)
+		_field.objective("白羽遮风" if veil else "铜铃回响","每次挑战古龙，首轮龙息伤害减少 12" if veil else "每次挑战古龙，首轮预先回应一响")
+	_camera_rig.end_cinematic_override()
+	_busy=false
+	_hero.input_enabled=true
+
+func _open_vow() -> void:
+	_busy=true
+	_hero.input_enabled=false
+	_dragon_3d.set_charging(true)
+	_sfx.play_rail_signal()
+	var eye := _dragon_node.global_position+Vector3(3.86,3.36,15.6)
+	var focus := _dragon_node.global_position+Vector3(0,1.98,.42)
+	var start := _camera_rig.camera.global_position
+	var look: Vector3 = _camera_rig._current_look
+	_camera_rig.start_cinematic_override(start,look)
+	var move := create_tween()
+	move.tween_method(func(t:float):
+		_camera_rig.set_cinematic_pose(start.lerp(eye,t),look.lerp(focus,t))
+	,0.,1.,.65).set_trans(Tween.TRANS_SINE)
+	var panel := preload("res://scripts/RiftVow.gd").new()
+	_ui_layer.add_child(panel)
+	panel.modulate.a=0.
+	create_tween().tween_property(panel,"modulate:a",1.,.36)
+	var value: String = await panel.answered
+	move.kill()
+	_dragon_3d.set_charging(false)
+	_camera_rig.end_cinematic_override()
+	if value=="":
+		_busy=false
+		_hero.input_enabled=true
+		return
+	GameState.flags["rift_answer"]=value
+	_enter_wilderness_battle("dragon_boss")
 
 func _collect_vein(v: Dictionary) -> void:
-	v["collected"] = true
-	(v["node"] as Node3D).visible = false
-	_sfx.play_victory()
-	var gain_txt: String = GameState.add_materials(v["rewards"] as Dictionary)
-	_refresh_status()
-	_show_toast("✦ 采集成功！获得 " + gain_txt)
+	if v.collected: return
+	var west: bool=v.id=="vein_iron"
+	var title := "取得星陨铁" if west else "取得晶鳞"
+	if not GameState.rift_powered(west):
+		title="西岛   ·   绞轮发出低响" if west else "东岛   ·   冰面传来高音"
+	v.collected=true
+	GameState.flags["rift_"+v.id]=true
+	GameState.flags["rift_power_iron" if west else "rift_power_scale"]=true
+	_sound(0 if west else 1)
+	_refresh_devices()
+	_field.objective(title,GameState.add_materials(v.rewards))
+	GameState.auto_save(title,true)
 
 func _enter_wilderness_battle(mode: String) -> void:
 	_busy = true
@@ -584,4 +654,4 @@ func _enter_wilderness_battle(mode: String) -> void:
 	if _hero != null:
 		GameState.wilderness_return_pos = _hero.global_position
 	GameState.wilderness_encounter_mode = mode
-	get_tree().change_scene_to_file("res://scenes/world/act_wilderness_battle.tscn")
+	SceneTransition.change_scene("res://scenes/world/act_wilderness_battle.tscn","古龙试炼" if mode=="dragon_boss" else "裂谷遭遇")

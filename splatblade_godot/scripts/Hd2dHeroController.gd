@@ -19,6 +19,10 @@ var _time := 0.0
 var _walk_phase := 0.0
 var _velocity := Vector3.ZERO
 var _facing_dir := Vector3(-1.0, 0.0, 0.0) # World-space facing direction (default west along prologue bridge)
+const SAMPLE_STEP := .135
+var _trail_end := Vector3.ZERO
+var _remainder := 0.
+var _distance_since_reset := 0.
 var _trail: Array[Vector3] = []
 var _volume_shader: Shader
 
@@ -86,10 +90,15 @@ func _ready() -> void:
 	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 9)
 	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 18)
 
-	for i in range(44):
-		var pt: Vector3 = global_position - Vector3(float(i) * 0.135, 0.0, 0.0)
-		pt.y = _sample_ground_y(pt)
-		_trail.append(pt)
+	if _terrain_mode=="wilderness":
+		for id:String in ["baldo","luna"]:
+			if not GameState.party.get(id,{}).get("recruited",false):continue
+			var path:=NodePath("../Hero"+id.capitalize())
+			var tex:="res://assets/sprites/hero_"+id
+			_register_follower(path,tex+".png",tex+"_walk.png",9*(_followers.size()+1))
+		travel_to_landmark(global_position)
+	else:
+		reseed_follower_trail()
 
 func _sample_ground_y(pos: Vector3) -> float:
 	if _terrain_mode == "wilderness":
@@ -111,6 +120,7 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	var node := get_node_or_null(node_path) as Node3D
 	if node == null:
 		return
+	node.show()
 	node.global_position.y = _sample_ground_y(node.global_position)
 	var sp := node.get_node_or_null("Sprite3D") as Sprite3D
 	var sh := node.get_node_or_null("ContactShadow") as MeshInstance3D
@@ -122,12 +132,16 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	var raw_run_tex := _load_tex(walk_path.replace("_walk.png", "_run.png"))
 	var walk_tex: Texture2D = raw_walk_tex if (raw_walk_tex != null and idle_tex != null and raw_walk_tex.get_height() == idle_tex.get_height()) else null
 	var run_tex: Texture2D = raw_run_tex if (raw_run_tex != null and idle_tex != null and raw_run_tex.get_height() == idle_tex.get_height()) else null
+	var cell_scale := TacticsSpriteAnimator.cell_scale(idle_path.get_file().get_basename())
+	if sp: sp.set_meta("cell_scale", cell_scale)
 	var mat := _attach_volume_material(sp, idle_tex, idle_frames)
 	_set_sprite_state(sp, mat, idle_tex, idle_frames)
 	if sp != null:
 		sp.flip_h = (_facing_dir.x < 0.0)
 	_followers.append({
 		"node": node,
+		"slot": _followers.size(),
+		"rest_y": .70 * cell_scale,
 		"sprite": sp,
 		"shadow": sh,
 		"mat": mat,
@@ -173,7 +187,7 @@ func _set_sprite_state(target_sprite: Sprite3D, mat: ShaderMaterial, tex: Textur
 	target_sprite.frame = 0
 	target_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	target_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	var target_h: float = 1.62
+	var target_h: float = 1.62 * float(target_sprite.get_meta("cell_scale", 1.0))
 	target_sprite.pixel_size = target_h / float(maxi(tex.get_height(), 32))
 	if mat != null:
 		mat.set_shader_parameter("sprite_tex", tex)
@@ -248,7 +262,9 @@ func _process(delta: float) -> void:
 
 	var dir := Vector2.ZERO
 	var sprinting: bool = false
-	if input_enabled:
+	if not input_enabled or GameState.exploration_blocked():
+		_velocity = Vector3.ZERO
+	else:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		sprinting = Input.is_key_pressed(KEY_SHIFT)
 		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
@@ -280,17 +296,8 @@ func _process(delta: float) -> void:
 	var rate: float = acceleration if desired_vel.length_squared() > 0.001 else friction
 	_velocity = _velocity.move_toward(desired_vel, rate * delta)
 
+	var before:=global_position
 	var speed: float = _velocity.length()
-	if footstep_dust != null:
-		footstep_dust.emitting = speed > 0.45
-	if speed > 0.45 and not in_tactics:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.24 if sprinting else 0.34
-			if _sfx != null:
-				_sfx.play_footstep_stone()
-	else:
-		_step_timer = 0.08
 
 	if speed > 0.08:
 		var cand_x: float = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)
@@ -303,6 +310,18 @@ func _process(delta: float) -> void:
 		else:
 			global_position.x = cand_x
 			global_position.z = cand_z
+	speed=global_position.distance_to(before)/maxf(delta,.001)
+	if footstep_dust != null:
+		footstep_dust.emitting = speed > 0.45
+	if speed > 0.45 and not in_tactics:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.24 if sprinting else 0.34
+			if _sfx != null:
+				_sfx.play_footstep_stone()
+	else:
+		_step_timer = 0.08
+
 	var target_ground_y: float = _sample_ground_y(global_position)
 	global_position.y = lerpf(global_position.y, target_ground_y, 1.0 - exp(-18.0 * delta))
 
@@ -368,26 +387,121 @@ func _process(delta: float) -> void:
 		if ash_shadow != null:
 			ash_shadow.scale = ash_shadow.scale.lerp(Vector3.ONE, 1.0 - exp(-10.0 * delta))
 
+	if _ash_mat: _ash_mat.set_shader_parameter("stride_lean",-sprite.rotation.z)
 	_update_followers(delta)
 
-# A directed scene can leave companions on either side of the leader. Preserve
-# those exact marks until normal walking gradually replaces the trail.
+func face_point(point: Vector3) -> void:
+	var delta_pos := point - global_position
+	delta_pos.y = 0.0
+	if delta_pos.length_squared() > 0.001:
+		_facing_dir = delta_pos.normalized()
+
+func travel_to_landmark(destination: Vector3) -> void:
+	global_position = destination
+	global_position.y = _sample_ground_y(destination)
+	_velocity = Vector3.ZERO
+	var taken: Array[Vector3] = [global_position]
+	for i in _followers.size():
+		var actor := _followers[i]["node"] as Node3D
+		var side := -1. if i%2==0 else 1.
+		var row := 1. if i<2 else 2.
+		var offset := Vector3(side*1.1,0,.58)*row
+		var point := _free_slot(global_position,offset,taken)
+		point.y = _sample_ground_y(point)
+		actor.global_position = point
+		taken.append(point)
+	reseed_follower_trail()
+
+func _has_ground(p:Vector3) -> bool:
+	return p.x>=bridge_bounds_x.x and p.x<=bridge_bounds_x.y and p.z>=bridge_bounds_z.x and p.z<=bridge_bounds_z.y and _is_pos_walkable(p)
+
+func _path_clear(a:Vector3,b:Vector3) -> bool:
+	if not _has_ground(b):return false
+	var steps:=ceili(a.distance_to(b)/.22)
+	for i in range(1,steps):
+		if not _has_ground(a.lerp(b,i/float(steps))):return false
+	return true
+
+func _free_slot(origin:Vector3,offset:Vector3,taken:Array[Vector3]) -> Vector3:
+	# Fan out from the desired mark when the pier or the cliff cuts it off.
+	for r in [1.,.74,1.35,1.85]:
+		for j in 16:
+			var angle:=ceilf(j*.5)*PI/8.*(-1. if j%2==1 else 1.)
+			var p:=origin+offset.rotated(Vector3.UP,angle)*float(r)
+			if not _path_clear(origin,p):continue
+			var clear:=true
+			for other in taken:
+				if Vector2(p.x-other.x,p.z-other.z).length_squared()<.74:
+					clear=false
+					break
+			if clear:return p
+	return origin
+
+# Preserve staged marks until the leader resumes walking.
 func reseed_follower_trail() -> void:
 	_trail.assign([global_position])
+	_trail_end=global_position
+	_remainder=0.
+	_distance_since_reset=0.
 	var from := global_position
 	for follower in _followers:
 		var actor := follower["node"] as Node3D
+		follower.mark=actor.global_position
 		var to := actor.global_position
+		# The wide rift formation joins the spine from both sides simultaneously.
+		if _terrain_mode=="wilderness":to=global_position
 		var samples := int(follower["trail_idx"]) - (_trail.size() - 1)
 		for i in range(1, samples + 1):
 			_trail.append(from.lerp(to, float(i) / samples))
 		from = to
 
 func _record_trail() -> void:
-	if _trail.is_empty() or _trail[0].distance_to(global_position) > 0.14:
-		_trail.push_front(global_position)
-		if _trail.size() > 52:
-			_trail.pop_back()
+	var start:=_trail_end
+	var end:=global_position
+	var segment:=Vector2(end.x-start.x,end.z-start.z).length()
+	if segment<.00001:return
+	if segment>4.:
+		travel_to_landmark(end)
+		return
+	var next:=SAMPLE_STEP-_remainder
+	while next<=segment:
+		_trail.push_front(start.lerp(end,next/segment))
+		if _trail.size()>52:_trail.pop_back()
+		next+=SAMPLE_STEP
+	_remainder=clampf(segment+SAMPLE_STEP-next,0.,SAMPLE_STEP)
+	_trail_end=end
+	_distance_since_reset+=segment
+
+func _formation_target(f:Dictionary) -> Vector3:
+	var index:=mini(int(f.trail_idx),_trail.size()-1)
+	var alpha:=_remainder/SAMPLE_STEP
+	var center:=_trail[index].lerp(_trail[maxi(0,index-1)],alpha)
+	if _terrain_mode!="wilderness":return center
+	# Spread on the north-south road. File back onto Ash's own footsteps on
+	# east-west bridges. Look locally along the path so turns propagate backwards.
+	var slot:int=f.slot
+	var side:float=-1. if slot%2==0 else 1.
+	var row:=1. if slot<2 else 2.
+	var tangent:=_trail[maxi(0,index-7)]-_trail[mini(_trail.size()-1,index+3)]
+	var breadth:=1. if tangent.length_squared()<.001 else smoothstep(.15,.94,absf(tangent.normalized().z))
+	var offset:=Vector3.RIGHT*side*row*1.10*breadth
+	var desired:=center+offset
+	var ready:=smoothstep(0.,index*SAMPLE_STEP,_distance_since_reset)
+	desired=(f.mark as Vector3).lerp(desired,ready)
+	if _path_clear(center,desired):return desired
+	for factor in [.72,.42,.18]:
+		var closer:=center.lerp(desired,float(factor))
+		if _path_clear(center,closer):return closer
+	return center
+
+func _safe_follow_step(start:Vector3,goal:Vector3,delta:float,index:int) -> Vector3:
+	var step:=start.lerp(goal,1.-exp(-12.*delta))
+	if _path_clear(start,step):return step
+	# Rejoin the last reachable part of the recorded trail around inside corners.
+	for i in range(maxi(0,index-4),_trail.size()):
+		if _path_clear(start,_trail[i]):
+			return start.move_toward(_trail[i],max_speed*1.55*delta)
+	return start
 
 func _update_followers(delta: float) -> void:
 	if _trail.is_empty():
@@ -403,9 +517,9 @@ func _update_followers(delta: float) -> void:
 		var sh: MeshInstance3D = f["shadow"]
 		var mat: ShaderMaterial = f["mat"]
 		var trail_idx: int = f["trail_idx"]
-		var target_pos: Vector3 = _trail[mini(trail_idx, _trail.size() - 1)]
+		var target_pos: Vector3 = _formation_target(f)
 		var prev_pos: Vector3 = node.global_position
-		var next_xz: Vector3 = node.global_position.lerp(target_pos, 1.0 - exp(-7.5 * delta))
+		var next_xz: Vector3 = _safe_follow_step(prev_pos,target_pos,delta,trail_idx)
 		next_xz.y = lerpf(node.global_position.y, _sample_ground_y(next_xz), 1.0 - exp(-16.0 * delta))
 		node.global_position = next_xz
 
@@ -413,9 +527,11 @@ func _update_followers(delta: float) -> void:
 			continue
 		var move_vec: Vector3 = node.global_position - prev_pos
 		var move_speed: float = move_vec.length() / maxf(delta, 0.001)
-		if move_vec.length_squared() > 0.00001:
+		if absf(move_vec.dot(cam_right)) > .001:
 			sp.flip_h = (move_vec.dot(cam_right) < 0.0)
 
+		if mat:
+			mat.set_shader_parameter("stride_lean",clampf(move_vec.dot(cam_right)/maxf(delta,.001)*.012,-.085,.085))
 		var walk_tex: Texture2D = f["walk_tex"]
 		var walk_frames: int = f["walk_frames"]
 		var run_tex: Texture2D = f["run_tex"]
@@ -438,12 +554,12 @@ func _update_followers(delta: float) -> void:
 				if mat != null:
 					mat.set_shader_parameter("current_frame", float(frame_idx))
 				var wave: float = sin(float(f["phase"]) * PI * 2.0 / float(active_frames) * 2.0)
-				sp.position.y = 0.70 + maxf(0.0, wave) * (0.05 if use_run else 0.04) * minf(speed_ratio, 1.0)
+				sp.position.y = f.rest_y + maxf(0.0, wave) * (0.05 if use_run else 0.04) * minf(speed_ratio, 1.0)
 				if sh != null:
 					var sc: float = 1.0 - maxf(0.0, wave) * 0.10 * minf(speed_ratio, 1.0)
 					sh.scale = Vector3(sc, 1.0, sc)
 			else:
-				sp.position.y = 0.70 + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
+				sp.position.y = f.rest_y + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
 		else:
 			if String(f["mode"]) != "idle":
 				f["mode"] = "idle"
@@ -453,6 +569,6 @@ func _update_followers(delta: float) -> void:
 				sp.frame = idle_idx
 				if mat != null:
 					mat.set_shader_parameter("current_frame", float(idle_idx))
-			sp.position.y = lerpf(sp.position.y, 0.70 + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))
+			sp.position.y = lerpf(sp.position.y, f.rest_y + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))
 			if sh != null:
 				sh.scale = sh.scale.lerp(Vector3.ONE, 1.0 - exp(-10.0 * delta))

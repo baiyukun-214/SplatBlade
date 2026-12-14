@@ -1,0 +1,79 @@
+{
+  "dialogue": [
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "text": "第三发红焰过河了。糟了……西岸的哨塔也看得见。"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "看。海岸亮起了多少火？"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "text": "一盏、两盏……整条海岸都是。那些被王庭熄掉的灯，原来都还在。"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "拿着星盘锁芯的人也看见你了。下次，他会在灰烬海岸等你。"
+    }
+  ],
+  "epilogue_chronicle": [
+    {
+      "chapter_tag": "龙契   ·   举火人",
+      "text": "追兵与渡船都记住了旅团的火色。今后古龙试炼中，全队每次攻击额外造成 4 点伤害。\n龙契降临已觉醒。每场裂谷战斗可消耗 2 SP 召唤一次古龙。",
+      "tint": "cyan",
+      "sfx": "chime"
+    }
+  ],
+  "skiff_lines": {
+    "chime": [
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "铜铃怎么响个不停？我只敲了三下。",
+        "sfx": "chime"
+      },
+      {
+        "speaker": "瓦尔哈拉",
+        "portrait": "dragon",
+        "side": "right",
+        "text": "海岸上每亮一座哨塔，它就响一声。你祖母以前用它数回港的船。"
+      },
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "那就让它响吧。今晚谁都别想睡了。"
+      }
+    ],
+    "veil": [
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "白羽把那根翎毛叼回来了。上面怎么有一层黑灰？"
+      },
+      {
+        "speaker": "瓦尔哈拉",
+        "portrait": "dragon",
+        "side": "right",
+        "text": "海岸的灯刚点起来，风就把灰送到了这里。"
+      },
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "白羽，带我们逆着风走。咱们去看看，谁把灯点起来了。"
+      }
+    ]
+  }
+}

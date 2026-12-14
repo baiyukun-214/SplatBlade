@@ -4,29 +4,83 @@
       "speaker": "猎星队长 凯恩",
       "portrait": "kain",
       "side": "right",
-      "text": "咳……好一记重锤与星斩。艾什，你的剑比当年沉重多了。王庭的追兵很快会合围红铁镇，若你们真想寻找第三条路——去北方的【霜冻之湖】吧。"
+      "emotion": "sad",
+      "fx": "kain",
+      "text": "艾什，那年比试，你赢了还要追我三步。今天怎么收手了？"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "emotion": "determined",
+      "fx": "ash",
+      "text": "我来关的是虹吸管。学长，你说的那一天……有没有人试过让它过去？"
+    },
+    {
+      "speaker": "猎星队长 凯恩",
+      "portrait": "kain",
+      "side": "right",
+      "emotion": "sad",
+      "fx": "kain",
+      "text": "去霜冻之湖。守望者把第一次停炉的记录藏在冰下。趁我还能说你们是从南门逃的，走吧。"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
-      "text": "霜冻之湖……我胸口的星辉刚才也在朝北方共鸣。那里沉睡着比红铁熔炉更古老的守望者遗迹！"
+      "emotion": "surprised",
+      "fx": "mia",
+      "text": "艾什，灯芯朝北偏了。和矿道石碑上的刻痕一样。"
     },
     {
       "speaker": "老铁匠 巴尔多",
       "portrait": "baldo",
       "side": "left",
-      "text": "哈哈，瓦格纳那边会帮咱们挡住王庭大军。收拾好行囊，小家伙们——咱们这就启程北上，去霜冻之湖见识见识！"
+      "emotion": "smile",
+      "fx": "baldo",
+      "text": "镇里有瓦格纳照看。走，趁升降机还热着。"
     }
   ],
   "epilogue_chronicle": [
     {
-      "chapter_tag": "第一幕 · 边境余烬 完结",
-      "text": "猎星队长凯恩负伤撤离，红铁熔炉的星蚀虹吸被迫中断。\n背负着抗命之名的碎星旅团告别红铁镇，踏上了横跨三境的漫长远征……"
+      "chapter_tag": "第一幕 · 边境余烬",
+      "text": "虹吸停止的那一刻，矿井里传来了第三声铃响。\n红铁镇的夜班，终于下工了。"
     },
     {
-      "chapter_tag": "第二幕 · 三境巡行 开启",
-      "text": "极光低垂的北方疆域——【霜冻之湖】。\n在凛冽的冰风与雪鸮啼鸣之中，新的羁绊正等待着旅团的到来。"
+      "chapter_tag": "第二幕 · 三境巡行",
+      "text": "北方，霜冻之湖。\n冰层深处，一盏熄灭了千年的灯重新亮起。"
     }
-  ]
+  ],
+  "counter_lines": {
+    "ash": [
+      {
+        "speaker": "猎星队长 凯恩",
+        "portrait": "kain",
+        "side": "right",
+        "emotion": "sad",
+        "fx": "kain",
+        "text": "你还记得。那年我在石板上画了一道白线，让你试着把我推出去。你摔了十七次。"
+      }
+    ],
+    "baldo": [
+      {
+        "speaker": "猎星队长 凯恩",
+        "portrait": "kain",
+        "side": "right",
+        "emotion": "sad",
+        "fx": "kain",
+        "text": "脚下那块铁板是你铸的吧，老师傅？我一退，整座炉子都跟你站在了一边。"
+      }
+    ],
+    "valve": [
+      {
+        "speaker": "猎星队长 凯恩",
+        "portrait": "kain",
+        "side": "right",
+        "emotion": "sad",
+        "fx": "kain",
+        "text": "阀房隔着三层岩壁。我听见他们给你回了信。"
+      }
+    ]
+  }
 }

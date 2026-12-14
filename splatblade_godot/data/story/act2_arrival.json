@@ -1,47 +1,46 @@
 {
   "chronicle": [
     {
-      "chapter_tag": "第二章 · 霜冻之湖",
+      "chapter_tag": "第二幕 · 霜冻之湖",
       "cg": "cg_act2_frostlake_arrival",
       "cam": "pan_right_zoom",
       "sfx": "chime",
       "tint": "cyan",
-      "text": "越过灼热的红铁山脉，北境的极寒朔风扑面而来。\n翡翠与苍青交织的极光在冰封湖面上低垂流淌，映照着沉睡在冰层之下的旧纪元星辉。"
-    },
-    {
-      "chapter_tag": "寒渊古塔 · 深冰龙息",
-      "cg": "cg_act2_frostlake_arrival",
-      "cam": "pull_out_epic",
-      "flash": "cyan",
-      "shake": 12.0,
-      "sfx": "boom",
-      "text": "湖心彼岸，千年前先祖为观测圣骸裂隙而筑的【寒渊古塔】仍伫立在风雪中。\n冰层深处隐约传来低沉的闷响——传说那正是远古【苍渊冰龙】在沉睡中的吐息，而星蚀的黑雾正顺着冰缝悄然渗出……"
+      "text": "翻过红铁山口，旅团赶上了最后一班渡船。\n可到了岸边，他们才发现，船早就冻在了湖里。"
     }
   ],
   "dialogue": [
     {
+      "speaker": "老铁匠 巴尔多",
+      "portrait": "baldo",
+      "side": "right",
+      "text": "缆绳上还没结霜。这些船是今晚才冻住的。",
+      "fx": "moor",
+      "emotion": "determined"
+    },
+    {
       "speaker": "莱拉",
       "portrait": "lyra",
       "side": "left",
-      "text": "好冷……但空气里的星能密度比红铁镇高出数倍！看湖心那座古老石塔，它和星学院秘卷里记载的‘寒渊观测站’一模一样。"
-    },
-    {
-      "speaker": "老铁匠 巴尔多",
-      "portrait": "baldo",
-      "side": "left",
-      "text": "不对劲……刚才脚底下那声闷响，可不是冰面结冻的动静。风里夹着星蚀结晶的腥气，湖底怕是有个大家伙正在翻身。"
+      "text": "桥塌了，塔上的铜环还在转。你看，环上那排刻度和矿道的拓片正好能对上。",
+      "fx": "watch",
+      "emotion": "surprised"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
-      "text": "艾什哥哥，我的星火提灯突然好烫……而且冰层底下好像有一道很悲伤的声音，在反复呼喊着‘不要打开’……"
+      "text": "灯芯又偏了……这回指着冰下面。艾什哥哥，有人在说，别开门。",
+      "fx": "road",
+      "emotion": "sad"
     },
     {
       "speaker": "艾什",
       "portrait": "ash",
       "side": "left",
-      "text": "米娅，把提灯收紧些，别离开我身边。前面北岸观测塔下站着一位背负长弓的游侠，肩头还停着雪鸮——先过去问问冰湖的近况。"
+      "text": "岸边那只雪鸮，刚才一路跟着我们。去问问它的主人。",
+      "fx": "ranger",
+      "emotion": "determined"
     }
   ]
 }

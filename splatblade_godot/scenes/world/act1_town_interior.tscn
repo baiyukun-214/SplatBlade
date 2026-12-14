@@ -58,9 +58,10 @@ shadow_enabled = true
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("3_cam_script")
 target_path = NodePath("../Party/HeroAsh")
-explore_distance = 10.6
+cutaway_room = true
+explore_distance = 10.85
 explore_pitch_deg = 24.0
-explore_look_height = 1.2
+explore_look_height = 0.95
 explore_dof_far_min = 24.0
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]

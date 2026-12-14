@@ -1,0 +1,34 @@
+{
+  "dialogue": [
+    {
+      "speaker": "露娜",
+      "portrait": "luna",
+      "side": "left",
+      "text": "这根翎毛是白羽换下来的第一根。那年我用它给船补帆，冰下的风太大了。"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "那天，我闭了整整一夜的气。你还是把船折坏了。"
+    },
+    {
+      "speaker": "露娜",
+      "portrait": "luna",
+      "side": "left",
+      "text": "你还记得……祖母没刻完那个字，是想刻谁？"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "瓦。她每年添一笔。等你亲自送来，才准我刻完自己的名字。"
+    },
+    {
+      "speaker": "露娜",
+      "portrait": "luna",
+      "side": "left",
+      "text": "那你慢慢刻。今天风大，替我们也收一收翅膀吧。"
+    }
+  ]
+}

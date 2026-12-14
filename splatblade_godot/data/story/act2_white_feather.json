@@ -1,0 +1,24 @@
+{
+  "dialogue": [
+    {
+      "speaker": "苍风游侠 露娜",
+      "portrait": "luna",
+      "side": "right",
+      "fx": "post",
+      "text": "白羽，把那根线松开。……祖母连调音谱的夹层也缝了？"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "text": "『小露娜，别再往冰上扔铁片啦。瞧，底下那位也拔了一片鳞送给你。』"
+    },
+    {
+      "speaker": "苍风游侠 露娜",
+      "portrait": "luna",
+      "side": "right",
+      "fx": "watch",
+      "text": "我还以为我扔的那些小船都沉了。白羽，下次我们一起去裂谷，把船还给它。"
+    }
+  ]
+}

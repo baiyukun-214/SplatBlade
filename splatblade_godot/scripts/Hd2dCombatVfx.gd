@@ -370,6 +370,14 @@ func play_bridge_lyra_strike(feet: Vector3) -> void:
 	_spawn_3d_shockwave_ring(feet, Color("#73bbcb"), 0.12, 0.65, 0.24, 0.06)
 	_flash(feet, Color("#9acbe3"), 0.85, 1.55)
 
+func play_mine_thunder_strike(feet: Vector3) -> void:
+	# Keep the flash local to each platform so adjacent targets remain readable.
+	var source := feet + Vector3(0.48, 5.1, -0.52)
+	_spawn_3d_lightning_bolt(source, feet + Vector3.UP * 0.16, Color("9ae7ff"), 0.105, 0.32, false)
+	_spawn_3d_shockwave_ring(feet, Color("3688bf"), 0.12, 0.85, 0.30, 0.09)
+	_spawn_ground_crack(feet, Color("82cdff"), 1.30, 0.62)
+	_flash(feet + Vector3.UP * 0.76, Color("91eaff"), 2.9, 2.7)
+
 func play_bridge_mia_blessing(feet: Vector3) -> void:
 	_ensure_procedural_textures()
 	_spawn_3d_rune_circle(feet, Color("#acd8b0"), 1.56, 0.68, 52.0)
@@ -389,13 +397,12 @@ func play_mia_ultimate_blessing(pos: Vector3) -> void:
 func play_ultimate_baldo(target_pos: Vector3) -> void:
 	_ensure_procedural_textures()
 	_spawn_3d_slash_arc(target_pos + Vector3.UP * 1.0, Color(1.0, 0.40, 0.12), Color(1.0, 0.88, 0.52), 4.5, Vector3(22.0, 0.0, -24.0), 0.36)
-	_spawn_3d_shockwave_ring(target_pos, Color(1.0, 0.46, 0.12), 0.50, 4.8, 0.50, 0.24)
-	_spawn_3d_light_pillar(target_pos, Color(1.0, 0.44, 0.14), 1.1, 6.2, 0.60)
-	_play_strip(SHATTER_SLASH, target_pos + Vector3.UP * 0.95, 4.8)
-	_play_strip(HIT_IMPACT, target_pos + Vector3.UP * 0.85, 4.0)
+	_spawn_3d_shockwave_ring(target_pos, Color("da571d"), 0.42, 3.12, 0.48)
+	_spawn_3d_light_pillar(target_pos, Color("ff7929"), 0.36, 2.85, 0.34)
+	_play_strip(SHATTER_SLASH, target_pos + Vector3.UP * 0.82, 3.1)
 	_spawn_ground_crack(target_pos, Color(1.0, 0.36, 0.08), 4.2, 3.6)
 	_spawn_debris(target_pos, Color(0.42, 0.30, 0.24), Color(1.0, 0.54, 0.14), 38)
-	_flash(target_pos, Color("#ff6b24"), 12.5, 9.0)
+	_flash(target_pos, Color("#ff6b24"), 4.5, 5.0)
 
 func play_boss_cleave(target_pos: Vector3) -> void:
 	_ensure_procedural_textures()
@@ -418,14 +425,24 @@ func play_frost_arrow(caster_pos: Vector3, target_pos: Vector3) -> void:
 	_flash(caster_pos, Color("#8ce4ff"), 2.0, 2.4)
 	_flash(target_pos, Color("#b8f0ff"), 7.8, 5.0)
 
-func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3]) -> void:
+func play_star_breath(mouth: Vector3, feet: Vector3, intense := false) -> void:
+	_ensure_procedural_textures()
+	var tint := Color("ffa358") if intense else Color("61dcff")
+	var end := feet + Vector3.UP * .5
+	_spawn_3d_lightning_bolt(mouth,end,tint,.115,.32)
+	_spawn_3d_shockwave_ring(feet,tint,.22,2.1,.35,.09)
+	_spawn_debris(feet,tint,Color("fff6c8"),12)
+	_flash(mouth,tint,2.25,2.2)
+
+func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3], hit: Callable) -> void:
 	_ensure_procedural_textures()
 	var dragon: AstralDragon3D = AstralDragon3D.new()
-	dragon.dragon_scale = 1.45
+	dragon.dragon_scale = .84
+	dragon.facing = -.67
 	dragon.hover_height = 0.0
 	add_child(dragon)
 	var sky_start: Vector3 = center_pos + Vector3(-5.0, 12.5, -7.5)
-	var sky_hover: Vector3 = center_pos + Vector3(0.0, 4.2, -4.5)
+	var sky_hover: Vector3 = center_pos + Vector3(.6, 3.5, -2.1)
 	var sky_exit: Vector3 = center_pos + Vector3(6.0, 13.5, -8.5)
 	dragon.global_position = sky_start
 	dragon.play_roar(1.3)
@@ -439,9 +456,10 @@ func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], al
 	for i: int in range(enemy_positions.size()):
 		var pos: Vector3 = enemy_positions[i]
 		var tw: Tween = create_tween()
-		tw.tween_interval(0.32 + float(i) * 0.10)
+		tw.tween_interval(0.46 + float(i) * 0.10)
 		tw.tween_callback(func() -> void:
-			_spawn_3d_lightning_bolt(sky_hover, pos + Vector3.UP * 0.15, Color(0.45, 0.92, 1.0), 0.18, 0.40)
+			hit.call(i)
+			_spawn_3d_lightning_bolt(dragon.mouth_position(), pos + Vector3.UP * 0.15, Color(0.45, 0.92, 1.0), 0.18, 0.40)
 			_spawn_3d_shockwave_ring(pos, Color(0.46, 0.92, 1.0), 0.40, 3.6, 0.45, 0.18)
 			_play_strip(AZURE_THUNDER, pos + Vector3.UP * 0.15, 4.8, GROUND_OFFSET_PX)
 			_play_strip(SHATTER_SLASH, pos + Vector3.UP * 1.1, 4.2)
@@ -452,7 +470,7 @@ func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], al
 
 	for apos: Vector3 in ally_positions:
 		var atw: Tween = create_tween()
-		atw.tween_interval(0.42)
+		atw.tween_interval(0.46)
 		atw.tween_callback(func() -> void:
 			_spawn_3d_rune_circle(apos, Color(1.0, 0.88, 0.44), 2.4, 1.0, 140.0)
 			_play_strip(STARLIGHT_HEAL, apos + Vector3.UP * 0.12, 3.8, GROUND_OFFSET_PX)

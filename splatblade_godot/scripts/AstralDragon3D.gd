@@ -1,160 +1,130 @@
 extends Node3D
 class_name AstralDragon3D
 
-# HD-2D Octopath-Style Colossal Boss Rig for Elder Astral Dragon Valhara (苍穹星龙 · 瓦尔哈拉)
-# Combines the high-resolution transparent pixel-art Boss sprite (dragon_astral_valhara.png)
-# with real 3D environmental lighting, rotating astral halo behind the wings,
-# organic breathing/hover/roar animation, and rising starlight ember particles.
+## Articulated glTF shared by the island, the trial and the pact summon.
+const MODEL := "res://assets/props/valhara.glb"
+const SCALES := preload("res://shaders/valhara.gdshader")
 
-@export var dragon_scale: float = 1.0
-@export var hover_height: float = 2.65
+@export var dragon_scale := 1.
+@export var hover_height := 2.65
+@export var folded := false
+@export var facing := 0.22
 
-var _visual_root: Node3D
-var _dragon_sprite: Sprite3D
-var _core_light: OmniLight3D
-var _halo_ring: MeshInstance3D
-var _roar_ring: MeshInstance3D
-var _roar_ring_mat: StandardMaterial3D
+var _visual_root := Node3D.new()
+var _parts: Dictionary[StringName, Node3D] = {}
+var _scales := ShaderMaterial.new()
+var _heart := OmniLight3D.new()
+var _time := 0.
+var _roar_timer := 0.
+var _roar_duration := 1.
+var _flinch := 0.
+var _focus := 0.
+var _charging := false
+var _fury := 0.
+var _second := false
+var _stagger := 0.
+var _bow := 0.
+var _yielding := false
+var _cast := 0.
 
-var _time: float = 0.0
-var _roar_timer: float = 0.0
-var _roar_duration: float = 1.1
+func shift_phase(second:bool) -> void:
+	if second and not _second:play_roar(1.1)
+	_second=second
+
+func stagger() -> void:
+	_stagger=1.
+	_charging=false
+	_roar_timer=0.
+
+func exhale() -> void:
+	play_roar(1.38)
+	_cast=1.
+
+func take_oath() -> void:
+	_yielding=true
+	_charging=false
+	_roar_timer=0.
+	_stagger=0.
+	_cast=0.
 
 func _ready() -> void:
 	scale = Vector3.ONE * dragon_scale
-	_build_hd2d_dragon()
-
-func play_roar(duration: float = 1.1) -> void:
-	_roar_duration = maxf(0.35, duration)
-	_roar_timer = maxf(_roar_timer, _roar_duration)
-
-func _build_hd2d_dragon() -> void:
-	_visual_root = Node3D.new()
-	_visual_root.position = Vector3(0.0, hover_height, 0.0)
+	_visual_root.name = "Valhara"
+	_visual_root.position.y = hover_height
 	add_child(_visual_root)
+	var dragon := (load(MODEL) as PackedScene).instantiate()
+	_visual_root.add_child(dragon)
+	_scales.shader = SCALES
+	for node in _visual_root.find_children("*","MeshInstance3D",true,false):
+		var part := node as MeshInstance3D
+		_parts[part.name] = part
+		part.material_override = _scales
+		part.extra_cull_margin = .32
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	_heart.position = Vector3(0,.04,1.56)
+	_heart.light_color = Color("65e2ff")
+	_heart.omni_range = 5.4
+	_heart.light_energy = 1.2
+	_visual_root.add_child(_heart)
+	_pose(0.)
 
-	# 1. High-Resolution HD-2D Boss Sprite
-	_dragon_sprite = Sprite3D.new()
-	_dragon_sprite.name = "DragonSprite"
-	_dragon_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_dragon_sprite.shaded = true
-	_dragon_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_dragon_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
-	_dragon_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_dragon_sprite.modulate = Color(1.04, 1.06, 1.10, 1.0)
+func play_roar(duration := 1.1) -> void:
+	_roar_duration = maxf(.35,duration)
+	_roar_timer = _roar_duration
 
-	var tex_path: String = "res://assets/sprites/dragon_astral_valhara.png"
-	if ResourceLoader.exists(tex_path):
-		var tex: Texture2D = load(tex_path) as Texture2D
-		if tex != null:
-			_dragon_sprite.texture = tex
-			# ~5.3m tall colossal boss wingspan at dragon_scale = 1.0
-			_dragon_sprite.pixel_size = 5.3 / float(maxi(tex.get_height(), 256))
-	_visual_root.add_child(_dragon_sprite)
+func hit_reaction() -> void:
+	_flinch = 1.
 
-	# 2. Real-time Cyan Starlight Core Light illuminating the stone altar & nearby heroes
-	_core_light = OmniLight3D.new()
-	_core_light.position = Vector3(0.0, 0.15, 1.2)
-	_core_light.light_color = Color(0.50, 0.90, 1.0, 1.0)
-	_core_light.light_energy = 3.8
-	_core_light.omni_range = 14.0
-	_visual_root.add_child(_core_light)
+func set_charging(enabled: bool) -> void:
+	_charging = enabled
 
-	# 3. Rotating Astral Halo Ring behind the Dragon's shoulders
-	_halo_ring = MeshInstance3D.new()
-	var halo_m: TorusMesh = TorusMesh.new()
-	halo_m.inner_radius = 1.95
-	halo_m.outer_radius = 2.04
-	halo_m.rings = 48
-	var hmat: StandardMaterial3D = StandardMaterial3D.new()
-	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hmat.albedo_color = Color(0.58, 0.92, 1.0, 0.42)
-	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	halo_m.material = hmat
-	_halo_ring.mesh = halo_m
-	_halo_ring.position = Vector3(0.0, 0.35, -0.55)
-	_halo_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	_halo_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_visual_root.add_child(_halo_ring)
-
-	# 4. Expanding Shockwave Ring for Roar / Attack Feedback
-	_roar_ring = MeshInstance3D.new()
-	var rm: TorusMesh = TorusMesh.new()
-	rm.inner_radius = 0.85
-	rm.outer_radius = 1.0
-	rm.rings = 36
-	_roar_ring_mat = StandardMaterial3D.new()
-	_roar_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_roar_ring_mat.albedo_color = Color(0.65, 0.96, 1.0, 0.0)
-	_roar_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_roar_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	rm.material = _roar_ring_mat
-	_roar_ring.mesh = rm
-	_roar_ring.position = Vector3(0.0, 0.1, 0.25)
-	_roar_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	_roar_ring.visible = false
-	_roar_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_visual_root.add_child(_roar_ring)
-
-	# 5. Rising Starlight Ember Particles around Wings
-	var embers: GPUParticles3D = GPUParticles3D.new()
-	embers.position = Vector3(0.0, -0.6, 0.0)
-	embers.amount = 34
-	embers.lifetime = 2.8
-	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(3.2, 1.6, 0.8)
-	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 32.0
-	pm.initial_velocity_min = 0.45
-	pm.initial_velocity_max = 1.25
-	pm.gravity = Vector3(0.0, 0.14, 0.0)
-	embers.process_material = pm
-	var q: QuadMesh = QuadMesh.new()
-	q.size = Vector2(0.11, 0.11)
-	var emat: StandardMaterial3D = StandardMaterial3D.new()
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	emat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	emat.albedo_color = Color(0.66, 0.94, 1.0, 0.90)
-	emat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	q.material = emat
-	embers.draw_pass_1 = q
-	_visual_root.add_child(embers)
+func mouth_position() -> Vector3:
+	return _parts[&"Crown"].to_global(Vector3(0,-.12,1.09))
 
 func _process(delta: float) -> void:
+	_pose(delta)
+
+func _pose(delta: float) -> void:
 	_time += delta
-	var roar_t: float = 0.0
-	var roar_pulse: float = 0.0
-	if _roar_timer > 0.0:
-		_roar_timer = maxf(0.0, _roar_timer - delta)
-		roar_t = 1.0 - clampf(_roar_timer / _roar_duration, 0.0, 1.0)
-		roar_pulse = sin(roar_t * PI)
-
-	# 1. Majestic hovering & organic HD-2D breathing/wing-swell
-	if _visual_root != null:
-		_visual_root.position.y = hover_height + sin(_time * 1.75) * 0.22 + roar_pulse * 0.34
-	if _dragon_sprite != null:
-		var sx: float = 1.0 + sin(_time * 2.15) * 0.026 + roar_pulse * 0.10
-		var sy: float = 1.0 + cos(_time * 2.15) * 0.018 + roar_pulse * 0.08
-		_dragon_sprite.scale = Vector3(sx, sy, 1.0)
-		var glow_boost: float = roar_pulse * 0.35
-		_dragon_sprite.modulate = Color(1.04 + glow_boost, 1.06 + glow_boost * 1.15, 1.10 + glow_boost * 1.3, 1.0)
-
-	# 2. Rotating Astral Halo & Starlight Core Pulse
-	if _halo_ring != null:
-		_halo_ring.rotation_degrees.y = _time * 22.0
-		var hs: float = 1.0 + sin(_time * 2.4) * 0.04 + roar_pulse * 0.16
-		_halo_ring.scale = Vector3(hs, hs, hs)
-	if _core_light != null:
-		_core_light.light_energy = 3.8 + sin(_time * 3.4) * 0.8 + roar_pulse * 6.5
-
-	# 3. Roar Shockwave Ring expansion
-	if _roar_ring != null and _roar_ring_mat != null:
-		if roar_pulse > 0.01:
-			_roar_ring.visible = true
-			var rs: float = 0.8 + roar_t * 3.4
-			_roar_ring.scale = Vector3(rs, rs, rs)
-			_roar_ring_mat.albedo_color.a = (1.0 - roar_t) * 0.80
-		else:
-			_roar_ring.visible = false
+	_fury=move_toward(_fury,1. if _second and not _yielding else 0.,delta*1.62)
+	_stagger=maxf(0.,_stagger-delta*.89)
+	_bow=move_toward(_bow,1. if _yielding else 0.,delta*.84)
+	_cast=maxf(0.,_cast-delta*.74)
+	var kneel:=smoothstep(.1,.93,_bow)
+	var recoil:=sin((1.-_stagger)*PI)*smoothstep(0.,.46,_stagger)
+	var jet:=smoothstep(.07,.35,_cast)*(1.-smoothstep(.62,.93,_cast))
+	var drop:=kneel*.87+recoil*.74
+	_flinch = maxf(0.,_flinch-delta*4.3)
+	_focus = move_toward(_focus,1. if _charging else 0.,delta*1.65)
+	_roar_timer = maxf(0.,_roar_timer-delta)
+	var phase := 1.-_roar_timer/_roar_duration
+	var roar := smoothstep(.0,.28,phase)*(1.-smoothstep(.52,1.,phase))
+	var breath := sin(_time*1.79)
+	var stroke := _time*2.32
+	var power := maxf(roar,_focus*.8)
+	_visual_root.position.y = hover_height+.095*breath+.086*sin(stroke+.95)+roar*.18-.47*drop+.29*_fury+.19*jet
+	_visual_root.rotation = Vector3(.055+.023*breath-.078*_flinch,facing+.044*sin(_time*.94),.024*cos(_time*1.34))
+	_parts[&"Throat"].rotation = Vector3(.036*breath-.115*power-.14*_flinch+.36*drop+.21*jet,.12*cos(_time*.86),.044*breath)
+	_parts[&"Crown"].rotation = Vector3(.135-.18*roar+.27*drop+.21*jet+.048*sin(_time*1.45),-.18+.088*breath,.055*cos(_time*1.35))
+	_parts[&"Jaw"].rotation.x = .036+.036*breath+.54*roar+.09*_focus+.14*jet
+	for side: float in [-1.,1.]:
+		var suffix := "L" if side<0. else "R"
+		# A shorter upstroke leads the trailing edge by a quarter beat.
+		var lift := sin(stroke)+.17*sin(stroke*2.)
+		var sweep := .115*sin(stroke-.53)+(.48 if folded else .08)-.08*power
+		var rise := .104*lift+power*.045-.17*drop+.125*jet+.084*_fury
+		sweep+=.19*drop-.21*_fury-.08*jet
+		_parts["Frill"+suffix].rotation=Vector3(.045*sin(stroke+.6),side*(.54-.53*_fury-.26*power),side*(.05*breath+.12*power-.18*drop))
+		_parts["Barbel"+suffix].rotation=Vector3(.13*sin(stroke-.61)+.17*roar,-side*(.11*breath+.22*roar),side*.074*sin(2.8*_time))
+		_parts["Spar"+suffix].rotation = Vector3(-.02,side*sweep,side*rise)
+		_parts["Sail"+suffix].rotation = Vector3(.05*sin(stroke-.7),side*((.22 if folded else .0)+.23*drop-.12*_fury),
+				side*(.144*sin(stroke-1.08)-.075+power*.125-.18*drop))
+		_parts["Arm"+suffix].rotation = Vector3(.072*cos(stroke+side*.4)-power*.24,side*.055,side*(.084*breath+.16*power))
+		_parts["Hock"+suffix].rotation.x = -.11+.107*sin(stroke-.9+side*.47)
+	for i in 3:
+		_parts["Tail"+str(i)].rotation = Vector3(.097*cos(_time*1.58-.51*i),.226*sin(_time*1.37-.72*i),0)
+	_scales.set_shader_parameter("charge",power)
+	_scales.set_shader_parameter("fury",_fury)
+	_heart.light_color=Color("65e2ff").lerp(Color("ff763b"),_fury)
+	_scales.set_shader_parameter("wound",_flinch*_flinch)
+	_heart.light_energy = 1.14+.35*breath+power*2.62

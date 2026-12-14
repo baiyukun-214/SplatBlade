@@ -31,6 +31,7 @@ func _ready() -> void:
 	_build_lush_nature_layers()
 	_build_bridge_lamps_and_campfires()
 	_build_twilight_vista_and_mist()
+	add_child(preload("res://scripts/BorderRiver.gd").new())
 
 func _process(delta: float) -> void:
 	_time += delta

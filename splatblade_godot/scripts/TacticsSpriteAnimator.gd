@@ -26,6 +26,7 @@ var _walk_time: float = 0.0
 var _walk_is_run: bool = false
 var _idle_time: float = 0.0
 var _hurt_timer: float = 0.0
+var _hurt_duration := 0.28
 var _auto_action: bool = false
 var _auto_action_time: float = 0.0
 var _auto_action_fps: float = 7.0
@@ -44,6 +45,13 @@ var _use_procedural_action: bool = false
 var _proc_cast: bool = false
 var _proc_frame: int = 0
 var _facing_sign: float = 1.0
+
+# The 128 and 80 pixel sheets use less transparent space above the hair.
+# Scale the whole cell uniformly for both field and battle.
+static func cell_scale(stem: String) -> float:
+	if stem == "hero_baldo": return .875
+	if stem == "hero_luna": return .84
+	return 1.0
 
 func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> void:
 	_sprite = sprite
@@ -64,7 +72,7 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_idle = _load_texture(prefix + ".png")
 	var is_hd_base: bool = (_idle != null and _idle.get_height() >= 256)
 	# Preserve canonical 80x80 Octopath-style proportions for heroes, Kain & upgraded enemies
-	var block_legacy_chibi: bool = (_idle != null and _idle.get_height() <= 96 and (asset_stem == "hero_ash" or asset_stem == "hero_lyra" or asset_stem == "hero_mia" or asset_stem == "boss_kain" or asset_stem == "enemy_iron_heavy" or asset_stem == "enemy_astral_crossbow" or asset_stem == "enemy_raider"))
+	var block_legacy_chibi: bool = (_idle != null and _idle.get_height() <= 96 and (asset_stem == "hero_ash" or asset_stem == "hero_lyra" or asset_stem == "hero_mia" or asset_stem == "hero_luna" or asset_stem == "boss_kain" or asset_stem == "enemy_iron_heavy" or asset_stem == "enemy_astral_crossbow" or asset_stem == "enemy_raider"))
 	_combat_idle = _filter_hd(_load_texture(prefix + "_combat_idle.png"), is_hd_base, block_legacy_chibi)
 	_directional = _filter_hd(_load_texture(prefix + "_4dir.png"), is_hd_base, block_legacy_chibi)
 	_walk = _filter_hd(_load_texture(prefix + "_walk.png"), is_hd_base, block_legacy_chibi)
@@ -72,10 +80,20 @@ func _init(sprite: Sprite3D, asset_stem: String, initial_facing: Vector3) -> voi
 	_attack = _filter_hd(_load_texture(prefix + "_attack.png"), is_hd_base, block_legacy_chibi)
 	_cast = _filter_hd(_load_texture(prefix + "_cast.png"), is_hd_base, block_legacy_chibi)
 	_ultimate = _filter_hd(_load_texture(prefix + "_ultimate.png"), is_hd_base, block_legacy_chibi)
-	_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base, block_legacy_chibi)
+	if asset_stem in ["hero_ash", "hero_lyra", "hero_mia", "hero_baldo"]:
+		_hurt = _filter_hd(_load_texture(prefix + "_recoil.png"), is_hd_base, block_legacy_chibi)
+	else:
+		_hurt = _filter_hd(_load_texture(prefix + "_hurt.png"), is_hd_base, block_legacy_chibi)
 	play_idle()
 
+func _cancel_hurt() -> void:
+	if _hurt_timer > 0.0:
+		_hurt_timer = 0.0
+		_sprite.rotation_degrees.z = _original_rot_z
+		if _material: _material.set_shader_parameter(&"hit_flash", 0.0)
+
 func play_idle() -> void:
+	_cancel_hurt()
 	_pose = Pose.IDLE
 	_auto_action = false
 	_use_procedural_action = false
@@ -94,6 +112,7 @@ func play_idle() -> void:
 	_update_view(_sprite.get_viewport().get_camera_3d())
 
 func play_walk(direction: Vector3) -> void:
+	_cancel_hurt()
 	_face(direction)
 	_auto_action = false
 	_use_procedural_action = false
@@ -113,6 +132,7 @@ func play_walk(direction: Vector3) -> void:
 
 # The battle timeline owns attack frames so contact, hitstop and recovery share a clock.
 func play_action(direction: Vector3, cast: bool, ultimate: bool = false) -> int:
+	_cancel_hurt()
 	_face(direction)
 	_auto_action = false
 	# Fall back to _cast if _attack is absent (so Lyra & Mia also animate on basic attacks!)
@@ -197,7 +217,11 @@ func _apply_procedural_action_pose(f: int) -> void:
 func play_hurt(duration: float = 0.28) -> void:
 	_auto_action = false
 	_use_procedural_action = false
-	_hurt_timer = duration
+	_hurt_duration = maxf(.01, duration)
+	_hurt_timer = _hurt_duration
+	_sprite.scale = _base_scale
+	_sprite.position.y = _base_y
+	_sprite.rotation_degrees.z = _original_rot_z
 	if _hurt != null:
 		_set_sheet(_hurt, _frame_count(_hurt))
 		_set_frame(0)
@@ -207,7 +231,7 @@ func play_hurt(duration: float = 0.28) -> void:
 func update(delta: float, camera: Camera3D) -> void:
 	if _hurt_timer > 0.0:
 		_hurt_timer = maxf(0.0, _hurt_timer - delta)
-		var hurt_ratio: float = clampf(_hurt_timer / 0.28, 0.0, 1.0)
+		var hurt_ratio: float = clampf(_hurt_timer / _hurt_duration, 0.0, 1.0)
 		if _hurt != null and _sprite.hframes > 1:
 			var frac: float = 1.0 - hurt_ratio
 			_set_frame(clampi(floori(frac * float(_sprite.hframes)), 0, _sprite.hframes - 1))
@@ -265,6 +289,7 @@ func update(delta: float, camera: Camera3D) -> void:
 	_update_view(camera)
 
 func restore_exploration() -> void:
+	_cancel_hurt()
 	_auto_action = false
 	_use_procedural_action = false
 	_sprite.scale = _base_scale

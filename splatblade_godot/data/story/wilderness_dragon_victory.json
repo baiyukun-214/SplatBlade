@@ -1,22 +1,79 @@
 {
   "dialogue": [
     {
-      "speaker": "苍穹星龙 瓦尔哈拉",
-      "portrait": "dragon",
-      "side": "right",
-      "text": "很好……千年来，吾终于再次看见了不屈服于宿命的凡人。收下吾的星辉龙印吧——当你们呼唤吾名之时，苍穹星龙将撕裂云海降临，赐予你们破晓的龙息与龙威护佑！"
-    },
-    {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
-      "text": "好温暖的星辉力量涌进了我们每个人体内！艾什，以后在战斗里，只要攒够 2 点 SP 就能召唤苍穹星龙现身助战了！"
+      "text": "第三下刚落，冰面就亮了……这回我能看清那只提灯的手了。"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "湖边有个孩子，每年入冬都来敲冰。后来她拄了杖，还是每年都来。我把星核借给她当灯。"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "text": "再听见这三声，我们会答。哪怕只剩一个人。"
+    },
+    {
+      "speaker": "瓦尔哈拉",
+      "portrait": "dragon",
+      "side": "right",
+      "text": "那就替我把灯带去灰烬海岸。有个人拿着星盘的锁芯，已经等了很久。"
     }
   ],
   "epilogue_chronicle": [
     {
-      "chapter_tag": "★ 新力量觉醒 · 龙契缔结 ★",
-      "text": "碎星旅团与苍穹星龙【瓦尔哈拉】正式缔结龙契！\n全员解锁新技能【🐉 龙契降临 · 苍穹龙息】：召唤巨龙现身轰击敌阵，并赋予全队 2 回合攻击 +35% 与恢复 Buff！"
+      "chapter_tag": "龙契   ·   守灯人",
+      "text": "米娅把灯芯缝进斗篷里。从此每逢古龙试炼，旅团总能先听见第一响。\n龙契降临已觉醒。每场裂谷战斗可消耗 2 SP 召唤一次古龙。",
+      "tint": "cyan",
+      "sfx": "chime"
     }
-  ]
+  ],
+  "skiff_lines": {
+    "chime": [
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "你把铜铃系到灯底下了？走一步就响一声。",
+        "sfx": "chime"
+      },
+      {
+        "speaker": "瓦尔哈拉",
+        "portrait": "dragon",
+        "side": "right",
+        "text": "你祖母眼睛不好了。后来每次回家，她都是听着铃声走的。"
+      },
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "怪不得她一直说，夜路走慢点。……米娅，灯借我提一会儿吧。"
+      }
+    ],
+    "veil": [
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "你把白羽的翎毛缝在灯罩上了。风一吹，它就指着湖那边。"
+      },
+      {
+        "speaker": "瓦尔哈拉",
+        "portrait": "dragon",
+        "side": "right",
+        "text": "你祖母也缝过一根。她说，等孩子走远了，总得给她留个回家的方向。"
+      },
+      {
+        "speaker": "露娜",
+        "portrait": "luna",
+        "side": "left",
+        "text": "白羽，别碰那根毛。万一祖母也在找回家的路呢。"
+      }
+    ]
+  }
 }
