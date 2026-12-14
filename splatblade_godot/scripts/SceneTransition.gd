@@ -32,6 +32,8 @@ const SCENE_CONTROLLERS := {
 	"res://scenes/world/act_wilderness_frontier.tscn": ["res://scripts/WildernessController.gd"],
 	"res://scenes/world/act_wilderness_battle.tscn": ["res://scripts/WildernessBattleManager.gd", "res://scripts/RiftArenaBuilder.gd"],
 	"res://scenes/world/act1_red_iron_town.tscn": ["res://scripts/TownNpcController.gd", "res://scripts/RedIronTownBuilder.gd"],
+	"res://scenes/world/act1_town_interior.tscn": ["res://scripts/TownInteriorController.gd"],
+	"res://scenes/world/m0_border_bridge.tscn": ["res://scripts/BridgeTacticsManager.gd"],
 	"res://scenes/world/act1_red_iron_mine.tscn": ["res://scripts/ElevationTacticsManager.gd"],
 	"res://scenes/world/act1_furnace_boss.tscn": ["res://scripts/FurnaceBossManager.gd"],
 	"res://scenes/world/act2_frostlake_village.tscn": ["res://scripts/FrostlakeNpcController.gd"],
@@ -54,6 +56,13 @@ func _ready() -> void:
 	_root.draw.connect(_draw_transition)
 	GameState.register_exploration_modal(_root)
 	add_child(_root)
+
+func _exit_tree() -> void:
+	if _fade != null:
+		_fade.kill()
+		_fade = null
+	_pending_controllers.clear()
+	_demo_title = null
 
 func _draw_transition() -> void:
 	var w := _root.size.x
@@ -151,7 +160,7 @@ func _swap_scene() -> void:
 	_root.queue_redraw()
 	if DisplayServer.get_name() != "headless":
 		# Cached scenes can be ready before the first frame of the fade.
-		if _fade.is_running():
+		if _fade != null and _fade.is_running():
 			await _fade.finished
 		await RenderingServer.frame_post_draw
 	if not _loading:

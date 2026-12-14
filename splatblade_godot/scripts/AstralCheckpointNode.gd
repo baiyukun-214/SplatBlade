@@ -178,7 +178,9 @@ func _build_visuals() -> void:
 	_label.outline_modulate = Color(0.05, 0.04, 0.08, 0.0)
 	_label.modulate = Color(0.96, 0.90, 0.72, 0.0)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.position = Vector3(0.0, 2.22, 0.0)
+	_label.no_depth_test = true
+	_label.render_priority = 4
+	_label.position = Vector3(0.0, 2.38, 0.0)
 	_label.visible = false
 	add_child(_label)
 

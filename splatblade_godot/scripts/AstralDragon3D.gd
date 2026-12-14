@@ -14,6 +14,7 @@ var _visual_root := Node3D.new()
 var _parts: Dictionary[StringName, Node3D] = {}
 var _scales := ShaderMaterial.new()
 var _heart := OmniLight3D.new()
+var _crown_fill := OmniLight3D.new()
 var _time := 0.
 var _roar_timer := 0.
 var _roar_duration := 1.
@@ -61,11 +62,17 @@ func _ready() -> void:
 		part.material_override = _scales
 		part.extra_cull_margin = .32
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	_heart.position = Vector3(0,.04,1.56)
-	_heart.light_color = Color("65e2ff")
-	_heart.omni_range = 5.4
-	_heart.light_energy = 1.2
+	_heart.position = Vector3(0.0, 0.08, 1.54)
+	_heart.light_color = Color("7be8ff")
+	_heart.omni_range = 5.6
+	_heart.light_energy = 1.35
 	_visual_root.add_child(_heart)
+	# Subtle cool starlight key-fill so dark obsidian scales & golden throat stay legible at close-up.
+	_crown_fill.position = Vector3(1.15, 2.55, 2.35)
+	_crown_fill.light_color = Color("cde3ff")
+	_crown_fill.omni_range = 7.2
+	_crown_fill.light_energy = 0.42
+	_visual_root.add_child(_crown_fill)
 	_pose(0.)
 
 func play_roar(duration := 1.1) -> void:
@@ -79,7 +86,7 @@ func set_charging(enabled: bool) -> void:
 	_charging = enabled
 
 func mouth_position() -> Vector3:
-	return _parts[&"Crown"].to_global(Vector3(0,-.12,1.09))
+	return _parts[&"Crown"].to_global(Vector3(0.0, -0.09, 1.12))
 
 func _process(delta: float) -> void:
 	_pose(delta)
@@ -106,7 +113,7 @@ func _pose(delta: float) -> void:
 	_visual_root.rotation = Vector3(.055+.023*breath-.078*_flinch,facing+.044*sin(_time*.94),.024*cos(_time*1.34))
 	_parts[&"Throat"].rotation = Vector3(.036*breath-.115*power-.14*_flinch+.36*drop+.21*jet,.12*cos(_time*.86),.044*breath)
 	_parts[&"Crown"].rotation = Vector3(.135-.18*roar+.27*drop+.21*jet+.048*sin(_time*1.45),-.18+.088*breath,.055*cos(_time*1.35))
-	_parts[&"Jaw"].rotation.x = .036+.036*breath+.54*roar+.09*_focus+.14*jet
+	_parts[&"Jaw"].rotation.x = .095+.036*breath+.52*roar+.10*_focus+.14*jet
 	for side: float in [-1.,1.]:
 		var suffix := "L" if side<0. else "R"
 		# A shorter upstroke leads the trailing edge by a quarter beat.
@@ -114,8 +121,8 @@ func _pose(delta: float) -> void:
 		var sweep := .115*sin(stroke-.53)+(.48 if folded else .08)-.08*power
 		var rise := .104*lift+power*.045-.17*drop+.125*jet+.084*_fury
 		sweep+=.19*drop-.21*_fury-.08*jet
-		_parts["Frill"+suffix].rotation=Vector3(.045*sin(stroke+.6),side*(.54-.53*_fury-.26*power),side*(.05*breath+.12*power-.18*drop))
-		_parts["Barbel"+suffix].rotation=Vector3(.13*sin(stroke-.61)+.17*roar,-side*(.11*breath+.22*roar),side*.074*sin(2.8*_time))
+		_parts["Frill"+suffix].rotation=Vector3(.032*sin(stroke+.6),side*(.10-.16*_fury-.14*power),side*(.04*breath+.09*power-.10*drop))
+		_parts["Barbel"+suffix].rotation=Vector3(.06*sin(stroke-.61)+.09*roar,-side*(.05*breath+.10*roar),side*.04*sin(2.4*_time))
 		_parts["Spar"+suffix].rotation = Vector3(-.02,side*sweep,side*rise)
 		_parts["Sail"+suffix].rotation = Vector3(.05*sin(stroke-.7),side*((.22 if folded else .0)+.23*drop-.12*_fury),
 				side*(.144*sin(stroke-1.08)-.075+power*.125-.18*drop))
@@ -125,6 +132,7 @@ func _pose(delta: float) -> void:
 		_parts["Tail"+str(i)].rotation = Vector3(.097*cos(_time*1.58-.51*i),.226*sin(_time*1.37-.72*i),0)
 	_scales.set_shader_parameter("charge",power)
 	_scales.set_shader_parameter("fury",_fury)
-	_heart.light_color=Color("65e2ff").lerp(Color("ff763b"),_fury)
+	_heart.light_color=Color("7be8ff").lerp(Color("ff7a3b"),_fury)
+	_crown_fill.light_color=Color("cde3ff").lerp(Color("ffd0a6"),_fury)
 	_scales.set_shader_parameter("wound",_flinch*_flinch)
-	_heart.light_energy = 1.14+.35*breath+power*2.62
+	_heart.light_energy = 1.25+.35*breath+power*2.55

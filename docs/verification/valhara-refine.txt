@@ -1,0 +1,28 @@
+2026-12-14   星穹古龙瓦尔哈拉精修 + 音频/转场/细节修复   隔离开发工程验证摘录
+环境：Godot 4.8.stable.official.6b1d9928d · Apple M3 · Metal 4.0 Forward+ · 1600×900 · --fixed-fps 30 · --audio-driver Dummy
+隔离工程名：SplatSteamAudit_Valhara（临时 HOME/user 目录，未改动玩家存档与 R21 历史试玩包）
+
+1. 模型生成与资源筛选单测
+valhara.glb 19 parts 38044 triangles (1.4 MB, smooth vertex normals, 19/19 joints unchanged)
+python3 -m unittest tools.test_demo_assets -> Ran 8 tests in 0.027s, OK
+
+2. valhara_verify.tscn（桌面渲染实机专项 · --verbose）
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M3 (Apple9)
+BELLS_PHASE 1/1 warmth=0.0 stone=0.0
+BELLS_PHASE 1/1 warmth=1.0 stone=1.0
+VALHARA_DONE checks=217 failures=0
+Shader errors: 0 | ObjectDB leaks: 0 | Metal live allocations at exit: 0
+
+3. rift_run.tscn（裂谷双岛合印、探索与战斗专项 · --verbose）
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M3 (Apple9)
+Exit code: 0 | Shader errors: 0 | ObjectDB leaks: 0 | Metal live allocations at exit: 0
+
+4. 室内快速退出专项（room_exit_audit · --verbose --headless --audio-driver Dummy）
+ROOM_AUDIT errors=0
+说明：已为 BgmManager / SfxManager 补齐 _exit_tree() 停播与缓存清空，并在 SceneTransition 补全 act1_town_interior / m0_border_bridge 主线程预编译白名单。
+在无头 Dummy 音频驱动下立即 quit() 时，仍观察到音频混音线程排干竞态导致的 6 个 AudioStreamPlaybackWAV / AudioStreamWAV 退出警告（带短暂排干等待的 valhara_verify 与 rift_run 均为 0 残留），后续发行程序本体仍需按计划复测退出与长时间重试。
+
+5. 仓库内对照证据
+- docs/visuals/valhara-closeup-compare.jpg（近景对白同机位前后对照 + 片头七龙参考）
+- docs/visuals/valhara-tactics-compare.jpg（战术远景与二阶段觉醒同机位前后对照）

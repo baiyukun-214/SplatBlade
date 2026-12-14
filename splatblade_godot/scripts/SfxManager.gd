@@ -6,6 +6,23 @@ const HD_RATE: float = 44100.0
 
 static var _hd_cache: Dictionary = {}
 
+static func clear_cache() -> void:
+	_hd_cache.clear()
+
+func stop_all() -> void:
+	for child: Node in get_children():
+		if child is AudioStreamPlayer:
+			var p := child as AudioStreamPlayer
+			p.stop()
+			p.stream = null
+		elif child is AudioStreamPlayer3D:
+			var p3 := child as AudioStreamPlayer3D
+			p3.stop()
+			p3.stream = null
+
+func _exit_tree() -> void:
+	stop_all()
+
 func _sfx_bus_name() -> StringName:
 	return &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
 
@@ -698,5 +715,5 @@ func _emit_pcm(pcm: PackedByteArray, bus_name: StringName = &"Master", source_po
 	player.stream = stream
 	player.bus = bus_name
 	add_child(player)
-	player.finished.connect(func() -> void: player.queue_free())
+	player.finished.connect(player.queue_free)
 	player.play()

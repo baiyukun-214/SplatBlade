@@ -127,7 +127,9 @@ func _story_shot(fx: String, _speaker: String) -> void:
 		"watch":
 			_camera_rig.focus_dialogue(Arena.TOWER+Vector3.UP*3.88, -12., 12., 20.9, 33.)
 		"seal":
-			$"../FrostlakeTerrain".answer_knocks(state == BattleState.VICTORY)
+			var terrain := get_node_or_null("../FrostlakeTerrain")
+			if terrain != null and terrain.has_method("answer_knocks"):
+				terrain.answer_knocks(state == BattleState.VICTORY)
 			_camera_rig.focus_dialogue(Vector3(0, .12, -.47), -7., 52., 12.4, 35.)
 		"west":
 			_camera_rig.focus_dialogue(Vector3(0,.12,-.47), 0., 60., 10., 34.)

@@ -17,3 +17,6 @@ splatblade_godot/assets/textures/raw_*.jpg
 splatblade_godot/assets/textures/raw_*.jpg.import
 # Large third-party CC0 3D packs (~1GB: Kenney Retro Medieval + Quaternius Nature & Village)
 splatblade_godot/assets/models/
+# Local verification screenshots and reference boards
+screenshots_verify/
+splatblade_godot/gemini_refs/

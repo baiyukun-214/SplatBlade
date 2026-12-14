@@ -20,9 +20,12 @@ static func ready(unit: Dictionary) -> bool:
 	return unit.has("focus") and unit.focus + unit.focus_gain >= 100
 
 static func direct(unit: Dictionary, target: Dictionary, power: int) -> int:
-	if power <= 0 or target.is_empty(): return power
-	if ready(unit): return roundi(power * 1.35)
-	return maxi(1, power - int(target.get("armor", 0)))
+	if power <= 0 or target.is_empty():
+		return power
+	var mitigated: int = maxi(1, power - int(target.get("armor", 0)))
+	if ready(unit):
+		return maxi(1, roundi(mitigated * 1.35))
+	return mitigated
 
 static func connect_hit(unit: Dictionary) -> bool:
 	if not unit.has("focus"): return false

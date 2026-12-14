@@ -78,15 +78,25 @@ func _ready() -> void:
 	call_deferred("_sync_scene_bgm")
 
 func release_audio() -> void:
-	for tween: Tween in [_fade_tween,_amb_tween,_duck_tween]:
-		if tween: tween.kill()
-	for player: AudioStreamPlayer in [_player_a,_player_b,_ambience_player]:
-		player.stop()
-		player.stream=null
+	for tween: Tween in [_fade_tween, _amb_tween, _duck_tween]:
+		if tween != null:
+			tween.kill()
+	_fade_tween = null
+	_amb_tween = null
+	_duck_tween = null
+	for player: AudioStreamPlayer in [_player_a, _player_b, _ambience_player]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
 	_stream_cache.clear()
+	SfxManager.clear_cache()
+
+func _exit_tree() -> void:
+	release_audio()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): release_audio()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		release_audio()
 
 func _ensure_commercial_audio_buses() -> void:
 	# Ensure Master limiter + BGM / Ambience / SFX / UI buses exist cleanly at runtime
