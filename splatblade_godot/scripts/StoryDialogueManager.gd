@@ -7,6 +7,7 @@ signal lcut_ambience_requested(track_id: String, fade_sec: float)
 signal dialogue_fx_requested(fx_id: String, speaker: String)
 
 @export var font_resource: Font
+const STORY_FONT: Font = preload("res://assets/fonts/pixel_story.tres")
 
 class _SkipRingControl extends Control:
 	var progress: float = 0.0:
@@ -327,12 +328,11 @@ func _build_ui() -> void:
 	_chronicle_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chronicle_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chronicle_text.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
-	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.94))
-	_chronicle_text.add_theme_constant_override("outline_size", 4)
-	_chronicle_text.add_theme_constant_override("line_spacing", 16)
-	_chronicle_text.add_theme_font_size_override("font_size", 42)
-	if font_resource != null:
-		_chronicle_text.add_theme_font_override("font", font_resource)
+	_chronicle_text.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 0.90))
+	_chronicle_text.add_theme_constant_override("outline_size", 3)
+	_chronicle_text.add_theme_constant_override("line_spacing", 18)
+	_chronicle_text.add_theme_font_size_override("font_size", 36)
+	_chronicle_text.add_theme_font_override("font", STORY_FONT)
 	_chronicle_center_box.add_child(_chronicle_text)
 
 	# Commercial Cinema Subtitle Layer (clean floating text over soft bottom gradient, raised for mobile safe area)
@@ -352,14 +352,13 @@ func _build_ui() -> void:
 	_cinema_sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_cinema_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cinema_sub_lbl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92, 1.0))
-	_cinema_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.98))
-	_cinema_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_cinema_sub_lbl.add_theme_constant_override("outline_size", 6)
+	_cinema_sub_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.05, 0.92))
+	_cinema_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.82))
+	_cinema_sub_lbl.add_theme_constant_override("outline_size", 3)
 	_cinema_sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_cinema_sub_lbl.add_theme_constant_override("line_spacing", 8)
+	_cinema_sub_lbl.add_theme_constant_override("line_spacing", 12)
 	_cinema_sub_lbl.add_theme_font_size_override("font_size", 32)
-	if font_resource != null:
-		_cinema_sub_lbl.add_theme_font_override("font", font_resource)
+	_cinema_sub_lbl.add_theme_font_override("font", STORY_FONT)
 	_cinema_sub_holder.add_child(_cinema_sub_lbl)
 
 	# Discreet top-left golden-gray era footnote (keeps bottom edge clean)
@@ -399,14 +398,13 @@ func _build_ui() -> void:
 	_cg_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cg_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cg_sub_lbl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92, 1.0))
-	_cg_sub_lbl.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.03, 0.98))
-	_cg_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_cg_sub_lbl.add_theme_constant_override("outline_size", 6)
+	_cg_sub_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.05, 0.92))
+	_cg_sub_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.82))
+	_cg_sub_lbl.add_theme_constant_override("outline_size", 3)
 	_cg_sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
-	_cg_sub_lbl.add_theme_constant_override("line_spacing", 8)
-	_cg_sub_lbl.add_theme_font_size_override("font_size", 28)
-	if font_resource != null:
-		_cg_sub_lbl.add_theme_font_override("font", font_resource)
+	_cg_sub_lbl.add_theme_constant_override("line_spacing", 12)
+	_cg_sub_lbl.add_theme_font_size_override("font_size", 32)
+	_cg_sub_lbl.add_theme_font_override("font", STORY_FONT)
 	_cg_subtitle_panel.add_child(_cg_sub_lbl)
 
 	_chronicle_hint = Label.new()

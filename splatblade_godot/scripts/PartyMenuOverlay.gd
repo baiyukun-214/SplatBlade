@@ -59,7 +59,8 @@ var _selected_item_id := "star_iron"
 var _bag_page := 0
 var _bag_grid: GridContainer
 var _pending_sale := ""
-var _font: Font = preload("res://assets/fonts/classical_serif.tres")
+var _font: Font = preload("res://assets/fonts/pixel_ui.tres")
+var _story_font: Font = preload("res://assets/fonts/pixel_story.tres")
 var _sfx: SfxManager
 var _icon_cache := {}
 var _gloss_style_cache := {}
@@ -157,10 +158,10 @@ func _line(parent: Control, x: float, y: float, w: float, h := 1.0, tint := LINE
 func _text(parent: Control, value: String, rect: Rect2, px := 22, tint := IVORY, alignment := HORIZONTAL_ALIGNMENT_LEFT, wrap := false) -> Label:
 	var label := Label.new()
 	label.text = value
-	label.add_theme_font_override("font", _font)
+	label.add_theme_font_override("font", _story_font if (wrap and px <= 26) else _font)
 	label.add_theme_font_size_override("font_size", px)
 	label.add_theme_color_override("font_color", tint)
-	label.add_theme_constant_override("line_spacing", 3)
+	label.add_theme_constant_override("line_spacing", 7 if wrap else 3)
 	label.horizontal_alignment = alignment
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.clip_text = true
@@ -355,29 +356,29 @@ func _refresh_ui(message := "", focus_name := "") -> void:
 			_gradient(b, Rect2(0, 2, 166, 68), Color("ffcf7500"), Color("ffcf7527"), true)
 			_line(b, 12, 73, 142, 3, GOLD)
 		x += 171
-	_text(_page, "%d  星币" % GameState.gold, Rect2(1132, 20, 148, 56), 23, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(_page, "%d  星币" % GameState.gold, Rect2(1112, 20, 168, 56), 23, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	_image(_page, _load_bag_item_icon(GameState.ITEM_CATALOG.star_iron), Rect2(1300, 30, 36, 36))
 	_text(_page, "× %d" % GameState.get_item_count("star_iron"), Rect2(1342, 20, 72, 56), 22)
 	_button(_page, "Close", "返回", Rect2(1433, 21, 111, 54), toggle_menu, "action")
-	_status_lbl = _text(_page, message, Rect2(60, 837, 1010, 52), 20, JADE)
+	_status_lbl = _text(_page, message, Rect2(60, 837, 904, 52), 20, JADE)
 	var hint := ""
 	match _active_tab:
 		"bag":
 			_build_bag()
-			hint = "B  背包"
+			hint = "B 背包"
 		"party":
 			_build_party(heroes)
-			hint = "Q / E  切换角色" + ("     PgUp / PgDn  翻页" if _notes.size() > 1 else "")
+			hint = "Q / E 切换角色" + ("   PgUp / PgDn 翻页" if _notes.size() > 1 else "")
 		"equip", "skills":
 			_hero_panel(heroes)
 			if _active_tab == "equip":
 				_build_gear()
-				hint = "Q / E  切换角色       F  强化"
+				hint = "Q / E 切换角色   F 强化"
 			else:
 				_build_skills()
-				hint = "Q / E  切换角色"
+				hint = "Q / E 切换角色"
 	if not _touch:
-		_text(_page, hint + "       Esc  返回", Rect2(1065, 838, 478, 50), 19, MIST, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(_page, hint + "   Esc 返回", Rect2(968, 838, 576, 50), 19, MIST, HORIZONTAL_ALIGNMENT_RIGHT)
 	if focus_name != "":
 		var target := _page.find_child(focus_name, true, false) as Button
 		if target != null and not target.disabled:
@@ -660,8 +661,8 @@ func _inspect_gear(eid: String) -> void:
 		_text(_gear_detail, "暂无可用装备", Rect2(0, 5, 496, 60))
 		return
 	var gear: Dictionary = GameState.EQUIPMENT_CATALOG[eid]
-	_text(_gear_detail, gear.name, Rect2(2, 0, 490, 39), 25, GOLD)
-	_text(_gear_detail, _format_equip_stats(gear).replace(" | ", "   "), Rect2(2, 43, 490, 37), 19)
+	_text(_gear_detail, gear.name, Rect2(2, 0, 492, 39), 25, GOLD)
+	_text(_gear_detail, _format_equip_stats(gear).replace(" | ", "  "), Rect2(2, 43, 494, 37), 18)
 	var lines := PackedStringArray()
 	var before := [Focus.opening(stats.spd), Focus.gain(stats.crit), Focus.armor(stats.def)]
 	var after := [Focus.opening(stats.spd + change.spd), Focus.gain(clampi(stats.crit + change.crit, 0, 95)), Focus.armor(stats.def + change.def)]
@@ -900,7 +901,7 @@ func _format_equip_stats(meta: Dictionary) -> String:
 	var spd_v: int = int(meta.get("spd", 0))
 	var crit_v: int = int(meta.get("crit", 0))
 	if atk_v != 0:
-		parts.append("攻击力 " + ("+" if atk_v > 0 else "") + str(atk_v))
+		parts.append("攻击 " + ("+" if atk_v > 0 else "") + str(atk_v))
 	if hp_v != 0:
 		parts.append("生命 " + ("+" if hp_v > 0 else "") + str(hp_v))
 	if def_v != 0:

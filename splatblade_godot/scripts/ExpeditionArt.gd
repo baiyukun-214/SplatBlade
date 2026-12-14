@@ -1,7 +1,8 @@
 extends RefCounted
 
 ## Ink, brass and star charts shared by exploration, dialogue and travel.
-const FACE := preload("res://assets/fonts/classical_serif.tres")
+const FACE := preload("res://assets/fonts/pixel_ui.tres")
+const STORY_FACE := preload("res://assets/fonts/pixel_story.tres")
 const INK := Color("0c1929")
 const GOLD := Color("f0cc8a")
 const IVORY := Color("fff3dc")
@@ -83,5 +84,5 @@ static func plate(c: CanvasItem, r: Rect2, tint := INK, trim := BRASS, k := 15.)
 static func caption(c: CanvasItem, text: String, rect: Rect2, px: int, color: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	while px > 17 and FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > rect.size.x:
 		px -= 1
-	var base := Vector2(rect.position.x,rect.get_center().y+FACE.get_ascent(px)-FACE.get_height(px)*.5)
+	var base := Vector2(rect.position.x,rect.get_center().y+FACE.get_ascent(px)-FACE.get_height(px)*.5).round()
 	c.draw_string(FACE,base,text,align,rect.size.x,px,color)

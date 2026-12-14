@@ -44,6 +44,7 @@ var _camera_rig: Hd2dCameraRig
 var _story_mgr: StoryDialogueManager
 var _sfx: SfxManager
 var _vfx: MineVfx
+var _popup: CombatPopup
 
 var _units: Array[Dictionary] = []
 var _battle_id: String = "act1_mine_rescue"
@@ -118,6 +119,8 @@ func _ready() -> void:
 	_story_mgr = get_node_or_null(story_manager_path) as StoryDialogueManager
 	_sfx = SfxManager.new()
 	add_child(_sfx)
+	_popup = CombatPopup.new()
+	add_child(_popup)
 	if _vfx == null:
 		_vfx = MineVfx.new()
 	add_child(_vfx)
@@ -1703,27 +1706,8 @@ func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	stagger.tween_property(sprite, "position", rest, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _spawn_floating_text(world_pos: Vector3, txt: String, col: Color) -> void:
-	var lbl: Label3D = Label3D.new()
-	lbl.text = txt
-	if font_resource != null:
-		lbl.font = font_resource
-	lbl.font_size = 66
-	lbl.outline_size = 10
-	lbl.outline_modulate = Color("1e141a")
-	lbl.render_priority = 8
-	lbl.modulate = col
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.scale = Vector3(0.45, 0.45, 0.45)
-	add_child(lbl)
-	lbl.global_position = world_pos
-	var tw: Tween = create_tween()
-	tw.tween_property(lbl, "scale", Vector3(1.25, 1.25, 1.25), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3(1.0, 1.0, 1.0), 0.12)
-	tw.parallel().tween_property(lbl, "global_position", world_pos + Vector3(0.0, 0.95, 0.0), 0.68).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.38).set_delay(0.30)
-	tw.parallel().tween_property(lbl, "outline_modulate:a", 0.0, 0.38).set_delay(0.30)
-	tw.tween_callback(func(): lbl.queue_free())
+	if _popup != null:
+		_popup.spawn(world_pos, txt, col)
 
 func _show_banner(txt: String, duration: float, skill: bool = false) -> void:
 	_turn_header.dismiss_announcement()

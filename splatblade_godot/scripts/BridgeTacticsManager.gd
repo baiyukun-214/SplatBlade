@@ -62,6 +62,7 @@ var _hero_mia: Node3D
 var _story_mgr: StoryDialogueManager
 var _sfx: SfxManager
 var _vfx: Hd2dCombatVfx
+var _popup: CombatPopup
 
 var _units: Array[Dictionary] = []
 var _prior_time_scale: float = 1.0
@@ -253,6 +254,8 @@ func _ready() -> void:
 	add_child(_sfx)
 	_vfx = Hd2dCombatVfx.new()
 	add_child(_vfx)
+	_popup = CombatPopup.new()
+	add_child(_popup)
 
 	if font_resource == null and ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		font_resource = load("res://assets/fonts/classical_serif.tres") as Font
@@ -2656,22 +2659,8 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 func _spawn_floating_text(world_pos: Vector3, txt: String, col: Color) -> void:
-	var lbl: Label3D = Label3D.new()
-	lbl.text = txt
-	lbl.font_size = 58
-	lbl.outline_size = 10
-	lbl.modulate = col
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.scale = Vector3(0.45, 0.45, 0.45)
-	add_child(lbl)
-	lbl.global_position = world_pos
-	var tw: Tween = create_tween()
-	tw.tween_property(lbl, "scale", Vector3(1.25, 1.25, 1.25), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3(1.0, 1.0, 1.0), 0.12)
-	tw.parallel().tween_property(lbl, "global_position", world_pos + Vector3(0.0, 0.95, 0.0), 0.68).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.68)
-	tw.tween_callback(func(): lbl.queue_free())
+	if _popup != null:
+		_popup.spawn(world_pos, txt, col)
 
 # === Shared Red Iron Town Pixel Emblem & Top-Fading Light Beacon Helpers ===
 

@@ -1047,10 +1047,11 @@ func _build_hud() -> void:
 	_lore_panel.add_child(_page)
 	_layout_page()
 	_lore_title_lbl = Art.label(_page,Rect2(589,100,696,77),43,Art.GOLD)
-	_lore_body_lbl = Art.label(_page,Rect2(589,208,693,303),31,Art.IVORY)
+	_lore_body_lbl = Art.label(_page, Rect2(589, 208, 693, 303), 32, Art.IVORY)
+	_lore_body_lbl.add_theme_font_override("font", Art.STORY_FACE)
 	_lore_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lore_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_lore_body_lbl.add_theme_constant_override("line_spacing",10)
+	_lore_body_lbl.add_theme_constant_override("line_spacing", 12)
 	_close = Art.button(_page,Rect2(1116,606,165,76),"合上",29)
 	_close.pressed.connect(_close_lore_modal)
 	_flip = Art.button(_page,Rect2(589,606,258,76),"翻到背面",28)

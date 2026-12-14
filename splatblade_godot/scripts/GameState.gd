@@ -1146,7 +1146,7 @@ func use_bag_item(item_id: String) -> String:
 		return "✓ 享用【余烬秘制烤肉】，全队状态回满并获得 +80 EXP" + ("（升级：" + "、".join(ups) + "）" if not ups.is_empty() else "！")
 	elif item_id == "dragon_scale":
 		if upgrade_dragon_pact():
-			return "🐉 消耗古龙晶鳞，【龙契降临】已强化至 Lv." + str(dragon_pact_level) + "！"
+			return "✦ 消耗古龙晶鳞，【龙契降临】已强化至 Lv." + str(dragon_pact_level) + "！"
 		if not bool(flags.get("dragon_pact_unlocked", false)):
 			return "需先在苍穹裂谷击败星穹古龙解锁【龙契降临】"
 		var need: int = dragon_pact_level * 2

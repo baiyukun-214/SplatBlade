@@ -1,0 +1,56 @@
+SplatBlade 全局像素点阵字体、全战场像素飘字与标题页第一印象精修验证摘录
+日期：2026-12-14
+分支：upgrade/godot-4.8（基于本地提交 0695a2b 增量开发）
+引擎：Godot Engine v4.8.stable.official.6b1d9928d · Metal 4.0 Forward+ · Apple M3 (Apple9)
+测试环境：隔离开发工程副本（config/name="SplatSteamAudit_Typography"，独立临时 HOME / XDG_DATA_HOME）
+注意：以下均为开发工程隔离验证结果，不等同于重新导出后的双端 PCK、发行程序或手机真机实测。
+
+一、字体商用许可与字符覆盖核验
+1. 主 UI / HUD / 战斗飘字：Fusion Pixel 12px Monospaced zh_hans v2026.11.10（TakWolf，SIL OFL 1.1，37,939 字形）
+   文件：splatblade_godot/assets/fonts/fusion_pixel_12px_mono.ttf
+2. 长对白 / 手记 / 室内见闻 / CG 字幕：寒蝉点阵体 16px v2.502（Warren2060，SIL OFL 1.1 + GPLv2 字体嵌入例外，56,558 字形）
+   文件：splatblade_godot/assets/fonts/chill_bitmap_16px.ttf
+3. 随包许可证文档：splatblade_godot/assets/fonts/LICENSES/（OFL_FusionPixel.txt、OFL_ChillBitmap.txt、README.md）
+4. 分层 FontVariation 资源：
+   - pixel_ui.tres（12px Mono + 16px fallback）
+   - pixel_combat.tres（12px Mono + variation_embolden=0.14 + 16px fallback）
+   - pixel_story.tres（16px Chill + 12px fallback）
+   - classical_serif.tres（保持兼容路径，指向 12px Mono + 16px fallback）
+5. 全工程文本字符覆盖扫描（scripts/ + data/ + scenes/，共 1,786 个唯一字符，已将 GameState.gd 唯一彩色 emoji 替换为 ✦）：
+   - 覆盖率：1,786 / 1,786（100.0%，0 缺字）
+6. 旧字体 classical_serif.ttf（25.1 MB）已移除；新双点阵字体合计 12.6 MB。
+
+二、两阶段空缓存导入验证（同 build_steam_demo.py 流程）
+- IMPORT_PASS1（暂去 project.godot theme/custom_font）：Exit 0，0 ERROR
+- IMPORT_PASS2（还原 theme/custom_font）：Exit 0，0 ERROR
+
+三、开发工程隔离专项回归
+1. SENTINEL_VERIFY（res://tools/sentinel_verify.tscn · 1600x900 桌面 · --fixed-fps 30）
+   - 结果：SENTINEL_DONE checks=31 failed=0 · Exit 0 · 0 ObjectDB 残留
+   - 实拍核验：sentinel/cut.png 中赤鬃右上角呈现屏幕像素对齐 ✦暴击 / ✦断线 / -39，深色 8 向硬描边 + 硬投影 + 金色四角星芒，完全避开头脸与血条
+2. PARTY_DESKTOP（res://tools/party_verify.tscn · 1600x900 桌面）
+   - 结果：PARTY_DONE checks=136 failures=0 · Exit 0 · 0 ObjectDB 残留
+   - 实拍核验：旅团手记、装备属性（含红铁战锤 5 项属性完整行）、底栏快捷键、战技与背包全部 0 截断、等宽数字对齐
+3. PARTY_TOUCH（res://tools/party_verify.tscn · 1560x720 模拟触控 1.32x · PARTY_TOUCH=1）
+   - 结果：PARTY_DONE checks=123 failures=0 · Exit 0 · 0 ObjectDB 残留（注：若同时开启 ROUTE_SHOTS 连续落盘 4 张大图 PNG，会因编码耗时拉长使第 128 行锻造至第 152 行换装跨过 2.0s 自动存档冷却，从而在换装时正常弹出「更换装备」存档提示；常规运行及所有按钮安全区/手记边界断言均 100% 通过）
+   - 实拍核验：模拟触控 11 张图全部在安全区内无重叠、无裁切
+4. VALHARA_VERIFY（res://tools/valhara_verify.tscn · 1600x900 桌面 · --fixed-fps 30）
+   - 结果：VALHARA_DONE checks=217 failures=0 · Exit 0 · 0 ObjectDB 残留
+   - 实拍核验：对白、战术总览与二阶段战棋 HUD 全部换装等宽点阵与 16px 对白点阵，银白星穹古龙无回归
+5. LAMP_VERIFY（res://tools/lamp_verify.tscn · 1600x900 桌面）
+   - 结果：LAMP_DONE checks=121 failed=0 · Exit 0 · 0 ObjectDB 残留
+   - 实拍核验：全部 13 页红铁镇室内见闻（16px 寒蝉点阵 + 行距 12）全部通过高度 < 522 与完整可见行数检查
+6. TITLE_CG_AUDIT（独立隔离脚本 · 标题页 -> 新的远征 -> 开场 CG 字幕 -> 跳过 -> 边境石桥首帧 -> 返回标题）
+   - 结果：TITLE_CG_DONE checks=7 failures=0 · Exit 0 · 0 ObjectDB 残留
+   - 实拍核验：专属金属星刃字标《碎星远征 / SPLATBLADE》、中轴对齐三行菜单、星剑指针与流金底线、存档提示留白与描边、16px 开场 CG 字幕、跳过直达雨夜石桥首帧均清晰无黑帧
+7. 资产与构建校验单元测试（python3 -m unittest tools.test_demo_assets）
+   - 结果：Ran 8 tests · OK
+
+四、归档对照图
+- docs/visuals/pixel-combat-compare.jpg（设计样稿 vs 裂谷实机像素飘字含 1:1 局部放大，及 R21 旧衬线 vs 新等宽点阵战术总览对照）
+- docs/visuals/pixel-ui-title-compare.jpg（新标题页、开场 CG 字幕、跳过后石桥首帧、红铁镇室内见闻、旅团桌面装备页、旅团模拟触控手记页六联实拍）
+
+五、尚未验证部分（留待后续基线回归与发版前检查）
+- 尚未基于最新代码重新导出 macOS / Windows 双端试玩包与 PCK 全六线回归
+- 尚未在真实手机硬件（iOS / Android）上实测触控字号与启动到可操作连续录像
+- 开场 CG 各分镜节奏、配乐停顿与「重看/读档返回」完整音画连续录像待专项验收

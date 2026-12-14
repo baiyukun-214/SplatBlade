@@ -57,10 +57,10 @@ var _menu_items: Array[Dictionary] = []
 var _selected_idx: int = 0
 var _has_save: bool = false
 
-const COL_NORMAL := Color(0.89, 0.85, 0.77, 0.80)
-const COL_DISABLED := Color(0.62, 0.60, 0.58, 0.36)
-const COL_SELECTED := Color(1.0, 0.92, 0.66, 1.0)
-const COL_GOLD_LINE := Color(0.95, 0.79, 0.45, 0.92)
+const COL_NORMAL := Color(0.95, 0.92, 0.84, 0.94)
+const COL_DISABLED := Color(0.62, 0.60, 0.58, 0.42)
+const COL_SELECTED := Color(1.0, 0.93, 0.66, 1.0)
+const COL_GOLD_LINE := Color(0.95, 0.80, 0.46, 0.96)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -149,58 +149,42 @@ func _setup_menu_rows() -> void:
 	]
 
 	if OS.has_feature("steam_demo"):
-		defs.insert(2,{"id":"trial","label":"苍穹裂谷  ·  独立试炼","enabled":true})
-		_menu_box.offset_top=391.
-		_menu_box.offset_bottom=818.
-		_menu_box.add_theme_constant_override("separation",10)
-		_save_hint_lbl.offset_top=828.
-		_save_hint_lbl.offset_bottom=883.
+		defs.insert(2,{"id":"trial","label":"苍穹裂谷 · 独立试炼","enabled":true})
+		_menu_box.offset_top=414.
+		_menu_box.offset_bottom=746.
+		_menu_box.add_theme_constant_override("separation",12)
+		_save_hint_lbl.offset_top=762.
+		_save_hint_lbl.offset_bottom=802.
 	var row_style_normal := StyleBoxFlat.new()
-	row_style_normal.bg_color = Color(0.03, 0.05, 0.12, 0.76)
-	row_style_normal.border_color = Color(0.95, 0.79, 0.45, 0.18)
+	row_style_normal.bg_color = Color(0.035, 0.062, 0.125, 0.82)
+	row_style_normal.border_color = Color(0.84, 0.72, 0.46, 0.34)
 	row_style_normal.set_border_width_all(1)
-	row_style_normal.set_corner_radius_all(10)
+	row_style_normal.set_corner_radius_all(3)
 	var row_style_hover := StyleBoxFlat.new()
-	row_style_hover.bg_color = Color(0.08, 0.11, 0.22, 0.82)
-	row_style_hover.border_color = Color(1.0, 0.86, 0.52, 0.95)
+	row_style_hover.bg_color = Color(0.085, 0.145, 0.245, 0.90)
+	row_style_hover.border_color = Color(1.0, 0.88, 0.54, 0.96)
 	row_style_hover.set_border_width_all(2)
-	row_style_hover.set_corner_radius_all(10)
+	row_style_hover.set_corner_radius_all(3)
 	var row_style_selected := StyleBoxFlat.new()
-	row_style_selected.bg_color = Color(0.10, 0.13, 0.26, 0.88)
-	row_style_selected.border_color = Color(1.0, 0.90, 0.58, 1.0)
+	row_style_selected.bg_color = Color(0.105, 0.175, 0.295, 0.94)
+	row_style_selected.border_color = Color(1.0, 0.91, 0.60, 1.0)
 	row_style_selected.set_border_width_all(2)
-	row_style_selected.set_corner_radius_all(10)
+	row_style_selected.set_corner_radius_all(3)
 	var row_style_disabled := StyleBoxFlat.new()
-	row_style_disabled.bg_color = Color(0.03, 0.05, 0.12, 0.22)
-	row_style_disabled.border_color = Color(0.62, 0.60, 0.58, 0.10)
+	row_style_disabled.bg_color = Color(0.03, 0.05, 0.11, 0.34)
+	row_style_disabled.border_color = Color(0.62, 0.60, 0.58, 0.18)
 	row_style_disabled.set_border_width_all(1)
-	row_style_disabled.set_corner_radius_all(10)
+	row_style_disabled.set_corner_radius_all(3)
 	for idx: int in range(defs.size()):
 		var cfg: Dictionary = defs[idx]
 		var enabled: bool = bool(cfg["enabled"])
 
 		var row := Control.new()
-		row.custom_minimum_size = Vector2(680.0, 96.0)
+		row.custom_minimum_size = Vector2(560.0, 74.0)
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		_menu_box.add_child(row)
 
-		# 左侧精致星剑指针 (自绘控件)
-		var pointer := _SwordPointer.new()
-		pointer.position = Vector2(48.0, 0.0)
-		pointer.size = Vector2(58.0, 96.0)
-		pointer.modulate.a = 0.0
-		row.add_child(pointer)
-
-		# 底部居中渐隐细金流光底线
-		var underline := ColorRect.new()
-		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		underline.color = COL_GOLD_LINE
-		underline.position = Vector2(340.0, 84.0)
-		underline.size = Vector2(0.0, 2.5)
-		underline.modulate.a = 0.0
-		row.add_child(underline)
-
-		# 宽大易触控按钮（保留古典无焦框质感 + 移动端大热区）
+		# 宽大易触控按钮（底板先加，星剑指针与流金底线叠在上方清晰可见）
 		var btn := Button.new()
 		btn.set_anchors_preset(Control.PRESET_FULL_RECT)
 		btn.text = str(cfg["label"])
@@ -210,16 +194,18 @@ func _setup_menu_rows() -> void:
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 		if font_resource != null:
 			btn.add_theme_font_override("font", font_resource)
-		btn.add_theme_font_size_override("font_size", 44)
+		btn.add_theme_font_size_override("font_size", 32)
 		btn.add_theme_color_override("font_color", COL_NORMAL if enabled else COL_DISABLED)
 		btn.add_theme_color_override("font_hover_color", COL_SELECTED)
 		btn.add_theme_color_override("font_pressed_color", COL_SELECTED)
 		btn.add_theme_color_override("font_focus_color", COL_SELECTED)
 		btn.add_theme_color_override("font_disabled_color", COL_DISABLED)
-		btn.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.08, 0.90))
+		btn.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.09, 0.96))
+		btn.add_theme_constant_override("outline_size", 4)
+		btn.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.08, 0.92))
 		btn.add_theme_constant_override("shadow_offset_x", 0)
 		btn.add_theme_constant_override("shadow_offset_y", 2)
-		btn.add_theme_constant_override("shadow_outline_size", 5)
+		btn.add_theme_constant_override("shadow_outline_size", 3)
 
 		btn.add_theme_stylebox_override("normal", row_style_normal)
 		btn.add_theme_stylebox_override("hover", row_style_hover)
@@ -231,6 +217,22 @@ func _setup_menu_rows() -> void:
 		btn.mouse_entered.connect(_on_row_hovered.bind(idx))
 		btn.pressed.connect(_activate_index.bind(idx))
 		row.add_child(btn)
+
+		# 左侧精致星剑指针 (自绘控件，置于按钮上方)
+		var pointer := _SwordPointer.new()
+		pointer.position = Vector2(36.0, 0.0)
+		pointer.size = Vector2(54.0, 74.0)
+		pointer.modulate.a = 0.0
+		row.add_child(pointer)
+
+		# 底部居中渐隐细金流光底线 (置于按钮上方)
+		var underline := ColorRect.new()
+		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		underline.color = COL_GOLD_LINE
+		underline.position = Vector2(280.0, 65.0)
+		underline.size = Vector2(0.0, 2.0)
+		underline.modulate.a = 0.0
+		row.add_child(underline)
 
 		_menu_items.append({
 			"id": str(cfg["id"]),
@@ -276,11 +278,11 @@ func _play_intro_sequence() -> void:
 	_save_hint_lbl.modulate.a = 0.0
 
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_transition_curtain, "color:a", 0.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_title_header, "modulate:a", 1.0, 0.90).set_delay(0.18).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_menu_mist, "modulate:a", 1.0, 0.80).set_delay(0.32).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_menu_box, "modulate:a", 1.0, 0.75).set_delay(0.38).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_save_hint_lbl, "modulate:a", 0.92 if _has_save else 0.50, 0.70).set_delay(0.45)
+	tw.tween_property(_transition_curtain, "color:a", 0.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_title_header, "modulate:a", 1.0, 0.44).set_delay(0.06).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_menu_mist, "modulate:a", 1.0, 0.36).set_delay(0.10).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_menu_box, "modulate:a", 1.0, 0.36).set_delay(0.12).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_save_hint_lbl, "modulate:a", 0.94 if _has_save else 0.62, 0.34).set_delay(0.16)
 
 func _update_pivots() -> void:
 	if not _transitioning:
@@ -413,20 +415,21 @@ func _apply_selection_visuals(instant: bool) -> void:
 		if old_tw != null:
 			old_tw.kill()
 
-		var target_btn_x: float = 16.0 if is_sel else 0.0
 		var target_col: Color = COL_SELECTED if is_sel else (COL_NORMAL if enabled else COL_DISABLED)
 		var target_ptr_a: float = 1.0 if is_sel else 0.0
+		var target_ptr_x: float = 36.0 if is_sel else 24.0
 		var target_line_a: float = 0.95 if is_sel else 0.0
-		var target_line_w: float = 380.0 if is_sel else 0.0
-		var target_line_x: float = 150.0 if is_sel else 340.0
+		var target_line_w: float = 340.0 if is_sel else 0.0
+		var target_line_x: float = 110.0 if is_sel else 280.0
 		var style_sel: StyleBoxFlat = item.get("style_selected") as StyleBoxFlat
 		var style_nrm: StyleBoxFlat = item.get("style_normal") as StyleBoxFlat
 		if style_sel != null and style_nrm != null and enabled:
 			btn.add_theme_stylebox_override("normal", style_sel if is_sel else style_nrm)
 
 		if instant:
-			btn.position.x = target_btn_x
+			btn.position.x = 0.0
 			btn.add_theme_color_override("font_color", target_col)
+			pointer.position.x = target_ptr_x
 			pointer.modulate.a = target_ptr_a
 			underline.modulate.a = target_line_a
 			underline.size.x = target_line_w
@@ -434,11 +437,11 @@ func _apply_selection_visuals(instant: bool) -> void:
 		else:
 			btn.add_theme_color_override("font_color", target_col)
 			var tw := create_tween().set_parallel(true)
-			tw.tween_property(btn, "position:x", target_btn_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.tween_property(pointer, "modulate:a", target_ptr_a, 0.18)
-			tw.tween_property(underline, "modulate:a", target_line_a, 0.20)
-			tw.tween_property(underline, "size:x", target_line_w, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.tween_property(underline, "position:x", target_line_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(pointer, "position:x", target_ptr_x, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(pointer, "modulate:a", target_ptr_a, 0.12)
+			tw.tween_property(underline, "modulate:a", target_line_a, 0.14)
+			tw.tween_property(underline, "size:x", target_line_w, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(underline, "position:x", target_line_x, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			item["tween"] = tw
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -510,17 +513,16 @@ func _activate_index(idx: int) -> void:
 			if resume_sc != "" and ResourceLoader.exists(resume_sc):
 				target_scene = resume_sc
 
-	# 推镜向中央边境石桥 (0.495, 0.605) 并伴随深邃星夜暗幕优雅沉降
+	# 利落推镜向中央边境石桥，不拖泥带水，保持音画平滑衔接
 	_stage_pivot.pivot_offset = Vector2(size.x * 0.495, size.y * 0.605)
 	_transition_curtain.color = Color(0.012, 0.014, 0.028, 0.0)
 
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_ui_layer, "position:y", -28.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(_stage_pivot, "scale", Vector2(1.42, 1.42), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(_stage_pivot, "position", Vector2.ZERO, 0.95).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_transition_curtain, "color", Color(0.012, 0.012, 0.024, 1.0), 0.92).set_delay(0.35).set_trans(Tween.TRANS_SINE)
-	tw.chain().tween_interval(0.18)
+	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.30).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_ui_layer, "position:y", -18.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_stage_pivot, "scale", Vector2(1.24, 1.24), 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_stage_pivot, "position", Vector2.ZERO, 0.46).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_transition_curtain, "color", Color(0.012, 0.012, 0.024, 1.0), 0.42).set_delay(0.14).set_trans(Tween.TRANS_SINE)
 	tw.chain().tween_callback(func() -> void:
 		get_tree().change_scene_to_file(target_scene)
 	)

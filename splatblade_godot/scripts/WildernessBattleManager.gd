@@ -19,6 +19,7 @@ var _camera_rig: Hd2dCameraRig
 var _story_mgr: StoryDialogueManager
 var _sfx: SfxManager
 var _vfx: Hd2dCombatVfx
+var _popup: CombatPopup
 
 var _is_dragon_boss: bool = false
 var _dragon_buff_turns: int = 0
@@ -96,6 +97,8 @@ func _ready() -> void:
 	add_child(_sfx)
 	_vfx = Hd2dCombatVfx.new()
 	add_child(_vfx)
+	_popup = CombatPopup.new()
+	add_child(_popup)
 
 	if font_resource == null and ResourceLoader.exists("res://assets/fonts/classical_serif.tres"):
 		font_resource = load("res://assets/fonts/classical_serif.tres") as Font
@@ -1130,7 +1133,7 @@ func _apply_damage(target: Dictionary, dmg: int, is_heavy: bool, critical := fal
 		if not target.is_dragon:
 			target.severed_round=_round_num
 			_trial.sever(target.id)
-			_spawn_floating_text(victim.global_position+Vector3.UP*2.47,"断线 +1 响  ·  攻击 −6",Color("83f5ef"))
+			_popup.spawn_semantic(victim.global_position + Vector3.UP * 1.45, "断线", CombatPopup.Kind.TRIGGER)
 		_trial.answer(_get_dragon_unit())
 		_sound_answer()
 		if not target.is_dragon and not _trial.broken:_sfx.play_crystal_crack()
@@ -1138,10 +1141,13 @@ func _apply_damage(target: Dictionary, dmg: int, is_heavy: bool, critical := fal
 	target["hp"] = maxi(0, int(target["hp"]) - dmg)
 	_update_hp_bar(target)
 	_refresh_boss_bar()
-	var text := "暴击 −%d" % dmg if critical else "−%d" % dmg + ("!" if is_heavy else "")
-	if blocked > 0: text += "  格挡 %d" % blocked
-	var color := Color("fff092") if critical else (Color("90dcff") if blocked > 0 else (Color("ffe05c") if is_heavy else Color("ff7057")))
-	_spawn_floating_text(victim.global_position + Vector3.UP * (3.2 if target.is_dragon else 1.65), text, color)
+	var anchor := victim.global_position + Vector3.UP * (2.6 if target.is_dragon else 1.45)
+	if critical:
+		_popup.spawn_semantic(anchor, "暴击", CombatPopup.Kind.TRIGGER)
+	if blocked > 0:
+		_popup.spawn_semantic(anchor, "格挡 %d" % blocked, CombatPopup.Kind.NOTICE)
+	var dmg_txt := "-%d" % dmg + ("!" if is_heavy and not critical else "")
+	_popup.spawn_semantic(anchor, dmg_txt, CombatPopup.Kind.CRIT_DAMAGE if (critical or is_heavy) else CombatPopup.Kind.DAMAGE)
 	if int(target["hp"]) == 0:
 		target["alive"] = false
 		if target.is_dragon:
@@ -1363,22 +1369,8 @@ func _clear_hp_bar_previews() -> void:
 			hb.clear_preview()
 
 func _spawn_floating_text(world_pos: Vector3, txt: String, col: Color) -> void:
-	var lbl: Label3D = Label3D.new()
-	lbl.text = txt
-	lbl.font_size = 58
-	lbl.outline_size = 10
-	lbl.modulate = col
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.scale = Vector3(0.45, 0.45, 0.45)
-	add_child(lbl)
-	lbl.global_position = world_pos
-	var tw: Tween = create_tween()
-	tw.tween_property(lbl, "scale", Vector3(1.25, 1.25, 1.25), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3(1.0, 1.0, 1.0), 0.12)
-	tw.parallel().tween_property(lbl, "global_position", world_pos + Vector3(0.0, 0.95, 0.0), 0.68).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.68)
-	tw.tween_callback(func(): lbl.queue_free())
+	if _popup != null:
+		_popup.spawn(world_pos, txt, col)
 
 func _show_banner(txt: String, duration: float, below: bool = false) -> void:
 	if _banner_tween != null:

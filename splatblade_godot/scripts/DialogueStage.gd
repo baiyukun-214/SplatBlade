@@ -37,11 +37,12 @@ func _ready() -> void:
 	right.flip_h = true
 	speaker = Art.label(self, Rect2(), 42, Art.GOLD)
 	_role = Art.label(self, Rect2(), 24, Art.MUTED)
-	body = Art.label(self, Rect2(), 36, Art.IVORY)
+	body = Art.label(self, Rect2(), 32, Art.IVORY)
+	body.add_theme_font_override("font", Art.STORY_FACE)
 	body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-	body.add_theme_constant_override("line_spacing", 8)
+	body.add_theme_constant_override("line_spacing", 12)
 	hint = Art.label(self, Rect2(), 24, Art.GOLD)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_review = Art.button(self, Rect2(0,0,146,58),"回 顾",24)
@@ -99,8 +100,8 @@ func _layout() -> void:
 	_text_left = portrait_space+26.*k if _active==left else edge+66.*k
 	_text_right = size.x-(portrait_space+26.*k if _active==right else edge+66.*k)
 	var column := _text_right-_text_left
-	var px := maxi(1,roundi(37.*k))
-	body.add_theme_font_size_override("font_size",px)
+	var px := maxi(16, roundi(32.0 * k))
+	body.add_theme_font_size_override("font_size", px)
 	body.size = Vector2(column,1.)
 	# Count shaped lines, including those still concealed by the typewriter.
 	var rows := maxi(2,body.get_line_count())
@@ -206,9 +207,10 @@ func _open_review() -> void:
 		var text: String = item.body
 		if i==_lines.size()-1 and body.visible_characters>=0:
 			text = text.left(body.visible_characters)+"…"
-		var line := Art.label(words,Rect2(),28,Art.IVORY,text)
+		var line := Art.label(words, Rect2(), 28, Art.IVORY, text)
+		line.add_theme_font_override("font", Art.STORY_FACE)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.add_theme_constant_override("line_spacing",6)
+		line.add_theme_constant_override("line_spacing", 10)
 	_history.show()
 	await get_tree().process_frame
 	await get_tree().process_frame
