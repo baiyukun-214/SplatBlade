@@ -9,7 +9,7 @@
       "id": "cold_open",
       "style": "epigraph",
       "cg": "",
-      "auto_duration": 4.8,
+      "auto_duration": 3.8,
       "sfx": "crystal_crack",
       "flash": "cyan",
       "text": "千年封印，终究没能熬过今夜。"
@@ -20,12 +20,12 @@
       "era_note": "艾瑟兰大陆 · 晨星纪年",
       "cg": "cg_myth_continent",
       "cam": "slow_push_center",
-      "auto_duration": 9.6,
+      "auto_duration": 9.0,
       "sfx": "chime",
       "tint": "cyan",
       "lines": [
-        { "t": 0.7, "text": "这片名为「艾瑟兰」的大陆，北倚寒渊冰原，南接红铁熔炉。" },
-        { "t": 5.0, "text": "可中央那座辉煌的晨星王都，却封着一段无人敢提的太古劫灰——" }
+        { "t": 0.45, "text": "这片名为「艾瑟兰」的大陆，北倚寒渊冰原，南接红铁熔炉。" },
+        { "t": 4.6, "text": "可中央那座辉煌的晨星王都，却封着一段无人敢提的太古劫灰——" }
       ]
     },
     {
@@ -34,14 +34,14 @@
       "era_note": "太古灾劫 · 深渊古魔",
       "cg": "cg_myth_demon",
       "video_driven": true,
-      "auto_duration": 12.0,
+      "auto_duration": 8.8,
       "flash": "crimson",
       "shake": 14.0,
       "sfx": "boom",
       "tint": "crimson",
       "lines": [
-        { "t": 0.9, "text": "太古之初，深渊「古魔」撕裂血红苍穹——" },
-        { "t": 5.6, "text": "名为「星蚀」的黑潮，吞尽旧纪元王城。" }
+        { "t": 0.55, "text": "太古之初，深渊「古魔」撕裂血红苍穹——" },
+        { "t": 4.15, "text": "名为「星蚀」的黑潮，吞尽旧纪元王城。" }
       ]
     },
     {
@@ -50,14 +50,14 @@
       "era_note": "七龙镇封 · 星穹圣骸",
       "cg": "cg_myth_dragons",
       "video_driven": true,
-      "auto_duration": 13.0,
+      "auto_duration": 8.8,
       "flash": "cyan",
       "shake": 8.0,
       "sfx": "cutin",
       "tint": "cyan",
       "lines": [
-        { "t": 1.0, "text": "七头星穹古龙燃尽星辉，将灾厄封入巨晶「星穹圣骸」。" },
-        { "t": 6.4, "text": "圣骸悬于王都之巅，换来十个世纪的安宁。" }
+        { "t": 0.60, "text": "七头星穹古龙燃尽星辉，将灾厄封入巨晶「星穹圣骸」。" },
+        { "t": 4.20, "text": "圣骸悬于王都之巅，换来十个世纪的安宁。" }
       ]
     },
     {
@@ -66,14 +66,14 @@
       "era_note": "千年之后 · 今夜",
       "cg": "cg_prologue_relic",
       "cam": "slow_push_center",
-      "auto_duration": 8.6,
+      "auto_duration": 8.2,
       "flash": "cyan",
       "shake": 12.0,
       "sfx": "crystal_shatter",
       "tint": "dark",
       "lines": [
-        { "t": 0.7, "text": "直到今夜，裂纹蔓延——古龙未醒，黑潮已至。" },
-        { "t": 4.5, "text": "王庭秘密封锁圣殿，欲启动禁忌献祭强行续封。" }
+        { "t": 0.50, "text": "直到今夜，裂纹蔓延——古龙未醒，黑潮已至。" },
+        { "t": 4.20, "text": "王庭秘密封锁圣殿，欲启动禁忌献祭强行续封。" }
       ]
     },
     {
@@ -82,14 +82,14 @@
       "era_note": "今夜 · 黑曜祭坛",
       "cg": "cg_prologue_breakout",
       "cam": "pull_out_epic",
-      "auto_duration": 10.8,
+      "auto_duration": 9.8,
       "flash": "gold",
       "shake": 18.0,
       "sfx": "slash",
       "tint": "crimson",
       "lines": [
-        { "t": 0.7, "text": "他们选中的祭品，是身怀「烬星灯」血脉的少女米娅。" },
-        { "t": 5.2, "text": "剑士艾什与学者莱拉夜闯祭坛，斩断锁链，带她杀出重围！" }
+        { "t": 0.50, "text": "他们选中的祭品，是身怀「烬星灯」血脉的少女米娅。" },
+        { "t": 4.80, "text": "剑士艾什与学者莱拉夜闯祭坛，斩断锁链，带她杀出重围！" }
       ]
     },
     {
@@ -98,12 +98,12 @@
       "era_note": "子夜 · 王都外城雨夜",
       "cg": "cg_prologue_escape_alley",
       "cam": "pan_right_zoom",
-      "auto_duration": 9.4,
+      "auto_duration": 9.0,
       "tint": "dark",
       "l_cut_ambience": { "lead_sec": 3.2, "track": "rain_bridge" },
       "lines": [
-        { "t": 0.8, "text": "冷雨骤降，内城的追兵信号火已陆续升空。" },
-        { "t": 4.9, "text": "三人隐在残垣下稍作喘息——前方迷雾尽头，正是南境唯一的出路：边境石桥。" }
+        { "t": 0.55, "text": "冷雨骤降，内城的追兵信号火已陆续升空。" },
+        { "t": 4.60, "text": "三人隐在残垣下稍作喘息——前方迷雾尽头，正是南境唯一的出路：边境石桥。" }
       ]
     }
   ],

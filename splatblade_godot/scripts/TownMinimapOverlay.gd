@@ -41,6 +41,7 @@ var _full_canvas: Control
 var _map_rect: TextureRect
 var _modal_layer: CanvasLayer
 var _scroll_tween: Tween
+var _sfx: SfxManager
 
 var _is_expanded: bool = false
 var _map_unlocked: bool = false
@@ -60,6 +61,8 @@ func setup(hero: Hd2dHeroController, npcs: Array[Dictionary], pickups: Array[Dic
 
 func _ready() -> void:
 	layer = 16
+	_sfx = SfxManager.new()
+	add_child(_sfx)
 	_modal_layer = CanvasLayer.new()
 	_modal_layer.layer = 32
 	add_child(_modal_layer)
@@ -70,7 +73,29 @@ func _ready() -> void:
 	_map_unlocked = bool(GameState.flags.get("red_iron_map_unlocked", false)) or bool(GameState.flags.get("baldo_met", false))
 	_build_minimap_ui()
 	_build_fullmap_ui()
+	_update_safe_layout()
+	get_viewport().size_changed.connect(_update_safe_layout)
 	_mini_root.visible = _map_unlocked
+
+func _update_safe_layout() -> void:
+	if _mini_root != null:
+		var pr: float = maxf(24.0, MobileTouchOverlay._pad_right)
+		var pb: float = maxf(16.0, MobileTouchOverlay._pad_bottom)
+		_mini_root.offset_right = -pr
+		_mini_root.offset_left = -(pr + MINI_SIZE + 4.0)
+		_mini_root.offset_bottom = -pb
+		_mini_root.offset_top = -(pb + MINI_SIZE + 38.0)
+	if _scroll_frame != null:
+		if MobileTouchOverlay.mobile_active:
+			_scroll_frame.anchor_left = 0.05
+			_scroll_frame.anchor_right = 0.95
+			_scroll_frame.anchor_top = 0.05
+			_scroll_frame.anchor_bottom = 0.95
+		else:
+			_scroll_frame.anchor_left = 0.11
+			_scroll_frame.anchor_right = 0.89
+			_scroll_frame.anchor_top = 0.08
+			_scroll_frame.anchor_bottom = 0.92
 
 func grant_map() -> void:
 	_map_unlocked = true
@@ -84,6 +109,7 @@ func _process(delta: float) -> void:
 	_pulse += delta
 	var exploring := _hero != null and _hero.input_enabled and not GameState.exploration_blocked()
 	_mini_root.visible = _map_unlocked and exploring
+	_update_safe_layout()
 	if _hero != null:
 		var delta_pos: Vector3 = _hero.global_position - _last_hero_pos
 		if Vector2(delta_pos.x, delta_pos.z).length_squared() > 0.0004:
@@ -112,6 +138,12 @@ func _get_district_name(p: Vector3) -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _map_unlocked:
 		return
+	if _is_expanded and event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+			toggle_full_map()
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
@@ -130,7 +162,13 @@ func toggle_full_map() -> void:
 	if _scroll_tween != null:
 		_scroll_tween.kill()
 	_is_expanded = not _is_expanded
+	if _sfx != null:
+		if _is_expanded:
+			_sfx.play_menu_open()
+		else:
+			_sfx.play_ui_move()
 	if _is_expanded:
+		_update_safe_layout()
 		_mini_root.visible = false
 		_full_root.visible = true
 		_scroll_frame.pivot_offset = _scroll_frame.size * 0.5
@@ -263,7 +301,7 @@ func _build_fullmap_ui() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.015, 0.02, 0.035, 0.82)
 	dim.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
 			toggle_full_map()
 	)
 	_full_root.add_child(dim)
@@ -303,7 +341,7 @@ func _build_fullmap_ui() -> void:
 	var title: Label = _make_lbl("✦  红铁镇手绘舆图", 28, COL_GOLD_BRIGHT)
 	title_row.add_child(title)
 
-	var sub: Label = _make_lbl("矿工公会藏本  ·  巴尔多手绘", 22, COL_SUBTEXT)
+	var sub: Label = _make_lbl("矿工公会藏本  ·  ◆ 宝箱  ! 支线  ◎ 三号井升降机", 20, COL_SUBTEXT)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(sub)
@@ -352,7 +390,7 @@ func _build_fullmap_ui() -> void:
 
 	var landmarks: Array = [
 		["大熔炉广场", Vector3(0.0, 0.0, 2.0)],
-		["矿井升降机", RedIronTownBuilder.LIFT_LANDING],
+		["三号井升降机", RedIronTownBuilder.LIFT_LANDING],
 		["北区高台", Vector3(0.0, 1.95, -9.2)],
 		["西区集市", Vector3(-16.0, 0.0, 1.0)],
 		["东区工坊", Vector3(16.0, 0.0, 1.0)],
@@ -361,10 +399,14 @@ func _build_fullmap_ui() -> void:
 	]
 	for lm: Array in landmarks:
 		var b: Button = _make_btn(str(lm[0]), true)
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(110, 60)
 		var dest: Vector3 = lm[1] as Vector3
 		b.pressed.connect(func() -> void:
+			if _sfx != null:
+				_sfx.play_ui_confirm()
 			if _hero != null:
 				_hero.travel_to_landmark(dest)
 			toggle_full_map()
@@ -514,7 +556,7 @@ func _draw_full_map_overlay(canvas: Control) -> void:
 		[Vector2(0.50, 0.09), "北区 · 自由同盟高台"],
 		[Vector2(0.17, 0.34), "西区 · 矿石集市"],
 		[Vector2(0.50, 0.52), "中央 · 大熔炉广场"],
-		[Vector2(0.84, 0.34), "东区 · 旅店与工坊"],
+		[Vector2(0.84, 0.45), "东区 · 旅店与工坊"],
 		[Vector2(0.50, 0.89), "河畔 · 星莓园与老码头"],
 	]
 	for pl: Array in plaques:
@@ -557,7 +599,7 @@ func _draw_full_map_overlay(canvas: Control) -> void:
 	canvas.draw_line(lift, label_pos, COL_GOLD_BRIGHT, 2.0)
 	canvas.draw_circle(lift, 9.0, COL_BG_DARK)
 	canvas.draw_circle(lift, 5.0, COL_GOLD_BRIGHT)
-	_draw_pill_tag(canvas, label_pos, "矿井升降机", 19, COL_GOLD_BRIGHT, COL_GOLD_BRIGHT)
+	_draw_pill_tag(canvas, label_pos, "三号井升降机", 19, COL_GOLD_BRIGHT, COL_GOLD_BRIGHT)
 
 	# Player Live Position Marker (pulsing gilded beacon)
 	if _hero != null:

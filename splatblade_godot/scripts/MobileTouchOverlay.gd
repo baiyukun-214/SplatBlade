@@ -258,9 +258,13 @@ func _process(delta: float) -> void:
 	var in_explore: bool = (hero != null and hero.input_enabled and not in_tactics and not menu_open)
 
 	# Show gilded HUD during exploration scenes (hide on title, menus, and tactics)
+	var story_mgr: Node = cur.get_node_or_null("StoryDialogueManager")
+	var story_phase: int = int(story_mgr.get("_phase")) if story_mgr != null else 0
+	var story_owns_skip: bool = story_phase in [1, 2, 3]
+	var in_live_dolly: bool = (story_phase == 4)
 	_hud_layer.visible = in_explore and not is_title and not _warp_root.visible
 	_explore_touch_layer.visible = mobile_active and in_explore and not _warp_root.visible
-	_btn_context_skip.visible = mobile_active and (not in_explore) and (not is_title) and (not menu_open) and (not _warp_root.visible)
+	_btn_context_skip.visible = mobile_active and ((in_live_dolly) or ((not in_explore) and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip)))
 	# Battle controls provide their own cancel action. Keep this corner free for the boss and retreat.
 	if in_tactics: _btn_context_skip.hide()
 	_btn_context_skip.text = "跳过 ▸"

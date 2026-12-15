@@ -31,6 +31,8 @@ func _ready() -> void:
 	for key: String in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color"]:
 		prompt.add_theme_color_override(key,Color.TRANSPARENT)
 	prompt.draw.connect(_draw_prompt)
+	prompt.mouse_entered.connect(prompt.queue_redraw)
+	prompt.mouse_exited.connect(prompt.queue_redraw)
 	prompt.hide()
 	add_child(prompt)
 	notice.name = "FieldNotice"

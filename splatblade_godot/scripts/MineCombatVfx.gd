@@ -147,6 +147,10 @@ func landing(feet: Vector3) -> void:
 func defeat(feet: Vector3) -> void:
 	_spawn_rising_aura_particles(feet, Color("ffad62"), Color("fff4c0"), 15, 0.48)
 
+func critical_burst(feet: Vector3) -> void:
+	play_crit_burst(feet)
+	_sparks(feet + Vector3.UP * 0.92, Vector3.UP, Color("fff092"), 14)
+
 func _sparks(center: Vector3, direction: Vector3, tint: Color, count: int) -> void:
 	# Thin slivers scatter mostly along the incoming blow, in a plane facing
 	# the current camera so that front-to-back attacks still have a silhouette.

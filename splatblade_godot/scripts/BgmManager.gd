@@ -68,6 +68,7 @@ var _active_is_a: bool = true
 var _current_track: String = ""
 var _current_ambience: String = ""
 var _last_scene_file: String = ""
+var _released: bool = false
 var _stream_cache: Dictionary = {}
 var _fade_tween: Tween
 var _amb_tween: Tween
@@ -100,6 +101,7 @@ func _ready() -> void:
 	call_deferred("_sync_scene_bgm")
 
 func release_audio() -> void:
+	_released = true
 	for tween: Tween in [_fade_tween, _amb_tween, _duck_tween]:
 		if tween != null:
 			tween.kill()
@@ -139,6 +141,8 @@ func _ensure_commercial_audio_buses() -> void:
 			AudioServer.set_bus_send(idx, &"Master")
 
 func _process(_delta: float) -> void:
+	if _released:
+		return
 	var cur: Node = get_tree().current_scene
 	if cur != null:
 		var sf: String = cur.scene_file_path
@@ -183,6 +187,7 @@ func get_ambience_target_db(track_id: String) -> float:
 	return ambience_volume_db + float(AMBIENCE_TRIM_DB.get(track_id, 0.0))
 
 func play_track(track_id: String, fade_sec: float = 1.1) -> void:
+	_released = false
 	if not TRACKS.has(track_id):
 		return
 	if track_id == _current_track:
@@ -244,6 +249,7 @@ func duck_bgm(duck_db: float, fade_sec: float = 0.65) -> void:
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func start_ambience(track_id: String, fade_sec: float = 2.0) -> void:
+	_released = false
 	if track_id == "" or (track_id == _current_ambience and _ambience_player.playing):
 		return
 	var stream: AudioStream = null

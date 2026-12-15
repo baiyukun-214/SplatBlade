@@ -144,7 +144,12 @@ func _ready() -> void:
 	_hero.travel_to_landmark(preload("res://scripts/RedIronTownBuilder.gd").LIFT_LANDING+Vector3.BACK*1.4)
 	await _wait_frames(54)
 	await _shot("lift.png")
-	BgmManager.release_audio()
-	await _wait_frames(15)
 	print("LAMP_DONE checks=",checks," failed=",_failures)
+	if get_tree().current_scene != null:
+		get_tree().current_scene.queue_free()
+	await _wait_frames(4)
+	BgmManager.release_audio()
+	for i in 35:
+		OS.delay_msec(16)
+		await _wait_frames(1)
 	get_tree().quit(int(_failures>0))

@@ -162,6 +162,10 @@ func _build_review() -> void:
 	var shade := ColorRect.new()
 	shade.color = Color("040a14ce")
 	shade.set_anchors_preset(PRESET_FULL_RECT)
+	shade.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			_history.hide()
+	)
 	_history.add_child(shade)
 	_paper.size = Vector2(1180,792)
 	_history.add_child(_paper)

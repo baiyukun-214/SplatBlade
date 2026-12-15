@@ -253,6 +253,16 @@ func _process(delta: float) -> void:
 		offset = axis.orthogonal() * signf(-axis.y) * 72.0 * factor
 	_plate.landing(a.lerp(b,0.37)+offset,b+offset,blocked)
 
+func _burn_damage_for(unit: Dictionary) -> Dictionary:
+	var burn := _hazard_damage(unit.cell)
+	if burn <= 0:
+		return {"dmg": 0, "ward": ""}
+	if unit.get("team", "") == "player" and GameState.has_hero_relic(str(unit.get("id", "")), "rel_molten_ward"):
+		if not bool(unit.get("molten_ward_used", false)):
+			return {"dmg": 0, "ward": "block"}
+		return {"dmg": maxi(1, int(round(float(burn) * 0.5))), "ward": "half"}
+	return {"dmg": burn, "ward": ""}
+
 func _update_forecast_card(cell: Vector2i) -> void:
 	var danger := _hazard_damage(cell) > 0
 	var marked := cell in _cross_cells
@@ -263,9 +273,29 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		if unit.get("is_boss",false) and state == BattleState.PLAYER_TARGET and cell in _targetable_cells and _cross_center != NO_TARGET:
 			_forecast_counter(cell)
 		if unit.is_empty() or not (danger or marked): return
-		_forecast_title_lbl.text = str(unit.name) + (" · 刻印" if marked else "") + (" · 灼烧" if danger else "")
-		if not marked or unit.team != "player" or state == BattleState.PLAYER_TARGET: return
-		_forecast_dmg_lbl.text = "留在刻印内将受 %d 伤害" % _cross_damage(cell)
+		var burn_info := _burn_damage_for(unit)
+		var burn_tag := ""
+		if danger:
+			if burn_info.ward == "block":
+				burn_tag = " · 护符抵挡"
+			elif burn_info.ward == "half":
+				burn_tag = " · 灼烧减半"
+			else:
+				burn_tag = " · 灼烧"
+		_forecast_title_lbl.text = str(unit.name) + (" · 刻印" if marked else "") + burn_tag
+		if unit.team != "player" or state == BattleState.PLAYER_TARGET: return
+		var notes := PackedStringArray()
+		if marked:
+			notes.append("留在刻印内将受 %d 伤害" % _cross_damage(cell))
+		if danger:
+			if burn_info.ward == "block":
+				notes.append("熔核护符 · 首次抵挡灼烧 (0 HP)")
+			elif burn_info.ward == "half":
+				notes.append("熔核护符 · 炉栅灼烧 −%d HP" % int(burn_info.dmg))
+			else:
+				notes.append("行动开始将受炉栅灼烧 −%d HP" % int(burn_info.dmg))
+		if not notes.is_empty():
+			_forecast_dmg_lbl.text = "\n".join(notes)
 	else:
 		_clear_hp_bar_previews()
 		_forecast_panel.show()
@@ -282,7 +312,7 @@ func _forecast_counter(cell: Vector2i) -> void:
 	var base: int = _ash_power if ult else (_active_unit.skill_pow if skill else _active_unit.atk_dmg)
 	var direct := _compute_elevation_damage(_active_unit, _boss, base)
 	var critical := not ult and Focus.ready(_active_unit)
-	if critical: direct = Focus.direct(_active_unit, _boss, direct)
+	if not ult: direct = Focus.direct(_active_unit, _boss, direct)
 	var plan := _knockback_plan(_active_unit.cell,cell) if (skill or ult) and _active_unit.knockback else {}
 	var extra: int = plan.get("damage",0) if _boss.hp > direct else 0
 	var result := "未击退 · 刻印保留"
@@ -301,16 +331,16 @@ func _forecast_counter(cell: Vector2i) -> void:
 	_boss.hp_bar.set_preview_hp(maxi(0,_boss.hp-direct-extra),_boss.max_hp)
 
 func _turn_start_effects(unit: Dictionary) -> void:
-	var burn := _hazard_damage(unit.cell)
-	if burn == 0: return
+	var burn_info := _burn_damage_for(unit)
+	if burn_info.ward == "" and int(burn_info.dmg) == 0:
+		return
 	var feet: Vector3 = unit.node.global_position
-	if unit.team == "player" and GameState.has_hero_relic(str(unit.id), "rel_molten_ward"):
-		if not bool(unit.get("molten_ward_used", false)):
-			unit["molten_ward_used"] = true
-			_vfx.landing(feet)
-			_spawn_floating_text(feet + Vector3.UP * 1.86, "熔核护盾 抵挡", Color("f4f8ff"))
-			return
-		burn = maxi(1, int(round(float(burn) * 0.5)))
+	if burn_info.ward == "block":
+		unit["molten_ward_used"] = true
+		_vfx.landing(feet)
+		_spawn_floating_text(feet + Vector3.UP * 1.86, "熔核护盾 抵挡", Color("f4f8ff"))
+		return
+	var burn: int = int(burn_info.dmg)
 	unit.hp = maxi(0, unit.hp - burn)
 	_update_hp_bar(unit)
 	_vfx.landing(feet)

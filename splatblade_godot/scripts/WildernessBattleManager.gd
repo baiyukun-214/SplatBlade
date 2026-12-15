@@ -1006,6 +1006,8 @@ func _update_forecast_card(cell: Vector2i) -> void:
 			var dmg := _compute_damage(_active_unit,_active_unit.skill_pow if skill else _active_unit.atk_dmg,target)
 			var after := maxi(0,target.hp-dmg)
 			detail="%d → %d   %s−%d"%[target.hp,after,"暴击 " if Focus.ready(_active_unit) else "",dmg]
+			if after == 0: detail+="   可击杀"
+			elif skill and bool(_active_unit.get("knockback", false)) and not target.get("is_dragon", false): detail+="   击退"
 			if _trial.links.has(target.id): detail+="   断线·攻−6"
 			target.hp_bar.set_preview_hp(after,target.max_hp)
 	_dock.preview("%s   ·   %s"%[target.name,detail])
@@ -1077,44 +1079,76 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	var victim: Node3D = target["node"]
 	var origin: Vector3 = actor.global_position
 	var direction: Vector3 = origin.direction_to(victim.global_position)
+	var flat_dir: Vector3 = Vector3(direction.x, 0.0, direction.z).normalized()
+	var uid: String = str(attacker["id"])
+	var is_caster: bool = uid in ["lyra", "mia"]
+	var is_ranged: bool = is_caster or uid == "luna" or (attacker.sentinel != null and attacker.sentinel.bird)
 	var animator: TacticsSpriteAnimator = attacker["animator"]
 	if use_skill and str(attacker["team"]) == "player":
 		attacker["sp"] = maxi(0, int(attacker["sp"]) - 2)
 		_refresh_unit_card()
 	if attacker.sentinel: attacker.sentinel.strike(direction)
 	if animator != null:
-		animator.play_action_auto(direction, str(attacker["id"]) in ["lyra", "mia"], TacticsSpriteAnimator.ACTION_FPS)
+		animator.play_action_auto(direction, is_caster, TacticsSpriteAnimator.ACTION_FPS)
+	# Keep exact 0.24s windup budget (preserves sentinel_verify 50fps windows) while adding tactile lunge/charge motion
+	if is_caster:
+		var aura_col := Color(0.48, 1.0, 0.74) if (use_skill and bool(attacker["is_heal"])) else (Color(0.46, 0.88, 1.0) if uid == "lyra" else Color(1.0, 0.88, 0.50))
+		_vfx._spawn_3d_rune_circle(origin, aura_col, 1.35, 0.34, 65.0)
+	var can_lunge: bool = (not is_ranged) and (not flat_dir.is_zero_approx()) and (not bool(attacker.get("is_dragon", false))) and (attacker.sentinel == null)
+	if can_lunge:
+		var ready_pos := origin - flat_dir * 0.12
+		var lunge_pos := origin + flat_dir * (0.42 if uid == "baldo" or use_skill else 0.30)
+		var wind_tw := create_tween()
+		wind_tw.tween_property(actor, "global_position", ready_pos, 0.10).set_trans(Tween.TRANS_SINE)
+		wind_tw.tween_property(actor, "global_position", lunge_pos, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await get_tree().create_timer(0.24).timeout
 
 	var base_pow: int = int(attacker["skill_pow"]) if use_skill else int(attacker["atk_dmg"])
 	if use_skill and bool(attacker["is_heal"]):
 		_sfx.play_heal()
 		_vfx.play_starlight_heal(victim.global_position)
-		target["hp"] = mini(int(target["max_hp"]), int(target["hp"]) + base_pow)
+		var recovered: int = mini(int(target["max_hp"]) - int(target["hp"]), base_pow)
+		target["hp"] = int(target["hp"]) + recovered
 		_update_hp_bar(target)
-		_spawn_floating_text(victim.global_position + Vector3.UP * 1.65, "+" + str(base_pow), Color(0.45, 1.0, 0.66))
+		_spawn_floating_text(victim.global_position + Vector3.UP * 1.65, "+" + str(recovered), Color(0.45, 1.0, 0.66))
 	else:
 		var dmg: int = _compute_damage(attacker, base_pow,target)
 		if attacker.sentinel and attacker.sentinel.bird:
 			_sfx.play_crystal_crack()
 			_vfx.play_star_breath(origin+Vector3.UP*1.09,victim.global_position)
-		elif attacker.id=="lyra" and use_skill:
+		elif uid=="lyra" and use_skill:
 			_sfx.play_thunder()
 			_vfx.play_bridge_lyra_strike(victim.global_position)
-		elif attacker.id=="luna":
+		elif uid=="lyra":
+			_sfx.play_mine_release(false, false)
+			_vfx.play_star_bolt(origin, victim.global_position)
+		elif uid=="luna":
 			_sfx.play_mine_release(true,false)
 			_vfx.play_frost_arrow(origin,victim.global_position)
+		elif uid=="baldo":
+			_sfx.play_anvil_forge()
+			_vfx.play_hammer_smash(victim.global_position, use_skill)
+		elif uid=="mia":
+			_sfx.play_turn_chime()
+			_vfx.play_holy_arc(victim.global_position)
 		else:
 			_sfx.play_slash()
 			_vfx.play_shatter_slash(victim.global_position) if use_skill else _vfx.play_basic_slash(victim.global_position)
-		if _camera_rig != null:
-			_camera_rig.shake(0.32 if use_skill else 0.16, 0.24)
 		var critical := Focus.connect_hit(attacker)
-		if critical: _sfx.play_crystal_crack()
+		if critical:
+			_sfx.play_crystal_crack()
+			_vfx.play_crit_burst(victim.global_position)
+		if _camera_rig != null:
+			_camera_rig.shake(0.36 if critical else (0.32 if use_skill or uid == "baldo" else 0.16), 0.24)
+			if critical or use_skill:
+				_camera_rig.punch_fov(-1.6 if critical else -1.1, 0.18)
 		_apply_damage(target, dmg, use_skill, critical, mini(int(target.get("armor",0)), maxi(0, base_pow-1)))
 		if use_skill and attacker.knockback: _knock_back(attacker,target)
 		await _do_hitstop(HITSTOP_SECONDS)
 
+	if can_lunge:
+		var rec_tw := create_tween()
+		rec_tw.tween_property(actor, "global_position", origin, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await get_tree().create_timer(0.24).timeout
 	if animator != null:
 		animator.play_idle()

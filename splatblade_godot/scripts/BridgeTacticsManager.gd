@@ -1872,8 +1872,9 @@ func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 	var pow_val: int = int(_active_unit["skill_pow"]) if use_sk else int(_active_unit["atk_dmg"])
 	if is_heal and not is_enemy:
 		var healed_hp: int = mini(max_hp, cur_hp + pow_val)
+		var actual_heal: int = maxi(0, healed_hp - cur_hp)
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(healed_hp)
-		_forecast_dmg_lbl.text = "预计恢复 +" + str(pow_val)
+		_forecast_dmg_lbl.text = "预计恢复 +" + str(actual_heal)
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
 		_forecast_sub_lbl.text = "命中 100%"
 	elif not is_heal and is_enemy:
@@ -2382,7 +2383,11 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		blocked = maxi(0, power - amount)
 		power = amount
 		critical = Focus.connect_hit(attacker)
-		if critical: _sfx.play_crystal_crack()
+		if critical:
+			_sfx.play_crystal_crack()
+			_vfx.play_crit_burst(hit_pos)
+			if _camera_rig != null:
+				_camera_rig.punch_fov(-1.35, 0.16)
 	var next_hp: int = maxi(min_hp, old_hp - power)
 	var actual_dmg: int = maxi(0, old_hp - next_hp)
 	target["hp"] = next_hp
@@ -2631,14 +2636,23 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 func _apply_strike(attacker: Dictionary, target: Dictionary, origin: Vector3, direction: Vector3, use_skill: bool, power: int) -> void:
 	var victim: Node3D = target["node"]
 	var hit_pos: Vector3 = victim.global_position
+	var uid := str(attacker["id"])
 	var shake: float = 0.16
-	if use_skill and str(attacker["id"]) == "lyra":
+	if use_skill and uid == "lyra":
 		_sfx.play_thunder()
 		_vfx.play_azure_thunder(origin, hit_pos)
 		shake = 0.38
+	elif uid == "lyra":
+		_sfx.play_mine_release(false, false)
+		_vfx.play_star_bolt(origin, hit_pos)
+		shake = 0.14
+	elif uid == "mia":
+		_sfx.play_turn_chime()
+		_vfx.play_holy_arc(hit_pos)
+		shake = 0.12
 	else:
 		_sfx.play_slash()
-		if use_skill and str(attacker["id"]) == "ash":
+		if use_skill and uid == "ash":
 			_vfx.play_shatter_slash(hit_pos)
 			shake = 0.32
 		else:

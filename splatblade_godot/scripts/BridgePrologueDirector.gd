@@ -500,6 +500,13 @@ func dismiss_walk_bark() -> void:
 		_bark_panel.visible = false
 		_bark_panel.modulate.a = 0.0
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not _live_entry_running:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_finish_live_entry()
+
 func _process(delta: float) -> void:
 	for animator in _entry_animators:
 		animator.update(delta, get_viewport().get_camera_3d())

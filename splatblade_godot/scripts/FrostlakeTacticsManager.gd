@@ -170,6 +170,12 @@ func _clear_hp_bar_previews() -> void:
 	super._clear_hp_bar_previews()
 	_route.hide()
 
+func _tide_damage_for(unit: Dictionary) -> int:
+	var tide_dmg := Tide.DAMAGE
+	if not unit.is_empty() and unit.get("team", "") == "player" and GameState.has_hero_relic(str(unit.get("id", "")), "rel_frost_ward"):
+		tide_dmg = int(round(float(tide_dmg) * 0.65))
+	return tide_dmg
+
 func _update_forecast_card(cell: Vector2i) -> void:
 	var target := _get_unit_at(cell)
 	_forecast_hp_bar.visible=true
@@ -178,18 +184,20 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		var safe:bool=cell==_tide.haven
 		var heal:bool=_tide.tone=="harbor"
 		var title:="沉桥引灯" if safe else ("白羽护航" if heal else "冰潮")
+		var tide_dmg := _tide_damage_for(target)
+		var warded := (not target.is_empty()) and (not safe) and (not heal) and tide_dmg < Tide.DAMAGE
 		_forecast_panel.show()
 		_forecast_hp_bar.visible=not target.is_empty()
 		_forecast_title_lbl.text=title if target.is_empty() else target.name+" · "+title
 		_forecast_hp_lbl.text="守望者行动时结算"
 		if not target.is_empty():
-			var hp:int=clampi(target.hp+(0 if safe else (Tide.HEAL if heal else -Tide.DAMAGE)),0,target.max_hp)
+			var hp:int=clampi(target.hp+(0 if safe else (Tide.HEAL if heal else -tide_dmg)),0,target.max_hp)
 			_forecast_hp_bar.max_value=target.max_hp
 			_forecast_hp_bar.value=hp
 			_forecast_hp_lbl.text="HP  %d → %d" % [target.hp,hp]
 			target.hp_bar.set_preview_hp(hp,target.max_hp)
-		_forecast_dmg_lbl.text="金格免疫本轮冰潮" if safe else ("青格恢复 12 HP" if heal else "冰潮 −20 HP · 离开红格")
-		_forecast_dmg_lbl.add_theme_color_override("font_color",FrameArt.GOLD if safe else (FrameArt.MINT if heal else Color("ffac91")))
+		_forecast_dmg_lbl.text="金格免疫本轮冰潮" if safe else ("青格恢复 12 HP" if heal else ("霜晶护符 · 冰潮 −%d HP" % tide_dmg if warded else "冰潮 −%d HP · 离开红格" % tide_dmg))
+		_forecast_dmg_lbl.add_theme_color_override("font_color",FrameArt.GOLD if safe else (FrameArt.MINT if heal else (Color("9beeff") if warded else Color("ffac91"))))
 		return
 	if target.is_empty() and _frost.faults.has(cell):
 		_clear_hp_bar_previews()
@@ -211,9 +219,10 @@ func _update_forecast_card(cell: Vector2i) -> void:
 	var height := Arena.get_cell_elevation(cell)
 	var parts := PackedStringArray()
 	if damage != power: parts.append("高地 +20%" if damage > power else "仰攻 −15%")
-	if not ultimate and Focus.ready(_active_unit):
+	if not ultimate:
 		damage = Focus.direct(_active_unit, target, damage)
-		parts.append("暴击")
+		if Focus.ready(_active_unit):
+			parts.append("暴击")
 	if _chain_ready(_active_unit,target,skill or ultimate):
 		damage+=FAULT_DAMAGE
 		parts.append("冰裂追击 +8")
@@ -466,9 +475,8 @@ func _release_tide(closeup:=false) -> void:
 				_spawn_floating_text(u.node.global_position+Vector3.UP*1.8,"+%d"%gain if gain else "护航",FrameArt.MINT)
 				_frost.mark(u.node.global_position)
 			else:
-				var tide_dmg := Tide.DAMAGE
-				if GameState.has_hero_relic(str(u.id), "rel_frost_ward"):
-					tide_dmg = int(round(float(tide_dmg) * 0.65))
+				var tide_dmg := _tide_damage_for(u)
+				if tide_dmg < Tide.DAMAGE:
 					_spawn_floating_text(u.node.global_position + Vector3.UP * 2.08, "霜晶减伤", Color("b4f0ff"))
 				_apply_damage_and_knockback(_warden,u,Vector3.RIGHT,tide_dmg,false,false,false)
 		await get_tree().create_timer(.071).timeout

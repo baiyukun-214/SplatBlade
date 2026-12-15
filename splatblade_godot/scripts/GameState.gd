@@ -52,6 +52,7 @@ var _last_autosave_msec: int = -99999
 var _last_tracked_scene: String = ""
 var _session_started: bool = false
 var pending_prologue_intro: bool = false
+var prologue_replay_only: bool = false
 
 const ITEM_CATALOG: Dictionary = {
 	"star_iron": {
@@ -398,7 +399,13 @@ func _process(delta: float) -> void:
 
 	# Detect scene changes & auto-save on entering any non-title scene
 	if sf == "res://scenes/title/title_screen.tscn":
+		if sf != _last_tracked_scene:
+			prologue_replay_only = false
 		_session_started = false
+		_last_tracked_scene = sf
+		_autosave_timer = 0.0
+		return
+	if prologue_replay_only:
 		_last_tracked_scene = sf
 		_autosave_timer = 0.0
 		return
@@ -558,6 +565,7 @@ func enter_trial_session() -> void:
 	reset_new_game(false)
 	trial_session=true
 	pending_prologue_intro=false
+	prologue_replay_only=false
 	_session_started=true
 	if not load_game():
 		for id: String in party:
@@ -1327,7 +1335,7 @@ func get_latest_save_summary() -> String:
 	return label + " · " + tag
 
 func auto_save(reason: String = "自动存档", checkpoint := false) -> void:
-	if not autosave_enabled:
+	if not autosave_enabled or prologue_replay_only:
 		return
 	var now_ms: int = Time.get_ticks_msec()
 	if not checkpoint and now_ms - _last_autosave_msec < int(AUTOSAVE_COOLDOWN_SEC * 1000.0):

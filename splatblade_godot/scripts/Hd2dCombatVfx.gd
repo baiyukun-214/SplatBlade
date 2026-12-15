@@ -288,6 +288,34 @@ func play_hit_impact(target_pos: Vector3) -> void:
 	_play_strip(HIT_IMPACT, target_pos + Vector3.UP * 0.90, 2.4)
 	_flash(target_pos, Color("#fff0c3"), 0.95, 1.8)
 
+func play_crit_burst(target_pos: Vector3) -> void:
+	_ensure_procedural_textures()
+	_spawn_3d_shockwave_ring(target_pos + Vector3.UP * 0.08, Color(1.0, 0.90, 0.42), 0.24, 2.35, 0.30, 0.12)
+	_spawn_3d_slash_arc(target_pos + Vector3.UP * 0.96, Color(1.0, 0.86, 0.38), Color(1.0, 0.99, 0.88), 2.35, Vector3(14.0, 22.0, -32.0), 0.22)
+	_spawn_debris(target_pos, Color(0.86, 0.72, 0.44), Color(1.0, 0.94, 0.62), 14)
+	_flash(target_pos, Color("#ffe88a"), 4.6, 4.2)
+
+func play_hammer_smash(target_pos: Vector3, heavy: bool = false) -> void:
+	_ensure_procedural_textures()
+	var radius: float = 2.25 if heavy else 1.55
+	_spawn_3d_shockwave_ring(target_pos, Color(1.0, 0.62, 0.22), 0.22, radius, 0.34, 0.16)
+	_spawn_ground_crack(target_pos, Color(1.0, 0.54, 0.18), radius * 1.18, 1.4 if heavy else 0.9)
+	_spawn_debris(target_pos, Color(0.46, 0.38, 0.34), Color(1.0, 0.72, 0.30), 18 if heavy else 10)
+	_flash(target_pos, Color("#ffaa48"), 5.6 if heavy else 3.4, 4.6 if heavy else 3.2)
+
+func play_holy_arc(target_pos: Vector3) -> void:
+	_ensure_procedural_textures()
+	_spawn_3d_slash_arc(target_pos + Vector3.UP * 0.95, Color(1.0, 0.88, 0.46), Color(1.0, 0.98, 0.86), 2.15, Vector3(-18.0, 12.0, 24.0), 0.24)
+	_spawn_3d_shockwave_ring(target_pos, Color(1.0, 0.90, 0.56), 0.20, 1.38, 0.28, 0.10)
+	_flash(target_pos, Color("#ffec9e"), 3.2, 3.0)
+
+func play_star_bolt(caster_pos: Vector3, target_pos: Vector3) -> void:
+	_ensure_procedural_textures()
+	_spawn_3d_rune_circle(caster_pos, Color(0.48, 0.86, 1.0), 1.25, 0.34, 65.0)
+	_spawn_3d_lightning_bolt(caster_pos + Vector3.UP * 1.15, target_pos + Vector3.UP * 0.85, Color(0.46, 0.86, 1.0), 0.055, 0.22, false)
+	_spawn_3d_shockwave_ring(target_pos, Color(0.56, 0.90, 1.0), 0.18, 1.35, 0.26, 0.10)
+	_flash(target_pos, Color("#8ce0ff"), 3.0, 3.0)
+
 # ==============================================================================
 #  ULTIMATE SIGNATURE 3D CHOREOGRAPHY
 # ==============================================================================

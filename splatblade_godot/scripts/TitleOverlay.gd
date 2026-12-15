@@ -91,6 +91,12 @@ func _continue_directly() -> void:
 func _on_prologue_finished() -> void:
 	# Keep legacy ExploreHud permanently hidden — MobileTouchOverlay provides the unified gilded HUD & quest tracker
 	explore_hud.visible = false
+	if GameState.prologue_replay_only:
+		GameState.prologue_replay_only = false
+		if _hero != null:
+			_hero.input_enabled = false
+		SceneTransition.change_scene("res://scenes/title/title_screen.tscn", "返回标题")
+		return
 	if BgmManager != null:
 		BgmManager.start_ambience("rain_bridge", 1.2)
 	if _hero != null:

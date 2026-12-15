@@ -40,6 +40,8 @@ var _auto_paced := false
 var _beat_elapsed := 0.0
 var _beat_duration := 0.0
 var _beat_video_driven := false
+var _beat_video_finished := false
+var _beat_last_line_at := -99.0
 var _beat_timed_lines: Array = []
 var _beat_line_idx := -1
 var _beat_lcut_triggered := false
@@ -58,9 +60,13 @@ var _skip_btn_held := false
 var _chronicle_root: Control
 var _cg_stage: Control
 var _map_bg: TextureRect
+var _cg_prev_bg: TextureRect
 var _cg_bg: TextureRect
 var _cg_video: VideoStreamPlayer
 var _cg_video_active := false
+var _cg_prev_tween: Tween
+var _cg_video_fade: Tween
+var _cg_bg_fade: Tween
 var _cg_vignette: ColorRect
 var _cg_letterbox_top: TextureRect
 var _cg_letterbox_bot: TextureRect
@@ -122,6 +128,8 @@ func _ready() -> void:
 		font_resource = load("res://assets/fonts/classical_serif.tres") as Font
 	_load_portraits()
 	_build_ui()
+	_apply_safe_layout()
+	get_viewport().size_changed.connect(_apply_safe_layout)
 	_hide_all()
 	# The story owns both the advancing tap and its controls, including on touch.
 	GameState.register_exploration_modal(_dialogue_root)
@@ -241,6 +249,14 @@ func _build_ui() -> void:
 		map_mat.shader = load("res://shaders/hd2d_world_map_fx.gdshader") as Shader
 		_map_bg.material = map_mat
 	_cg_stage.add_child(_map_bg)
+
+	_cg_prev_bg = TextureRect.new()
+	_cg_prev_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cg_prev_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cg_prev_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_cg_prev_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cg_prev_bg.visible = false
+	_cg_stage.add_child(_cg_prev_bg)
 
 	_cg_bg = TextureRect.new()
 	_cg_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -485,8 +501,80 @@ func _build_ui() -> void:
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash_rect)
 
+func _apply_safe_layout() -> void:
+	var pad_l: float = maxf(40.0, MobileTouchOverlay._pad_left)
+	var pad_r: float = maxf(32.0, MobileTouchOverlay._pad_right)
+	var pad_b: float = maxf(26.0, MobileTouchOverlay._pad_bottom)
+	var sub_side: float = maxf(160.0, pad_l + 120.0)
+	if _cinema_era_lbl != null:
+		_cinema_era_lbl.offset_left = pad_l
+		_cinema_era_lbl.offset_right = pad_l + 520.0
+	if _cinema_sub_holder != null:
+		_cinema_sub_holder.offset_bottom = -(pad_b + 38.0)
+		_cinema_sub_holder.offset_top = -(pad_b + 186.0)
+	if _cinema_sub_lbl != null:
+		_cinema_sub_lbl.offset_left = sub_side
+		_cinema_sub_lbl.offset_right = -sub_side
+	if _cg_subtitle_panel != null:
+		_cg_subtitle_panel.offset_left = sub_side
+		_cg_subtitle_panel.offset_right = -sub_side
+		_cg_subtitle_panel.offset_bottom = -(pad_b + 38.0)
+		_cg_subtitle_panel.offset_top = -(pad_b + 276.0)
+	if _btn_skip != null:
+		_btn_skip.offset_right = -pad_r
+		_btn_skip.offset_left = -(pad_r + 156.0)
+	if _skip_pill != null:
+		_skip_pill.offset_right = -(pad_r + 12.0)
+		_skip_pill.offset_left = -(pad_r + 294.0)
+		_skip_pill.offset_bottom = -(pad_b + 4.0)
+		_skip_pill.offset_top = -(pad_b + 44.0)
+	if _chronicle_hint != null:
+		_chronicle_hint.offset_right = -(pad_r + 12.0)
+		_chronicle_hint.offset_bottom = -(pad_b + 4.0)
+		_chronicle_hint.offset_top = -(pad_b + 36.0)
+
+func _stash_previous_cg_for_dissolve() -> void:
+	if _cg_prev_bg == null:
+		return
+	if _cg_prev_tween != null and _cg_prev_tween.is_valid():
+		_cg_prev_tween.kill()
+	var prev_tex: Texture2D = null
+	if _cg_video_active and _cg_video != null:
+		var vtex := _cg_video.get_video_texture()
+		if vtex != null:
+			var vimg := vtex.get_image()
+			if vimg != null and not vimg.is_empty():
+				prev_tex = ImageTexture.create_from_image(vimg)
+	if prev_tex == null and _cg_bg != null and _cg_bg.visible and _cg_bg.texture != null and _cg_bg.modulate.a > 0.15:
+		prev_tex = _cg_bg.texture
+		_cg_prev_bg.scale = _cg_bg.scale
+		_cg_prev_bg.position = _cg_bg.position
+		_cg_prev_bg.pivot_offset = _cg_bg.pivot_offset
+	else:
+		_cg_prev_bg.scale = Vector2.ONE
+		_cg_prev_bg.position = Vector2.ZERO
+	if prev_tex != null:
+		_cg_prev_bg.texture = prev_tex
+		_cg_prev_bg.visible = true
+		_cg_prev_bg.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		_cg_prev_tween = create_tween()
+		_cg_prev_tween.tween_interval(0.32)
+		_cg_prev_tween.tween_property(_cg_prev_bg, "modulate:a", 0.0, 0.34).set_trans(Tween.TRANS_SINE)
+		_cg_prev_tween.tween_callback(func() -> void:
+			_cg_prev_bg.visible = false
+			_cg_prev_bg.texture = null
+		)
+	else:
+		_cg_prev_bg.visible = false
+		_cg_prev_bg.texture = null
+
 func _hide_all() -> void:
 	_stop_chronicle_video()
+	if _cg_prev_tween != null and _cg_prev_tween.is_valid():
+		_cg_prev_tween.kill()
+	if _cg_prev_bg != null:
+		_cg_prev_bg.visible = false
+		_cg_prev_bg.texture = null
 	_chronicle_root.visible = false
 	_dialogue_root.visible = false
 	_flash_rect.color.a = 0.0
@@ -662,13 +750,23 @@ func _trigger_item_fx(item: Dictionary) -> void:
 				_sfx.play_ember_pulse()
 
 func _show_chronicle_line() -> void:
-	_stop_chronicle_video()
 	var src: Array = _epilogue_lines if _phase == 3 else _chronicle_lines
 	var item: Dictionary = src[_index]
+	var next_style: String = str(item.get("style", "legacy"))
+	var next_cg_id: String = str(item.get("cg", ""))
+	if next_style != "epigraph" and next_cg_id != "":
+		_stash_previous_cg_for_dissolve()
+	elif _cg_prev_bg != null:
+		_cg_prev_bg.visible = false
+		_cg_prev_bg.texture = null
+	_stop_chronicle_video()
+	_apply_safe_layout()
 
 	_beat_elapsed = 0.0
 	_beat_duration = float(item.get("auto_duration", 0.0))
 	_beat_video_driven = bool(item.get("video_driven", false))
+	_beat_video_finished = false
+	_beat_last_line_at = -99.0
 	_beat_timed_lines = item.get("lines", [])
 	_beat_line_idx = -1
 	_beat_lcut_triggered = false
@@ -738,14 +836,23 @@ func _show_chronicle_line() -> void:
 			var era_tw := create_tween()
 			era_tw.tween_property(_cinema_era_lbl, "modulate:a", 1.0, 0.7)
 
+		var video_stream: VideoStream = _resolve_chronicle_video(cg_id)
 		if cg_tex != null:
 			_has_active_cg = true
 			_map_bg.visible = false
 			_cg_bg.visible = true
 			_cg_bg.texture = cg_tex
-			_cg_bg.modulate = Color(1.0, 1.0, 1.0, 0.0)
-			var cg_tw := create_tween()
-			cg_tw.tween_property(_cg_bg, "modulate:a", 1.0, 0.60).set_trans(Tween.TRANS_SINE)
+			if _cg_bg_fade != null and _cg_bg_fade.is_valid():
+				_cg_bg_fade.kill()
+			if _cg_prev_bg != null and _cg_prev_bg.visible:
+				_cg_bg.modulate = Color(1.0, 1.0, 1.0, 0.0)
+				_cg_bg_fade = create_tween()
+				_cg_bg_fade.tween_property(_cg_bg, "modulate:a", 1.0, 0.52).set_trans(Tween.TRANS_SINE)
+			else:
+				_cg_bg.modulate = Color(1.0, 1.0, 1.0, 0.0 if video_stream == null else 1.0)
+				if video_stream == null:
+					_cg_bg_fade = create_tween()
+					_cg_bg_fade.tween_property(_cg_bg, "modulate:a", 1.0, 0.52).set_trans(Tween.TRANS_SINE)
 			_cg_vignette.color = Color(0.01, 0.01, 0.03, 0.14)
 		else:
 			_has_active_cg = false
@@ -753,14 +860,18 @@ func _show_chronicle_line() -> void:
 			_map_bg.visible = true
 			_cg_vignette.color = Color(0.02, 0.02, 0.05, 0.36)
 
-		var video_stream: VideoStream = _resolve_chronicle_video(cg_id)
 		if video_stream != null:
 			_cg_video.stream = video_stream
 			_cg_video.loop = false
 			_cg_video.visible = true
+			_cg_video.modulate = Color(1.0, 1.0, 1.0, 0.0)
 			_cg_video_active = true
 			_layout_chronicle_video()
 			_cg_video.play()
+			if _cg_video_fade != null and _cg_video_fade.is_valid():
+				_cg_video_fade.kill()
+			_cg_video_fade = create_tween()
+			_cg_video_fade.tween_property(_cg_video, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_SINE)
 			_cg_bg.scale = Vector2.ONE
 			_cg_bg.position = Vector2.ZERO
 
@@ -859,8 +970,11 @@ func _show_cinema_sub_phrase(phrase: String) -> void:
 	_sub_fade_tween.parallel().tween_property(_cinema_sub_lbl, "position:y", 0.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _on_chronicle_video_finished() -> void:
+	_beat_video_finished = true
 	if _phase == 1 and _auto_paced and _beat_video_driven:
-		_advance_chronicle_beat()
+		var all_lines_shown: bool = _beat_timed_lines.is_empty() or _beat_line_idx >= _beat_timed_lines.size() - 1
+		if all_lines_shown and (_beat_elapsed - _beat_last_line_at >= 2.6 or _beat_timed_lines.is_empty()):
+			_advance_chronicle_beat()
 
 func _advance_chronicle_beat() -> void:
 	_index += 1
@@ -999,6 +1113,7 @@ func _process(delta: float) -> void:
 				var entry: Dictionary = _beat_timed_lines[next_idx]
 				if _beat_elapsed >= float(entry.get("t", 0.0)):
 					_beat_line_idx = next_idx
+					_beat_last_line_at = _beat_elapsed
 					_show_cinema_sub_phrase(str(entry.get("text", "")))
 		if not _beat_lcut_triggered and _beat_lcut_track != "" and _beat_duration > 0.0:
 			if _beat_elapsed >= maxf(0.2, _beat_duration - _beat_lcut_lead):
@@ -1006,6 +1121,10 @@ func _process(delta: float) -> void:
 				lcut_ambience_requested.emit(_beat_lcut_track, _beat_lcut_lead)
 				if BgmManager != null:
 					BgmManager.start_ambience(_beat_lcut_track, _beat_lcut_lead)
+		var all_lines_shown: bool = _beat_timed_lines.is_empty() or _beat_line_idx >= _beat_timed_lines.size() - 1
+		if _beat_video_driven and _beat_video_finished and all_lines_shown and (_beat_elapsed - _beat_last_line_at >= 2.6):
+			_advance_chronicle_beat()
+			return
 		if _beat_duration > 0.0 and _beat_elapsed >= _beat_duration:
 			if not _beat_video_driven or not _cg_video_active or not _cg_video.is_playing():
 				_advance_chronicle_beat()
@@ -1132,3 +1251,14 @@ func _finish_all() -> void:
 		_hide_all()
 		sequence_finished.emit()
 	)
+
+func _exit_tree() -> void:
+	_stop_chronicle_video()
+	if _cg_prev_tween != null and _cg_prev_tween.is_valid():
+		_cg_prev_tween.kill()
+	if _cg_bg_fade != null and _cg_bg_fade.is_valid():
+		_cg_bg_fade.kill()
+	if _cg_video_fade != null and _cg_video_fade.is_valid():
+		_cg_video_fade.kill()
+	if _cg_prev_bg != null:
+		_cg_prev_bg.texture = null

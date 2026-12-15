@@ -57,6 +57,8 @@ func _button(parent: Control,b: Button,paint: Callable) -> void:
 	for state: String in ["normal","hover","pressed","focus","hover_pressed"]:
 		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	b.draw.connect(paint)
+	b.mouse_entered.connect(b.queue_redraw)
+	b.mouse_exited.connect(b.queue_redraw)
 	parent.add_child(b)
 
 func safe_area(left: float,right: float,bottom: float) -> void:
@@ -235,6 +237,11 @@ func _draw_chart() -> void:
 		var mooring:=origin+Vector2(2.77,6.83)*k
 		Art.star(chart,mooring,k*1.74,Art.GOLD)
 		if expanded:Art.caption(chart,"铁皮船",Rect2(257,176,96,38),23,Art.GOLD)
+	var gallery:=origin+Vector2(6.6,2.35)*k
+	chart.draw_circle(gallery,k*.92,Color("142b3c"))
+	chart.draw_arc(gallery,k*.92,0,TAU,20,Color("b4e8ff"),1.6,true)
+	Art.star(chart,gallery,k*.85,Color("b4e8ff"))
+	if expanded:Art.caption(chart,"悬钟底层",Rect2(280,140,112,34),20,Color("b4e8ff"))
 	var player:=origin+Vector2(_player.x,_player.z)*k
 	chart.draw_circle(player,10.,Art.INK)
 	chart.draw_circle(player,7.,Art.MINT)

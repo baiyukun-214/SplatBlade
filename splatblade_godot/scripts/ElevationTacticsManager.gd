@@ -1390,19 +1390,22 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 			_sfx.play_slash()
 		var raw := _compute_elevation_damage(attacker, target, power)
 		var damage := Focus.direct(attacker, target, raw)
-		if Focus.connect_hit(attacker):
+		var is_crit := Focus.connect_hit(attacker)
+		if is_crit:
 			_sfx.play_crystal_crack()
+			_vfx.critical_burst(goal)
 			_spawn_floating_text(goal + Vector3.UP * 2.26, "暴击", Color("fff092"))
 		elif damage < raw:
 			_spawn_floating_text(goal + Vector3.UP * 2.26, "格挡 %d" % (raw - damage), Color("90dcff"))
 		_apply_damage_and_knockback(attacker, target, direction, damage, use_skill and bool(attacker["knockback"]), use_skill, false)
 		if _camera_rig != null:
-			_camera_rig.shake(0.125 if use_skill or heavy else 0.05, 0.16)
-			if use_skill:
-				_camera_rig.punch_fov(-1.25, 0.17)
+			var shake_amp := 0.16 if is_crit else (0.125 if use_skill or heavy else 0.05)
+			_camera_rig.shake(shake_amp, 0.19 if is_crit else 0.16)
+			if is_crit or use_skill:
+				_camera_rig.punch_fov(-1.65 if is_crit else -1.25, 0.18 if is_crit else 0.17)
 		# Allow the first spark and stagger to appear before holding contact.
 		await get_tree().create_timer(0.032).timeout
-		await _do_hitstop(HITSTOP_SECONDS if heavy or use_skill else 0.036)
+		await _do_hitstop(HITSTOP_SECONDS if (heavy or use_skill or is_crit) else 0.036)
 
 	var recovery_time := 0.32 if use_skill or heavy else 0.24
 	var recovery := create_tween().set_parallel()

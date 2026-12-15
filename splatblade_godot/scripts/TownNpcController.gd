@@ -107,6 +107,7 @@ func _ready() -> void:
 	add_child(cp)
 	_build_town_hud()
 	_minimap = TownMinimapOverlay.new()
+	_minimap.name = "TownMinimapOverlay"
 	_minimap.setup(_hero, _npcs, _pickups, _chests, _doors, font_resource)
 	add_child(_minimap)
 	_refresh_quest_markers_and_hud()

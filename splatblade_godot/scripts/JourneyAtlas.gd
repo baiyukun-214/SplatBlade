@@ -19,6 +19,8 @@ var back: Button
 var _sound := SfxManager.new()
 var _selected := 0
 var _here := 0
+var _here_label := ""
+var _in_subzone := false
 var _reasons: Array[String] = []
 var _map: Texture2D
 var _preview: Texture2D
@@ -50,6 +52,8 @@ func _ready() -> void:
 		page.add_child(b)
 		pins.append(b)
 		b.draw.connect(_draw_pin.bind(i))
+		b.mouse_entered.connect(b.queue_redraw)
+		b.mouse_exited.connect(b.queue_redraw)
 		b.pressed.connect(_select.bind(i))
 	depart=Art.button(page,Rect2(1138,634,466,79),"",29)
 	depart.pressed.connect(_travel)
@@ -58,7 +62,7 @@ func _ready() -> void:
 	save=Art.button(page,Rect2(1138,751,286,67),"保存并返回标题",24)
 	save.pressed.connect(_return_title)
 	back=Art.button(page,Rect2(1440,751,164,67),"返回",24)
-	back.pressed.connect(hide)
+	back.pressed.connect(_close_atlas)
 	resized.connect(layout)
 	layout()
 
@@ -69,9 +73,34 @@ func layout() -> void:
 	page.scale=Vector2.ONE*ratio
 	page.position=(safe-page.size*ratio)*.5+Vector2(left,MobileTouchOverlay._pad_bottom)
 
+func _close_atlas() -> void:
+	if not visible:
+		return
+	_sound.play_ui_move()
+	hide()
+
 func open() -> void:
 	var current:=get_tree().current_scene.scene_file_path.get_file().get_basename()
-	_here=1 if current=="act1_town_interior" else PLACES.find(current)
+	_in_subzone = false
+	match current:
+		"act1_town_interior":
+			_here = 1
+			_here_label = "红铁镇 · 室内"
+		"act1_red_iron_depths":
+			_here = 1
+			_in_subzone = true
+			_here_label = "红铁镇 · 三号井"
+		"act2_frostlake_underbridge":
+			_here = 2
+			_in_subzone = true
+			_here_label = "霜冻之湖 · 沉桥下层"
+		"act_rift_bell_gallery":
+			_here = 4
+			_in_subzone = true
+			_here_label = "苍穹裂谷 · 悬钟底层"
+		_:
+			_here = PLACES.find(current)
+			_here_label = STOPS[_here] if _here >= 0 else ""
 	if _here<0: return
 	var flags:=GameState.flags
 	var lake:bool=flags.get("act1_boss_cleared",false)
@@ -82,7 +111,7 @@ func open() -> void:
 	for i in STOPS.size():
 		pins[i].visible=not GameState.trial_session or i==4
 		if not pins[i].visible: _reasons[i]="仅限主线旅途"
-	save.visible=OS.has_feature("steam_demo") or GameState.trial_session
+	save.visible=true
 	_failed=false
 	_map=load("res://assets/textures/cg/cg_myth_continent.jpg")
 	_select(_here)
@@ -101,9 +130,16 @@ func _select(index:int) -> void:
 	_entry=_notes(index)
 	_preview=load(PICTURES[index])
 	_portrait=load("res://assets/portraits/portrait_%s.png"%_entry[0])
-	var here:=index==_here
+	var here:=(index==_here and not _in_subzone)
 	depart.disabled=here or _reasons[index]!=""
-	depart.text="旅团在此" if here else _reasons[index] if depart.disabled else "前往  ·  "+STOPS[index]
+	if here:
+		depart.text="旅团在此"
+	elif depart.disabled:
+		depart.text=_reasons[index]
+	elif index==_here and _in_subzone:
+		depart.text="返回地面  ·  "+STOPS[index]
+	else:
+		depart.text="前往  ·  "+STOPS[index]
 	depart.mouse_default_cursor_shape=CURSOR_ARROW if depart.disabled else CURSOR_POINTING_HAND
 	if get_viewport().gui_get_focus_owner() in [save,back]:
 		get_viewport().gui_release_focus()
@@ -129,18 +165,18 @@ func _return_title() -> void:
 func _gui_input(event:InputEvent) -> void:
 	if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
 		accept_event()
-		hide()
+		_close_atlas()
 
 func _input(event:InputEvent) -> void:
 	if not visible:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		get_viewport().set_input_as_handled()
-		hide()
+		_close_atlas()
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:return
 	var key:Key=event.physical_keycode if event.physical_keycode else event.keycode
 	match key:
-		KEY_ESCAPE,KEY_T: hide()
+		KEY_ESCAPE,KEY_T: _close_atlas()
 		KEY_LEFT,KEY_UP,KEY_A,KEY_W,KEY_RIGHT,KEY_DOWN,KEY_D,KEY_S:
 			if not GameState.trial_session:
 				var step: int=-1 if key in [KEY_LEFT,KEY_UP,KEY_A,KEY_W] else 1
@@ -163,7 +199,7 @@ func _draw_page() -> void:
 	Art.caption(page,"旅团行程",Rect2(118,16,220,78),42,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 	Art.caption(page,"独立试炼" if GameState.trial_session else "艾瑟兰大陆",Rect2(327,29,190,59),23,Art.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 	Art.wash(page,Rect2(503,56,454,1),Art.BRASS,Color("bc925900"))
-	Art.caption(page,"当前位置   /   "+STOPS[_here],Rect2(1070,22,532,65),28,Art.MINT,HORIZONTAL_ALIGNMENT_RIGHT)
+	Art.caption(page,"当前位置   /   "+(_here_label if not _here_label.is_empty() else STOPS[_here]),Rect2(1040,22,562,65),26,Art.MINT,HORIZONTAL_ALIGNMENT_RIGHT)
 	page.draw_texture_rect(_map,MAP,false,Color("ded5c6"))
 	Art.wash(page,MAP,Color("07162c4a"),Color("04152513"),true)
 	Art.wash(page,Rect2(32,518,1056,197),Color("05152000"),Color("051520df"),true)
@@ -254,6 +290,9 @@ func _notes(i:int) -> Array:
 				"bell":return ["lyra","莱拉的手记","渡口鸣钟   ·   苍雷术射程增加一格","我数了三遍，钟声多了一下。","最后那一下，从桥底传来。"]
 			return ["ash","艾什的手记","西岸   ·   铜钟与提灯","桥头那人一直指着渡口。","西边石栏下，还有一盏灯。"]
 		1:
+			if str(f.get("tenth_lamp", "")) != "":
+				var lamp_where := "井口挂铃旁" if str(f.get("tenth_lamp", "")) == "lift" else "矿工公会暖桌旁"
+				return ["baldo","巴尔多的手记","第十盏灯   ·   挂于"+lamp_where,"九盏灯都回来了，第十盏也在亮着。","井下三号井的矿道，总算不再只剩回音。"]
 			if f.get("mine_cleared",false):
 				var crews:=int(f.get("mine_early_crews",0))
 				var tag := GameState.shift_tag()
@@ -264,6 +303,11 @@ func _notes(i:int) -> Array:
 					"两只铁笼，一只都没落下。" if crews==2 else "收工点了名，人人都在。",note]
 			return ["ash","艾什的手记","红铁矿井   ·   广场升降机","铁轨一直伸到镇东。","停炉之后，井下还有锤声。"]
 		2:
+			if str(f.get("underbridge_choice", "")) != "":
+				var saved: bool = str(f.get("underbridge_choice", "")) == "rescue"
+				return ["luna","露娜的手记","沉桥下层   ·   "+("带回受困冰渔" if saved else "取回旧船棺遗物"),
+					"水位退去后，沉桥下露出了老渔夫的冰洞。" if saved else "船棺上刻着老渔夫的名字，霜晶还在微亮。",
+					"候船点的石碑边，可随时重整行装。"]
 			if f.has("rift_skiff"):
 				var veil:bool=f.rift_skiff=="veil"
 				return ["luna","露娜的手记","白羽遮风   ·   首轮龙息减伤 12" if veil else "铜铃回响   ·   首轮增加一响","船底第二行的名字写全了。","白羽说，下回得给它也留个位置。"]
@@ -279,6 +323,15 @@ func _notes(i:int) -> Array:
 				var tune:String={"harbor":"归巢","echo":"回潮"}.get(f.get("lake_first_tone",""),"未调音")
 				return ["luna","露娜的手记","初次破冰   ·   "+tune,"塔下的冰裂开时，有一瞬间，","我看见了水底倒悬的整片星空。"]
 			return ["lyra","莱拉的手记","古塔   ·   冰潮警示","冰纹会追着人最多的地方生长。","分散站位，给彼此留条退路。"]
+	if f.get("ash_harbor_reply_seen", false):
+		var is_flare: bool = str(f.get("rift_beacon", "")) == "flare"
+		return ["lyra" if is_flare else "mia", "莱拉的手记" if is_flare else "米娅的手记",
+			"灰烬海岸   ·   旧识已回信",
+			"巴尔多拆开了回信，说老锁匠还在修港口的绞轮。" if is_flare else "灯芯里夹着港口的回信，潮退时旧码头仍亮着灯。",
+			"下一段远征，就在海岸之外。"]
+	if f.get("bell_keeper_notes_read", false):
+		return ["lyra","莱拉的手记","悬钟底层   ·   守钟人残页","栈桥修通后，秘室石桌留下了一沓旧账。",
+			"三口青铜钟原本不是为了报时，而是为了应答龙息。"]
 	if GameState.skiff_available():
 		return ["luna","露娜的手记","南桥东栏   ·   铁皮船","白羽刚刚从桥边飞过。","我认得那片帆，是祖母的旧手帕。"]
 	if f.has("rift_beacon"):

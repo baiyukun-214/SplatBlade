@@ -1,0 +1,29 @@
+# 体验细节打磨与室内退出残留清零验证摘录（2026-12-15）
+
+- 对应开发工程：`/Users/baiyk/Desktop/workspace/个人项目/SplatBlade/splatblade_godot`（分支 `upgrade/godot-4.8`，基线提交 `ae63862` 之上）
+- 测试环境：macOS · Apple M3 · Metal 4.0 Forward+ · Godot 4.8 开发引擎 · 独立沙箱工程副本（应用名 `SplatSteamAudit_Polish`）与独立临时用户目录（`HOME` / `CFFIXED_USER_HOME` / `XDG_DATA_HOME`）
+- 实机图集：
+  - `docs/visuals/polish-cg-map-showcase.jpg`（开发工程窗口实拍 · 1600×900）
+  - `docs/visuals/polish-combat-ui-showcase.jpg`（开发工程窗口实拍 · 1600×900）
+
+## 1. 专项与全套回归结果（共 10 场隔离引擎验证 + 8 项资产单测，全部 0 报错 / 0 警告 / 0 ObjectDB 残留）
+
+1. `POLISH_DESKTOP`（窗口 1600×900，`--fixed-fps 30`，`polish_verify.tscn`）：
+   - `POLISH_DONE checks=37 failed=0` · Exit code 0 · 0 ObjectDB 残留
+   - 覆盖：标题页左下角「✦ 回看序章」入口、只读回看 7 镜开场 CG（含古魔/七龙 8.04s 实测视频字幕时间轴校准、双层交叉叠化防黑帧、触控跳过按钮去冲突）、回看跳过后原存档 100% 保留、三号井地下呼出 `JourneyAtlas` 返回地面与全线新支线手记同步、红铁镇触控模式小地图避让虚拟键与手绘舆图展开、苍穹裂谷野外图「悬钟底层」标点、熔炉「熔核护符」首次抵挡(0 HP)/减半(-5 HP)预览实算同源与凯恩血条板防裁切、冰湖「霜晶护符」冰潮(-13 HP)预览实算同源、裂谷巴尔多满专注重锤暴击实算一致与米娅治疗封顶。
+2. `LAMP_ZERO_LEAK`（无头 `--fixed-fps 30`，`lamp_verify.tscn`）：
+   - `LAMP_DONE checks=104 failed=0` · Exit code 0 · **0 ObjectDB 残留**（已定位并彻底清除历史 4 个 AudioStreamWAV/AudioStreamPlaybackWAV 混音未排干残留，并加固 `BgmManager._released` 退出防重启护栏）
+3. `JOURNEY_REG`（无头 `--fixed-fps 30`，`journey_verify.tscn`）：`JOURNEY_DONE 573 failures=0` · Exit code 0 · 0 残留
+4. `HUD_REG`（无头 `--fixed-fps 30`，`hud_verify.tscn`）：`HUD_DONE checks=113 failures=0` · Exit code 0 · 0 残留
+5. `SENTINEL_50FPS`（无头 `--fixed-fps 50`，`sentinel_verify.tscn`）：`SENTINEL_DONE checks=20 failed=0` · Exit code 0 · 0 残留
+6. `VALHARA_REG`（无头 `--fixed-fps 30`，`valhara_verify.tscn`）：`VALHARA_DONE checks=200 failures=0` · Exit code 0 · 0 残留
+7. `TIDE_REG`（无头 `--fixed-fps 30`，`tide_verify.tscn`）：`TIDE_DONE 60 failures=0` · Exit code 0 · 0 残留
+8. `DEPTHS_EXT_REG`（无头 `--fixed-fps 30`，`depths_ext_verify.tscn`）：`DEPTHS_EXT_DONE checks=71 failures=0` · Exit code 0 · 0 残留
+9. `STORY_AUDIO_REG`（无头 `--fixed-fps 30`，`story_audio_verify.tscn`）：`STORY_AUDIO_DONE checks=48 failures=0` · Exit code 0 · 0 残留
+10. `PARTY_60FPS`（无头 `--fixed-fps 60`，`party_verify.tscn`）：`PARTY_DONE checks=124 failures=0` · Exit code 0 · 0 残留
+11. `python3 -m unittest tools.test_demo_assets -v`：`Ran 8 tests in 0.024s · OK`
+
+## 2. 仍需后续真机 / 导出包验收的范围
+- 本轮结果均为开发工程隔离验证，未重新导出双端试玩包（按用户指示暂缓导出，保留 `dist/SteamDemo-20261214-r21/`）；
+- 真机手机屏幕触控手感与开场 CG 整段扬声器连续音画复审待下轮导出后一并完成；
+- `bridge_route.gd` 待打包前统一适配新版三境地牢入口。

@@ -56,6 +56,7 @@ const MOBILE_HOLD_SEC: float = 0.85
 var _menu_items: Array[Dictionary] = []
 var _selected_idx: int = 0
 var _has_save: bool = false
+var _replay_btn: Button
 
 const COL_NORMAL := Color(0.95, 0.92, 0.84, 0.94)
 const COL_DISABLED := Color(0.62, 0.60, 0.58, 0.42)
@@ -74,6 +75,7 @@ func _ready() -> void:
 	_setup_textures_and_shaders()
 	_setup_mist_backdrop()
 	_setup_menu_rows()
+	_setup_replay_button()
 	_setup_footer_labels()
 
 	_update_pivots()
@@ -260,6 +262,39 @@ func _setup_menu_rows() -> void:
 	_selected_idx = 0 if _has_save else 1
 	_apply_selection_visuals(true)
 
+func _setup_replay_button() -> void:
+	_replay_btn = Button.new()
+	_replay_btn.name = "ReplayPrologueBtn"
+	_replay_btn.text = "✦  回看序章"
+	_replay_btn.focus_mode = Control.FOCUS_NONE
+	_replay_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_replay_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_replay_btn.offset_left = 40.0
+	_replay_btn.offset_right = 236.0
+	_replay_btn.offset_top = -64.0
+	_replay_btn.offset_bottom = -18.0
+	if font_resource != null:
+		_replay_btn.add_theme_font_override("font", font_resource)
+	_replay_btn.add_theme_font_size_override("font_size", 21)
+	_replay_btn.add_theme_color_override("font_color", Color(0.95, 0.88, 0.70, 0.92))
+	_replay_btn.add_theme_color_override("font_hover_color", COL_SELECTED)
+	_replay_btn.add_theme_color_override("font_pressed_color", COL_SELECTED)
+	var st_n := StyleBoxFlat.new()
+	st_n.bg_color = Color(0.035, 0.062, 0.125, 0.72)
+	st_n.border_color = Color(0.84, 0.72, 0.46, 0.46)
+	st_n.set_border_width_all(1)
+	st_n.set_corner_radius_all(4)
+	var st_h := StyleBoxFlat.new()
+	st_h.bg_color = Color(0.095, 0.160, 0.275, 0.90)
+	st_h.border_color = Color(1.0, 0.90, 0.58, 0.98)
+	st_h.set_border_width_all(2)
+	st_h.set_corner_radius_all(4)
+	_replay_btn.add_theme_stylebox_override("normal", st_n)
+	_replay_btn.add_theme_stylebox_override("hover", st_h)
+	_replay_btn.add_theme_stylebox_override("pressed", st_h)
+	_replay_btn.pressed.connect(_start_prologue_replay)
+	_ui_layer.add_child(_replay_btn)
+
 func _setup_footer_labels() -> void:
 	# 玩家可见标题页不展示版本号 / 开发脚注
 	_footer_left.visible = false
@@ -268,6 +303,8 @@ func _setup_footer_labels() -> void:
 		_footer_right.add_theme_font_override("font", font_resource)
 	if _is_mobile:
 		_footer_right.text = "轻触按钮开始或继续旅途"
+	else:
+		_footer_right.text = "↑↓ 选择   ·   Enter 确认   ·   R 回看序章   ·   F9 静音"
 
 func _play_intro_sequence() -> void:
 	_transition_curtain.visible = true
@@ -276,6 +313,8 @@ func _play_intro_sequence() -> void:
 	_menu_box.modulate.a = 0.0
 	_menu_mist.modulate.a = 0.0
 	_save_hint_lbl.modulate.a = 0.0
+	if _replay_btn != null:
+		_replay_btn.modulate.a = 0.0
 
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(_transition_curtain, "color:a", 0.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -283,6 +322,8 @@ func _play_intro_sequence() -> void:
 	tw.tween_property(_menu_mist, "modulate:a", 1.0, 0.36).set_delay(0.10).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_menu_box, "modulate:a", 1.0, 0.36).set_delay(0.12).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_save_hint_lbl, "modulate:a", 0.94 if _has_save else 0.62, 0.34).set_delay(0.16)
+	if _replay_btn != null:
+		tw.tween_property(_replay_btn, "modulate:a", 1.0, 0.34).set_delay(0.18)
 
 func _update_pivots() -> void:
 	if not _transitioning:
@@ -464,6 +505,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif ke.physical_keycode == KEY_ENTER or ke.physical_keycode == KEY_KP_ENTER or ke.physical_keycode == KEY_SPACE:
 				_activate_index(_selected_idx)
 				get_viewport().set_input_as_handled()
+			elif ke.physical_keycode == KEY_R:
+				_start_prologue_replay()
+				get_viewport().set_input_as_handled()
 
 func _move_selection(dir: int) -> void:
 	var count: int = _menu_items.size()
@@ -476,6 +520,26 @@ func _move_selection(dir: int) -> void:
 					_sfx.play_ui_move()
 				_apply_selection_visuals(false)
 			return
+
+func _start_prologue_replay() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	if _sfx != null:
+		_sfx.play_start_expedition()
+	var gs: Node = _get_game_state()
+	if gs != null:
+		gs.set("prologue_replay_only", true)
+		gs.set("pending_prologue_intro", true)
+	_stage_pivot.pivot_offset = Vector2(size.x * 0.495, size.y * 0.605)
+	_transition_curtain.color = Color(0.012, 0.014, 0.028, 0.0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_ui_layer, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_stage_pivot, "scale", Vector2(1.22, 1.22), 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_transition_curtain, "color", Color(0.012, 0.012, 0.024, 1.0), 0.38).set_delay(0.12).set_trans(Tween.TRANS_SINE)
+	tw.chain().tween_callback(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/world/m0_border_bridge.tscn")
+	)
 
 func _activate_index(idx: int) -> void:
 	if _transitioning or idx < 0 or idx >= _menu_items.size():
@@ -502,12 +566,15 @@ func _activate_index(idx: int) -> void:
 		if gs != null:
 			gs.call("reset_new_game", true)
 			gs.call("mark_session_started")
+			gs.set("prologue_replay_only", false)
 			gs.set("pending_prologue_intro", true)
 	elif act_id=="trial":
+		GameState.prologue_replay_only = false
 		GameState.enter_trial_session()
 		target_scene=GameState.current_scene
 	elif act_id == "continue":
 		if gs != null and bool(gs.call("has_save")) and bool(gs.call("load_game")):
+			gs.set("prologue_replay_only", false)
 			gs.set("pending_prologue_intro", false)
 			var resume_sc: String = str(gs.call("get_safe_resume_scene"))
 			if resume_sc != "" and ResourceLoader.exists(resume_sc):
