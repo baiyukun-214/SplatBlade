@@ -84,13 +84,15 @@ func _ready() -> void:
 			_terrain_mode = "town"
 		elif env_root.get_node_or_null("FrostlakeEnvironment") != null:
 			_terrain_mode = "frostlake"
+		elif env_root.get_node_or_null("MineDepthsEnvironment") != null:
+			_terrain_mode = "mine_depths"
 
 	global_position.y = _sample_ground_y(global_position)
 
 	_register_follower(follower_lyra_path, "res://assets/sprites/hero_lyra.png", "res://assets/sprites/hero_lyra_walk.png", 9)
 	_register_follower(follower_mia_path, "res://assets/sprites/hero_mia.png", "res://assets/sprites/hero_mia_walk.png", 18)
 
-	if _terrain_mode=="wilderness":
+	if _terrain_mode == "wilderness" or _terrain_mode == "mine_depths":
 		for id:String in ["baldo","luna"]:
 			if not GameState.party.get(id,{}).get("recruited",false):continue
 			var path:=NodePath("../Hero"+id.capitalize())
@@ -105,6 +107,8 @@ func _sample_ground_y(pos: Vector3) -> float:
 		return WildernessFrontierBuilder.get_ground_y(pos)
 	elif _terrain_mode == "town":
 		return RedIronTownBuilder.get_ground_y(pos)
+	elif _terrain_mode == "mine_depths":
+		return RedIronDepthsBuilder.get_ground_y(pos)
 	return 0.0
 
 func _is_pos_walkable(pos: Vector3) -> bool:
@@ -114,6 +118,8 @@ func _is_pos_walkable(pos: Vector3) -> bool:
 		return RedIronTownBuilder.is_walkable(pos)
 	elif _terrain_mode == "frostlake":
 		return FrostlakeVillageBuilder.is_walkable(pos)
+	elif _terrain_mode == "mine_depths":
+		return RedIronDepthsBuilder.is_walkable(pos)
 	return true
 
 func _register_follower(node_path: NodePath, idle_path: String, walk_path: String, trail_idx: int) -> void:

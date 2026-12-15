@@ -62,7 +62,7 @@ func _draw_board() -> void:
 	Art.star(_sheet,Vector2(106,78),29.)
 	Art.caption(_sheet,"公会悬赏",Rect2(182,30,400,87),51,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 	Art.caption(_sheet,"红铁镇   /   矿工公会",Rect2(714,38,504,70),25,Art.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	Art.caption(_sheet,"选择委托即刻出发，胜利后由公会结清报酬。",Rect2(64,641,886,61),25,Art.MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.caption(_sheet,"选择委托将开启新一趟三号井行程，可先于前室石碑整备与采矿。",Rect2(64,641,920,61),23,Art.MUTED,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _draw_contract(btn: Button,id: String) -> void:
 	var bill: Dictionary = BILLS[id]
@@ -81,5 +81,6 @@ func _draw_contract(btn: Button,id: String) -> void:
 	Art.caption(btn,"    ·    ".join(loot),Rect2(257,135,681,56),25,Art.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 	btn.draw_line(Vector2(963,37),Vector2(963,174),Color(Art.BRASS,.7),1.)
 	Art.star(btn,Vector2(1065,76),23.,accent)
-	var action := "再次出发" if GameState.flags.get(bill.flag,false) else "出发"
-	Art.caption(btn,action,Rect2(975,104,183,58),29,Art.IVORY)
+	var shortcut := (id == "act1_vent_swarm" and RedIronDepthsBuilder.is_vent_ladder_dropped()) or (id == "act1_colossus_bounty" and RedIronDepthsBuilder.is_shift_office_open())
+	var action := "近道直达" if shortcut else ("再次出发" if GameState.flags.get(bill.flag,false) else "出发探索")
+	Art.caption(btn,action,Rect2(975,104,183,58),26,Art.IVORY)

@@ -419,17 +419,18 @@ func _hero_panel(heroes: Array[String]) -> void:
 func _pact_label() -> String:
 	return "龙契   Lv. %d" % GameState.dragon_pact_level if GameState.dragon_pact_level > 0 else "龙契尚未觉醒"
 
-func _forge(hid: String) -> void:
-	if GameState.forge_upgrade_weapon(hid):
+func _forge(hid: String, use_iron: bool = false) -> void:
+	if GameState.forge_upgrade_weapon(hid, use_iron):
 		_sfx.play_anvil_forge()
-		_refresh_ui("%s  ·  强化至 +%d      攻击 +4    生命 +8" % [GameState.party[hid].name, GameState.party[hid].weapon_level])
+		var tag := "星铁强化至" if use_iron else "强化至"
+		_refresh_ui("%s  ·  %s +%d      攻击 +4    生命 +8" % [GameState.party[hid].name, tag, GameState.party[hid].weapon_level])
 	else:
-		_status_lbl.text = "强化已满级" if GameState.party[hid].weapon_level >= 5 else "星币不足"
+		_status_lbl.text = "强化已满级" if GameState.party[hid].weapon_level >= 5 else ("星币或星陨铁不足" if use_iron else "星币不足")
 
 func _forge_button(parent: Control, hid: String, rect: Rect2) -> void:
 	var cost := GameState.get_forge_cost(hid)
 	var capped: bool = GameState.party[hid].weapon_level >= 5
-	var b := _button(parent, "Forge_" + hid, "强化已满级" if capped else "强化   %d 星币" % cost, rect, _forge.bind(hid), "action", 21)
+	var b := _button(parent, "Forge_" + hid, "强化已满级" if capped else "强化   %d 星币" % cost, rect, _forge.bind(hid, false), "action", 21)
 	b.disabled = capped or GameState.gold < cost
 
 func _turn_note(delta: int) -> void:
@@ -560,8 +561,17 @@ func _build_gear() -> void:
 		if selected:
 			_line(b, 0, 4, 4, 80, GOLD)
 	_preview = _place(_page, Control.new(), Rect2(555, 491, 422, 239))
-	_button(_page, "Auto", "一键配装", Rect2(555, 747, 186, 59), _auto_equip, "action")
-	_forge_button(_page, _equip_hero_id, Rect2(752, 747, 225, 59))
+	var plan := GameState.get_forge_iron_plan(_equip_hero_id)
+	var capped: bool = int(GameState.party[_equip_hero_id].weapon_level) >= 5
+	if not capped and int(plan.iron_use) > 0:
+		_button(_page, "Auto", "一键配装", Rect2(555, 747, 134, 59), _auto_equip, "action", 20)
+		var fb := _button(_page, "Forge_" + _equip_hero_id, "强化 %d" % int(plan.full_gold), Rect2(697, 747, 136, 59), _forge.bind(_equip_hero_id, false), "action", 19)
+		fb.disabled = GameState.gold < int(plan.full_gold)
+		var ib := _button(_page, "IronForge_" + _equip_hero_id, "星铁 %d+%d铁" % [int(plan.gold_cost), int(plan.iron_use)], Rect2(841, 747, 138, 59), _forge.bind(_equip_hero_id, true), "primary", 18)
+		ib.disabled = GameState.gold < int(plan.gold_cost)
+	else:
+		_button(_page, "Auto", "一键配装", Rect2(555, 747, 186, 59), _auto_equip, "action")
+		_forge_button(_page, _equip_hero_id, Rect2(752, 747, 225, 59))
 	_line(_page, 1009, 129, 1, 678)
 	var available: Array[String] = []
 	for eid in GameState.owned_equipment:
@@ -821,6 +831,14 @@ func _build_item_detail() -> void:
 			pact.text = "龙契已满级"
 		elif not GameState.flags.get("dragon_pact_unlocked", false):
 			pact.text = "龙契尚未觉醒"
+	elif _selected_item_id == "molten_core":
+		var crafted := "rel_molten_ward" in GameState.owned_equipment
+		var wb := _button(panel, "Use", "熔核护符已锻造" if crafted else "锻造熔核护符(1核+2铁)", Rect2(257, 632, 349, 59), _use_item, "primary", 20)
+		wb.disabled = crafted or count < 1 or GameState.get_item_count("star_iron") < 2
+	elif _selected_item_id == "frost_core":
+		var crafted_f := "rel_frost_ward" in GameState.owned_equipment
+		var fb2 := _button(panel, "Use", "霜晶护符已锻造" if crafted_f else "锻造霜晶护符(2核+2铁)", Rect2(257, 632, 349, 59), _use_item, "primary", 20)
+		fb2.disabled = crafted_f or count < 2 or GameState.get_item_count("star_iron") < 2
 	else:
 		_text(panel, "随身珍品" if meta.category == "key" else "旅团素材", Rect2(284, 632, 318, 59), 21, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 

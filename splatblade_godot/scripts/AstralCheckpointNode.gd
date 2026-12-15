@@ -8,6 +8,7 @@ class_name AstralCheckpointNode
 @export var checkpoint_name: String = "星辉路龛"
 @export var trigger_radius: float = 2.6
 @export var cooldown_sec: float = 12.0
+@export var passive_trigger: bool = true
 
 # An offset lets a roadside shrine keep its trigger on the center of the path.
 var trigger_offset:=Vector3.ZERO
@@ -213,6 +214,8 @@ func _process(delta: float) -> void:
 			_label.outline_modulate = Color(0.05, 0.04, 0.08, alpha)
 
 	_cooldown_left = maxf(0.0, _cooldown_left - delta)
+	if not passive_trigger:
+		return
 	if dist > trigger_radius + .25:
 		_inside = false
 	if _inside or dist > trigger_radius or GameState.exploration_blocked():

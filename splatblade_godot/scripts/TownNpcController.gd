@@ -1328,6 +1328,12 @@ func _use_lift() -> void:
 	if not cleared and not bool(GameState.flags.get("baldo_met", false)):
 		_field.say("井口已封。钥匙由西侧熔炉的巴尔多保管。")
 		return
+	if cleared:
+		_open_lift_destination_choice()
+		return
+	await _depart_down_lift("lift", "explore", "升降机下行  ·  红铁三号井")
+
+func _depart_down_lift(entry: String, run_tag: String, transition_title: String) -> void:
 	_set_talking(true)
 	_hero.input_enabled = false
 	_field.prompt.hide()
@@ -1339,19 +1345,96 @@ func _use_lift() -> void:
 	_camera_rig.shake(.083,.19)
 	await get_tree().create_timer(.19).timeout
 	GameState.town_return_pos = RedIronTownBuilder.LIFT_LANDING
-	if cleared:
-		SceneTransition.change_scene("res://scenes/world/act1_furnace_boss.tscn", "红铁熔炉  ·  核心")
-	else:
-		GameState.pending_act1_battle = "act1_mine_rescue"
-		SceneTransition.change_scene("res://scenes/world/act1_red_iron_mine.tscn", "升降机下行  ·  红铁下层矿道")
+	GameState.begin_depths_run(entry, run_tag, true)
+	SceneTransition.change_scene("res://scenes/world/act1_red_iron_depths.tscn", transition_title)
+
+func _open_lift_destination_choice() -> void:
+	_set_talking(true)
+	_hero.input_enabled = false
+	_field.prompt.hide()
+	_sfx.play_ui_confirm()
+	var Art := preload("res://scripts/ExpeditionArt.gd")
+	var modal := Control.new()
+	modal.name = "LiftChoiceOverlay"
+	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal.draw.connect(func() -> void: modal.draw_rect(Rect2(Vector2.ZERO, modal.size), Color("050c17c4")))
+	var box := Control.new()
+	box.size = Vector2(760.0, 412.0)
+	box.draw.connect(func() -> void:
+		Art.plate(box, Rect2(Vector2.ZERO, box.size), Color("0c1c2afc"), Art.GOLD, 22.0)
+		Art.compass(box, Vector2(62, 64), 30.0, Art.BRASS)
+		Art.star(box, Vector2(62, 64), 17.0, Art.GOLD)
+		Art.caption(box, "三号井升降机", Rect2(104, 24, 520, 48), 32, Art.IVORY, HORIZONTAL_ALIGNMENT_LEFT)
+		Art.caption(box, "已修复矿车近道 · 每次下井刷新当趟矿脉", Rect2(104, 72, 600, 32), 19, Art.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		Art.wash(box, Rect2(36, 114, 688, 2), Art.BRASS, Color("be975b20"))
+	)
+	modal.add_child(box)
+	var b_shift := Art.button(box, Rect2(44, 134, 672, 68), "直达 · 红铁交班所（熔炉核心 / 熔核深窟前室）", 23)
+	b_shift.name = "LiftShiftOffice"
+	var b_fork := Art.button(box, Rect2(44, 216, 672, 68), "前往 · 三号井老岔口（新开一趟采集与探索）", 23)
+	b_fork.name = "LiftOldFork"
+	var b_back := Art.button(box, Rect2(246, 316, 268, 60), "返回广场", 22)
+	b_back.name = "LiftCancel"
+	var close_modal := func() -> void:
+		if is_instance_valid(modal):
+			modal.hide()
+			modal.queue_free()
+		_set_talking(false)
+		if _hero:
+			_hero.input_enabled = true
+	b_shift.pressed.connect(func() -> void:
+		if is_instance_valid(modal):
+			modal.hide()
+			modal.queue_free()
+		_depart_down_lift("shift_office", "furnace_approach", "矿车直达  ·  红铁交班所")
+	)
+	b_fork.pressed.connect(func() -> void:
+		if is_instance_valid(modal):
+			modal.hide()
+			modal.queue_free()
+		_depart_down_lift("lift", "explore", "升降机下行  ·  三号井老岔口")
+	)
+	b_back.pressed.connect(close_modal)
+	modal.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			close_modal.call()
+		elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_ESCAPE:
+			close_modal.call()
+	)
+	var relayout := func() -> void:
+		var k := minf(1.0, minf((modal.size.x - 48.0) / box.size.x, (modal.size.y - 44.0) / box.size.y))
+		box.scale = Vector2.ONE * maxf(0.1, k)
+		box.position = ((modal.size - box.size * k) * 0.5).round()
+	modal.resized.connect(relayout)
+	_ui_layer.add_child(modal)
+	GameState.register_exploration_modal(modal)
+	relayout.call()
+	b_shift.grab_focus()
 
 func _launch_bounty_battle(battle_id: String) -> void:
 	_close_bounty_board()
 	_sfx.play_ui_confirm()
 	if _hero != null:
 		GameState.town_return_pos = _hero.global_position
-	GameState.pending_act1_battle = battle_id
-	SceneTransition.change_scene("res://scenes/world/act1_red_iron_mine.tscn", "矿工公会  ·  悬赏委托")
+	var entry := "lift"
+	var title := "矿工公会  ·  前往三号井"
+	if battle_id == "act1_vent_swarm":
+		if RedIronDepthsBuilder.is_vent_ladder_dropped():
+			entry = "vent_shortcut"
+			title = "近道直达  ·  通风井前室"
+		else:
+			entry = "lift"
+			title = "三号井  ·  寻找通风井口"
+	elif battle_id == "act1_colossus_bounty":
+		if RedIronDepthsBuilder.is_shift_office_open():
+			entry = "colossus_door"
+			title = "矿车直达  ·  熔核深窟前室"
+		else:
+			entry = "lift"
+			title = "三号井  ·  深入矿脉"
+	GameState.begin_depths_run(entry, battle_id, true)
+	SceneTransition.change_scene("res://scenes/world/act1_red_iron_depths.tscn", title)
 
 func _collect_pickup(pk: Dictionary) -> void:
 	var qid: String = str(pk["quest_id"])

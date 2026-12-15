@@ -11,7 +11,11 @@ var locked:=false
 func present(encounter:String,round_number:int,hint:String,ice:=false) -> void:
 	name="WorksRetry"
 	job=encounter
-	if ice:fallback="res://scenes/world/act2_frostlake_village.tscn"
+	var return_to_gate := not ice and not GameState.battle_return_scene.is_empty()
+	if ice:
+		fallback="res://scenes/world/act2_frostlake_village.tscn"
+	elif return_to_gate:
+		fallback=GameState.battle_return_scene
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(board)
 	board.size=Vector2(862,355)
@@ -25,7 +29,8 @@ func present(encounter:String,round_number:int,hint:String,ice:=false) -> void:
 		Art.caption(board,hint,Rect2(40,143,782,79),26,Art.MINT)
 	)
 	again=Art.button(board,Rect2(44,241,375,79),"重新挑战",29)
-	retreat=Art.button(board,Rect2(443,241,375,79),"返回冰湖渡口" if ice else "返回红铁镇",27)
+	var retreat_txt := "返回冰湖渡口" if ice else ("退回门前" if return_to_gate else "返回红铁镇")
+	retreat=Art.button(board,Rect2(443,241,375,79),retreat_txt,27)
 	again.pressed.connect(_resolve.bind(true))
 	retreat.pressed.connect(_resolve.bind(false))
 	resized.connect(_layout)
@@ -44,5 +49,9 @@ func _resolve(restart:bool) -> void:
 	if locked:return
 	locked=true
 	if restart and job!="": GameState.pending_act1_battle=job
+	if not restart and not GameState.battle_return_scene.is_empty():
+		if not GameState.battle_return_entry.is_empty():
+			GameState.depths_entry_point = GameState.battle_return_entry
+		GameState.clear_battle_return()
 	var destination:=get_tree().current_scene.scene_file_path if restart else fallback
 	SceneTransition.change_scene(destination,"重返战场" if restart else retreat.text,restart)

@@ -15,6 +15,7 @@ const SCENE_LABELS: Dictionary = {
 	"m0_border_bridge.tscn": "边境石桥",
 	"act1_red_iron_town.tscn": "红铁镇",
 	"act1_town_interior.tscn": "红铁镇室内",
+	"act1_red_iron_depths.tscn": "红铁三号井",
 	"act1_red_iron_mine.tscn": "红铁下层矿道",
 	"act1_furnace_boss.tscn": "红铁熔炉核心",
 	"act2_frostlake_village.tscn": "霜冻之湖渡口",
@@ -33,6 +34,11 @@ var trial_session := false
 const TRIAL_PATH := "user://rift_preview.json"
 var returning_to_rift := false
 var wilderness_return_pos: Vector3 = Vector3(0.0, 0.0, 4.0)
+var depths_entry_point: String = "lift" # "lift" | "shift_office" | "vent_shortcut" | "colossus_door" | "cage_lookout"
+var battle_return_scene: String = ""
+var battle_return_entry: String = ""
+var depths_state: Dictionary = {}
+var last_manual_save_time: String = ""
 var saved_hero_pos: Vector3 = Vector3.ZERO
 # A loaded position is a one-shot request for one specific scene. Saving the
 # current party must never teleport it on a later, unrelated scene change.
@@ -58,8 +64,8 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "lyra",
 		"banter_name": "莱拉",
 		"banter_quote": "别拿它当枕头，艾什！上次你把星陨铁垫在睡袋底下，半夜差点把整顶帐篷磁化了。",
-		"usage_short": "出售换取星币，可用于旅团装备强化",
-		"obtain_short": "边境补给箱 · 裂谷星铁矿脉 · 强敌战利品",
+		"usage_short": "装备强化时 1 块抵 50 星币，或出售换取 35 星币",
+		"obtain_short": "三号井矿脉采集 · 边境补给箱 · 裂谷星铁矿脉",
 	},
 	"dragon_scale": {
 		"name": "古龙晶鳞",
@@ -88,7 +94,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "luna",
 		"banter_name": "露娜",
 		"banter_quote": "别被它可爱的冰晶造型骗了——要是和星蚀熔核塞在同一个口袋里，背包会当场表演放烟花。",
-		"usage_short": "可出售给商贩，换取星币",
+		"usage_short": "背包锻造【霜晶御寒护符】，或出售换取 55 星币",
 		"obtain_short": "霜湖冰原战利品 · 极地裂谷结晶采集",
 	},
 	"molten_core": {
@@ -103,8 +109,8 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_speaker": "baldo",
 		"banter_name": "巴尔多",
 		"banter_quote": "哈哈哈！这成色老头子我二十年没见过了！拿来打把大剑，劈开矿脉石壁跟切黄油似的！",
-		"usage_short": "可出售，换取大量星币",
-		"obtain_short": "击败精英【星蚀熔岩巨像】 · 下层熔炉秘藏",
+		"usage_short": "交班所或背包锻造【熔核抗蚀护符】，或出售换取 120 星币",
+		"obtain_short": "三号井·熔核深窟击败【星蚀熔岩巨像】",
 	},
 	"stardew_vial": {
 		"name": "星露回复瓶",
@@ -217,6 +223,18 @@ const EQUIPMENT_CATALOG: Dictionary = {
 		"atk": 5, "hp": 0, "def": 0, "spd": 0, "crit": 0,
 		"icon": "res://assets/icons/shift_ember.png",
 		"desc": "铜牌背面有三道朝上的火纹，每一笔都是矿工亲手敲的。可回西炉翻面。",
+	},
+	"rel_molten_ward": {
+		"name": "熔核抗蚀护符", "slot": "relic", "rarity": "epic",
+		"atk": 0, "hp": 14, "def": 3, "spd": 0, "crit": 0,
+		"icon": "res://assets/icons/skill_bram_quake.webp",
+		"desc": "以星蚀熔核与星陨铁锻成的黑铁护符。每战首次抵挡熔岩灼烧，后续环境灼伤减半。",
+	},
+	"rel_frost_ward": {
+		"name": "霜晶御寒护符", "slot": "relic", "rarity": "epic",
+		"atk": 0, "hp": 10, "def": 2, "spd": 2, "crit": 0,
+		"icon": "res://assets/icons/skill_silas_chill.webp",
+		"desc": "以裂谷霜晶核与星陨铁嵌成的冰纹护符。在霜冻之湖遭遇冰潮时降低 35% 伤害。",
 	},
 	"wpn_star_blade": {
 		"name": "碎星残剑", "slot": "weapon", "rarity": "rare",
@@ -404,6 +422,7 @@ func _is_safe_resume_scene(sf: String) -> bool:
 	return sf in [
 		"res://scenes/world/m0_border_bridge.tscn",
 		"res://scenes/world/act1_red_iron_town.tscn",
+		"res://scenes/world/act1_red_iron_depths.tscn",
 		"res://scenes/world/act2_frostlake_village.tscn",
 		"res://scenes/world/act_wilderness_frontier.tscn",
 	]
@@ -519,7 +538,9 @@ func _apply_saved_hero_pos_if_needed() -> void:
 		if cur.scene_file_path.ends_with("act1_red_iron_town.tscn") and flags.get("prologue_won",false) and not flags.get("town_arrived",false):
 			point=Vector3(0,0,2)
 		if cur.scene_file_path.ends_with("act_wilderness_frontier.tscn"):
-			point=WildernessFrontierBuilder.safe_landing(point)
+			point = WildernessFrontierBuilder.safe_landing(point)
+		elif cur.scene_file_path.ends_with("act1_red_iron_depths.tscn"):
+			point = RedIronDepthsBuilder.safe_landing(point)
 		elif cur.scene_file_path.ends_with("m0_border_bridge.tscn"):
 			if not flags.get("prologue_guard_examined",false): point.x=maxf(point.x,-2.1)
 		hero.travel_to_landmark(point)
@@ -547,6 +568,11 @@ func reset_new_game(save_after: bool = false) -> void:
 	current_scene = "res://scenes/world/m0_border_bridge.tscn"
 	interior_id = ""
 	_resume_position_scene = ""
+	depths_entry_point = "lift"
+	battle_return_scene = ""
+	battle_return_entry = ""
+	last_manual_save_time = ""
+	depths_state = _default_depths_state()
 	dragon_pact_level = 0
 	materials = {
 		"star_iron": 2,
@@ -955,19 +981,128 @@ func get_forge_cost(id: String) -> int:
 	var wlv: int = int(party[id]["weapon_level"])
 	return 100 + wlv * 80
 
-func forge_upgrade_weapon(id: String) -> bool:
+func get_forge_iron_plan(id: String) -> Dictionary:
+	var full_gold: int = get_forge_cost(id)
+	if not party.has(id):
+		return {"full_gold": full_gold, "iron_use": 0, "gold_cost": full_gold, "discount": 0}
+	var wlv: int = int(party[id]["weapon_level"])
+	var max_iron: int = 1 if wlv < 2 else 2
+	var iron_use: int = mini(get_item_count("star_iron"), max_iron)
+	var discount: int = iron_use * 50
+	var gold_cost: int = maxi(0, full_gold - discount)
+	return {"full_gold": full_gold, "iron_use": iron_use, "gold_cost": gold_cost, "discount": discount}
+
+func forge_upgrade_weapon(id: String, use_iron: bool = false) -> bool:
 	if not party.has(id):
 		return false
 	var wlv: int = int(party[id]["weapon_level"])
 	if wlv >= 5:
 		return false
 	var cost: int = get_forge_cost(id)
-	if gold < cost:
+	var iron_need: int = 0
+	if use_iron:
+		var plan := get_forge_iron_plan(id)
+		cost = int(plan.gold_cost)
+		iron_need = int(plan.iron_use)
+		if iron_need <= 0:
+			return false
+	if gold < cost or get_item_count("star_iron") < iron_need:
 		return false
 	gold -= cost
+	if iron_need > 0:
+		set_item_count("star_iron", get_item_count("star_iron") - iron_need)
 	party[id]["weapon_level"] = wlv + 1
-	auto_save("武器锻造", true)
+	auto_save("星铁锻造" if iron_need > 0 else "武器锻造", true)
 	return true
+
+func craft_ward_relic(relic_id: String) -> Dictionary:
+	if relic_id in owned_equipment:
+		return {"ok": false, "message": "已锻造过这枚护符（唯一饰品）"}
+	var recipe := {}
+	match relic_id:
+		"rel_molten_ward":
+			recipe = {"molten_core": 1, "star_iron": 2}
+		"rel_frost_ward":
+			recipe = {"frost_core": 2, "star_iron": 2}
+		_:
+			return {"ok": false, "message": "未知的护符配方"}
+	for mat_id: String in recipe.keys():
+		if get_item_count(mat_id) < int(recipe[mat_id]):
+			var mname: String = str(ITEM_CATALOG.get(mat_id, {}).get("name", mat_id))
+			return {"ok": false, "message": "材料不足：需要 %s ×%d" % [mname, int(recipe[mat_id])]}
+	for mat_id: String in recipe.keys():
+		set_item_count(mat_id, get_item_count(mat_id) - int(recipe[mat_id]))
+	owned_equipment.append(relic_id)
+	var rname: String = str(EQUIPMENT_CATALOG[relic_id]["name"])
+	auto_save("锻造护符 · " + rname, true)
+	return {"ok": true, "message": "✦ 锻造完成：【%s】已存入军械库饰品栏！" % rname}
+
+func _default_depths_state() -> Dictionary:
+	return {
+		"run_id": 1,
+		"visited": false,
+		"bridge_lowered": false,
+		"pump_drained": false,
+		"vent_ladder_dropped": false,
+		"tom_mark_seen": false,
+		"tool_chest_opened": false,
+		"patrol_diverted": false,
+		"harvested_nodes": [],
+		"active_run_tag": "explore",
+	}
+
+func ensure_depths_state() -> Dictionary:
+	if depths_state.is_empty():
+		depths_state = _default_depths_state()
+	var defaults := _default_depths_state()
+	for k: String in defaults.keys():
+		if not depths_state.has(k):
+			depths_state[k] = defaults[k]
+	if typeof(depths_state["harvested_nodes"]) != TYPE_ARRAY:
+		depths_state["harvested_nodes"] = []
+	return depths_state
+
+func begin_depths_run(entry: String = "lift", run_tag: String = "explore", reset_run: bool = true) -> void:
+	var st := ensure_depths_state()
+	depths_entry_point = entry
+	st["visited"] = true
+	if reset_run:
+		st["run_id"] = int(st.get("run_id", 1)) + 1
+		st["harvested_nodes"] = []
+		st["patrol_diverted"] = false
+		st["active_run_tag"] = run_tag
+
+func has_harvested_depths_node(node_id: String) -> bool:
+	var st := ensure_depths_state()
+	return node_id in (st["harvested_nodes"] as Array)
+
+func harvest_depths_node(node_id: String, gains: Dictionary) -> String:
+	var st := ensure_depths_state()
+	var harvested: Array = st["harvested_nodes"] as Array
+	if node_id in harvested:
+		return ""
+	harvested.append(node_id)
+	st["harvested_nodes"] = harvested
+	var parts: Array[String] = []
+	for k: String in gains.keys():
+		var amt: int = int(gains[k])
+		if amt <= 0:
+			continue
+		set_item_count(k, get_item_count(k) + amt)
+		parts.append(str(ITEM_CATALOG.get(k, {}).get("name", k)) + "×" + str(amt))
+	auto_save("矿脉采集", true)
+	return "、".join(parts)
+
+func set_battle_return(scene_path: String, entry: String = "") -> void:
+	battle_return_scene = scene_path
+	battle_return_entry = entry
+
+func clear_battle_return() -> void:
+	battle_return_scene = ""
+	battle_return_entry = ""
+
+func has_hero_relic(hero_id: String, relic_id: String) -> bool:
+	return get_hero_equipped_id(hero_id, "relic") == relic_id
 
 func grant_battle_rewards(exp_gain: int, gold_gain: int, recruit_baldo: bool = false, recruit_luna: bool = false) -> Array[String]:
 	gold += gold_gain
@@ -1046,12 +1181,21 @@ func get_active_objective() -> String:
 		if not flags.get("luna_met",false):return "去村东的湖岸找露娜"
 		if not flags.has("lake_tone"):return "到东侧栈桥出发   ·   可先在听冰台调音"
 		return "沿东侧栈桥走到尽头，踏上冰湖"
+	if current_scene.ends_with("act1_red_iron_depths.tscn"):
+		var dst := ensure_depths_state()
+		if bool(flags.get("mine_cleared", false)):
+			if not bool(flags.get("act1_boss_cleared", false)):
+				return "红铁交班所整备后，推开东侧熔炉闸门迎战凯恩"
+			return "探索三号井与熔核深窟，采集矿脉或重战巨像"
+		if bool(dst.get("bridge_lowered", false)):
+			return "前往双笼观察台确认救援，解救被困矿工"
+		return "沿北侧栈桥或南侧泵房绕过断桥，前往双笼观察台"
 	if bool(flags.get("act1_boss_cleared", false)):
 		return "在「行程」前往霜冻之湖，寻找露娜"
 	if bool(flags.get("mine_cleared", false)):
-		return "乘广场升降机前往熔炉核心，追上凯恩"
+		return "乘升降机前往红铁交班所整备，再入熔炉迎战凯恩"
 	if bool(flags.get("baldo_met", false)):
-		return "沿铁轨向东，乘升降机下井救人"
+		return "沿铁轨向东，乘升降机下三号井救人"
 	if bool(flags.get("prologue_won", false)) or current_scene.ends_with("act1_red_iron_town.tscn"):
 		return "到广场西侧的熔炉旁找巴尔多"
 	if bool(flags.get("prologue_resonance_seen", false)):
@@ -1091,7 +1235,52 @@ func auto_save(reason: String = "自动存档", checkpoint := false) -> void:
 	_write_save_file(AUTOSAVE_PATH, reason, true)
 
 func save_game() -> bool:
-	return _write_save_file(SAVE_PATH, "手动存档", false)
+	var ok := _write_save_file(SAVE_PATH, "手动存档", false)
+	if ok:
+		var dt: Dictionary = Time.get_datetime_dict_from_system()
+		last_manual_save_time = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
+	return ok
+
+func save_manual_checkpoint(reason: String = "星辉石碑") -> Dictionary:
+	var ok_manual := _write_save_file(SAVE_PATH, reason, false)
+	var ok_auto := _write_save_file(AUTOSAVE_PATH, reason, true)
+	var ok := ok_manual or ok_auto
+	var t_str := last_autosave_time
+	if ok:
+		var dt: Dictionary = Time.get_datetime_dict_from_system()
+		t_str = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
+		if ok_manual:
+			last_manual_save_time = t_str
+	return {"ok": ok, "time": t_str}
+
+func save_pre_battle_snapshot(reason: String) -> bool:
+	_last_autosave_msec = -99999
+	return _write_save_file(AUTOSAVE_PATH, reason, false)
+
+func restore_and_save_at_checkpoint(checkpoint_name: String = "星辉石碑") -> Dictionary:
+	var hp_healed := 0
+	var sp_healed := 0
+	for id: String in party.keys():
+		var h: Dictionary = party[id]
+		if not bool(h.get("recruited", false)):
+			continue
+		var max_hp := get_hero_max_hp(id)
+		var cur_hp := int(h.get("cur_hp", max_hp))
+		var cur_sp := int(h.get("cur_sp", 4))
+		hp_healed += maxi(0, max_hp - cur_hp)
+		sp_healed += maxi(0, 4 - cur_sp)
+		h["cur_hp"] = max_hp
+		h["cur_sp"] = 4
+	_last_autosave_msec = -99999
+	var saved := save_manual_checkpoint(checkpoint_name)
+	if bool(saved.ok):
+		_show_autosave_toast(checkpoint_name + "  ·  全队回复并存档")
+	return {
+		"ok": bool(saved.ok),
+		"hp_healed": hp_healed,
+		"sp_healed": sp_healed,
+		"time": str(saved.time),
+	}
 
 func restore_full_party_status(checkpoint_name: String = "星辉检查点") -> void:
 	for id: String in party.keys():
@@ -1151,6 +1340,12 @@ func use_bag_item(item_id: String) -> String:
 			return "需先在苍穹裂谷击败星穹古龙解锁【龙契降临】"
 		var need: int = dragon_pact_level * 2
 		return "龙契强化需要古龙晶鳞×" + str(need) + "（最高 Lv.5）"
+	elif item_id == "molten_core":
+		var res := craft_ward_relic("rel_molten_ward")
+		return str(res.message)
+	elif item_id == "frost_core":
+		var res := craft_ward_relic("rel_frost_ward")
+		return str(res.message)
 	return "该物品无法直接使用"
 
 func sell_bag_item(item_id: String) -> String:
@@ -1197,6 +1392,7 @@ func _write_save_file(path: String, reason: String, show_toast: bool) -> bool:
 		"owned_equipment": owned_equipment,
 		"materials": materials,
 		"bag_items": bag_items,
+		"depths_state": ensure_depths_state(),
 		"flags": flags,
 		"quests": quests,
 		"party": party,
@@ -1279,6 +1475,16 @@ func load_game() -> bool:
 	if d.has("flags") and typeof(d["flags"]) == TYPE_DICTIONARY:
 		for fk: String in (d["flags"] as Dictionary).keys():
 			flags[fk] = d["flags"][fk]
+	depths_state = _default_depths_state()
+	if d.has("depths_state") and typeof(d["depths_state"]) == TYPE_DICTIONARY:
+		for dk: String in (d["depths_state"] as Dictionary).keys():
+			depths_state[dk] = d["depths_state"][dk]
+		ensure_depths_state()
+	elif bool(flags.get("mine_cleared", false)):
+		# Legacy save migration: previously cleared mine unlocks south Shift Office & direct shortcut
+		depths_state["visited"] = true
+		depths_state["bridge_lowered"] = true
+		depths_state["pump_drained"] = true
 	if d.has("quests") and typeof(d["quests"]) == TYPE_DICTIONARY:
 		for qk: String in (d["quests"] as Dictionary).keys():
 			if quests.has(qk):

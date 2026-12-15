@@ -51,7 +51,10 @@ func _draw_slab() -> void:
 	elif GameState.flags.get("mine_cleared",false):
 		line="矿井的三声轻敲传到了这里。米娅把手贴上微微发烫的石面。"
 	Art.caption(_slab,line,Rect2(47,81,1120,52),27,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	Art.caption(_slab,"返回祭坛可改选   ·   首胜后写入龙契",Rect2(100,262,1030,33),20,Art.MUTED)
+	var sk := str(GameState.flags.get("rift_skiff", ""))
+	var sk_txt := "白羽遮风（首轮龙息减伤）" if sk == "veil" else ("铜铃回响（首轮 +1 响）" if sk == "chime" else "未寄铁皮船")
+	var align_txt := "双岛已合印（首轮护盾已破）" if bool(GameState.flags.get("rift_aligned", false)) else "未合印"
+	Art.caption(_slab,"本轮凑齐三响可打断龙息   ·   %s   ·   %s   ·   确认前自动保存配装" % [sk_txt, align_txt],Rect2(44,262,1142,33),19,Art.GOLD)
 
 func _draw_choice(b: Button,i: int) -> void:
 	var tint := Art.MINT if i==0 else Color("ffb580")
@@ -65,6 +68,8 @@ func _draw_choice(b: Button,i: int) -> void:
 	Art.caption(b,"每轮自带一响，凑齐三响打断龙息" if i==0 else "全队每次攻击额外造成 4 点伤害",Rect2(122,54,416,46),22,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _pick(index:int) -> void:
+	if not skiff:
+		GameState.save_pre_battle_snapshot("古龙战前")
 	if skiff:_answer("veil" if index==0 else "chime")
 	else:_answer("lantern" if index==0 else "flare")
 

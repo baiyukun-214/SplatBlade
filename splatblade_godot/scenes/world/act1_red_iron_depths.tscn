@@ -1,0 +1,171 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/Hd2dHeroController.gd" id="3_hero"]
+[ext_resource type="Script" path="res://scripts/RedIronDepthsBuilder.gd" id="4_builder"]
+[ext_resource type="Script" path="res://scripts/RedIronDepthsController.gd" id="5_ctrl"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="6_story"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_ash.png" id="7_ash"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_lyra.png" id="8_lyra"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_mia.png" id="9_mia"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_baldo.png" id="10_baldo"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_luna.png" id="11_luna"]
+[ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="12_sh_shad"]
+[ext_resource type="Font" path="res://assets/fonts/pixel_ui.tres" id="13_font"]
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr_depths"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 28.0
+dof_blur_far_transition = 10.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 6.5
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.085
+
+[sub_resource type="ShaderMaterial" id="Mat_shadow"]
+render_priority = 0
+shader = ExtResource("12_sh_shad")
+shader_parameter/shadow_color = Color(0.02, 0.03, 0.06, 0.62)
+shader_parameter/softness = 0.42
+
+[sub_resource type="PlaneMesh" id="Mesh_shadow"]
+material = SubResource("Mat_shadow")
+size = Vector2(0.88, 0.64)
+
+[node name="Act1RedIronDepths" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 18, 12)
+light_color = Color(0.82, 0.88, 1.0, 1)
+light_energy = 0.92
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.1
+directional_shadow_mode = 2
+directional_shadow_max_distance = 58.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 11, -10)
+light_color = Color(0.95, 0.62, 0.42, 1)
+light_energy = 0.42
+shadow_enabled = false
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("2_cam")
+target_path = NodePath("../Party/HeroAsh")
+explore_distance = 13.6
+explore_pitch_deg = 32.0
+explore_look_height = 0.95
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+attributes = SubResource("CamAttr_depths")
+fov = 35.0
+near = 0.2
+far = 160.0
+
+[node name="MineDepthsEnvironment" type="Node3D" parent="."]
+script = ExtResource("4_builder")
+
+[node name="Party" type="Node3D" parent="."]
+
+[node name="HeroAsh" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.2, 0.85, 0)
+script = ExtResource("3_hero")
+bridge_bounds_x = Vector2(-9.5, 16.5)
+bridge_bounds_z = Vector2(-13.8, 18.2)
+follower_lyra_path = NodePath("../HeroLyra")
+follower_mia_path = NodePath("../HeroMia")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.82, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("7_ash")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroLyra" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.8, 0.85, 0.3)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("8_lyra")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroMia" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.2, 0.85, -0.3)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("9_mia")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroBaldo" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 0.85, 0.5)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("10_baldo")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroLuna" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.7, 0.85, -0.5)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLuna"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("11_luna")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLuna"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="RedIronDepthsController" type="Node3D" parent="."]
+script = ExtResource("5_ctrl")
+hero_path = NodePath("../Party/HeroAsh")
+camera_rig_path = NodePath("../CameraRig")
+story_manager_path = NodePath("../StoryDialogueManager")
+builder_path = NodePath("../MineDepthsEnvironment")
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("6_story")
+font_resource = ExtResource("13_font")

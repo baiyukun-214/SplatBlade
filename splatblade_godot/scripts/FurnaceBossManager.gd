@@ -304,10 +304,17 @@ func _turn_start_effects(unit: Dictionary) -> void:
 	var burn := _hazard_damage(unit.cell)
 	if burn == 0: return
 	var feet: Vector3 = unit.node.global_position
+	if unit.team == "player" and GameState.has_hero_relic(str(unit.id), "rel_molten_ward"):
+		if not bool(unit.get("molten_ward_used", false)):
+			unit["molten_ward_used"] = true
+			_vfx.landing(feet)
+			_spawn_floating_text(feet + Vector3.UP * 1.86, "熔核护盾 抵挡", Color("f4f8ff"))
+			return
+		burn = maxi(1, int(round(float(burn) * 0.5)))
 	unit.hp = maxi(0, unit.hp - burn)
 	_update_hp_bar(unit)
 	_vfx.landing(feet)
-	_spawn_floating_text(feet + Vector3.UP * 1.86, "灼烧 −10", Color("ff9051"))
+	_spawn_floating_text(feet + Vector3.UP * 1.86, "灼烧 −%d" % burn, Color("ff9051"))
 	if unit.hp == 0: _kill_unit(unit)
 
 func _start_next_turn() -> void:

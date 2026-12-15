@@ -466,7 +466,11 @@ func _release_tide(closeup:=false) -> void:
 				_spawn_floating_text(u.node.global_position+Vector3.UP*1.8,"+%d"%gain if gain else "护航",FrameArt.MINT)
 				_frost.mark(u.node.global_position)
 			else:
-				_apply_damage_and_knockback(_warden,u,Vector3.RIGHT,Tide.DAMAGE,false,false,false)
+				var tide_dmg := Tide.DAMAGE
+				if GameState.has_hero_relic(str(u.id), "rel_frost_ward"):
+					tide_dmg = int(round(float(tide_dmg) * 0.65))
+					_spawn_floating_text(u.node.global_position + Vector3.UP * 2.08, "霜晶减伤", Color("b4f0ff"))
+				_apply_damage_and_knockback(_warden,u,Vector3.RIGHT,tide_dmg,false,false,false)
 		await get_tree().create_timer(.071).timeout
 	if tone=="echo" and _warden.alive:
 		_sfx.play_crystal_shatter()

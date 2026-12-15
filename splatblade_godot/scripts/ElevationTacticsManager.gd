@@ -1648,6 +1648,13 @@ func _finish_mine_victory() -> void:
 		_hide_overhead_bars()
 		_story_mgr.start_story("res://data/story/act1_mine_victory.json")
 		await _story_mgr.sequence_finished
+	if _battle_id in ["act1_vent_swarm", "act1_colossus_bounty"] and GameState.battle_return_scene == "res://scenes/world/act1_red_iron_depths.tscn":
+		if not GameState.battle_return_entry.is_empty():
+			GameState.depths_entry_point = GameState.battle_return_entry
+		GameState.clear_battle_return()
+		SceneTransition.change_scene("res://scenes/world/act1_red_iron_depths.tscn", "返回三号井前室")
+		return
+	GameState.clear_battle_return()
 	SceneTransition.change_scene("res://scenes/world/act1_red_iron_town.tscn","返回红铁镇")
 
 func _offer_retry(job:String,hint:String) -> void:

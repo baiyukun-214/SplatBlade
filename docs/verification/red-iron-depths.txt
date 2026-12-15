@@ -1,0 +1,52 @@
+SplatBlade 第 12 项 · 三号井可探索地牢、材料用途与首领门前整备验证摘录
+日期：2026-12-15
+分支：upgrade/godot-4.8（基于本地提交 6fb6dfd 增量开发）
+引擎：Godot Engine v4.8.stable.official.6b1d9928d · Metal 4.0 Forward+ · Apple M3 (Apple9)
+测试环境：隔离开发工程副本（config/name="SplatSteamAudit_Depths"，独立临时 HOME / XDG_DATA_HOME）
+注意：以下均为开发工程隔离验证结果，不等同于重新导出后的双端 PCK、发行程序或手机真机实测。
+
+一、核心实现范围
+1. 连续多层可步行地下空间（act1_red_iron_depths.tscn + RedIronDepthsBuilder.gd + RedIronDepthsController.gd + Hd2dHeroController.gd 地形高程接入）：
+   - 升降机与老岔口（断桥断口、铜管敲击、铁轨刻槽与托姆图纸联动、升降机随时回镇）
+   - 上层北笼栈桥与西侧通风井（王庭巡逻与掩体避让、推矿车引开巡逻、托姆歪灯刻痕一次性奖励、星陨铁矿脉、可放下通风井快捷爬梯、通风井口矿虫巢战前门）
+   - 下层积水泵房（青绿导流管线指引主回水阀、开泵实时降水位露出水下铁轨/矿脉/一次性旧工具间补给箱、连通南侧双笼坡道）
+   - 双笼观察台（放桥手轮实时伸展钢木断桥永久连通老岔口、双笼救援战前确认卡）
+   - 红铁交班所安全区（首次救援/旧档直接开放；暖光炉灶与石碑、整备锻造桌、东侧炽红熔炉核心闸门凯恩战前卡、西通熔核深窟）
+   - 熔核深窟（北侧永久安全石脊 + 南侧 7 秒周期涨落岩浆矿床与高潮退回石脊保护、深窟星辉石碑、星蚀熔岩巨像门前卡）
+2. 通用首领门前整备与交互安全点（BossPrepOverlay.gd + CheckpointMenuOverlay.gd + WorksRetry.gd + AstralCheckpointNode.gd）：
+   - 门前默认焦点强制落于安全项「返回整备」，内置松键+0.22s 防误触保护；Esc/右键/触控零代价撤离；入场前自动保存最终配装并在写盘失败时提供重试或明确不存档继续
+   - 交互星辉石碑区分「进入范围安全提示」与「主动休整/独立手动存档/调装备/锻造护符」，展示实际恢复 HP/SP 量与保存时间
+   - 战败退回门前：保留本趟已采材料、已开捷径与战前配装，不重刷矿点且绝不发放未结算战斗奖励
+   - 同步覆盖冰湖东栈桥候船亭（寒渊守望者 BossPrepOverlay）与苍穹裂谷祭坛（RiftVow 合并三响/铜铃/合印预览与战前自动保存，避免二次确认）
+3. 材料用途、单趟防刷与城镇衔接（GameState.gd + TownNpcController.gd + GuildBoard.gd + PartyMenuOverlay.gd）：
+   - 星陨铁辅助武器强化（1 块抵扣 50 星币，与纯星币路径并行共存于装备页）
+   - 星蚀熔核 + 星陨铁锻造唯一饰品【熔核抗蚀护符】（交班所石碑或背包锻造；在 FurnaceBossManager 首次免疫炉栅灼烧、后续减半，深窟涨潮免伤）
+   - 裂谷霜晶核 + 星陨铁锻造唯一饰品【霜晶御寒护符】（在 FrostlakeTacticsManager 冰潮减伤 35%）
+   - depths_state 单趟防刷：同趟存档/休整/读档/战败不重刷已采矿脉；仅回镇新出发或新接悬赏递增 run_id 刷新；旧档 mine_cleared 自动迁移解锁交班所；独立古龙试炼不污染主线
+
+二、隔离专项与既有回归结果
+1. IMPORT_REFRESH（--headless --import）：Exit 0，0 编译报错
+2. DEPTHS_DESKTOP（res://tools/depths_verify.tscn · 1600x900 桌面）：
+   - 结果：DEPTHS_DONE checks=61 failures=0 · Exit 0 · 0 ObjectDB 残留
+   - 覆盖：新档入井、断桥/积水阻断、推车引巡逻、托姆刻痕防重、矿脉单趟防刷、爬梯近道、开泵排水与旧工具箱防重、放桥永久连通、战前卡默认安全焦点/防误触阻断/Esc 取消、镇上升降机选层直达交班所、石碑回复与手动存档、熔核护符一次性锻造、星铁强化省 50 星币、深窟低潮采矿与高潮护符免伤退回、凯恩战前卡进战→战败退回门前不发奖不重刷、读档保持防刷、新出发刷新矿脉、古龙试炼隔离
+3. DEPTHS_TOUCH（res://tools/depths_verify.tscn · 1560x720 模拟触控 1.32x · DEPTHS_TOUCH=1）：
+   - 结果：DEPTHS_DONE checks=61 failures=0 · Exit 0 · 0 ObjectDB 残留（所有按钮均通过安全区包围与无重叠断言）
+4. PARTY_60FPS（res://tools/party_verify.tscn · 1600x900 桌面 · --fixed-fps 60）：
+   - 结果：PARTY_DONE checks=124 failures=0 · Exit 0 · 0 ObjectDB 残留（装备页三列按钮与背包护符锻造零回归）
+5. VALHARA_REG（res://tools/valhara_verify.tscn · 1600x900 桌面）：
+   - 结果：VALHARA_DONE checks=200 failures=0 · Exit 0 · 0 ObjectDB 残留
+6. WORKS_RETRY_REGRESSION（res://tools/works_retry_verify.tscn · 1600x900 桌面）：
+   - 结果：RETRY_DONE checks=58 failures=0 · Exit 0 · 0 ObjectDB 残留
+7. LAMP_REGRESSION（res://tools/lamp_verify.tscn · 1600x900 桌面）：
+   - 结果：LAMP_DONE checks=104 failed=0 · Exit 0 · 0 ObjectDB 残留
+8. 资产与构建校验单测（python3 -m unittest tools.test_demo_assets）：
+   - 结果：Ran 8 tests · OK
+
+三、归档实拍证据
+- docs/visuals/depths-explore-showcase.jpg（老岔口断桥、北栈桥通风井、泵房排水前后、放桥连通双笼观察台、红铁交班所安全区六联实拍）
+- docs/visuals/depths-prep-showcase.jpg（双笼战前卡、升降机选层、交班所石碑与熔核护符锻造、装备页星铁强化、凯恩战前卡桌面与模拟触控六联实拍）
+
+四、尚未完成与后续事项
+- 冰湖「沉桥下层」与裂谷「悬钟底层」专属探索迷宫待按三号井样板节奏后续扩展
+- 既有六线全流程脚本 bridge_route.gd 需同步适配红铁镇经三号井步行路线与冰湖候船亭战前卡（待下轮回归打包时统一刷新）
+- 尚未重新导出双端试玩包、未在手机真机实测操作手感与字号

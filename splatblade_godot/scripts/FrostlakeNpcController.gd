@@ -329,9 +329,42 @@ func _interact() -> void:
 		if not GameState.flags.get("luna_met",false):
 			_talk_to_npc(_luna_data)
 		else:
-			SceneTransition.change_scene("res://scenes/world/act2_frostlake_battle.tscn","横渡霜冻之湖")
+			_open_frostlake_boss_prep()
 	elif not _nearest_npc.is_empty():
 		_talk_to_npc(_nearest_npc)
+
+func _open_frostlake_boss_prep() -> void:
+	var prep := _ui_layer.get_node_or_null("BossPrepOverlay") as BossPrepOverlay
+	if prep == null:
+		prep = preload("res://scripts/BossPrepOverlay.gd").new()
+		_ui_layer.add_child(prep)
+		prep.battle_confirmed.connect(func() -> void:
+			SceneTransition.change_scene("res://scenes/world/act2_frostlake_battle.tscn", "横渡霜冻之湖")
+		)
+		prep.prep_requested.connect(func() -> void:
+			if _hero: _hero.input_enabled = true
+			PartyMenuOverlay.open_tab("equip")
+		)
+		prep.closed.connect(func() -> void:
+			if _hero: _hero.input_enabled = true
+		)
+	if _hero:
+		_hero.input_enabled = false
+	var light_ok := bool(GameState.flags.get("causeway_lit", false))
+	var tone := str(GameState.flags.get("lake_tone", ""))
+	var tone_txt := "归巢调（护航回血）" if tone == "harbor" else ("回潮调（反震守望者）" if tone == "echo" else "未调音（可先去听冰台）")
+	var sup := "沉桥航灯：%s   ·   听冰台：%s" % ["已点亮（生成金格避潮）" if light_ok else "未点亮", tone_txt]
+	prep.open({
+		"title": "寒渊守望者 · 冰原渡口",
+		"subtitle": "霜冻之湖东栈桥候船亭",
+		"tag": "湖面首领",
+		"portrait": "res://assets/sprites/boss_frost_warden.png",
+		"hint": "冰潮会锁定整排冰面。用露娜「贯霜长箭」或莱拉「苍雷术」击碎蓝冰可打断冰潮，普攻金色裂痕触发追击。",
+		"support": sup,
+		"enter_label": "踏上冰湖",
+		"save_reason": "霜冻之湖战前",
+		"accent": Color("74d8ff"),
+	})
 
 func _talk_to_npc(npc: Dictionary) -> void:
 	if not _story_mgr: return

@@ -32,6 +32,7 @@ const SCENE_CONTROLLERS := {
 	"res://scenes/world/act_wilderness_frontier.tscn": ["res://scripts/WildernessController.gd"],
 	"res://scenes/world/act_wilderness_battle.tscn": ["res://scripts/WildernessBattleManager.gd", "res://scripts/RiftArenaBuilder.gd"],
 	"res://scenes/world/act1_red_iron_town.tscn": ["res://scripts/TownNpcController.gd", "res://scripts/RedIronTownBuilder.gd"],
+	"res://scenes/world/act1_red_iron_depths.tscn": ["res://scripts/RedIronDepthsController.gd", "res://scripts/RedIronDepthsBuilder.gd"],
 	"res://scenes/world/act1_town_interior.tscn": ["res://scripts/TownInteriorController.gd"],
 	"res://scenes/world/m0_border_bridge.tscn": ["res://scripts/BridgeTacticsManager.gd"],
 	"res://scenes/world/act1_red_iron_mine.tscn": ["res://scripts/ElevationTacticsManager.gd"],
