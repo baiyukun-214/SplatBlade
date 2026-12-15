@@ -1065,8 +1065,17 @@ func _build_hud() -> void:
 
 func _layout_page() -> void:
 	var area := _lore_panel.size
-	_page.scale = Vector2.ONE*maxf(.1,minf(1.,minf((area.x-128.)/_page.size.x,(area.y-78.)/_page.size.y)))
-	_page.position = (area-_page.size*_page.scale)*.5
+	if MobileTouchOverlay.mobile_active:
+		var left := MobileTouchOverlay._pad_left
+		var right := MobileTouchOverlay._pad_right
+		var bot := MobileTouchOverlay._pad_bottom
+		var usable := Vector2(maxf(200.0, area.x - left - right - 24.0), maxf(180.0, area.y - bot - 20.0))
+		var sc := maxf(0.1, minf(1.06, minf(usable.x / _page.size.x, usable.y / _page.size.y)))
+		_page.scale = Vector2.ONE * sc
+		_page.position = Vector2(left + (area.x - left - right - _page.size.x * sc) * 0.5, (area.y - bot - _page.size.y * sc) * 0.5).round()
+		return
+	_page.scale = Vector2.ONE * maxf(0.1, minf(1.0, minf((area.x - 128.0) / _page.size.x, (area.y - 78.0) / _page.size.y)))
+	_page.position = (area - _page.size * _page.scale) * 0.5
 
 func _turn_page() -> void:
 	if not _reading or not _flip.visible: return

@@ -632,13 +632,31 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		_keyboard_cell=Vector2i(-1,-1)
 	elif event is InputEventMouseButton and event.pressed:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			_pick_cell(event.position)
 		elif event.button_index==MOUSE_BUTTON_RIGHT:
 			_cancel_command()
-	elif event is InputEventScreenTouch and event.pressed:
-		_pick_cell(event.position)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			if _touch_idx != -1 and _touch_idx != st.index:
+				_touch_dragged = true
+			else:
+				_touch_idx = st.index
+				_touch_start = st.position
+				_touch_dragged = false
+				_update_mouse_hover_3d(st.position)
+		elif st.index == _touch_idx:
+			_touch_idx = -1
+			if not st.canceled and not _touch_dragged and st.position.distance_to(_touch_start) <= 28.0:
+				_pick_cell(st.position)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _touch_idx and sd.position.distance_to(_touch_start) > 28.0:
+			_touch_dragged = true
 
 func _pick_cell(point: Vector2) -> void:
 	_keyboard_cell=Vector2i(-1,-1)
@@ -653,22 +671,60 @@ func _cancel_command() -> void:
 	elif _has_moved:
 		_on_cmd_move()
 
+var _touch_idx := -1
+var _touch_start := Vector2.ZERO
+var _touch_dragged := false
+
 func _body_at(cam: Camera3D, point: Vector2) -> Vector2i:
 	var best := Vector2i(-1,-1)
 	var score := 1.
+	var touch_boost: float = 1.45 if MobileTouchOverlay.mobile_active else 1.0
+	var min_r: float = 52.0 if MobileTouchOverlay.mobile_active else 17.0
 	for u in _units:
 		if not u.alive: continue
 		if state==BattleState.PLAYER_TARGET:
 			if u.cell not in _targetable_cells: continue
 			if (u.team=="player")!=(_active_skill_mode=="skill" and _active_unit.is_heal): continue
 		var p: Vector3 = u.node.global_position
+		if cam.is_position_behind(p): continue
 		var lift := 1.7 if u.is_dragon else (.96 if u.id=="drake_2" else .71)
 		var mid := cam.unproject_position(p+Vector3.UP*lift)
-		var radius := maxf(17.,mid.distance_to(cam.unproject_position(p))*1.2)
-		var d := ((point-mid)/Vector2(radius*(1.22 if u.is_dragon else .77),radius)).length()
+		var radius := maxf(min_r,mid.distance_to(cam.unproject_position(p))*1.2*touch_boost)
+		var d := ((point-mid)/Vector2(radius*(1.22 if u.is_dragon else .85),radius)).length()
 		if d<score:
 			score=d
 			best=u.cell
+	return best
+
+func _snap_mobile_cell(cam: Camera3D, point: Vector2, best_cell: Vector2i) -> Vector2i:
+	if not MobileTouchOverlay.mobile_active:
+		return best_cell
+	var candidates: Array[Vector2i] = []
+	if state == BattleState.PLAYER_MOVE:
+		if best_cell in _reachable_cells:
+			return best_cell
+		candidates = _reachable_cells
+	elif state == BattleState.PLAYER_TARGET:
+		var want_ally: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
+		if best_cell in _targetable_cells and not _get_unit_at(best_cell).is_empty() and ((_get_unit_at(best_cell).team == "player") == want_ally):
+			return best_cell
+		for u in _units:
+			if u.alive and u.cell in _targetable_cells and ((u.team == "player") == want_ally):
+				candidates.append(u.cell)
+		if candidates.is_empty():
+			candidates = _targetable_cells
+	else:
+		return best_cell
+	var best := best_cell
+	var best_d := 76.0
+	for c: Vector2i in candidates:
+		var wp := RedIronMineBuilder.grid_to_world(c) + Vector3.UP * 0.14
+		if cam.is_position_behind(wp):
+			continue
+		var d := point.distance_to(cam.unproject_position(wp))
+		if d < best_d:
+			best_d = d
+			best = c
 	return best
 
 func _is_in_bounds(c: Vector2i) -> bool:
@@ -708,6 +764,7 @@ func _update_mouse_hover_3d(mpos := Vector2.INF) -> void:
 	if state==BattleState.PLAYER_TARGET or best_cell not in _reachable_cells:
 		var body := _body_at(cam,mpos)
 		if _is_in_bounds(body): best_cell=body
+	best_cell = _snap_mobile_cell(cam, mpos, best_cell)
 	if _is_in_bounds(best_cell):
 		_hovered_cell = best_cell
 		_hover_cursor.visible = true

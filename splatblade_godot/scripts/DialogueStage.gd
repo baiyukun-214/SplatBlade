@@ -92,6 +92,7 @@ func present(who: String, line: String, face: Texture2D, side: String, number: i
 
 func _layout() -> void:
 	if not _review or size.x < 1. or size.y < 1.: return
+	var touch := MobileTouchOverlay.mobile_active
 	var k := minf(1.,minf(size.x/1580.,size.y/900.))
 	var h := minf(568.*k,size.y*.58)
 	var w := minf(516.*k,size.x*.285)
@@ -100,7 +101,7 @@ func _layout() -> void:
 	_text_left = portrait_space+26.*k if _active==left else edge+66.*k
 	_text_right = size.x-(portrait_space+26.*k if _active==right else edge+66.*k)
 	var column := _text_right-_text_left
-	var px := maxi(16, roundi(32.0 * k))
+	var px := maxi(25 if touch else 20, roundi((34.0 if touch else 32.0) * k))
 	body.add_theme_font_size_override("font_size", px)
 	body.size = Vector2(column,1.)
 	# Count shaped lines, including those still concealed by the typewriter.
@@ -113,19 +114,30 @@ func _layout() -> void:
 			portrait_h = minf(h,w/actor.texture.get_size().aspect())
 		actor.size = Vector2(w,portrait_h)
 		actor.position = Vector2(edge if actor==left else size.x-edge-w,size.y-portrait_h+12.*k)
-	speaker.add_theme_font_size_override("font_size",roundi(43.*k))
+	var spk_px := maxi(32 if touch else 26, roundi(43.0 * k))
+	speaker.add_theme_font_size_override("font_size", spk_px)
 	speaker.position = Vector2(_text_left+44.*k,_top+17.*k)
 	speaker.size = Vector2(1,64.*k)
-	_role.position = speaker.position+Vector2(Art.FACE.get_string_size(speaker.text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(43.*k)).x+21.*k,6.*k)
+	_role.add_theme_font_size_override("font_size", maxi(22 if touch else 18, roundi(24.0 * k)))
+	_role.position = speaker.position+Vector2(Art.FACE.get_string_size(speaker.text,HORIZONTAL_ALIGNMENT_LEFT,-1,spk_px).x+21.*k,6.*k)
 	_role.size = Vector2(1,58.*k)
 	body.position = Vector2(_text_left,_top+96.*k)
 	body.size = Vector2(column,height)
-	hint.position = Vector2(_text_right-184.,size.y-65.*k)
-	hint.size = Vector2(184,40)
+	hint.add_theme_font_size_override("font_size", maxi(24 if touch else 20, roundi(26.0 * k)))
+	hint.position = Vector2(_text_right-196.,size.y-65.*k)
+	hint.size = Vector2(196,44)
+	var btn_w := 166.0 if touch else 146.0
+	var btn_h := 66.0 if touch else 58.0
+	var btn_gap := 18.0 if touch else 18.0
+	var btn_px := 27 if touch else 24
+	for btn: Button in [_review, skip]:
+		btn.size = Vector2(btn_w, btn_h)
+		btn.add_theme_font_size_override("font_size", btn_px)
 	var margin := maxf(edge,MobileTouchOverlay._pad_right)
-	skip.position = Vector2(size.x-margin-146,35)
-	_review.position = skip.position-Vector2(164,0)
-	var fit := minf(1.,minf((size.x-68.)/1180.,(size.y-80.)/792.))
+	skip.position = Vector2(size.x-margin-btn_w, 30.0 if touch else 35.0)
+	_review.position = skip.position-Vector2(btn_w + btn_gap, 0)
+	var paper_pad := Vector2(24.0, 24.0) if touch else Vector2(68.0, 80.0)
+	var fit := minf(1.06 if touch else 1.0, minf((size.x-paper_pad.x)/1180.,(size.y-paper_pad.y)/792.))
 	_paper.scale = Vector2.ONE*fit
 	_paper.position = (size-_paper.size*fit)*.5
 	queue_redraw()
@@ -207,11 +219,11 @@ func _open_review() -> void:
 		var words := VBoxContainer.new()
 		words.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(words)
-		Art.label(words,Rect2(),26,Art.GOLD,item.speaker)
+		Art.label(words,Rect2(),28,Art.GOLD,item.speaker)
 		var text: String = item.body
 		if i==_lines.size()-1 and body.visible_characters>=0:
 			text = text.left(body.visible_characters)+"…"
-		var line := Art.label(words, Rect2(), 28, Art.IVORY, text)
+		var line := Art.label(words, Rect2(), 30, Art.IVORY, text)
 		line.add_theme_font_override("font", Art.STORY_FACE)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.add_theme_constant_override("line_spacing", 10)
@@ -232,5 +244,7 @@ func intercept(event: InputEvent) -> bool:
 			get_viewport().set_input_as_handled()
 		return true
 	if event is InputEventMouseButton:
+		return _review.get_global_rect().has_point(event.position) or skip.get_global_rect().has_point(event.position)
+	if event is InputEventScreenTouch:
 		return _review.get_global_rect().has_point(event.position) or skip.get_global_rect().has_point(event.position)
 	return false

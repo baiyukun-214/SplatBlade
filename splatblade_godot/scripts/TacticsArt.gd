@@ -95,10 +95,10 @@ static func command(b: Button, icon: Texture2D, title: String, detail: String, k
 		var ratio := icon.get_size()/maxf(icon.get_width(),icon.get_height())
 		var dims := ratio*(55. if special else 52.)
 		b.draw_texture_rect(icon,Rect2(pivot-dims*.5,dims),false)
-	caption(b,title,Rect2(69,12,w-82,h*.51),27,IVORY)
+	caption(b,title,Rect2(69,10,w-80,h*.52),28,IVORY)
 	var show_key := not MobileTouchOverlay.mobile_active and not key.is_empty()
 	if show_key:
 		b.draw_rect(Rect2(23,h-42,32,29),Color(accent,.16))
 		caption(b,key,Rect2(23,h-43,32,29),21,accent)
-	var left := 59. if show_key else 8.
-	caption(b,detail,Rect2(left,h-48,w-left-10,40),21,accent)
+	var left := 59. if show_key else 10.
+	caption(b,detail,Rect2(left,h-49,w-left-10,42),22,accent)

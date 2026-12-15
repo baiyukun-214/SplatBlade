@@ -68,12 +68,27 @@ func safe_area(left: float,right: float,bottom: float) -> void:
 	_layout()
 
 func _layout() -> void:
+	var touch := MobileTouchOverlay.mobile_active
 	roster.position=Vector2(_left,23)
 	roster.size=Vector2(maxf(324.,_heroes.size()*92.+22.),102 if folded or _indoor else 151)
-	mission.size=Vector2(287,76) if folded else Vector2(514,115)
+	var btn_w := 134. if touch else 123.
+	var btn_h := 92. if touch else 82.
+	var btn_gap := 8. if touch else 7.
+	var drawer_w := btn_w * TAGS.size() + btn_gap * (TAGS.size() - 1)
+	var mission_w := maxf(514., drawer_w) if touch else 514.
+	mission.size=Vector2(287,76) if folded else Vector2(mission_w,118 if touch else 115)
 	mission.position=Vector2(size.x-_right-mission.size.x,23)
-	drawer.visible=not folded
-	drawer.position=Vector2(size.x-_right-514.,149)
+	# Never hide the 4 menu buttons on mobile when the mission box is folded
+	drawer.visible=(not folded) or touch
+	drawer.size=Vector2(drawer_w, btn_h)
+	var drawer_y := (108. if folded else 152.) if touch else 149.
+	drawer.position=Vector2(size.x-_right-drawer_w, drawer_y)
+	for i in drawer.get_child_count():
+		var b := drawer.get_child(i) as Button
+		if b != null:
+			b.size = Vector2(btn_w, btn_h)
+			b.position = Vector2((btn_w + btn_gap) * i, 0.0)
+			b.queue_redraw()
 	chart.size=Vector2(420,247) if expanded else Vector2(247,150)
 	chart.position=Vector2(size.x-_right-chart.size.x,size.y-_bottom-chart.size.y)
 
@@ -151,23 +166,28 @@ func _draw_mission() -> void:
 	var dy:=6. if folded else -6.
 	mission.draw_polyline(PackedVector2Array([p+Vector2(-10,-dy*.5),p+Vector2(0,dy),p+Vector2(10,-dy*.5)]),Art.GOLD,2.5,true)
 	if folded: return
-	Art.wash(mission,Rect2(23,58,460,1.),FILIGREE,Color("cba77431"))
-	Art.caption(mission,_objective,Rect2(24,59,466,47),24,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.wash(mission,Rect2(23,58,r.size.x-46.,1.),FILIGREE,Color("cba77431"))
+	Art.caption(mission,_objective,Rect2(24,59,r.size.x-48.,49),25 if MobileTouchOverlay.mobile_active else 24,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _draw_menu(b: Button,i: int) -> void:
+	var touch := MobileTouchOverlay.mobile_active
 	var lit:=b.is_hovered() or b.button_pressed
-	Art.plate(b,Rect2(Vector2.ZERO,b.size),Color("204355f8") if lit else Color("0c1929ee"),Art.GOLD if lit else FILIGREE,12.)
+	Art.plate(b,Rect2(Vector2.ZERO,b.size),Color("254d62fa") if lit else Color("102235f5"),Art.GOLD if (lit or touch) else FILIGREE,14. if touch else 12.)
 	_draw_symbol(b,i,lit)
-	var keyboard:=not MobileTouchOverlay.mobile_active
-	Art.caption(b,TITLES[i],Rect2(58,10 if keyboard else 23,54,35),23,Art.IVORY)
-	if keyboard: Art.caption(b,KEYS[i],Rect2(58,42,54,30),19,Art.GOLD)
+	var keyboard:=not touch
+	if touch:
+		Art.caption(b,TITLES[i],Rect2(58,0,b.size.x-66,b.size.y),26,Art.IVORY)
+	else:
+		Art.caption(b,TITLES[i],Rect2(58,10,54,35),23,Art.IVORY)
+		Art.caption(b,KEYS[i],Rect2(58,42,54,30),19,Art.GOLD)
 
-# Solid, distinct silhouettes stay readable on the 52 px mobile buttons.
+# Solid, distinct silhouettes stay readable on the mobile buttons.
 func _draw_symbol(b: Button,i: int,lit: bool) -> void:
 	var ink:=Art.INK
 	var tone:Color=[Color("edbf77"),Color("a5ddcc"),Color("d2cbff"),Color("90d8fa")][i]
 	if lit: tone=Art.IVORY
-	b.draw_set_transform(Vector2(34,41))
+	var touch := MobileTouchOverlay.mobile_active
+	b.draw_set_transform(Vector2(36, b.size.y * 0.5) if touch else Vector2(34,41), 0.0, Vector2.ONE * (1.12 if touch else 1.0))
 	match TAGS[i]:
 		"bag":
 			b.draw_arc(Vector2(0,-12),8.,PI,TAU,20,tone,3.6,true)

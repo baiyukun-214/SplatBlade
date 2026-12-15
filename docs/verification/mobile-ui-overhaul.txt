@@ -1,0 +1,46 @@
+SplatBlade 手机触控体验全面升级与主菜单视觉美学重塑验证摘录
+日期：2026-12-15
+分支：upgrade/godot-4.8（基于本地提交 12b6c42 增量开发）
+引擎：Godot Engine v4.8.stable.official.6b1d9928d · Metal 4.0 Forward+ · Apple M3 (Apple9)
+测试环境：隔离开发工程副本（config/name="SplatSteamAudit_R24MobileUI"，独立临时 HOME）
+说明：以下结果均为开发工程隔离验证与模拟触控实拍，不等同于重新导出后的双端 PCK、发行程序或真实 iOS/Android 手机真机实测。
+
+一、改动范围（共 18 个工程文件）
+1. 全局移动端缩放与镜头视野（project.godot / Hd2dCameraRig.gd / MobileTouchOverlay.gd）
+   - window/stretch/scale.mobile 从 1.32 提至 1.45；
+   - 移动端探索镜头自动拉近至 0.80×、战棋镜头拉近至 0.84×；新增真机双指捏合缩放、18px 单指旋转防误触死区、step_zoom/reset_zoom 接口；
+   - 左侧安全区新增单手「＋ / －」缩放条 TouchZoomBar，避开五大战场预测卡与左下摇杆且不抢占摇杆输入。
+2. 五大战场触控吸附与热区放大（BridgeTacticsManager.gd / ElevationTacticsManager.gd / WildernessBattleManager.gd / TacticsArt.gd / BridgeBattleDock.gd / RiftBattleHud.gd）
+   - 触控轻触防抖容差放宽至 28px，屏蔽模拟鼠标双发；
+   - 新增 76px 屏幕空间合法格吸附，角色/野怪立绘点击热区触控下放大至 1.45×（保底 48–52px）并优先命中身体；
+   - 放大预测卡与底部战技指令字号并补齐悬停/按下重绘。
+3. 城镇探索大按钮与零叠压避让（FieldHud.gd / FieldPerimeter.gd / MobileTouchOverlay.gd）
+   - 修复触控下折叠任务栏误隐藏右上四大菜单钮问题；四大菜单钮放大至 134×92（26px 字、1.12× 图标）；
+   - 底部互动提示条触控下放大至 96px 高（30px 字）配星标与「点此」胶囊，水平自动约束在摇杆与右下「互动/疾跑」圆钮之间净空走廊；顶部区域/奖励提示下移至菜单栏下方零重叠；
+   - 右下「互动」（122px）与「疾跑」（98px）圆钮叠加高对比黑底金边中文标签。
+4. 主菜单「星辉典籍」视觉重塑与五大弹窗大字号可读性（PartyMenuOverlay.gd / BossPrepOverlay.gd / CheckpointMenuOverlay.gd / JourneyAtlas.gd / TownInteriorController.gd / DialogueStage.gd / ExpeditionArt.gd）
+   - PartyMenuOverlay 重构为 FolioFrame 双线切角鎏金外框、浮雕顶栏与星币/星铁双胶囊托盘、立体卡片 _card()、胶囊徽章 _pill()、光泽经验条 _bar()，并启用 SlotCompassWatermark 星盘水印与 CrownBadge 皇冠；旅团/装备/战技/背包四页全面卡片化并大幅提档字号至 20–38px，移动端裁除冗余黑边；
+   - BossPrepOverlay、CheckpointMenuOverlay、JourneyAtlas、TownInteriorController 室内见闻页与 DialogueStage 同步提升字号、按钮高度（70–74px）、对比度与移动端铺屏占比，补全 DialogueStage 触控拦截防穿透。
+
+二、隔离开发工程双端专项与回归验证（全部 0 报错、0 警告、0 ObjectDB 残留）
+1. PARTY_DESKTOP（res://tools/party_verify.tscn · 1600×900 桌面 · --fixed-fps 60）：PARTY_DONE checks=124 failures=0
+2. PARTY_TOUCH（res://tools/party_verify.tscn · 1560×720 模拟触控 1.32× · PARTY_TOUCH=1）：PARTY_DONE checks=124 failures=0
+3. HUD_DESKTOP（res://tools/hud_verify.tscn · 1600×900 桌面 · --fixed-fps 60）：HUD_DONE checks=113 failures=0
+4. HUD_TOUCH（res://tools/hud_verify.tscn · 2532×1170 手机宽屏模拟触控 · HUD_TOUCH=1）：HUD_DONE checks=127 failures=0
+5. LAMP_TOUCH（res://tools/lamp_verify.tscn · 1920×1080 模拟触控 · LAMP_TOUCH=1）：LAMP_DONE checks=121 failed=0
+6. JOURNEY_VERIFY（res://tools/journey_verify.tscn · 桌面 · --fixed-fps 60）：JOURNEY_DONE 573 failures=0
+7. DEPTHS_VERIFY（res://tools/depths_verify.tscn · 桌面 · --fixed-fps 60）：DEPTHS_DONE checks=49 failures=0
+8. DEPTHS_EXT_VERIFY（res://tools/depths_ext_verify.tscn · 桌面 · --fixed-fps 60）：DEPTHS_EXT_DONE checks=71 failures=0
+9. POLISH_VERIFY（res://tools/polish_verify.tscn · 桌面 · --fixed-fps 30）：POLISH_DONE checks=29 failed=0
+10. SENTINEL_VERIFY（res://tools/sentinel_verify.tscn · 桌面 · --fixed-fps 30）：SENTINEL_DONE checks=20 failed=0
+11. VALHARA_VERIFY（res://tools/valhara_verify.tscn · 桌面 · --fixed-fps 30）：VALHARA_DONE checks=200 failures=0
+12. 弹窗与背包 1.45× 模拟触控专项实拍（2200×1080 · content_scale_factor=1.45）：POPUP_CAPTURE_DONE · 0 报错 0 警告 0 残留
+13. 资产与构建单元测试（python3 -m unittest tools.test_demo_assets）：Ran 8 tests · OK
+
+三、归档实拍证据（均为开发工程模拟触控实拍）
+- docs/visuals/mobile-ui-menu-overhaul.jpg（旅团 / 装备对比 / 战技 / 1.45× 背包典籍四联实拍）
+- docs/visuals/mobile-battle-town-overhaul.jpg（城镇探索大按钮避让 / 裂谷手机宽屏战斗与左缩放条 / 1.45× 首领战前确认 / 1.45× 星辉石碑四联实拍）
+
+四、尚未验证部分
+- 尚未在真实 iOS / Android 手机硬件上实测 1.45× 缩放下的真机双指捏合手感、点格吸附灵敏度与异形屏刘海避让；
+- 尚未重新导出双端试玩包（macOS / Windows）与真机安装包。

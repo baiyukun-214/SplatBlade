@@ -66,6 +66,11 @@ var _reachable_cells: Array[Vector2i] = []
 var _targetable_cells: Array[Vector2i] = []
 var _pointer_position := Vector2(-1, -1)
 var _hovered_cell: Vector2i = Vector2i(-1, -1)
+var _grid_touch_idx := -1
+var _grid_touch_start := Vector2.ZERO
+var _grid_touch_dragged := false
+const GRID_TAP_SLOP := 28.0
+const TOUCH_SNAP_RADIUS_PX := 76.0
 
 # 3D Active-Unit Indicator
 var _active_indicator: Node3D
@@ -333,21 +338,21 @@ func _build_ui() -> void:
 
 	_forecast_panel = PanelContainer.new()
 	_forecast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_forecast_panel.offset_left = -336-MobileTouchOverlay._pad_right
+	_forecast_panel.offset_left = -372-MobileTouchOverlay._pad_right
 	_forecast_panel.offset_right = -MobileTouchOverlay._pad_right
 	_forecast_panel.offset_top = 94
-	_forecast_panel.offset_bottom = 232
-	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.05, 0.10, 0.92), Color(0.96, 0.48, 0.42, 0.80)))
+	_forecast_panel.offset_bottom = 244
+	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.05, 0.10, 0.94), Color(0.96, 0.56, 0.44, 0.88)))
 	_forecast_panel.visible = false
 	_hud_root.add_child(_forecast_panel)
 
 	var f_vbox: VBoxContainer = VBoxContainer.new()
-	f_vbox.add_theme_constant_override("separation", 5)
+	f_vbox.add_theme_constant_override("separation", 6)
 	_forecast_panel.add_child(f_vbox)
-	_forecast_title_lbl = _make_label("", 23, Color(1.0, 0.88, 0.56, 1.0))
+	_forecast_title_lbl = _make_label("", 25, Color(1.0, 0.91, 0.62, 1.0))
 	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.26, 1.0), 14)
-	_forecast_hp_lbl = _make_label("", 20, Color(0.92, 0.90, 0.86, 0.95))
-	_forecast_dmg_lbl = _make_label("", 21, Color(1.0, 0.78, 0.42, 1.0))
+	_forecast_hp_lbl = _make_label("", 22, Color(0.96, 0.94, 0.90, 0.98))
+	_forecast_dmg_lbl = _make_label("", 23, Color(1.0, 0.84, 0.48, 1.0))
 	f_vbox.add_child(_forecast_title_lbl)
 	f_vbox.add_child(_forecast_hp_bar)
 	f_vbox.add_child(_forecast_hp_lbl)
@@ -650,13 +655,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _key_action(key):
 				get_viewport().set_input_as_handled()
 				return
-		if event is InputEventScreenTouch and event.pressed:
-			_key_cell=Vector2i(-1,-1)
-			_pointer_position=event.position
-			_update_mouse_hover_3d()
-			if _is_in_bounds(_hovered_cell): _on_cell_clicked(_hovered_cell)
-			get_viewport().set_input_as_handled()
-			return
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			_key_cell = Vector2i(-1, -1)
+			_pointer_position = st.position
+			if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
+				if st.pressed:
+					if _grid_touch_idx != -1 and _grid_touch_idx != st.index:
+						_grid_touch_dragged = true
+					else:
+						_grid_touch_idx = st.index
+						_grid_touch_start = st.position
+						_grid_touch_dragged = false
+						_update_mouse_hover_3d()
+				elif st.index == _grid_touch_idx:
+					_grid_touch_idx = -1
+					if not st.canceled and not _grid_touch_dragged and st.position.distance_to(_grid_touch_start) <= GRID_TAP_SLOP:
+						_pointer_position = st.position
+						_update_mouse_hover_3d()
+						if _is_in_bounds(_hovered_cell):
+							_on_cell_clicked(_hovered_cell)
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventScreenDrag:
+			var sd := event as InputEventScreenDrag
+			if sd.index == _grid_touch_idx and sd.position.distance_to(_grid_touch_start) > GRID_TAP_SLOP:
+				_grid_touch_dragged = true
 	if OS.is_debug_build() and event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo:
@@ -677,8 +701,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 	if state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
 		if event is InputEventMouseButton:
+			if event.device == InputEvent.DEVICE_ID_EMULATION:
+				return
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_pointer_position = mb.position
 				_update_mouse_hover_3d()
 				if _is_in_bounds(_hovered_cell):
 					_on_cell_clicked(_hovered_cell)
@@ -752,7 +779,39 @@ func _update_mouse_hover_3d() -> void:
 		best_cell = preferred
 	if state == BattleState.PLAYER_TARGET:
 		best_cell = _pick_target(cam, mpos, best_cell)
+	best_cell = _snap_mobile_cell(cam, mpos, best_cell)
 	_highlight_cursor(best_cell)
+
+func _snap_mobile_cell(camera: Camera3D, pointer: Vector2, floor_cell: Vector2i) -> Vector2i:
+	if not MobileTouchOverlay.mobile_active:
+		return floor_cell
+	var candidates: Array[Vector2i] = []
+	if state == BattleState.PLAYER_MOVE:
+		if floor_cell in _reachable_cells:
+			return floor_cell
+		candidates = _reachable_cells
+	elif state == BattleState.PLAYER_TARGET:
+		var team := "player" if _active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)) else "enemy"
+		if floor_cell in _targetable_cells and _get_unit_at(floor_cell).get("team") == team:
+			return floor_cell
+		for u in _units:
+			if bool(u.get("alive", false)) and u.team == team and u.cell in _targetable_cells:
+				candidates.append(u.cell)
+		if candidates.is_empty():
+			candidates = _targetable_cells
+	else:
+		return floor_cell
+	var best := floor_cell
+	var best_d := TOUCH_SNAP_RADIUS_PX
+	for c: Vector2i in candidates:
+		var wpos: Vector3 = _board.grid_to_world(c) + Vector3.UP * 0.14
+		if camera.is_position_behind(wpos):
+			continue
+		var d: float = pointer.distance_to(camera.unproject_position(wpos))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
 
 func _highlight_cursor(best_cell: Vector2i) -> void:
 	if _is_in_bounds(best_cell):
@@ -772,14 +831,20 @@ func _pick_target(camera: Camera3D, pointer: Vector2, floor_cell: Vector2i) -> V
 	var team := "player" if _active_skill_mode == "skill" and _active_unit.is_heal else "enemy"
 	if floor_cell in _targetable_cells and _get_unit_at(floor_cell).get("team") == team:
 		return floor_cell
+	var touch_boost: float = 1.45 if MobileTouchOverlay.mobile_active else 1.0
+	var min_r: float = 52.0 if MobileTouchOverlay.mobile_active else 26.0
 	var best := floor_cell
 	var score := 1.0
 	for u in _units:
 		if not u.alive or u.team != team or u.cell not in _targetable_cells: continue
-		var sprite := u.node.get_node("Sprite3D") as Sprite3D
-		var center := camera.unproject_position(sprite.global_position)
-		var radius := center.distance_to(camera.unproject_position(u.node.global_position))
-		var d := ((pointer-center)*Vector2(1.3,.84)).length()/maxf(1.,radius)
+		var node := u.node as Node3D
+		if node == null or camera.is_position_behind(node.global_position):
+			continue
+		var sprite := node.get_node_or_null("Sprite3D") as Sprite3D
+		var center_world := sprite.global_position if sprite != null else (node.global_position + Vector3.UP * 0.95)
+		var center := camera.unproject_position(center_world)
+		var radius := maxf(min_r, center.distance_to(camera.unproject_position(node.global_position)) * touch_boost)
+		var d := ((pointer-center)*Vector2(1.15 if MobileTouchOverlay.mobile_active else 1.3, 0.84)).length()/maxf(1.,radius)
 		if d < score:
 			best = u.cell
 			score = d

@@ -7,8 +7,8 @@ const INK := Color("0c1929")
 const GOLD := Color("f0cc8a")
 const IVORY := Color("fff3dc")
 const MINT := Color("98e5d8")
-const MUTED := Color("b1c5cf")
-const BRASS := Color("bc9259")
+const MUTED := Color("cfe0e9")
+const BRASS := Color("c69c62")
 
 static func label(parent: Node, bounds: Rect2, px: int, color: Color, caption := "") -> Label:
 	var l := Label.new()
@@ -34,13 +34,20 @@ static func button(parent: Node, bounds: Rect2, caption: String, px := 25) -> Bu
 	for state: String in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
 		var st := StyleBoxFlat.new()
 		var lit := state in ["hover","focus","pressed","hover_pressed"]
-		st.bg_color = Color("2a4554f7") if lit else Color("102130e8")
+		st.bg_color = Color("264659f7") if lit else Color("112636ee")
+		if state == "disabled":
+			st.bg_color = Color("0d1a24b8")
 		if state=="focus": st.draw_center = false
-		st.set_corner_radius_all(5)
+		st.set_corner_radius_all(7)
 		st.set_border_width_all(2 if lit else 1)
-		st.border_color = GOLD if lit else Color("a6895d")
+		st.border_width_bottom = 3 if lit else 2
+		st.border_color = GOLD if lit else (Color("6f848c66") if state == "disabled" else Color("cfa86ecc"))
+		if state not in ["focus", "disabled"]:
+			st.shadow_color = Color("02081078")
+			st.shadow_size = 4
+			st.shadow_offset = Vector2(0, 2)
 		b.add_theme_stylebox_override(state,st)
-		b.add_theme_color_override("font_"+state+"_color",IVORY if lit else GOLD)
+		b.add_theme_color_override("font_"+state+"_color",IVORY if lit else (Color("8da0a8") if state == "disabled" else GOLD))
 	b.add_theme_color_override("font_color", GOLD)
 	parent.add_child(b)
 	return b

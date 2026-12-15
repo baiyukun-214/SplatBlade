@@ -48,8 +48,14 @@ func offer(text: String) -> void:
 	prompt.text = text
 	prompt.visible = not text.is_empty()
 	if not prompt.visible: return
-	var width := Art.FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,29).x
-	prompt.size = Vector2(clampf(width+164.,378.,780.),86.)
+	var touch := MobileTouchOverlay.mobile_active
+	var px := 30 if touch else 29
+	var width := Art.FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	if touch:
+		var max_w := clampf(size.x - MobileTouchOverlay._pad_left - MobileTouchOverlay._pad_right - 520., 400., 700.)
+		prompt.size = Vector2(clampf(width + 196., 396., max_w), 96.)
+	else:
+		prompt.size = Vector2(clampf(width + 164., 378., 840.), 86.)
 	prompt.queue_redraw()
 	_layout()
 	if _arrival: _arrival.kill()
@@ -58,25 +64,45 @@ func offer(text: String) -> void:
 	_arrival.tween_property(prompt,"position:y",prompt.position.y,.17).from(prompt.position.y+13.).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _layout() -> void:
-	prompt.position = Vector2((size.x-prompt.size.x)*.5,size.y-prompt.size.y-48.)
-	var scale_by := minf(1.,(size.x-48.)/maxf(1.,notice.size.x))
-	notice.scale = Vector2.ONE*scale_by
-	notice.position = Vector2((size.x-notice.size.x*scale_by)*.5,clampf(size.y*.163,142.,182.))
+	var touch := MobileTouchOverlay.mobile_active
+	var bottom_margin := maxf(54., MobileTouchOverlay._pad_bottom + 22.) if touch else 48.
+	if touch:
+		# Keep the bottom interaction bar cleanly between the left thumbstick and right action/minimap cluster.
+		var left_bound := MobileTouchOverlay._pad_left + 128.
+		var right_bound := maxf(left_bound + prompt.size.x, size.x - MobileTouchOverlay._pad_right - 392.)
+		var px_x := clampf((size.x - prompt.size.x) * 0.5, left_bound, right_bound - prompt.size.x)
+		prompt.position = Vector2(px_x, size.y - prompt.size.y - bottom_margin)
+	else:
+		prompt.position = Vector2((size.x - prompt.size.x) * 0.5, size.y - prompt.size.y - bottom_margin)
+	var scale_by := minf(1., (size.x - 48.) / maxf(1., notice.size.x))
+	notice.scale = Vector2.ONE * scale_by
+	var notice_y := clampf(size.y * 0.32, 254., 274.) if touch else clampf(size.y * 0.163, 142., 182.)
+	notice.position = Vector2((size.x - notice.size.x * scale_by) * 0.5, notice_y)
 
 func _draw_prompt() -> void:
+	var touch := MobileTouchOverlay.mobile_active
 	var lit := prompt.is_hovered() or prompt.button_pressed
 	var bounds := Rect2(Vector2.ZERO,prompt.size)
-	Art.plate(prompt,bounds,Color("203c4af8") if lit else Color("0c1928f5"),Art.GOLD if lit else Art.BRASS,19.)
-	if MobileTouchOverlay.mobile_active:
-		prompt.draw_arc(Vector2(49,43),26.,0.,TAU,40,Art.GOLD,2.,true)
-		Art.star(prompt,Vector2(49,43),19.)
+	var h := prompt.size.y
+	Art.plate(prompt,bounds,Color("244759fa") if lit else Color("102235fa"),Art.GOLD if (lit or touch) else Art.BRASS,20.)
+	if touch:
+		var cy := h * 0.5
+		prompt.draw_circle(Vector2(50,cy),28.,Color("1b394cf2"))
+		prompt.draw_arc(Vector2(50,cy),27.,0.,TAU,40,Art.GOLD,2.4,true)
+		Art.star(prompt,Vector2(50,cy),19.,Art.GOLD)
+		prompt.draw_line(Vector2(94,20),Vector2(94,h-20),Color("d4b47c99"),1.5)
+		Art.caption(prompt,prompt.text,Rect2(108,0,prompt.size.x-198,h),30,Art.IVORY)
+		var pill := Rect2(prompt.size.x-82, cy-18, 66, 36)
+		prompt.draw_colored_polygon(Art.outline(pill,7), Color("f0cc8a2e"))
+		prompt.draw_polyline(Art.outline(pill,7), Art.GOLD, 1.5, true)
+		Art.caption(prompt,"点此",pill,20,Art.GOLD)
 	else:
 		var key := Rect2(22,18,54,50)
 		prompt.draw_colored_polygon(Art.outline(key,8),Art.GOLD)
 		Art.caption(prompt,"F",key,31,Art.INK)
-	prompt.draw_line(Vector2(96,20),Vector2(96,66),Color("af976d99"),1.)
-	Art.caption(prompt,prompt.text,Rect2(114,0,prompt.size.x-166,85),29,Art.IVORY)
-	Art.star(prompt,Vector2(prompt.size.x-31,43),11.,Art.GOLD)
+		prompt.draw_line(Vector2(96,20),Vector2(96,66),Color("af976d99"),1.)
+		Art.caption(prompt,prompt.text,Rect2(114,0,prompt.size.x-166,85),29,Art.IVORY)
+		Art.star(prompt,Vector2(prompt.size.x-31,43),11.,Art.GOLD)
 
 func say(message: String) -> void:
 	_show("",message,"",null,false,2.35)

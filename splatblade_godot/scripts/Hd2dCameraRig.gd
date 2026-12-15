@@ -38,12 +38,19 @@ var _cinematic_override := false
 var _cinematic_pos := Vector3.ZERO
 var _cinematic_look := Vector3.ZERO
 
-# Orbit & zoom controls (Q/E, Right/Middle Mouse Drag, Mouse Wheel)
+# Orbit & zoom controls (Q/E, Right/Middle Mouse Drag, Mouse Wheel, Touch Pinch & Orbit)
 var _yaw_deg := 0.0
 var _target_yaw_deg := 0.0
 var _zoom_scale := 1.0
 var _target_zoom_scale := 1.0
 var _dragging_orbit := false
+var _touch_points: Dictionary = {}
+var _touch_orbit_start := Vector2.ZERO
+var _touch_orbit_armed := false
+var _pinch_last_dist := 0.0
+const TOUCH_ORBIT_DEADZONE := 18.0
+const MOBILE_EXPLORE_DIST_MULT := 0.80
+const MOBILE_TACTICS_DIST_MULT := 0.84
 
 # Tactics active-unit soft focus, Action zoom, Cinematic combat framing & screen shake
 var _tactics_focus_pos := Vector3(0.0, 0.5, 0.0)
@@ -161,9 +168,18 @@ func clear_action_focus() -> void:
 	_action_yaw_offset = 0.0
 	_action_target_fov = 0.0
 
+func step_zoom(delta_scale: float) -> void:
+	_target_zoom_scale = clampf(_target_zoom_scale + delta_scale, 0.60, 1.45)
+
+func reset_zoom() -> void:
+	_target_zoom_scale = 1.0
+
 func _unhandled_input(event: InputEvent) -> void:
 	if mode == Mode.TITLE or _cinematic_override or _dialogue_focus or GameState.exploration_blocked():
 		_dragging_orbit = false
+		_touch_points.clear()
+		_touch_orbit_armed = false
+		_pinch_last_dist = 0.0
 		return
 	if event.is_action_pressed("toggle_tactics_cam"):
 		set_mode(Mode.TACTICS if mode == Mode.EXPLORE else Mode.EXPLORE)
@@ -173,23 +189,58 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_dragging_orbit = mb.pressed
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_target_zoom_scale = clampf(_target_zoom_scale - 0.10, 0.65, 1.45)
+			_target_zoom_scale = clampf(_target_zoom_scale - 0.10, 0.60, 1.45)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_target_zoom_scale = clampf(_target_zoom_scale + 0.10, 0.65, 1.45)
+			_target_zoom_scale = clampf(_target_zoom_scale + 0.10, 0.60, 1.45)
 	elif event is InputEventMouseMotion and _dragging_orbit:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		_target_yaw_deg -= mm.relative.x * 0.28
+	elif event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event as InputEventScreenTouch
+		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
+		var joy_idx: int = int(touch_ui.get("joystick_touch_idx")) if touch_ui != null else -1
+		if st.pressed:
+			if st.index != joy_idx:
+				_touch_points[st.index] = st.position
+				if _touch_points.size() == 1:
+					_touch_orbit_start = st.position
+					_touch_orbit_armed = false
+					_pinch_last_dist = 0.0
+				elif _touch_points.size() >= 2:
+					var pts := _touch_points.values()
+					_pinch_last_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+					_touch_orbit_armed = false
+		else:
+			_touch_points.erase(st.index)
+			if _touch_points.size() < 2:
+				_pinch_last_dist = 0.0
+			if _touch_points.is_empty():
+				_touch_orbit_armed = false
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
 		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
 		var joy_idx: int = int(touch_ui.get("joystick_touch_idx")) if touch_ui != null else -1
-		# Allow smooth camera orbit when dragging outside the left joystick finger
-		if sd.index != joy_idx and sd.position.x > get_viewport().get_visible_rect().size.x * 0.35:
-			_target_yaw_deg -= sd.relative.x * 0.22
+		if sd.index == joy_idx:
+			_touch_points.erase(sd.index)
+			return
+		_touch_points[sd.index] = sd.position
+		if _touch_points.size() >= 2:
+			var pts := _touch_points.values()
+			var cur_dist: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+			if _pinch_last_dist > 12.0 and cur_dist > 12.0:
+				var ratio: float = _pinch_last_dist / cur_dist
+				_target_zoom_scale = clampf(_target_zoom_scale * ratio, 0.60, 1.45)
+			_pinch_last_dist = cur_dist
+		elif sd.position.x > get_viewport().get_visible_rect().size.x * 0.35 or mode == Mode.TACTICS:
+			# Require clear drag beyond tap deadzone so tapping tiles never twists the camera
+			if not _touch_orbit_armed and sd.position.distance_to(_touch_orbit_start) >= TOUCH_ORBIT_DEADZONE:
+				_touch_orbit_armed = true
+			if _touch_orbit_armed:
+				_target_yaw_deg -= sd.relative.x * 0.22
 	elif event is InputEventMagnifyGesture:
 		var mg: InputEventMagnifyGesture = event as InputEventMagnifyGesture
 		if mg.factor > 0.01:
-			_target_zoom_scale = clampf(_target_zoom_scale / mg.factor, 0.65, 1.45)
+			_target_zoom_scale = clampf(_target_zoom_scale / mg.factor, 0.60, 1.45)
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -238,7 +289,10 @@ func _process(delta: float) -> void:
 			focus_center = _tactics_focus_pos + Vector3(sin(lift_rad), 0.0, cos(lift_rad)) * tactics_screen_lift
 		if _action_focus_active:
 			focus_center = _action_focus_pos
-		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale
+		var mobile_dist_mult := 1.0
+		if MobileTouchOverlay.mobile_active and not cutaway_room and not _action_focus_active:
+			mobile_dist_mult = MOBILE_TACTICS_DIST_MULT if mode == Mode.TACTICS else MOBILE_EXPLORE_DIST_MULT
+		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale * mobile_dist_mult
 		if mode == Mode.TACTICS and not _action_focus_active and tactics_orbit_margin > 0.0:
 			var along := absf(sin(deg_to_rad(_yaw_deg)))
 			base_dist += tactics_orbit_margin * smoothstep(0.08, 0.86, along) * _zoom_scale

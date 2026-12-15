@@ -51,6 +51,10 @@ func _ready() -> void:
 		btn.size = Vector2(WIDTH[key],116)
 		Art.clear_button(btn)
 		btn.draw.connect(_paint.bind(btn,key,"R" if key=="ultimate" and not explicit_commands else str(i+1)))
+		btn.mouse_entered.connect(btn.queue_redraw)
+		btn.mouse_exited.connect(btn.queue_redraw)
+		btn.button_down.connect(btn.queue_redraw)
+		btn.button_up.connect(btn.queue_redraw)
 		buttons[key] = btn
 		commands.add_child(btn)
 	result_slot.name = "ImpactResult"

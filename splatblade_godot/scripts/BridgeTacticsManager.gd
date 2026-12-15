@@ -15,7 +15,8 @@ const ORIGIN_X: float = -7.425
 const ORIGIN_Z: float = -2.025
 const ESCAPE_CELL := Vector2i(3, 3)
 const GUARD_INSPECT_RADIUS := 1.95
-const GRID_TAP_SLOP := 14.0
+const GRID_TAP_SLOP := 28.0
+const TOUCH_SNAP_RADIUS_PX := 76.0
 const FAST_FORWARD_SCALE: float = 1.7
 const FORECAST_HALF_WIDTH := 255.0
 const FORECAST_CONFIRM_WIDTH := 212.0
@@ -581,9 +582,9 @@ func _build_tactics_ui() -> void:
 	fl_vbox.add_theme_constant_override("separation", 3)
 	_forecast_left_bg.add_child(fl_vbox)
 
-	_forecast_title_lbl = _make_label("", 19, Color(1.0, 0.90, 0.64, 1.0))
-	_forecast_hp_lbl = _make_label("", 16, Color(0.96, 0.92, 0.88, 0.96))
-	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.28, 1.0), 8)
+	_forecast_title_lbl = _make_label("", 23, Color(1.0, 0.92, 0.68, 1.0))
+	_forecast_hp_lbl = _make_label("", 20, Color(0.98, 0.95, 0.90, 0.98))
+	_forecast_hp_bar = _make_progress_bar(Color(0.92, 0.28, 0.28, 1.0), 10)
 	fl_vbox.add_child(_forecast_title_lbl)
 	fl_vbox.add_child(_forecast_hp_lbl)
 	fl_vbox.add_child(_forecast_hp_bar)
@@ -612,9 +613,9 @@ func _build_tactics_ui() -> void:
 	fr_vbox.add_theme_constant_override("separation", 4)
 	forecast_right_bg.add_child(fr_vbox)
 
-	_forecast_dmg_lbl = _make_label("", 19, Color(1.0, 0.84, 0.42, 1.0))
+	_forecast_dmg_lbl = _make_label("", 23, Color(1.0, 0.88, 0.46, 1.0))
 	_forecast_dmg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_forecast_sub_lbl = _make_label("", 15, Color(0.76, 0.84, 0.94, 0.90))
+	_forecast_sub_lbl = _make_label("", 19, Color(0.84, 0.91, 0.98, 0.95))
 	_forecast_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fr_vbox.add_child(_forecast_dmg_lbl)
 	fr_vbox.add_child(_forecast_sub_lbl)
@@ -1767,6 +1768,76 @@ func _clear_tile_highlights() -> void:
 			_set_tile_mat(Vector2i(x, z), _mat_tile_base)
 	_hover_cursor.visible = false
 
+func _pick_unit_body(cam: Camera3D, mpos: Vector2) -> Vector2i:
+	var touch_boost: float = 1.45 if (_touch_input or MobileTouchOverlay.mobile_active) else 1.0
+	var min_r: float = 48.0 if touch_boost > 1.0 else 28.0
+	var best_cell := Vector2i(-1, -1)
+	var best_score := 1.0
+	for u: Dictionary in _units:
+		if not bool(u.get("alive", false)):
+			continue
+		var c: Vector2i = u["cell"]
+		if state == BattleState.PLAYER_TARGET:
+			if c not in _targetable_cells:
+				continue
+			var want_ally: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
+			if (str(u["team"]) == "player") != want_ally:
+				continue
+		elif state == BattleState.PLAYER_COMMAND:
+			if u == _active_unit:
+				continue
+		var node: Node3D = u["node"] as Node3D
+		if node == null or cam.is_position_behind(node.global_position):
+			continue
+		var foot := cam.unproject_position(node.global_position)
+		var mid := cam.unproject_position(node.global_position + Vector3.UP * 0.82)
+		var radius := maxf(min_r, foot.distance_to(mid) * 1.35 * touch_boost)
+		var score := ((mpos - mid) / Vector2(radius * 0.85, radius)).length()
+		if score < best_score:
+			best_score = score
+			best_cell = c
+	return best_cell
+
+func _snap_touch_cell(cam: Camera3D, mpos: Vector2, raw_cell: Vector2i) -> Vector2i:
+	if not (_touch_input or MobileTouchOverlay.mobile_active):
+		return raw_cell
+	var candidates: Array[Vector2i] = []
+	if state == BattleState.PLAYER_TARGET:
+		var want_ally: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
+		for u: Dictionary in _units:
+			if bool(u.get("alive", false)) and u["cell"] in _targetable_cells and ((str(u["team"]) == "player") == want_ally):
+				candidates.append(u["cell"])
+		if candidates.is_empty():
+			candidates = _targetable_cells
+	elif state == BattleState.PLAYER_COMMAND:
+		if _is_in_bounds(raw_cell):
+			var occ := _get_unit_at(raw_cell)
+			if (occ.is_empty() and raw_cell in _reachable_cells) or (not occ.is_empty() and _tap_action_mode(occ) != ""):
+				return raw_cell
+		for u: Dictionary in _units:
+			if bool(u.get("alive", false)) and u != _active_unit and _tap_action_mode(u) != "":
+				var s_cell := _strike_cell_for(u, _tap_action_mode(u))
+				if s_cell != Vector2i(-1, -1):
+					candidates.append(u["cell"])
+		for c: Vector2i in _reachable_cells:
+			if c not in candidates:
+				candidates.append(c)
+	else:
+		return raw_cell
+	if raw_cell in candidates:
+		return raw_cell
+	var best := raw_cell
+	var best_d := TOUCH_SNAP_RADIUS_PX
+	for c: Vector2i in candidates:
+		var wpos := _grid_to_world(c) + Vector3.UP * 0.12
+		if cam.is_position_behind(wpos):
+			continue
+		var d := mpos.distance_to(cam.unproject_position(wpos))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
 func _update_mouse_hover(mpos: Vector2) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
@@ -1778,6 +1849,14 @@ func _update_mouse_hover(mpos: Vector2) -> void:
 		var t: float = -ray_orig.y / ray_dir.y
 		if t >= 0.0:
 			cell = _world_to_grid(ray_orig + ray_dir * t)
+	if not _is_in_bounds(cell):
+		cell = Vector2i(-1, -1)
+	# Prioritize tapping/pointing directly on unit bodies (solves angled perspective overshoot)
+	var body_cell := _pick_unit_body(cam, mpos)
+	if _is_in_bounds(body_cell):
+		cell = body_cell
+	else:
+		cell = _snap_touch_cell(cam, mpos, cell)
 	_hovered_cell = cell if _is_in_bounds(cell) else Vector2i(-1, -1)
 	# A staged action keeps its route and forecast until it is confirmed or cancelled.
 	if not _pending_action.is_empty():

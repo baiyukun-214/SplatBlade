@@ -36,7 +36,7 @@ window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
-window/stretch/scale.mobile=1.32
+window/stretch/scale.mobile=1.45
 
 [gui]
 

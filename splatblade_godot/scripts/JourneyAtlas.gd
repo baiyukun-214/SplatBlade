@@ -55,23 +55,24 @@ func _ready() -> void:
 		b.mouse_entered.connect(b.queue_redraw)
 		b.mouse_exited.connect(b.queue_redraw)
 		b.pressed.connect(_select.bind(i))
-	depart=Art.button(page,Rect2(1138,634,466,79),"",29)
+	depart=Art.button(page,Rect2(1138,634,466,79),"",31)
 	depart.pressed.connect(_travel)
 	depart.focus_mode=FOCUS_NONE
 	depart.add_theme_color_override("font_disabled_color",Art.MUTED)
-	save=Art.button(page,Rect2(1138,751,286,67),"保存并返回标题",24)
+	save=Art.button(page,Rect2(1138,746,286,72),"保存并返回标题",26)
 	save.pressed.connect(_return_title)
-	back=Art.button(page,Rect2(1440,751,164,67),"返回",24)
+	back=Art.button(page,Rect2(1440,746,164,72),"返回",26)
 	back.pressed.connect(_close_atlas)
 	resized.connect(layout)
 	layout()
 
 func layout() -> void:
 	var left:=MobileTouchOverlay._pad_left
-	var safe:=Vector2(size.x-left-MobileTouchOverlay._pad_right,size.y-2.*MobileTouchOverlay._pad_bottom)
-	var ratio:=clampf(minf(safe.x/page.size.x,safe.y/page.size.y),.1,1.06)
+	var top_pad := 8.0 if MobileTouchOverlay.mobile_active else MobileTouchOverlay._pad_bottom
+	var safe:=Vector2(size.x-left-MobileTouchOverlay._pad_right,size.y-top_pad-MobileTouchOverlay._pad_bottom)
+	var ratio:=clampf(minf(safe.x/page.size.x,safe.y/page.size.y),.1,1.10 if MobileTouchOverlay.mobile_active else 1.06)
 	page.scale=Vector2.ONE*ratio
-	page.position=(safe-page.size*ratio)*.5+Vector2(left,MobileTouchOverlay._pad_bottom)
+	page.position=(safe-page.size*ratio)*.5+Vector2(left,top_pad)
 
 func _close_atlas() -> void:
 	if not visible:
@@ -220,8 +221,8 @@ func _draw_page() -> void:
 	var goal:=GameState.get_active_objective()
 	if _failed:
 		goal="保存失败，请检查可用空间后重试。"
-	Art.caption(page,goal,Rect2(90,751,560,66),25,Color("ffb796") if _failed else Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
-	Art.caption(page,hint,Rect2(645,751,442,66),21,Art.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+	Art.caption(page,goal,Rect2(90,749,560,68),27,Color("ffb796") if _failed else Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.caption(page,hint,Rect2(645,749,442,68),23,Color("d0e2eb"),HORIZONTAL_ALIGNMENT_RIGHT)
 	_draw_notes()
 
 func _lane(a:int,b:int,bend:Vector2) -> void:
@@ -259,27 +260,30 @@ func _draw_pin(i:int) -> void:
 		b.draw_circle(p+Vector2(0,3),3.,Art.INK)
 	else:
 		Art.star(b,p,21.,tint)
-	var plate:=Rect2(6,81,176,50)
+	var plate:=Rect2(2,78,184,54)
 	Art.plate(b,plate,fill,tint if active else tint.darkened(.28),9.)
 	var label:String=STOPS[i]
 	if not MobileTouchOverlay.mobile_active and not GameState.trial_session:label=str(i+1)+"   "+label
-	Art.caption(b,label,plate,25,tint if locked or i==_here else Art.IVORY)
+	Art.caption(b,label,plate,27,tint if locked or i==_here else Art.IVORY)
 
 func _draw_notes() -> void:
 	var view:=Rect2(1138,111,466,263)
 	page.draw_texture_rect(_preview,view,false)
 	Art.wash(page,Rect2(1138,225,466,149),Color("07142200"),Color("081522f9"),true)
-	page.draw_rect(view,Art.BRASS,false,1.6)
+	page.draw_rect(view,Art.BRASS,false,1.8)
 	Art.caption(page,STOPS[_selected],Rect2(1164,290,398,73),42,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	var c:=Vector2(1181,445)
+	var note_card := Rect2(1138,384,466,232)
+	page.draw_rect(note_card,Color("0f2233ea"),true)
+	page.draw_rect(note_card,Color("c8a66e68"),false,1.2)
+	var c:=Vector2(1188,442)
 	page.draw_circle(c,44.,Color("263d50"))
 	page.draw_texture_rect(_portrait,Rect2(c-Vector2.ONE*41,Vector2.ONE*82),false)
 	page.draw_arc(c,43.,0,TAU,64,Art.BRASS,2.,true)
-	Art.caption(page,_entry[1],Rect2(1248,394,355,52),26,Art.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
-	Art.caption(page,_entry[2],Rect2(1248,446,355,42),22,Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
-	Art.wash(page,Rect2(1142,505,460,1),Art.BRASS,Color("bc925921"))
+	Art.caption(page,_entry[1],Rect2(1248,392,348,50),28,Art.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.caption(page,_entry[2],Rect2(1248,444,348,44),24,Art.MINT,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.wash(page,Rect2(1152,500,438,1.5),Art.BRASS,Color("bc925921"))
 	for i in 2:
-		Art.caption(page,_entry[3+i],Rect2(1142,517+i*42,460,43),25,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+		Art.caption(page,_entry[3+i],Rect2(1152,512+i*46,438,44),27,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _notes(i:int) -> Array:
 	var f:=GameState.flags

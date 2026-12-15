@@ -19,6 +19,7 @@ var _perimeter := preload("res://scripts/FieldPerimeter.gd").new()
 var _btn_interact: Button
 var _btn_sprint: Button
 var _btn_context_skip: Button
+var _zoom_bar: VBoxContainer
 var _warp_root := preload("res://scripts/JourneyAtlas.gd").new()
 var _font: Font
 var _medallion_clip_shader: Shader
@@ -85,16 +86,30 @@ func _build_ui() -> void:
 	_joy_canvas.draw.connect(_draw_floating_joystick)
 	_explore_touch_layer.add_child(_joy_canvas)
 
-	_btn_interact = _make_medallion_action_btn("res://assets/ui/hud_icon_interact.png", "互动", 108)
+	_btn_interact = _make_medallion_action_btn("res://assets/ui/hud_icon_interact.png", "互动", 122)
 	_btn_interact.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_btn_interact.pressed.connect(func() -> void: _emit_key(KEY_F))
 	_explore_touch_layer.add_child(_btn_interact)
 
-	_btn_sprint = _make_medallion_action_btn("res://assets/ui/hud_icon_sprint.png", "疾跑", 90)
+	_btn_sprint = _make_medallion_action_btn("res://assets/ui/hud_icon_sprint.png", "疾跑", 98)
 	_btn_sprint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_btn_sprint.button_down.connect(func() -> void: virtual_sprint = true)
 	_btn_sprint.button_up.connect(func() -> void: virtual_sprint = false)
 	_explore_touch_layer.add_child(_btn_sprint)
+
+	# One-hand camera zoom pill for mobile (left-mid safe margin, clear of top portraits, forecast cards, and bottom dock)
+	_zoom_bar = VBoxContainer.new()
+	_zoom_bar.name = "TouchZoomBar"
+	_zoom_bar.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_zoom_bar.add_theme_constant_override("separation", 10)
+	_zoom_bar.visible = false
+	_root.add_child(_zoom_bar)
+	var btn_zin := _make_zoom_btn("＋", "拉近视角")
+	btn_zin.pressed.connect(func() -> void: _nudge_camera_zoom(-0.14))
+	var btn_zout := _make_zoom_btn("－", "拉远视角")
+	btn_zout.pressed.connect(func() -> void: _nudge_camera_zoom(0.14))
+	_zoom_bar.add_child(btn_zin)
+	_zoom_bar.add_child(btn_zout)
 
 	# Contextual Skip / Cancel button (shown during dialogue or battle)
 	_btn_context_skip = Button.new()
@@ -145,6 +160,24 @@ func _apply_safe_area_layout() -> void:
 	_perimeter.safe_area(_pad_left,_pad_right,_pad_bottom)
 	_btn_context_skip.offset_right = -_pad_right
 	_btn_context_skip.offset_left = -(_pad_right + 136.0)
+	if _zoom_bar != null:
+		_zoom_bar.offset_left = _pad_left
+		_zoom_bar.offset_right = _pad_left + 62.0
+		_zoom_bar.offset_top = -132.0
+		_zoom_bar.offset_bottom = -2.0
+
+func _nudge_camera_zoom(delta_scale: float) -> void:
+	var cur := get_tree().current_scene
+	if cur == null:
+		return
+	var rig := cur.find_child("*CameraRig*", true, false)
+	if rig == null:
+		for ch in cur.get_children():
+			if ch is Hd2dCameraRig:
+				rig = ch
+				break
+	if rig != null and rig.has_method("step_zoom"):
+		rig.call("step_zoom", delta_scale)
 
 func _emit_key(keycode: Key) -> void:
 	var ev_down: InputEventKey = InputEventKey.new()
@@ -193,6 +226,8 @@ func _input(event: InputEvent) -> void:
 			# A wide prompt extends into the dynamic joystick's half of the screen.
 			var prompt := get_tree().get_first_node_in_group("field_interaction") as Control
 			if prompt and prompt.is_visible_in_tree() and prompt.get_global_rect().has_point(st.position):
+				return
+			if _zoom_bar != null and _zoom_bar.is_visible_in_tree() and _zoom_bar.get_global_rect().grow(10.0).has_point(st.position):
 				return
 			# Left-half invisible dynamic touch zone (avoids top-left portraits & notch)
 			var in_left_zone: bool = st.position.x >= _pad_left * 0.5 and st.position.x <= vp_sz.x * 0.48 and st.position.y >= 175.0 and st.position.y <= vp_sz.y - 12.0
@@ -264,29 +299,31 @@ func _process(delta: float) -> void:
 	var in_live_dolly: bool = (story_phase == 4)
 	_hud_layer.visible = in_explore and not is_title and not _warp_root.visible
 	_explore_touch_layer.visible = mobile_active and in_explore and not _warp_root.visible
+	if _zoom_bar != null:
+		_zoom_bar.visible = mobile_active and (in_explore or in_tactics) and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip) and (not in_live_dolly)
 	_btn_context_skip.visible = mobile_active and ((in_live_dolly) or ((not in_explore) and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip)))
 	# Battle controls provide their own cancel action. Keep this corner free for the boss and retreat.
 	if in_tactics: _btn_context_skip.hide()
 	_btn_context_skip.text = "跳过 ▸"
 
-	# Position enlarged [互动] (108px) and [疾跑] (90px) cleanly left of enlarged 196px minimap with zero bottom clipping
+	# Position enlarged [互动] (122px) and [疾跑] (98px) cleanly left of enlarged 196px minimap with zero bottom clipping
 	var map_unlocked: bool = bool(GameState.flags.get("red_iron_map_unlocked", false)) or bool(GameState.flags.get("baldo_met", false))
-	var right_shift: float = 228.0 if (cur.scene_file_path.ends_with("act1_red_iron_town.tscn") and map_unlocked) else 0.0
-	_btn_sprint.offset_right = -(_pad_right + right_shift + 9.0)
-	_btn_sprint.offset_left = -(_pad_right + right_shift + 99.0)
+	var right_shift: float = 236.0 if (cur.scene_file_path.ends_with("act1_red_iron_town.tscn") and map_unlocked) else 0.0
+	_btn_sprint.offset_right = -(_pad_right + right_shift + 12.0)
+	_btn_sprint.offset_left = -(_pad_right + right_shift + 110.0)
 	_btn_sprint.offset_bottom = -(_pad_bottom + 14.0)
-	_btn_sprint.offset_top = -(_pad_bottom + 104.0)
+	_btn_sprint.offset_top = -(_pad_bottom + 112.0)
 
 	_btn_interact.offset_right = -(_pad_right + right_shift)
-	_btn_interact.offset_left = -(_pad_right + right_shift + 108.0)
-	_btn_interact.offset_bottom = -(_pad_bottom + 116.0)
-	_btn_interact.offset_top = -(_pad_bottom + 224.0)
+	_btn_interact.offset_left = -(_pad_right + right_shift + 122.0)
+	_btn_interact.offset_bottom = -(_pad_bottom + 126.0)
+	_btn_interact.offset_top = -(_pad_bottom + 248.0)
 
 	if _perimeter.chart.visible:
-		var shift := _perimeter.chart.size.x+17.
-		_btn_sprint.offset_left = -_pad_right-shift-99.
-		_btn_sprint.offset_right = -_pad_right-shift-9.
-		_btn_interact.offset_left = -_pad_right-shift-108.
+		var shift := _perimeter.chart.size.x+18.
+		_btn_sprint.offset_left = -_pad_right-shift-110.
+		_btn_sprint.offset_right = -_pad_right-shift-12.
+		_btn_interact.offset_left = -_pad_right-shift-122.
 		_btn_interact.offset_right = -_pad_right-shift
 	if not _explore_touch_layer.visible:
 		if joystick_touch_idx != -1:
@@ -313,9 +350,30 @@ func _make_style(bg: Color, border: Color, bw: int, rad: int, pad_h: int = 8, pa
 	s.content_margin_bottom = pad_v
 	return s
 
+func _make_zoom_btn(symbol: String, tip: String) -> Button:
+	var b := Button.new()
+	b.text = symbol
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(60, 60)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if _font != null:
+		b.add_theme_font_override("font", _font)
+	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_color_override("font_color", Color("fff1cf"))
+	b.add_theme_color_override("font_hover_color", Color("ffe090"))
+	b.add_theme_color_override("font_pressed_color", Color("0c1929"))
+	var st_n := _make_style(Color(0.06, 0.12, 0.19, 0.86), Color(0.88, 0.74, 0.44, 0.86), 2, 12, 2, 2)
+	var st_p := _make_style(Color(0.94, 0.78, 0.44, 0.96), Color(1.0, 0.96, 0.82, 1.0), 2, 12, 2, 2)
+	b.add_theme_stylebox_override("normal", st_n)
+	b.add_theme_stylebox_override("hover", st_n)
+	b.add_theme_stylebox_override("pressed", st_p)
+	return b
+
 func _make_medallion_action_btn(icon_path: String, fallback_txt: String, diameter: int) -> Button:
 	var b: Button = Button.new()
 	b.custom_minimum_size = Vector2(diameter, diameter)
+	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if ResourceLoader.exists(icon_path):
 		b.text = ""
@@ -331,6 +389,26 @@ func _make_medallion_action_btn(icon_path: String, fallback_txt: String, diamete
 		m_mat.shader = _medallion_clip_shader
 		tr_ic.material = m_mat
 		b.add_child(tr_ic)
+		# Crisp readable Chinese badge pill at bottom of medallion so players recognize action immediately
+		var tag_bg := PanelContainer.new()
+		tag_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tag_bg.offset_left = 10.0
+		tag_bg.offset_right = -10.0
+		tag_bg.offset_top = -34.0
+		tag_bg.offset_bottom = 2.0
+		tag_bg.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.09, 0.15, 0.94), Color(0.95, 0.80, 0.46, 0.95), 2, 10, 4, 2))
+		b.add_child(tag_bg)
+		var tag_lbl := Label.new()
+		tag_lbl.text = fallback_txt
+		tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _font != null:
+			tag_lbl.add_theme_font_override("font", _font)
+		tag_lbl.add_theme_font_size_override("font_size", 22)
+		tag_lbl.add_theme_color_override("font_color", Color("fff4d6"))
+		tag_bg.add_child(tag_lbl)
 		b.button_down.connect(func() -> void: tr_ic.modulate = Color(1.22, 1.14, 0.92, 1.0))
 		b.button_up.connect(func() -> void: tr_ic.modulate = Color.WHITE)
 	else:
