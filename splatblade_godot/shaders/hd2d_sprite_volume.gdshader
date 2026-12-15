@@ -62,18 +62,19 @@ void fragment() {
 	vec3 bent_normal = normalize(vec3(centered.x * normal_bend, centered.y * (normal_bend * 0.65), 1.0));
 	NORMAL = normalize(mix(NORMAL, bent_normal, 0.48));
 
-	// Gentle Route A grounding AO (keeps pixel silhouettes crisp without darkening faces or muddying boots)
-	float vertical_ao = mix(1.03, 0.88, smoothstep(0.28, 0.98, local_v));
-	vec3 base_col = tex.rgb * vertical_ao;
+	// Gentle Route A grounding AO + soft sky-to-ground hemisphere bounce for sculptural HD-2D presence
+	float vertical_ao = mix(1.05, 0.89, smoothstep(0.24, 0.98, local_v));
+	vec3 sky_bounce = mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 0.98, 0.93), smoothstep(0.15, 0.88, local_v));
+	vec3 base_col = tex.rgb * vertical_ao * sky_bounce;
 
-	// Restrained warm-gold sunlit upper rim highlight (preserves 1px dark pixel ink outlines on 80px grid)
+	// Restrained sunlit upper rim highlight (preserves 1px dark pixel ink outlines on 80px grid)
 	vec2 tex_size = vec2(textureSize(sprite_tex, 0));
 	vec2 px = vec2(1.0) / max(tex_size, vec2(1.0));
 	float a_up = texture(sprite_tex, UV + vec2(0.0, -px.y)).a;
 	float a_right = texture(sprite_tex, UV + vec2(px.x, 0.0)).a;
 	float a_left = texture(sprite_tex, UV + vec2(-px.x, 0.0)).a;
-	float edge_mask = clamp((1.0 - a_up) * 0.72 + (1.0 - a_right) * 0.52 + (1.0 - a_left) * 0.22, 0.0, 1.0);
-	float top_bias = smoothstep(0.90, 0.14, local_v);
+	float edge_mask = clamp((1.0 - a_up) * 0.76 + (1.0 - a_right) * 0.56 + (1.0 - a_left) * 0.28, 0.0, 1.0);
+	float top_bias = smoothstep(0.92, 0.12, local_v);
 
 	float f = clamp(hit_flash, 0.0, 1.0);
 	float tex_luma = dot(base_col, vec3(0.299, 0.587, 0.114));
@@ -81,7 +82,7 @@ void fragment() {
 	vec3 final_albedo = mix(base_col, max(base_col, vec3(0.92, 0.88, 0.80)), f * 0.48);
 	float spent = clamp(spent_dim, 0.0, 1.0);
 	final_albedo = mix(final_albedo, mix(vec3(dot(final_albedo, vec3(0.299, 0.587, 0.114))), final_albedo, 0.42) * 0.60 + vec3(0.03, 0.045, 0.085), spent);
-	vec3 rim_em = rim_color * edge_mask * top_bias * rim_strength;
+	vec3 rim_em = rim_color * edge_mask * top_bias * (rim_strength * 1.15);
 	vec3 flash_em = vec3(1.0, 0.94, 0.82) * f * clamp(flash_detail_mask, 0.0, 1.15) * 0.46;
 
 	vec3 cinders = vec3(0.0);

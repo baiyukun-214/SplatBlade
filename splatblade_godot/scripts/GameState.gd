@@ -19,8 +19,10 @@ const SCENE_LABELS: Dictionary = {
 	"act1_red_iron_mine.tscn": "红铁下层矿道",
 	"act1_furnace_boss.tscn": "红铁熔炉核心",
 	"act2_frostlake_village.tscn": "霜冻之湖渡口",
+	"act2_frostlake_underbridge.tscn": "霜冻之湖·沉桥下层",
 	"act2_frostlake_battle.tscn": "霜冻之湖冰原",
 	"act_wilderness_frontier.tscn": "苍穹裂谷·野外",
+	"act_rift_bell_gallery.tscn": "苍穹裂谷·悬钟底层",
 	"act_wilderness_battle.tscn": "苍穹裂谷·野战",
 }
 
@@ -80,7 +82,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_name": "艾什",
 		"banter_quote": "每次把龙鳞放进背包，碎星残剑都会跟着轻轻震一下，像是在和老朋友打招呼。",
 		"usage_short": "背包直接共鸣或龙坛强化【龙契降临】等级",
-		"obtain_short": "击败苍穹星龙 · 旷野高危魔物群掉落",
+		"obtain_short": "裂谷悬钟底层采集 · 击败苍穹星龙 · 旷野高危魔物群掉落",
 	},
 	"frost_core": {
 		"name": "裂谷霜晶核",
@@ -95,7 +97,7 @@ const ITEM_CATALOG: Dictionary = {
 		"banter_name": "露娜",
 		"banter_quote": "别被它可爱的冰晶造型骗了——要是和星蚀熔核塞在同一个口袋里，背包会当场表演放烟花。",
 		"usage_short": "背包锻造【霜晶御寒护符】，或出售换取 55 星币",
-		"obtain_short": "霜湖冰原战利品 · 极地裂谷结晶采集",
+		"obtain_short": "冰湖沉桥下层冰洞采集 · 霜湖冰原战利品 · 裂谷结晶采集",
 	},
 	"molten_core": {
 		"name": "星蚀熔核",
@@ -424,7 +426,9 @@ func _is_safe_resume_scene(sf: String) -> bool:
 		"res://scenes/world/act1_red_iron_town.tscn",
 		"res://scenes/world/act1_red_iron_depths.tscn",
 		"res://scenes/world/act2_frostlake_village.tscn",
+		"res://scenes/world/act2_frostlake_underbridge.tscn",
 		"res://scenes/world/act_wilderness_frontier.tscn",
+		"res://scenes/world/act_rift_bell_gallery.tscn",
 	]
 
 func get_safe_resume_scene() -> String:
@@ -541,6 +545,10 @@ func _apply_saved_hero_pos_if_needed() -> void:
 			point = WildernessFrontierBuilder.safe_landing(point)
 		elif cur.scene_file_path.ends_with("act1_red_iron_depths.tscn"):
 			point = RedIronDepthsBuilder.safe_landing(point)
+		elif cur.scene_file_path.ends_with("act2_frostlake_underbridge.tscn"):
+			point = FrostlakeUnderbridgeBuilder.safe_landing(point)
+		elif cur.scene_file_path.ends_with("act_rift_bell_gallery.tscn"):
+			point = RiftBellGalleryBuilder.safe_landing(point)
 		elif cur.scene_file_path.ends_with("m0_border_bridge.tscn"):
 			if not flags.get("prologue_guard_examined",false): point.x=maxf(point.x,-2.1)
 		hero.travel_to_landmark(point)
@@ -1049,6 +1057,20 @@ func _default_depths_state() -> Dictionary:
 		"patrol_diverted": false,
 		"harvested_nodes": [],
 		"active_run_tag": "explore",
+		"frost_run_id": 1,
+		"frost_visited": false,
+		"frost_lantern_lit": false,
+		"frost_sluice_lowered": false,
+		"frost_shortcut_open": false,
+		"frost_choice": "",
+		"frost_cache_opened": false,
+		"frost_harvested_nodes": [],
+		"rift_run_id": 1,
+		"rift_visited": false,
+		"rift_catwalk_linked": false,
+		"rift_secret_note_found": false,
+		"rift_bell_cache_opened": false,
+		"rift_harvested_nodes": [],
 	}
 
 func ensure_depths_state() -> Dictionary:
@@ -1058,8 +1080,9 @@ func ensure_depths_state() -> Dictionary:
 	for k: String in defaults.keys():
 		if not depths_state.has(k):
 			depths_state[k] = defaults[k]
-	if typeof(depths_state["harvested_nodes"]) != TYPE_ARRAY:
-		depths_state["harvested_nodes"] = []
+	for arr_key: String in ["harvested_nodes", "frost_harvested_nodes", "rift_harvested_nodes"]:
+		if typeof(depths_state[arr_key]) != TYPE_ARRAY:
+			depths_state[arr_key] = []
 	return depths_state
 
 func begin_depths_run(entry: String = "lift", run_tag: String = "explore", reset_run: bool = true) -> void:
@@ -1091,6 +1114,66 @@ func harvest_depths_node(node_id: String, gains: Dictionary) -> String:
 		set_item_count(k, get_item_count(k) + amt)
 		parts.append(str(ITEM_CATALOG.get(k, {}).get("name", k)) + "×" + str(amt))
 	auto_save("矿脉采集", true)
+	return "、".join(parts)
+
+func begin_frost_underbridge_run(entry: String = "stairs", reset_run: bool = true) -> void:
+	var st := ensure_depths_state()
+	depths_entry_point = entry
+	st["frost_visited"] = true
+	if bool(flags.get("causeway_lit", false)):
+		st["frost_lantern_lit"] = true
+	if reset_run:
+		st["frost_run_id"] = int(st.get("frost_run_id", 1)) + 1
+		st["frost_harvested_nodes"] = []
+
+func has_harvested_frost_node(node_id: String) -> bool:
+	var st := ensure_depths_state()
+	return node_id in (st["frost_harvested_nodes"] as Array)
+
+func harvest_frost_node(node_id: String, gains: Dictionary) -> String:
+	var st := ensure_depths_state()
+	var harvested: Array = st["frost_harvested_nodes"] as Array
+	if node_id in harvested:
+		return ""
+	harvested.append(node_id)
+	st["frost_harvested_nodes"] = harvested
+	var parts: Array[String] = []
+	for k: String in gains.keys():
+		var amt: int = int(gains[k])
+		if amt <= 0:
+			continue
+		set_item_count(k, get_item_count(k) + amt)
+		parts.append(str(ITEM_CATALOG.get(k, {}).get("name", k)) + "×" + str(amt))
+	auto_save("冰洞采晶", true)
+	return "、".join(parts)
+
+func begin_rift_bell_run(entry: String = "ladder", reset_run: bool = true) -> void:
+	var st := ensure_depths_state()
+	depths_entry_point = entry
+	st["rift_visited"] = true
+	if reset_run:
+		st["rift_run_id"] = int(st.get("rift_run_id", 1)) + 1
+		st["rift_harvested_nodes"] = []
+
+func has_harvested_rift_node(node_id: String) -> bool:
+	var st := ensure_depths_state()
+	return node_id in (st["rift_harvested_nodes"] as Array)
+
+func harvest_rift_node(node_id: String, gains: Dictionary) -> String:
+	var st := ensure_depths_state()
+	var harvested: Array = st["rift_harvested_nodes"] as Array
+	if node_id in harvested:
+		return ""
+	harvested.append(node_id)
+	st["rift_harvested_nodes"] = harvested
+	var parts: Array[String] = []
+	for k: String in gains.keys():
+		var amt: int = int(gains[k])
+		if amt <= 0:
+			continue
+		set_item_count(k, get_item_count(k) + amt)
+		parts.append(str(ITEM_CATALOG.get(k, {}).get("name", k)) + "×" + str(amt))
+	auto_save("悬钟采鳞", true)
 	return "、".join(parts)
 
 func set_battle_return(scene_path: String, entry: String = "") -> void:
@@ -1158,6 +1241,22 @@ func rift_beacon_target() -> String:
 	return ""
 
 func get_active_objective() -> String:
+	if current_scene.ends_with("act_rift_bell_gallery.tscn"):
+		var dst := ensure_depths_state()
+		if not bool(dst.get("rift_catwalk_linked", false)):
+			return "避开逆风强窗，前往东端转动绞轮接通悬钟栈桥"
+		if not bool(dst.get("rift_secret_note_found", false)):
+			return "栈桥已接通，进入北东守钟人秘室查找残页与晶鳞"
+		return "采集古龙晶鳞后可随时由西梯返回苍穹裂谷"
+	if current_scene.ends_with("act2_frostlake_underbridge.tscn"):
+		var dst := ensure_depths_state()
+		if not bool(dst.get("frost_lantern_lit", false)) and not bool(flags.get("causeway_lit", false)):
+			return "在西岸桥墩点亮水下航灯，照出水下旧路"
+		if not bool(dst.get("frost_sluice_lowered", false)):
+			return "沿水下旧路到中岛降下水闸，露出沉底冰洞"
+		if str(dst.get("frost_choice", "")) == "":
+			return "探索北侧冰洞采集霜晶核，并决定护送冰渔或冰洞寻宝"
+		return "在东侧候船安全点锻造护符或整备，随时踏上冰湖"
 	if current_scene.ends_with("act_wilderness_frontier.tscn"):
 		if skiff_available():
 			var hero:=get_tree().current_scene.get_node_or_null("Party/HeroAsh") as Node3D if get_tree().current_scene else null
@@ -1166,6 +1265,8 @@ func get_active_objective() -> String:
 		if target=="vein_iron": return "回西岛，点燃海岸的引航火"
 		if target=="vein_scale": return "回东岛，把灯借给迷航的渡船"
 		if flags.get("rift_aligned",false):
+			if flags.has("rift_beacon") and not flags.has("ash_harbor_followup"):
+				return "可回红铁镇找巴尔多打听灰烬港老锁匠，或再战古龙"
 			return "再战古龙，收集晶鳞强化龙契" if flags.has("rift_beacon") else "北上回应古龙，首轮护盾已破"
 		var west := rift_powered(true)
 		var east := rift_powered(false)

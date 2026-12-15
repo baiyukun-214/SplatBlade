@@ -1,0 +1,31 @@
+# 阶段 B 验证记录：三大 3D 强敌高密平滑重塑、角色立体光与主线前景避让
+
+- 验证日期：2026-12-15
+- 验证分支：`upgrade/godot-4.8`
+- 验证环境：开发工程隔离副本（应用名 `SplatSteamAudit_VisualB`，独立临时 `HOME` / `CFFIXED_USER_HOME` / `XDG_DATA_HOME`）
+- 引擎与设备：Godot 4.8.stable（Metal 4.0 Forward+，Apple M3），桌面 1600x900 实拍
+
+## 改动摘要
+
+1. **第 02 项 · 三大 3D 强敌高密平滑重塑与立绘更新**：
+   - 升级 `tools/faceted_glb.py`：新增 54° 角度阈值面积加权平滑法线烘焙、Catmull-Rom 样条平滑管、11 层余弦球体与 10 边双斜面雕棱甲片；
+   - 重建 `rift_hound.glb`（赤鬃晶卫：8 关节，2,702 → **14,396 平滑三角面**，新增圆弧鼻盾、鎏金鼻脊、7 层背脊与 5 层烈焰鬃甲）、`rift_owl.glb`（霜翎晶卫：4 关节，2,292 → **13,808 平滑三角面**，加密 9 层双覆星羽、7 羽尾扇与胸口鎏金星环）、`frost_warden.glb`（寒渊守望者：17 关节，**28,622 平滑三角面**，28×16 平滑垂褶披风与精雕寒钢重甲），保留全部原有关节名；
+   - 超采样重绘 `portrait_rift_hound.png` 与 `portrait_rift_owl.png`（1024→256 抗锯齿双光比）；
+   - 重塑 `splatblade_godot/shaders/frost_warden.gdshader`：清除原版高频随机麻点噪点与摩尔纹，换装哑光锻造寒钢/曜铁、鎏金高光边、内透星晶呼吸波与平滑 3D 溶解边缘。
+2. **第 02 项 · 核心角色立体光照**：
+   - 优化 `splatblade_godot/shaders/hd2d_sprite_volume.gdshader`，在保留 1px 清晰像素描边的前提下，增加天光冷银上沿与地面微暖反弹双色立体补光。
+3. **第 01 项 · 主线场景动态前景镜头避让**：
+   - 在 `BridgeDioramaBuilder.gd` 与 `RedIronTownBuilder.gd` 接入动态前景遮挡检测（`_fg_occluders`），低角或环绕镜头下自动隐藏位于相机与小队之间的南侧灯柱，避免遮挡主角。
+
+## 实测验收结果
+
+1. `SENTINEL_AFTER`（桌面 1600x900，`--fixed-fps 50`，`res://tools/sentinel_verify.tscn`）：`SENTINEL_DONE checks=31 failed=0`（Exit 0，0 错 0 泄漏）
+2. `VISUAL_B_AFTER`（桌面 1600x900，`--fixed-fps 30`，`res://tools/visual_b_verify.tscn`）：`VISUAL_B_DONE checks=6 failures=0`（Exit 0，0 错 0 泄漏）
+3. `VALHARA_REG`：`VALHARA_DONE checks=200 failures=0`（Exit 0，0 泄漏）
+4. `TIDE_REG`：`TIDE_DONE 60 failures=0`（Exit 0，0 泄漏）
+5. `DEPTHS_EXT_REG`：Exit 0（0 泄漏）
+6. `python3 -m unittest tools.test_demo_assets`：8 tests OK
+
+## 归档同机位前后对比图
+
+- [docs/visuals/stage-b-models-compare.jpg](../visuals/stage-b-models-compare.jpg)（开发工程 桌面 1600x900 实拍，左：精修前，右：精修后）

@@ -20,6 +20,8 @@ var _vista_material: ShaderMaterial
 var _river_material: ShaderMaterial
 var _vista_ring: MeshInstance3D
 var _vista_shape: Vector4
+var _fg_occluders: Array[Dictionary] = []
+var _hero_ref: Node3D
 
 func _ready() -> void:
 	_init_shared_materials()
@@ -32,6 +34,7 @@ func _ready() -> void:
 	_build_bridge_lamps_and_campfires()
 	_build_twilight_vista_and_mist()
 	add_child(preload("res://scripts/BorderRiver.gd").new())
+	_hero_ref = get_parent().get_node_or_null("Party/HeroAsh") as Node3D
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -40,6 +43,23 @@ func _process(delta: float) -> void:
 		if l != null:
 			var be: float = _flicker_base_energies[i]
 			l.light_energy = be + sin(_time * 5.6 + float(i) * 1.7) * (be * 0.07)
+	# Dynamic foreground clearance: hide tall south-side props strictly between camera and party
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and _hero_ref != null and not _fg_occluders.is_empty():
+		var forward := -cam.global_basis.z
+		var cam_pos := cam.global_position
+		var focus_dist := cam_pos.distance_to(_hero_ref.global_position + Vector3.UP * 0.8)
+		for item: Dictionary in _fg_occluders:
+			var node := item["node"] as Node3D
+			if not is_instance_valid(node):
+				continue
+			var center := item["center"] as Vector3
+			var rad := float(item["radius"])
+			var off := center - cam_pos
+			var proj := off.dot(forward)
+			var lateral := absf(off.dot(cam.global_basis.x))
+			var blocking := proj > 0.4 and proj < focus_dist - 0.55 and lateral < rad + 0.95
+			node.visible = not blocking
 
 func _init_shared_materials() -> void:
 	_mat_iron_dark = StandardMaterial3D.new()
@@ -475,6 +495,8 @@ func _add_bridge_lamp(pos: Vector3, arm_dir: float, parent: Node3D) -> void:
 	lamp.position = pos
 	lamp.rotation.y = deg_to_rad(-12.0 if arm_dir > 0.0 else 192.0)
 	parent.add_child(lamp)
+	if pos.z > 1.8:
+		_fg_occluders.append({"node": lamp, "center": pos + Vector3.UP * 1.3, "radius": 0.72})
 	var head_pos := Vector3(0.60, 2.285, 0.0)
 
 	var ol: OmniLight3D = OmniLight3D.new()

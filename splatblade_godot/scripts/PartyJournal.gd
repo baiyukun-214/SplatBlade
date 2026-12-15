@@ -56,6 +56,31 @@ const DRAGON := {
 	"luna": "白羽落在古龙的角上，像一小片没化的雪。我喊它回家，两个家伙一起转过头来。",
 }
 
+const BELL_NOTE := {
+	"ash": "守钟人把退潮与顺风的节拍刻在铅纸背面。原来我们走的每条捷径，早有人替后来者留好了抓手。",
+	"lyra": "残页里夹着半段未写完的铜钟谱，落款写着：『风停时走桥，风起时听钟』。我替它补上了休止符。",
+	"mia": "守钟人在最末一行画了一盏很小的灯，旁边注着：『给怕黑的检修学徒』。看完心里一下子暖了起来。",
+	"baldo": "老工匠的手艺骗不了人，悬钟绞轮的齿牙打磨得比镇上磨坊还细。这是打算让它再转一百年呐。",
+	"luna": "残页提到大雪前曾有白羽停在铜钟顶上。祖母年轻时，或许真的来过这座浮岛背面。",
+}
+
+const ASH_HARBOR_FOLLOWUP := {
+	"flare": {
+		"ash": "巴尔多大叔认出铜标上的冷凿缺口，是灰烬港老锁匠柯尔的手艺。等整备齐全，我们就去叩开那扇门。",
+		"lyra": "从石桥到裂谷再回到红铁镇，每一道信号都接上了线。我把「灰烬港老锁匠」记在谱纸新的一页。",
+		"mia": "听见岸上真的有旧识活着，大叔笑得眼角全是纹路。我也想亲眼看看灰烬港的防风灯。",
+		"baldo": "二十年没见，柯尔老头居然还留着我当年打的冷凿。下次见着他，先敲三下铁锤再喝酒！",
+		"luna": "连白羽都知道南边的海风换了方向。灰烬海岸那头，肯定还有没说完的旧事。",
+	},
+	"lantern": {
+		"ash": "湿纸上那只歪歪扭扭的小船，原来是老锁匠柯尔的暗记。一盏灯能引回来一条新路，值了。",
+		"lyra": "渡船回敲了三下，巴尔多大叔也认出了落款。这一趟远征的下一段旋律，已经响起来了。",
+		"mia": "大叔说柯尔老头最爱给夜航水手打防潮铜锁。我要把借出去的那段灯芯的故事也讲给他听。",
+		"baldo": "老家伙一辈子不肯写字，偏爱画小船。好在孩子们把船接靠岸了，我也放心了。",
+		"luna": "巷口第三盏防风灯——像祖母留过的信一样，只要肯细看，总会找到接应的人。",
+	},
+}
+
 static func _note(title: String, body: String, mood := "") -> Dictionary:
 	return {"title":title, "body":body, "mood":mood}
 
@@ -89,6 +114,14 @@ static func entries(hero: String) -> Array[Dictionary]:
 					notes.append(_note("熔炉 · 破印", "%s把凯恩逼离了火印。只差一步，那两道火光就要合拢了。现在闭上眼，还看得见那一线亮。" % who, "determined"))
 		if f.get("causeway_lit", false) and hero in ["mia","luna"]:
 			notes.append(_note("沉桥 · 第三盏灯", "桥上亮起第三盏灯，我把手里的灯吹熄了一会儿。露娜看着水底，那儿也亮了三盏。" if hero == "mia" else "第三盏灯亮起时，我在冰面上数了两遍。祖母，桥下的灯一盏都没少。", "smile"))
+		var dst := GameState.ensure_depths_state()
+		var frost_choice := str(dst.get("frost_choice", ""))
+		if frost_choice == "escort" and hero in ["mia", "luna"]:
+			notes.append(_note("沉桥下层 · 护送冰渔",
+				"老渔夫的手冻得通红，还是先把包里的热茶塞给我。护送他回到候船点时，水底的灯都跟着暖了一分。" if hero == "mia" else "冰洞塌方前我们先把老人接了出来。渡口的人都记得每一盏替他们亮过的航灯。", "smile"))
+		elif frost_choice == "treasure" and hero in ["ash", "luna"]:
+			notes.append(_note("沉桥下层 · 冰洞旧藏",
+				"旧船棺里封着渡口前辈留下的霜晶与星铁。托林后来循着航灯把迷路冰渔接回了岸，大家总算都平安。" if hero == "ash" else "冰洞深处藏着旧日守湖人的补给箱。霜晶核冷得刺骨，打成护符却正好替同伴挡住冰潮。", "determined"))
 		if f.get("act2_frostlake_cleared", false):
 			var tone := str(f.get("lake_first_tone", ""))
 			notes.append(_note({"harbor":"冰湖 · 归巢", "echo":"冰湖 · 回潮"}.get(tone, "冰湖 · 破冰"), ICE[hero], "smile"))
@@ -103,10 +136,15 @@ static func entries(hero: String) -> Array[Dictionary]:
 	var vow := str(f.get("rift_answer", ""))
 	if VOW.has(vow):
 		notes.append(_note("裂谷 · 守灯" if vow == "lantern" else "裂谷 · 举火", VOW[vow][hero], "determined" if vow == "flare" else ""))
+	if (f.get("rift_bell_note_found", false) or bool(GameState.ensure_depths_state().get("rift_secret_note_found", false))) and BELL_NOTE.has(hero):
+		notes.append(_note("悬钟底层 · 守钟人残页", BELL_NOTE[hero], "smile"))
 	if f.get("wild_dragon_defeated", false):
 		notes.append(_note("瓦尔哈拉 · 应誓", DRAGON[hero], "smile"))
 		if f.get("rift_beacon", "") == "lantern" and hero in ["mia","ash"]:
 			notes.append(_note("东岛 · 船靠岸了", "船上回敲了第三下。我把那张湿纸摊在膝头，等墨迹干透。灰烬港，找修锁的。", "smile"))
 		if f.get("rift_beacon", "") == "flare" and hero in ["lyra","ash"]:
 			notes.append(_note("西岛 · 铜标", "铜标在绳索上转个不停。终于看清了背面的字。到了灰烬港，得先去找那个修锁的人。", "determined"))
+		var harbor_done := str(f.get("ash_harbor_followup", ""))
+		if ASH_HARBOR_FOLLOWUP.has(harbor_done) and ASH_HARBOR_FOLLOWUP[harbor_done].has(hero):
+			notes.append(_note("灰烬海岸 · 旧识回信", ASH_HARBOR_FOLLOWUP[harbor_done][hero], "smile"))
 	return notes

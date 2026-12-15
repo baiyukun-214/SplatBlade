@@ -21,6 +21,7 @@ var _status_lbl: Label
 var _time_lbl: Label
 var _cp_name := "星辉石碑"
 var _show_craft := false
+var _craft_relic_id := "rel_molten_ward"
 var _fade: Tween
 
 var btn_rest: Button
@@ -111,9 +112,10 @@ func _style(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
 	st.set_corner_radius_all(3)
 	return st
 
-func open(cp_name: String, allow_craft: bool = false, intro_note: String = "") -> void:
+func open(cp_name: String, allow_craft: bool = false, intro_note: String = "", craft_relic_id: String = "rel_molten_ward") -> void:
 	_cp_name = cp_name
 	_show_craft = allow_craft
+	_craft_relic_id = craft_relic_id
 	_title_lbl.text = cp_name
 	_status_lbl.text = intro_note if not intro_note.is_empty() else "暖灯光亮起。这里没有敌人与机关伤害，可以安心休整、存档并整理配装。"
 	_refresh_meta()
@@ -127,16 +129,29 @@ func open(cp_name: String, allow_craft: bool = false, intro_note: String = "") -
 
 func _refresh_meta() -> void:
 	var t_note := GameState.last_manual_save_time if not GameState.last_manual_save_time.is_empty() else (GameState.last_autosave_time if not GameState.last_autosave_time.is_empty() else "暂无本次记录")
-	_time_lbl.text = "最新保存：%s   ·   星币 %d   ·   星陨铁 ×%d" % [t_note, GameState.gold, GameState.get_item_count("star_iron")]
+	if _show_craft and _craft_relic_id == "rel_frost_ward":
+		_time_lbl.text = "最新保存：%s   ·   霜晶核 ×%d   ·   星陨铁 ×%d" % [t_note, GameState.get_item_count("frost_core"), GameState.get_item_count("star_iron")]
+	else:
+		_time_lbl.text = "最新保存：%s   ·   星币 %d   ·   星陨铁 ×%d" % [t_note, GameState.gold, GameState.get_item_count("star_iron")]
 	btn_craft_molten.visible = _show_craft
 	if _show_craft:
-		if "rel_molten_ward" in GameState.owned_equipment:
-			btn_craft_molten.text = "熔核抗蚀护符（已锻造）"
-			btn_craft_molten.disabled = true
+		btn_gear.size.x = 326.0
+		if _craft_relic_id == "rel_frost_ward":
+			if "rel_frost_ward" in GameState.owned_equipment:
+				btn_craft_molten.text = "霜晶御寒护符（已锻造）"
+				btn_craft_molten.disabled = true
+			else:
+				var ok_frost := GameState.get_item_count("frost_core") >= 2 and GameState.get_item_count("star_iron") >= 2
+				btn_craft_molten.text = "锻造霜晶护符（2核+2铁）"
+				btn_craft_molten.disabled = not ok_frost
 		else:
-			var ok_mat := GameState.get_item_count("molten_core") >= 1 and GameState.get_item_count("star_iron") >= 2
-			btn_craft_molten.text = "锻造熔核护符（1核+2铁）"
-			btn_craft_molten.disabled = not ok_mat
+			if "rel_molten_ward" in GameState.owned_equipment:
+				btn_craft_molten.text = "熔核抗蚀护符（已锻造）"
+				btn_craft_molten.disabled = true
+			else:
+				var ok_mat := GameState.get_item_count("molten_core") >= 1 and GameState.get_item_count("star_iron") >= 2
+				btn_craft_molten.text = "锻造熔核护符（1核+2铁）"
+				btn_craft_molten.disabled = not ok_mat
 	else:
 		btn_gear.size.x = 672.0
 
@@ -168,7 +183,7 @@ func _on_adjust_gear() -> void:
 	open_party_requested.emit()
 
 func _on_craft_molten() -> void:
-	var res := GameState.craft_ward_relic("rel_molten_ward")
+	var res := GameState.craft_ward_relic(_craft_relic_id)
 	_status_lbl.add_theme_color_override("font_color", Art.GOLD if bool(res.ok) else Color("ff8a75"))
 	_status_lbl.text = str(res.message)
 	_refresh_meta()

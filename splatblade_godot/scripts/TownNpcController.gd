@@ -1593,6 +1593,14 @@ func _play_rail_echo() -> void:
 
 func _start_npc_dialogue(npc: Dictionary) -> void:
 	if str(npc["id"]) == "baldo" and bool(GameState.flags.get("baldo_met", false)):
+		var beacon := str(GameState.flags.get("rift_beacon", ""))
+		if beacon in ["flare", "lantern"] and not GameState.flags.has("ash_harbor_followup"):
+			await _play_ash_harbor_followup(npc, beacon)
+			return
+		if GameState.flags.has("ash_harbor_followup"):
+			var fkind := str(GameState.flags.get("ash_harbor_followup", ""))
+			_field.say("巴尔多  ·  " + ("铜标收好了吧？到了灰烬港，替我给柯尔老头敲三下锤。" if fkind == "flare" else "那张画着小船的纸条收妥了，灰烬港巷口第三盏防风灯下就是柯尔的铺子。"))
+			return
 		_field.say("巴尔多  ·  " + ("炉火还没熄，红铁镇就还在。" if bool(GameState.flags.get("act1_boss_cleared", false)) else "顺着铁轨往东走，我在升降机那头等你。"))
 		return
 	_set_talking(true)
@@ -1631,6 +1639,33 @@ func _start_npc_dialogue(npc: Dictionary) -> void:
 		GameState.set_quest_status(qid, "active")
 		_field.objective("接取委托  ·  "+str(GameState.quests[qid].title).trim_prefix("支线 · "),str(GameState.quests[qid].desc))
 
+	_set_talking(false)
+	_refresh_quest_markers_and_hud()
+	if _hero != null:
+		_hero.input_enabled = true
+
+func _play_ash_harbor_followup(npc: Dictionary, beacon: String) -> void:
+	if _talking or GameState.flags.has("ash_harbor_followup"):
+		return
+	_set_talking(true)
+	if _hero != null:
+		_hero.face_point((npc["node"] as Node3D).global_position)
+		_hero.input_enabled = false
+	_field.prompt.hide()
+	_sfx.play_ui_confirm()
+	var story_path := "res://data/story/ash_harbor_reply_" + beacon + ".json"
+	if _story_mgr != null and ResourceLoader.exists(story_path):
+		_story_mgr.start_story(story_path)
+		await _story_mgr.sequence_finished
+	# Strictly one-time reward guard against re-entry or double trigger
+	if not GameState.flags.has("ash_harbor_followup"):
+		GameState.flags["ash_harbor_followup"] = beacon
+		var gains := {"star_iron": 2, "dragon_scale": 1} if beacon == "flare" else {"stardew_vial": 2, "frost_core": 1, "dragon_scale": 1}
+		var loot_txt := GameState.add_materials(gains)
+		GameState.gold += 180
+		GameState.auto_save("灰烬海岸回信后续", true)
+		_sfx.play_victory()
+		_field.objective("灰烬海岸 · 旧识回信", loot_txt + " · +180 星币（已记入旅团手记）")
 	_set_talking(false)
 	_refresh_quest_markers_and_hud()
 	if _hero != null:

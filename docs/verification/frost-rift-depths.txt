@@ -1,0 +1,34 @@
+# 阶段 A 验证记录：冰湖「沉桥下层」+ 裂谷「悬钟底层」
+
+- 验证日期：2026-12-15
+- 验证分支：`upgrade/godot-4.8`（基于 `b9cf4f4`）
+- 验证环境：开发工程隔离副本（应用名 `SplatSteamAudit_DepthsExt`，独立临时 `HOME` / `CFFIXED_USER_HOME` / `XDG_DATA_HOME`，保护玩家存档）
+- 引擎与设备：Godot 4.8.stable（Metal 4.0 Forward+，Apple M3），音频驱动 `--audio-driver Dummy`
+
+## 专项与回归实测结果
+
+1. `DEPTHS_EXT_DESKTOP`（桌面 1600x900，`--fixed-fps 30`，`res://tools/depths_ext_verify.tscn`）
+   - 结果：`DEPTHS_EXT_DONE checks=79 failures=0`（Exit 0，0 错误，0 ObjectDB 泄漏）
+   - 覆盖：冰湖渡口入口检测（与听冰台/托林/宝箱无冲突）→ 航灯点亮显现水下旧路 → 水闸排空水位露出沉底冰洞 → 双霜晶核矿脉采集与同趟防刷 → 冰洞「护送冰渔 / 冰洞寻宝」抉择弹窗与手记写入 → 东候船石碑回复/独立存档/锻造唯一「霜晶御寒护符」→ 存读档保持已采矿点与护符 → 候船亭 `BossPrepOverlay` 默认安全焦点与零代价取消 → `WorksRetry` 冰湖战败退回候船点 → 裂谷上层悬钟入口检测 → 风向周期（逆风廊吹退 + 避风石壁免疫）→ 悬廊/悬钟双古龙晶鳞矿脉与同趟防刷 → 转动悬钟绞轮永久接通南侧防风栈桥并滑开北东守钟人秘室 → 秘室残响箱与一次性《守钟人残页》（全员 5 份 `PartyJournal` 解锁，重温 0 重复奖励）→ 新出发重置矿点且保留永久捷径与秘室手记。
+
+2. `DEPTHS_EXT_TOUCH`（模拟触控 1560x720，1.32x 缩放 + 安全区边距，`res://tools/depths_ext_verify.tscn`）
+   - 结果：`DEPTHS_EXT_DONE checks=79 failures=0`（Exit 0，0 错误，0 ObjectDB 泄漏，全部弹窗按钮安全区 0 裁切 0 重叠）
+
+3. `DEPTHS_REGRESSION`（三号井回归，`res://tools/depths_verify.tscn`）
+   - 结果：`DEPTHS_DONE checks=49 failures=0`（Exit 0，0 泄漏）
+
+4. `PARTY_60FPS`（队伍/装备/星铁锻造/护符/手记回归，`res://tools/party_verify.tscn`）
+   - 结果：`PARTY_DONE checks=124 failures=0`（Exit 0，0 泄漏）
+
+5. `TIDE_REGRESSION`（听冰台与冰湖战术回归，`res://tools/tide_verify.tscn`）
+   - 结果：`TIDE_DONE 60 failures=0`（Exit 0，0 泄漏）
+
+6. `VALHARA_REGRESSION`（星穹古龙战与龙契回归，`res://tools/valhara_verify.tscn`）
+   - 结果：`VALHARA_DONE checks=200 failures=0`（Exit 0，0 泄漏）
+
+7. `python3 -m unittest tools.test_demo_assets`
+   - 结果：8 tests OK（0.026s）
+
+## 归档视觉证据
+
+- [docs/visuals/frost-rift-depths-showcase.jpg](../visuals/frost-rift-depths-showcase.jpg)（开发工程 桌面 1600x900 与 模拟触控 1560x720 实拍 6 联图）

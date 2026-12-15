@@ -1,0 +1,42 @@
+# 阶段 C 验证记录：第 05 项跨章节剧情收尾 + 第 08 项音频延展配平与退出释放
+
+- 验证日期：2026-12-15
+- 验证分支：`upgrade/godot-4.8`
+- 验证环境：开发工程隔离副本（应用名 `SplatSteamAudit_StageC`，独立临时 `HOME` / `CFFIXED_USER_HOME` / `XDG_DATA_HOME`）
+- 引擎与设备：Godot 4.8.stable（Metal 4.0 Forward+，Apple M3），桌面 1600x900 + 无头批量回归
+
+## 改动摘要
+
+1. **第 05 项 · 灰烬海岸回信双分支后续与防重复发奖**：
+   - 新增双分支剧情 JSON：`ash_harbor_reply_flare.json`（铜标刻痕线）与 `ash_harbor_reply_lantern.json`（湿纸小船暗记线）；
+   - 接入红铁镇巴尔多跨章承接逻辑：首次触发按分支赠予一次性贺礼并写入 `flags["ash_harbor_followup"]`，重访 0 重复奖励且切换为温情重访短句；
+   - 同步接入冰湖老渡夫托林与露娜跨章重访回应、全员 5 份 `PartyJournal.gd`「灰烬海岸 · 旧识回信」终章引子篇章与目标指引；
+   - 复核并加固 `WildernessController._light_beacon`、`FrostlakeNpcController._listen`、`GameState.complete_side_quest` 防重入保护及 R21 旧档无损迁移。
+2. **第 08 项 · 音频循环延展、无缝接缝、响度配平与退出释放**：
+   - 新增工具脚本 `tools/polish_audio_loops.py`，将全部短循环 WAV 自然延展至 33.8s～63.5s 并应用等功率环形无缝叠接，9 条 WAV 首尾断层全部降至 `0.0000`：
+     - `amb_rain_bridge.wav`: 12.0s → 33.8s（seam `0.192 -> 0.0000`）
+     - `amb_rift.wav`: 16.0s → 45.8s
+     - `bgm_red_iron_town.wav`: 16.3s → 46.6s
+     - `bgm_town_interior.wav`: 15.7s → 44.7s
+     - `bgm_tactics_battle.wav`: 15.2s → 43.5s
+     - `bgm_frostlake.wav`: 18.8s → 36.2s
+     - `bgm_valhara.wav`: 24.0s → 46.6s（seam `0.022 -> 0.0000`）
+     - `bgm_rift.wav`: 35.5s（seam `0.051 -> 0.0000`）
+     - `bgm_eclipse.wav`: 63.5s（seam `0.068 -> 0.0000`）
+   - 在 `BgmManager.gd` 实装实测 RMS 响度配平表 `TRACK_TRIM_DB` / `AMBIENCE_TRIM_DB`（弥补 `interior`/`tactics` 偏轻与 `valhara`/`eclipse` 偏响），优化快切防叠音、6s 无缝程序化雨声及 `release_audio()` 完整释放；在 `SfxManager.gd` 释放子播放器节点。
+
+## 全套隔离验收结果（8 项引擎测试 + 资产单测全过）
+
+1. `STORY_AUDIO_DESKTOP`（桌面 1600x900，`res://tools/story_audio_verify.tscn`）：`STORY_AUDIO_DONE checks=50 failures=0`（Exit 0，0 错 0 泄漏）
+2. `DEPTHS_EXT_REG`（冰湖沉桥下层 + 裂谷悬钟底层）：`DEPTHS_EXT_DONE checks=71 failures=0`（Exit 0，0 泄漏）
+3. `DEPTHS_REG`（红铁三号井）：`DEPTHS_DONE checks=49 failures=0`（Exit 0，0 泄漏）
+4. `PARTY_60FPS`（队伍/装备/护符/手记）：`PARTY_DONE checks=124 failures=0`（Exit 0，0 泄漏）
+5. `SENTINEL_50FPS`（赤鬃/霜翎重塑）：`SENTINEL_DONE checks=20 failed=0`（Exit 0，0 泄漏）
+6. `VALHARA_REG`（星穹古龙）：`VALHARA_DONE checks=200 failures=0`（Exit 0，0 泄漏）
+7. `TIDE_REG`（冰湖听冰台与守望者重塑）：`TIDE_DONE 60 failures=0`（Exit 0，0 泄漏）
+8. `LAMP_REG`（红铁镇室内与第十盏灯）：`LAMP_DONE checks=104 failed=0`（Exit 0；注：无头 `--audio-driver Dummy` 下室内场景极速退出仍偶现 4 个 Godot 音频/室内基线残留提示，与历史 R21/R22 备注一致）
+9. `python3 -m unittest tools.test_demo_assets`：8 tests OK
+
+## 归档实拍证据
+
+- [docs/visuals/ash-harbor-followup-showcase.jpg](../visuals/ash-harbor-followup-showcase.jpg)（开发工程 桌面 1600x900 实拍）

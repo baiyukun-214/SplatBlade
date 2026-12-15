@@ -34,6 +34,8 @@ var _nearest_mob: Dictionary = {}
 var _nearest_vein: Dictionary = {}
 var _near_dragon: bool = false
 var _was_near_dragon: bool = false
+var _near_bell_gallery: bool = false
+const BELL_GALLERY_ENTRY := Vector3(6.6, 0.0, 2.35)
 var _busy: bool = false
 var _time: float = 0.0
 
@@ -72,6 +74,7 @@ func _ready() -> void:
 
 	# 4. Colossal 3D Articulated Astral Elder Dragon Valhara on the Northern Altar
 	_spawn_elder_dragon()
+	_spawn_bell_gallery_entry()
 
 	_build_hud()
 	if GameState.skiff_available() or GameState.flags.has("rift_skiff"):
@@ -319,7 +322,7 @@ func _open_echo() -> void:
 	_busy=false
 
 func _light_beacon(v: Dictionary) -> void:
-	if v.id!=GameState.rift_beacon_target(): return
+	if GameState.flags.has("rift_beacon") or v.id != GameState.rift_beacon_target(): return
 	_busy=true
 	_hero.input_enabled=false
 	var west: bool=v.id=="vein_iron"
@@ -360,6 +363,51 @@ func _spawn_elder_dragon() -> void:
 	_dragon_3d.dragon_scale = 1.08
 	_dragon_3d.hover_height = 2.68
 	_dragon_node.add_child(_dragon_3d)
+
+func _spawn_bell_gallery_entry() -> void:
+	var root := Node3D.new()
+	root.name = "BellGalleryEntryPost"
+	root.position = BELL_GALLERY_ENTRY
+	add_child(root)
+	var post := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.07
+	cyl.bottom_radius = 0.10
+	cyl.height = 1.55
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color("8c6f42")
+	pmat.metallic = 0.55
+	cyl.material = pmat
+	post.mesh = cyl
+	post.position = Vector3(0.0, 0.78, 0.0)
+	root.add_child(post)
+	var bell := MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 0.11
+	bc.bottom_radius = 0.20
+	bc.height = 0.34
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("d8b062")
+	bmat.metallic = 0.65
+	bmat.emission_enabled = true
+	bmat.emission = Color("ffd980")
+	bmat.emission_energy_multiplier = 0.45
+	bc.material = bmat
+	bell.mesh = bc
+	bell.position = Vector3(0.0, 1.58, 0.0)
+	root.add_child(bell)
+	var lbl := Label3D.new()
+	lbl.text = "悬钟底层 · 浮岛检修廊"
+	lbl.position = Vector3(0.0, 2.08, 0.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 24
+	lbl.outline_size = 7
+	lbl.pixel_size = 0.0085
+	lbl.modulate = Color("ffe39c")
+	lbl.no_depth_test = true
+	if font_resource != null:
+		lbl.font = font_resource
+	root.add_child(lbl)
 
 func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
@@ -476,10 +524,14 @@ func _process(delta: float) -> void:
 		_field.offer("还船  ·  露娜和白羽")
 		return
 	_at_hub=not GameState.flags.get("rift_aligned",false) and _hero.global_position.distance_to(_hub.global_position)<1.78
+	_near_bell_gallery = _hero.global_position.distance_to(BELL_GALLERY_ENTRY) < 1.95
 	_nearest_vein={}
 	_nearest_mob={}
 	if _at_hub:
 		_field.offer("奏出三响  ·  双岛星盘" if GameState.rift_powered(true) and GameState.rift_powered(false) else "查看  ·  双岛星盘")
+		return
+	if _near_bell_gallery:
+		_field.offer("下探  ·  悬钟底层（浮岛检修廊）")
 		return
 	for v in _veins:
 		if _hero.global_position.distance_to(v.node.global_position)>2.64: continue
@@ -549,6 +601,8 @@ func _interact() -> void:
 		_return_skiff()
 	elif _at_hub:
 		_open_echo()
+	elif _near_bell_gallery:
+		_enter_bell_gallery()
 	elif not _nearest_vein.is_empty():
 		if _nearest_vein.id==GameState.rift_beacon_target(): _light_beacon(_nearest_vein)
 		elif not _nearest_vein.collected: _collect_vein(_nearest_vein)
@@ -647,6 +701,15 @@ func _collect_vein(v: Dictionary) -> void:
 	_refresh_devices()
 	_field.objective(title,GameState.add_materials(v.rewards))
 	GameState.auto_save(title,true)
+
+func _enter_bell_gallery() -> void:
+	_busy = true
+	_sfx.play_turn_chime()
+	if _hero != null:
+		GameState.wilderness_return_pos = _hero.global_position
+	GameState.begin_rift_bell_run("ladder", true)
+	GameState.auto_save("进入悬钟底层", true)
+	SceneTransition.change_scene("res://scenes/world/act_rift_bell_gallery.tscn", "苍穹裂谷 · 悬钟底层")
 
 func _enter_wilderness_battle(mode: String) -> void:
 	_busy = true

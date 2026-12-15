@@ -14,6 +14,8 @@ var _scene_cache: Dictionary = {}
 var _facade_materials := {}
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_base_energies: Array[float] = []
+var _fg_occluders: Array[Dictionary] = []
+var _hero_ref: Node3D
 var _molten_mat: StandardMaterial3D
 var _cobble_shader_mat: ShaderMaterial
 var _time: float = 0.0
@@ -328,6 +330,23 @@ func _process(delta: float) -> void:
 			l.light_energy = base_e + sin(_time * 5.8 + float(i) * 1.7) * (base_e * 0.08)
 	if _molten_mat != null:
 		_molten_mat.emission_energy_multiplier = 3.2 + sin(_time * 4.2) * 0.48
+	if _hero_ref == null:
+		_hero_ref = get_parent().get_node_or_null("Party/HeroAsh") as Node3D
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and _hero_ref != null and not _fg_occluders.is_empty():
+		var forward := -cam.global_basis.z
+		var cam_pos := cam.global_position
+		var focus_dist := cam_pos.distance_to(_hero_ref.global_position + Vector3.UP * 0.85)
+		for item: Dictionary in _fg_occluders:
+			var node := item["node"] as Node3D
+			if not is_instance_valid(node):
+				continue
+			var center := item["center"] as Vector3
+			var rad := float(item["radius"])
+			var off := center - cam_pos
+			var proj := off.dot(forward)
+			var lateral := absf(off.dot(cam.global_basis.x))
+			node.visible = not (proj > 0.45 and proj < focus_dist - 0.55 and lateral < rad + 0.90)
 
 func _register_flicker_light(light_node: OmniLight3D, base_energy: float) -> void:
 	_flicker_lights.append(light_node)
@@ -788,6 +807,8 @@ func _add_warm_lamp(pos: Vector3, parent: Node3D, energy: float = 1.75, rng: flo
 	var lamp: Node3D = Node3D.new()
 	lamp.position = pos
 	parent.add_child(lamp)
+	if pos.z >= 5.0:
+		_fg_occluders.append({"node": lamp, "center": pos + Vector3.UP * 1.4, "radius": 0.78})
 
 	var plinth: MeshInstance3D = MeshInstance3D.new()
 	var pl_m: CylinderMesh = CylinderMesh.new()

@@ -38,6 +38,8 @@ const SCENE_CONTROLLERS := {
 	"res://scenes/world/act1_red_iron_mine.tscn": ["res://scripts/ElevationTacticsManager.gd"],
 	"res://scenes/world/act1_furnace_boss.tscn": ["res://scripts/FurnaceBossManager.gd"],
 	"res://scenes/world/act2_frostlake_village.tscn": ["res://scripts/FrostlakeNpcController.gd"],
+	"res://scenes/world/act2_frostlake_underbridge.tscn": ["res://scripts/FrostlakeUnderbridgeController.gd", "res://scripts/FrostlakeUnderbridgeBuilder.gd"],
+	"res://scenes/world/act_rift_bell_gallery.tscn": ["res://scripts/RiftBellGalleryController.gd", "res://scripts/RiftBellGalleryBuilder.gd"],
 }
 const TITLE_PATH := "res://scenes/title/title_screen.tscn"
 var _demo_title: PackedScene

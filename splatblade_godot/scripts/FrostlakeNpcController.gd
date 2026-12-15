@@ -32,6 +32,8 @@ var _nearest_npc: Dictionary = {}
 var _nearest_chest: Dictionary = {}
 var _near_departure: bool = false
 var _departure_pos: Vector3 = Vector3(11.5, 0.0, -7.8)
+var _near_underbridge: bool = false
+const UNDERBRIDGE_ENTRY := Vector3(12.2, 0.0, -1.5)
 var _talking: bool = false
 var _time: float = 0.0
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 	add_child(_post)
 	if not GameState.flags.get("luna_met",false): _post.perch(_luna)
 	_spawn_pier_departure_marker()
+	_spawn_underbridge_entry_beacon()
 	var cp: AstralCheckpointNode = AstralCheckpointNode.new()
 	cp.setup(_hero, "霜冻之湖·星辉石碑", Vector3(-6.63, 0.0, 0.05))
 	add_child(cp)
@@ -163,6 +166,48 @@ func _spawn_pier_departure_marker() -> void:
 		mark.rotation.z = PI
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_marker.add_child(mark)
+
+func _spawn_underbridge_entry_beacon() -> void:
+	var root := Node3D.new()
+	root.name = "UnderbridgeEntryPost"
+	root.position = UNDERBRIDGE_ENTRY
+	add_child(root)
+	var post := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.08
+	cyl.bottom_radius = 0.11
+	cyl.height = 1.45
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color("3a4d63")
+	cyl.material = pmat
+	post.mesh = cyl
+	post.position = Vector3(0.0, 0.72, 0.0)
+	root.add_child(post)
+	var lantern := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.16
+	sph.height = 0.32
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color("8af0ff")
+	lmat.emission_enabled = true
+	lmat.emission = Color("6ae6ff")
+	lmat.emission_energy_multiplier = 0.95
+	sph.material = lmat
+	lantern.mesh = sph
+	lantern.position = Vector3(0.0, 1.56, 0.0)
+	root.add_child(lantern)
+	var lbl := Label3D.new()
+	lbl.text = "沉桥下层 · 冰洞阶梯"
+	lbl.position = Vector3(0.0, 2.02, 0.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 24
+	lbl.outline_size = 7
+	lbl.pixel_size = 0.0082
+	lbl.modulate = Color("9ef2ff")
+	lbl.no_depth_test = true
+	if font_resource != null:
+		lbl.font = font_resource
+	root.add_child(lbl)
 
 func _build_hud() -> void:
 	_ui_layer = CanvasLayer.new()
@@ -271,6 +316,17 @@ func _process(delta: float) -> void:
 		_nearest_npc={}
 		_nearest_chest={}
 		action="沉桥引灯   ·   校准航灯" if not GameState.flags.get("causeway_lit",false) else "沉桥引灯   ·   查看航道"
+	_near_underbridge = false
+	var d_sub := _hero.global_position.distance_to(UNDERBRIDGE_ENTRY)
+	if d_sub < minf(best, 1.85):
+		_can_tune = false
+		_can_light = false
+		_near_departure = false
+		_nearest_npc = {}
+		_nearest_chest = {}
+		_near_underbridge = true
+		var sub_st := GameState.ensure_depths_state()
+		action = "下探   ·   沉桥下层（霜晶冰洞）" if not bool(sub_st.get("frost_shortcut_open", false)) else "下探   ·   沉桥下层（可走候船捷径）"
 	_field.offer(action)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -308,6 +364,9 @@ func _interact() -> void:
 	if _cooldown > 0 or _talking or not _hero.input_enabled or not _prompt.visible or GameState.exploration_blocked(): return
 	_cooldown = .27
 	_sfx.play_ui_confirm()
+	if _near_underbridge:
+		_enter_frost_underbridge()
+		return
 	if _can_light:
 		_light_road()
 		return
@@ -332,6 +391,13 @@ func _interact() -> void:
 			_open_frostlake_boss_prep()
 	elif not _nearest_npc.is_empty():
 		_talk_to_npc(_nearest_npc)
+
+func _enter_frost_underbridge() -> void:
+	var st := GameState.ensure_depths_state()
+	var has_short := bool(st.get("frost_shortcut_open", false))
+	GameState.begin_frost_underbridge_run("sanctuary" if has_short else "stairs", true)
+	GameState.auto_save("进入沉桥下层", true)
+	SceneTransition.change_scene("res://scenes/world/act2_frostlake_underbridge.tscn", "霜冻之湖 · 沉桥下层")
 
 func _open_frostlake_boss_prep() -> void:
 	var prep := _ui_layer.get_node_or_null("BossPrepOverlay") as BossPrepOverlay
@@ -370,7 +436,14 @@ func _talk_to_npc(npc: Dictionary) -> void:
 	if not _story_mgr: return
 	var ranger: bool = npc.id == "luna"
 	if ranger and GameState.flags.get("luna_met",false):
-		_field.say("露娜   ·   白羽在东侧栈桥等我们。" if not GameState.flags.get("act2_frostlake_cleared",false) else "露娜   ·   听，冰底终于静下来了。")
+		if GameState.flags.has("ash_harbor_followup"):
+			_field.say("露娜   ·   灰烬海岸的锁匠还在等我们。整备好了就随时出发。")
+		else:
+			_field.say("露娜   ·   白羽在东侧栈桥等我们。" if not GameState.flags.get("act2_frostlake_cleared",false) else "露娜   ·   听，冰底终于静下来了。")
+		return
+	if npc.id == "torin" and GameState.flags.has("rift_beacon"):
+		var f_beacon := str(GameState.flags.get("rift_beacon", ""))
+		_field.say("老渡夫 托林   ·   " + ("听说裂谷西边升起了引航火？灰烬港那头老锁匠的手艺，准没错。" if f_beacon == "flare" else "迷航的船借着你们的灯靠岸啦？灰烬港的码头这下安稳多了。"))
 		return
 	_hero.face_point(npc.node.global_position)
 	if _camera_rig:
@@ -387,11 +460,13 @@ func _awaiting_letter() -> bool:
 
 func _listen() -> void:
 	if _awaiting_letter():
+		if _talking: return
 		await _play_story("res://data/story/act2_white_feather.json")
-		GameState.flags["lake_note_claimed"]=true
-		var loot:=GameState.add_materials({"dragon_scale":1,"star_iron":1})
-		GameState.auto_save("白羽捎来的纸条",true)
-		_field.objective("白羽捎来的纸条",loot)
+		if not bool(GameState.flags.get("lake_note_claimed", false)):
+			GameState.flags["lake_note_claimed"]=true
+			var loot:=GameState.add_materials({"dragon_scale":1,"star_iron":1})
+			GameState.auto_save("白羽捎来的纸条",true)
+			_field.objective("白羽捎来的纸条",loot)
 		return
 	_talking=true
 	_hero.input_enabled=false

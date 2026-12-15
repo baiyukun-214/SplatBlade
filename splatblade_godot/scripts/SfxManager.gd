@@ -15,10 +15,12 @@ func stop_all() -> void:
 			var p := child as AudioStreamPlayer
 			p.stop()
 			p.stream = null
+			p.queue_free()
 		elif child is AudioStreamPlayer3D:
 			var p3 := child as AudioStreamPlayer3D
 			p3.stop()
 			p3.stream = null
+			p3.queue_free()
 
 func _exit_tree() -> void:
 	stop_all()

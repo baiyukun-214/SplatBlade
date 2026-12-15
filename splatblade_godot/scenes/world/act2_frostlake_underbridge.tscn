@@ -1,0 +1,172 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/Hd2dHeroController.gd" id="3_hero"]
+[ext_resource type="Script" path="res://scripts/FrostlakeUnderbridgeBuilder.gd" id="4_builder"]
+[ext_resource type="Script" path="res://scripts/FrostlakeUnderbridgeController.gd" id="5_ctrl"]
+[ext_resource type="Script" path="res://scripts/StoryDialogueManager.gd" id="6_story"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_ash.png" id="7_ash"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_lyra.png" id="8_lyra"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_mia.png" id="9_mia"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_baldo.png" id="10_baldo"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hero_luna.png" id="11_luna"]
+[ext_resource type="Shader" path="res://shaders/hd2d_contact_shadow.gdshader" id="12_sh_shad"]
+[ext_resource type="Font" path="res://assets/fonts/pixel_ui.tres" id="13_font"]
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr_underbridge"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 30.0
+dof_blur_far_transition = 12.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 6.5
+dof_blur_near_transition = 4.0
+dof_blur_amount = 0.055
+
+[sub_resource type="ShaderMaterial" id="Mat_shadow"]
+render_priority = 0
+shader = ExtResource("12_sh_shad")
+shader_parameter/shadow_color = Color(0.02, 0.04, 0.09, 0.62)
+shader_parameter/softness = 0.42
+
+[sub_resource type="PlaneMesh" id="Mesh_shadow"]
+material = SubResource("Mat_shadow")
+size = Vector2(0.88, 0.64)
+
+[node name="Act2FrostlakeUnderbridge" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("1_env")
+
+[node name="MoonLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 18, 12)
+light_color = Color(0.72, 0.90, 1.0, 1)
+light_energy = 0.82
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.1
+directional_shadow_mode = 2
+directional_shadow_max_distance = 66.0
+
+[node name="AuroraFillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 11, -10)
+light_color = Color(0.42, 0.72, 0.96, 1)
+light_energy = 0.38
+shadow_enabled = false
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("2_cam")
+target_path = NodePath("../Party/HeroAsh")
+explore_distance = 14.4
+explore_pitch_deg = 28.0
+explore_look_height = 1.05
+explore_dof_far_min = 48.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+attributes = SubResource("CamAttr_underbridge")
+fov = 35.5
+near = 0.2
+far = 180.0
+
+[node name="FrostUnderbridgeEnvironment" type="Node3D" parent="."]
+script = ExtResource("4_builder")
+
+[node name="Party" type="Node3D" parent="."]
+
+[node name="HeroAsh" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.8, 1.0, 0.4)
+script = ExtResource("3_hero")
+bridge_bounds_x = Vector2(-14.6, 13.8)
+bridge_bounds_z = Vector2(-11.2, 3.4)
+follower_lyra_path = NodePath("../HeroLyra")
+follower_mia_path = NodePath("../HeroMia")
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.82, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("7_ash")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroAsh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroLyra" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.3, 1.0, 0.7)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("8_lyra")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroMia" type="Node3D" parent="Party"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.7, 1.0, 0.1)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("9_mia")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroBaldo" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.0, 1.0, 0.8)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("10_baldo")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroBaldo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="HeroLuna" type="Node3D" parent="Party"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.3, 1.0, 0.0)
+
+[node name="Sprite3D" type="Sprite3D" parent="Party/HeroLuna"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+billboard = 2
+shaded = true
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("11_luna")
+
+[node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLuna"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+cast_shadow = 0
+mesh = SubResource("Mesh_shadow")
+
+[node name="FrostlakeUnderbridgeController" type="Node3D" parent="."]
+script = ExtResource("5_ctrl")
+hero_path = NodePath("../Party/HeroAsh")
+camera_rig_path = NodePath("../CameraRig")
+story_manager_path = NodePath("../StoryDialogueManager")
+builder_path = NodePath("../FrostUnderbridgeEnvironment")
+
+[node name="StoryDialogueManager" type="CanvasLayer" parent="."]
+script = ExtResource("6_story")
+font_resource = ExtResource("13_font")

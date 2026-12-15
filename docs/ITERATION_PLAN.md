@@ -1,8 +1,8 @@
 # 《碎星远征》Steam Demo 开发进度与交接
 
-**2026-12-15 更新** · `upgrade/godot-4.8` · [Godot 4.8 工程](../splatblade_godot/project.godot) · 包含古龙精修（`0695a2b`）、像素字体与标题精修（`6fb6dfd`）及第 12 项「三号井」可探索地牢样板与新版像素应用图标（本地最新提交）
+**2026-12-15 更新** · `upgrade/godot-4.8` · [Godot 4.8 工程](../splatblade_godot/project.godot) · 包含古龙精修（`0695a2b`）、像素字体与标题精修（`6fb6dfd`）、三号井样板（`b9cf4f4`）及最新 ABC 三阶段成果（冰湖沉桥下层 + 裂谷悬钟底层、三大 3D 强敌高密平滑重塑与前景避让、灰烬海岸回信后续与全音频无缝延展配平）
 
-目标是交付本地可试玩的高品质 Steam Demo、实机素材和发行前问题清单。苍穹裂谷先做综合样板，再把通过验收的改动推广到其他章节。**已完成第 12 项「三号井」连续可探索地牢、单趟防刷采集、星陨铁强化抵扣、环境防护护符锻造与通用首领门前整备卡（桌面/模拟触控及 4 项既有专项合计 608 项检验全过、0 残留）；下一步可继续向冰湖沉桥下层/裂谷悬钟底层扩展探索空间，或打磨 01/02/05/08 章节细节，需要时再集中导出双端试玩包。**
+目标是交付本地可试玩的高品质 Steam Demo、实机素材和发行前问题清单。苍穹裂谷先做综合样板，再把通过验收的改动推广到其他章节。**已完成 ABC 三个核心开发阶段并在隔离开发工程通过全套 8 项专项/回归（678 项引擎校验 + 8 项资产单测全过）：A 阶段补全冰湖「沉桥下层」与裂谷「悬钟底层」三境探索闭环；B 阶段将赤鬃、霜翎、寒渊守望者重塑为高密平滑无噪点锻钢/星晶模型并与银白古龙统一画风，补齐石桥/红铁镇动态前景避让与角色立体光；C 阶段补齐灰烬海岸双分支回信后续、旧档与重访防重保护，并将全部短循环音频延展至 33.8s～63.5s 零断层且完成响度配平与退出释放。下一步可在用户指示时刷新 `bridge_route.gd` 并统一导出双端试玩包做真机实测。**
 
 ## 当前可以交付什么
 
@@ -12,9 +12,9 @@
 | [R22 开发版](steam-demo-r22.md) | 5 间室内改造、《第十盏灯》、灯扣饰品和分支手记已提交。桌面与模拟触控各 121 项专项检查通过 | 未完成本版全流程回归、重新导出及手机真机验证 |
 | 古龙精修开发版（已提交 `0695a2b`） | 对照片头七龙 CG 重做星穹银白古龙 3D 模型（平滑法线、19 关节、38,044 面）、无噪点叠鳞与珠光星座翼着色器、全新银白立绘；顺手修补 `BgmManager`/`SfxManager` 退出清理、`SceneTransition` 预编译白名单、`CombatFocus` 暴击护甲公式与星辉石碑浮标防遮挡。隔离开发工程 `valhara_verify` 217 项全过且 0 ObjectDB 残留，`rift_run` 0 报错通过 | 仅通过开发工程隔离专项，尚未重新导出双端试玩包、未跑完整六条主线 PCK 回归与真机实测；无头 Dummy 音频驱动下室内立即退出仍存在混音线程排干竞态告警 |
 | 像素字体 + 飘字 + 标题精修开发版（已提交 `6fb6dfd`） | 全工程换装 SIL OFL 1.1 商用点阵双字体（Fusion Pixel 12px Mono + 寒蝉点阵体 16px，许可证随包入库，1,786 字符 100% 覆盖 0 缺字）；新建屏幕像素对齐 `CombatPopup` 覆盖全部五处战场（8 向硬边、短投影、金色星芒机制词、粗红伤害、避开头脸血条）；对白/手记/室内见闻/CG 字幕分层启用 16px 细密点阵与宽松行距；标题页换装专属《碎星远征》金属星刃字标、修复星剑指针与流金底线遮挡、精调留白与进场/出发节奏。隔离开发工程六场景 635 项检验全过（0 残留）、资产单测 8/8 通过 | 仅通过开发工程隔离验证，尚未重新导出双端试玩包、未在手机真机实测字号，也尚未完成开场 CG 全分镜音画连续录像与读档返回完整录屏验收 |
-| 三号井可探索地牢 + 首领门前整备（已提交本地） | 建成连续多层地下空间 `act1_red_iron_depths.tscn`（升降机老岔口、北栈桥巡逻与推车、西通风井与爬梯近道、积水泵房开泵实时降水位露轨、放桥手轮伸缩钢木桥、暖光交班所安全区、熔核深窟岩浆潮汐石脊）；落地通用防误触 `BossPrepOverlay` 与交互 `CheckpointMenuOverlay`、战败退回门前、`depths_state` 单趟防刷、星陨铁强化抵扣（1 块抵 50 星币）与熔核/霜晶双环境护符实战生效，并同步覆盖冰湖候船亭与裂谷祭坛预览。隔离开发工程 `depths_verify` 桌面/触控各 61 项与 `party`/`valhara`/`works_retry`/`lamp` 共 608 项全过（0 残留） | 仅通过开发工程隔离专项，冰湖沉桥下层与裂谷悬钟底层探索空间待后续扩展；`bridge_route.gd` 需在下轮全线回归前适配新三号井与冰湖门前卡；尚未重新导出试玩包与真机实测 |
+| ABC 三阶段综合开发版（待本地提交） | **A 阶段**：新建冰湖「沉桥下层」与裂谷「悬钟底层」完整探索闭环（航灯旧路、水闸降水位露冰洞、霜晶核/古龙晶鳞单趟防刷、冰洞抉择与霜晶护符锻造、10s 风向周期与避风石壁、永久防风栈桥与守钟人秘室一次性手记）；**B 阶段**：赤鬃（14,396 面）、霜翎（13,808 面）、寒渊守望者（28,622 面）全面平滑重塑+超采样立绘+无噪点锻钢着色器，升级角色体积光并补齐石桥/红铁镇前景镜头避让；**C 阶段**：补齐灰烬海岸回信双分支跨章后续（红铁镇巴尔多/冰湖托林/露娜/五人手记/旧档与重访防重），9 条 WAV 全部延展至 33.8s～63.5s 且首尾接缝 `0.0000`，接入逐曲目 RMS 响度配平与退出清理。隔离开发工程 8 场专项/回归共 678 项全过 + 资源单测 8/8 OK | 仅通过开发工程隔离验证，尚未重新导出双端试玩包、未跑真机验证；`bridge_route.gd` 需在打包前适配新三境入口；室内专项在无头 Dummy 音频下退出仍有既有 4 个残余提示 |
 
-[查看 R21/R22 日志摘录](verification/r21-r22.txt) · [查看古龙精修验证摘录](verification/valhara-refine.txt) · [查看像素字体与标题验证摘录](verification/pixel-font-title.txt) · [查看三号井与门前整备验证摘录](verification/red-iron-depths.txt) · [古龙近景同机位对照](visuals/valhara-closeup-compare.jpg) · [古龙战术与二阶段同机位对照](visuals/valhara-tactics-compare.jpg) · [战斗像素飘字与 HUD 对照](visuals/pixel-combat-compare.jpg) · [标题/CG/手记/室内实拍合集](visuals/pixel-ui-title-compare.jpg) · [三号井探索实拍](visuals/depths-explore-showcase.jpg) · [首领整备与锻造实拍](visuals/depths-prep-showcase.jpg) · 本机 R21 在 `dist/SteamDemo-20261214-r21/`，实拍图集在其 `Showcase/index.html`。试玩包和第三方模型库不在 Git 中。
+[查看 R21/R22 日志摘录](verification/r21-r22.txt) · [查看古龙精修验证摘录](verification/valhara-refine.txt) · [查看像素字体与标题验证摘录](verification/pixel-font-title.txt) · [查看三号井与门前整备验证摘录](verification/red-iron-depths.txt) · [查看沉桥与悬钟底层验证摘录](verification/frost-rift-depths.txt) · [查看阶段 B 视觉精修摘录](verification/visual-stage-b.txt) · [查看阶段 C 剧情音频验证摘录](verification/story-audio-stage-c.txt) · [古龙近景同机位对照](visuals/valhara-closeup-compare.jpg) · [古龙战术与二阶段同机位对照](visuals/valhara-tactics-compare.jpg) · [晶卫与守望者同机位对照](visuals/stage-b-models-compare.jpg) · [战斗像素飘字与 HUD 对照](visuals/pixel-combat-compare.jpg) · [标题/CG/手记/室内实拍合集](visuals/pixel-ui-title-compare.jpg) · [三号井探索实拍](visuals/depths-explore-showcase.jpg) · [首领整备与锻造实拍](visuals/depths-prep-showcase.jpg) · [沉桥与悬钟底层实拍](visuals/frost-rift-depths-showcase.jpg) · [灰烬海岸回信后续实拍](visuals/ash-harbor-followup-showcase.jpg) · 本机 R21 在 `dist/SteamDemo-20261214-r21/`，实拍图集在其 `Showcase/index.html`。试玩包和第三方模型库不在 Git 中。
 
 ## 已完成的可玩内容
 
@@ -30,18 +30,18 @@
 
 | 编号与目标 | 状态 | 已完成范围 | 剩余工作与验收 |
 | --- | --- | --- | --- |
-| 01 场景与镜头 | 待精修 | 石桥、红铁镇、矿道、熔炉、冰湖、裂谷有可运行场景。裂谷双岛和红铁镇室内已做专项改造 | 重点打磨建筑厚度、材质、灯光和前景避让。对比同机位远景、互动近景和战术视角 |
-| 02 角色与 Boss | 部分完成 | 五人动作和立绘、晶卫、守望者已接入；**星穹古龙瓦尔哈拉**已对照片头七龙 CG 完成银白 3D 平滑建模、珠光星座翼着色器与新版银白立绘统一（见[近景对照](visuals/valhara-closeup-compare.jpg)与[战术/二阶段对照](visuals/valhara-tactics-compare.jpg)，隔离开发工程 `valhara_verify` 217 项通过） | 统一晶卫与其余角色近景造型、密度与光照；将新版古龙纳入新试玩包做导出资源回归与真机实测 |
+| 01 场景与镜头 | 部分完成 | 石桥、红铁镇、矿道、熔炉、冰湖、裂谷及三境地下副本均已可运行；**现已为石桥与红铁镇补齐南侧前景灯柱动态镜头避让（`_fg_occluders`），三境地牢全采用三面剖切低前景设计** | 持续结合真机和导出包复测自由环绕视角与远景景深层次 |
+| 02 角色与 Boss | 部分完成 | 五人动作和立绘已接入并升级冷暖立体体积光；**星穹古龙瓦尔哈拉（38,044 面）、赤鬃晶卫（14,396 面）、霜翎晶卫（13,808 面）与寒渊守望者（28,622 面）全部完成高密平滑曲面重塑与无噪点锻钢/珠光着色器统一**，并超采样重绘双晶卫立绘（见[古龙近景对照](visuals/valhara-closeup-compare.jpg)与[晶卫/守望者同机位对照](visuals/stage-b-models-compare.jpg)，`sentinel_verify` 31/31、`valhara_verify` 200/200、`tide_verify` 60/60 全部 0 残留） | 随新试玩包做导出资源回归与真机近景复核 |
 | 03 战斗与特效 | 部分完成 | 危险格、熔炉破印、冰潮打断、三响破息、专注、伤害预测，以及**全五处战场像素飘字系统**（`CombatPopup.gd` 屏幕像素对齐、8 向硬描边短投影、金色星芒机制词、粗红数字、避开头脸血条，裂谷 `sentinel_verify` 31 项与 `valhara_verify` 217 项全过，见[飘字对照](visuals/pixel-combat-compare.jpg)） | 深化技能命中层次与镜头节奏；随新试玩包复测连击与预览结算一致性 |
 | 04 屏幕四周与弹窗 | 部分完成 | 队伍、任务、快捷栏、行程、旅团手记、战斗队列和室内阅读页已**全面换装商用像素点阵双字体**（12px 等宽主 UI + 16px 细密长文，SIL OFL 1.1 许可证随包，100% 字库覆盖，桌面 136 项 / 模拟触控 123 项 / 室内 13 页阅读 121 项全过 0 截断，见[六联实拍](visuals/pixel-ui-title-compare.jpg)） | 继续优化大地图与余下非战斗弹窗，并在真实手机屏幕复核触控字号与遮挡 |
-| 05 剧情与选择 | 部分完成 | 回信、救援、白羽、铁皮船、祭坛选择和手记相互关联，已加入第十盏灯 | 补灰烬海岸回信后续，核对旧档、不同选择与重访对白，避免重复发奖 |
-| 06 探索与成长 | 部分完成 | 已有采集、装备、强化、龙契、双岛与沉桥机关；**现已实装三号井多层探索与永久近道、单趟防刷采矿、星陨铁强化抵扣（1 块抵 50 星币，与纯星币并行）以及星蚀熔核/霜晶核双环境防护护符锻造与实战生效** | 按三号井样板节奏扩展冰湖沉桥下层、裂谷悬钟底层探索环线与手记密室 |
+| 05 剧情与选择 | 部分完成 | 回信、救援、白羽、铁皮船、祭坛选择、第十盏灯、沉桥冰洞抉择与悬钟守钟人残页相互关联；**现已补齐「灰烬海岸回信」双分支（`flare` / `lantern`）跨章后续对白（红铁镇巴尔多/冰湖托林/露娜/五人手记），并实测旧档迁移与全部重访/支线 0 重复发奖**（见[回信实拍](visuals/ash-harbor-followup-showcase.jpg)与[验证摘录](verification/story-audio-stage-c.txt)，`story_audio_verify` 50/50 0 残留） | 随下轮导出试玩包做完整多路线通关回归与真机复查 |
+| 06 探索与成长 | 部分完成 | 已有采集、装备、强化、龙契、双岛与沉桥机关；**现已实装三号井、冰湖沉桥下层与裂谷悬钟底层三境可探索循环、单趟防刷采集、星陨铁强化抵扣、双环境防护护符锻造（熔核/霜晶）与冰洞抉择/守钟人秘室手记** | 随新试玩包做导出资源全线回归与真机实测 |
 | 07 敌方 AI 与失败重试 | 部分完成 | 晶卫有近远程区别，凯恩与古龙会变阶段，已有多战场重试与撤退；**现已补齐四位首领门前安全点整备（防误触战前确认卡、交互石碑独立存档、战败退回门前保留战前收益不发未结奖励）** | 复测不同队伍强度、破局方式及战斗轮数，并在新试玩包复验全线重复挑战收益 |
-| 08 音乐与反馈 | 部分完成 | 场景音乐、雨声与裂谷风声、敲击、悬钟和阶段切曲 | 延长短循环、核对音量与切场接缝，复查退出时音频引用 |
+| 08 音乐与反馈 | 部分完成 | 场景音乐、雨声与裂谷风声、敲击、悬钟和阶段切曲；**现已将全部 9 条 WAV 延展至 33.8s～63.5s 并完成等功率环形无缝接缝（首尾断层全为 `0.0000`），接入 `TRACK_TRIM_DB`/`AMBIENCE_TRIM_DB` 逐曲目响度配平、防叠音平滑切场与 `BgmManager`/`SfxManager` 完整退出清理**（`story_audio_verify` 50/50 0 残留，见[验证摘录](verification/story-audio-stage-c.txt)） | 在真实扬声器与手机真机上人工试听全程动态音量，并随新试玩包复验室内退出残留 |
 | 09 性能、存档与转场 | 待验证 | R21 六条导出资源路线、R22 支线专项有记录。已有分档、重载与转场修复 | 完成 R22 综合回归。复现退出残留，检查长时间重试、真机石桥到红铁镇黑屏和前后台恢复 |
 | 10 试玩构建与发行 | 待验证 | R21 空导入缓存双平台构建、模型清单、校验与图集。单端 PCK 缩小 52.7% | R22 未导出。两端实机、干净设备、素材许可与发布准备仍未完成。详见 [R21 发行前问题](steam-demo-r21.md#发行前问题清单) |
 | 11 标题页与 CG | 部分完成 | 标题页已换装专属《碎星远征》金属星刃字标、重构中轴三行/四行菜单留白、修复星剑指针与流金底线显示、缩短启动与推镜时长；开场 CG 字幕已切换 16px 点阵与轻描边，隔离验证标题→新远征→CG 字幕→跳过→石桥首帧→返回标题 7/7 通过（见[六联实拍](visuals/pixel-ui-title-compare.jpg)） | 补齐开场 CG 完整分镜逐镜节奏、重看与读档返回连续音画实机录像，并在导出试玩包中复验 |
-| 12 地牢、副本与首领前整备 | 部分完成 | **三号井可探索地牢样板已完成开发工程隔离验收**（升降机老岔口→北栈桥/西通风井与下层积水泵房双线→放桥连通双笼观察台→暖光红铁交班所→凯恩闸门与熔核深窟岩浆石脊），接入通用防误触战前卡（覆盖双笼/通风井/凯恩/巨像/冰湖守望者/裂谷古龙）、交互星辉石碑、星铁强化抵扣、环境护符与旧档直达迁移（`depths_verify` 桌面/触控各 61 项通过，见[探索实拍](visuals/depths-explore-showcase.jpg)与[整备实拍](visuals/depths-prep-showcase.jpg)） | 扩展冰湖「沉桥下层」与裂谷「悬钟底层」探索空间；同步刷新 `bridge_route.gd` 主线自动输入并随下轮打包验证 |
+| 12 地牢、副本与首领前整备 | 部分完成 | **三号井、冰湖「沉桥下层」与裂谷「悬钟底层」三境探索闭环已全部完成开发工程隔离验收**（覆盖单趟防刷采集、水位/风向机关与永久捷径、四位首领防误触门前整备卡、交互石碑回复/存档/护符锻造、战败退回门前/候船点与一次性秘室手记；`depths_verify` 桌面/触控 61×2 项与 `depths_ext_verify` 桌面/触控 79×2 项全部 0 错 0 残留，见[三号井实拍](visuals/depths-explore-showcase.jpg)、[整备实拍](visuals/depths-prep-showcase.jpg)与[沉桥与悬钟底层实拍](visuals/frost-rift-depths-showcase.jpg)） | 刷新 `bridge_route.gd` 主线自动输入，随下轮打包完成双端导出与真机实测 |
 
 ## 恢复开发后的顺序
 
@@ -50,8 +50,9 @@
 - [x] **02 古龙精修（开发工程阶段完成）**　已对照[片头七龙镜头](../splatblade_godot/assets/videos/cg_myth_dragons.ogv)重构[模型生成器](../tools/build_valhara.py)、[模型](../splatblade_godot/assets/props/valhara.glb)（19 部件、38,044 面平滑法线）、[运行脚本](../splatblade_godot/scripts/AstralDragon3D.gd)、[材质](../splatblade_godot/shaders/valhara.gdshader)及[古龙立绘](../splatblade_godot/assets/portraits/portrait_dragon.png)，实现片头 CG、3D 实机、对白立绘与队列头像的星穹银白统一。隔离开发工程[古龙专项](../splatblade_godot/tools/valhara_verify.gd) 217 项全过（0 残留），同机位对照见[近景对照](visuals/valhara-closeup-compare.jpg)与[战术/二阶段对照](visuals/valhara-tactics-compare.jpg)。待随下轮构建一并做 PCK 导出验证。
 - [ ] **09、10 核对本轮基线**　对包含 R22 的代码集中跑完整回归，在新目录导出双端，再跑六条 PCK 路线和室内专项。记录实际构建提交号。若已有新内容，按实际版本命名，避免把新包回填为历史 R22 成果。
 - [x] **11、03、04 统一第一印象（开发工程阶段完成）**　已接入商用 SIL OFL 1.1 双点阵字体（[许可证目录](../splatblade_godot/assets/fonts/LICENSES/README.md)）、新建全五处战场像素飘字 [CombatPopup.gd](../splatblade_godot/scripts/CombatPopup.gd)，分层落地 HUD/菜单/装备/对白/手记/室内见闻/CG 字幕，并完成标题页专属字标与菜单/进场节奏精修。隔离开发工程六场景 635 项全过（0 残留），对照见[战斗飘字对照](visuals/pixel-combat-compare.jpg)、[六联实拍合集](visuals/pixel-ui-title-compare.jpg)与[验证摘录](verification/pixel-font-title.txt)。待补开场 CG 完整连续录像并随下轮构建做 PCK 与真机验证。
-- [x] **12、01、06、07 做完三号井样板（开发工程阶段完成）**　已落地可步行多层地下空间 [act1_red_iron_depths.tscn](../splatblade_godot/scenes/world/act1_red_iron_depths.tscn)（[地形构建](../splatblade_godot/scripts/RedIronDepthsBuilder.gd) / [探索主控](../splatblade_godot/scripts/RedIronDepthsController.gd)）、通用防误触战前卡 [BossPrepOverlay.gd](../splatblade_godot/scripts/BossPrepOverlay.gd)、交互石碑 [CheckpointMenuOverlay.gd](../splatblade_godot/scripts/CheckpointMenuOverlay.gd)、星铁强化抵扣与双环境护符，并同步接入红铁镇升降机选层、公会悬赏分流、冰湖候船亭与裂谷祭坛。隔离开发工程 [depths_verify.gd](../splatblade_godot/tools/depths_verify.gd) 桌面/模拟触控各 61 项全过（0 残留），对照见[探索实拍](visuals/depths-explore-showcase.jpg)、[整备实拍](visuals/depths-prep-showcase.jpg)与[验证摘录](verification/red-iron-depths.txt)。下一步可扩展冰湖沉桥下层与裂谷悬钟底层，并在需要打包时同步更新 `bridge_route.gd`。
-- [ ] **05、08、09、10 发行前复核**　收尾跨章节剧情与音频，观察初次试玩者，验证两端发行程序和素材许可。保留未解决问题，不自动发布。
+- [x] **12、01、06、07 完成三境地牢探索闭环（开发工程阶段完成）**　已落地红铁[三号井](../splatblade_godot/scenes/world/act1_red_iron_depths.tscn)、冰湖[沉桥下层](../splatblade_godot/scenes/world/act2_frostlake_underbridge.tscn)与裂谷[悬钟底层](../splatblade_godot/scenes/world/act_rift_bell_gallery.tscn)三处连续可探索空间，配齐通用防误触战前卡 [BossPrepOverlay.gd](../splatblade_godot/scripts/BossPrepOverlay.gd)、交互石碑 [CheckpointMenuOverlay.gd](../splatblade_godot/scripts/CheckpointMenuOverlay.gd)、星铁抵扣、双环境护符与一次性秘室手记。隔离开发工程 `depths_verify`（桌面/触控各 61 项）与 `depths_ext_verify`（桌面/触控各 79 项）及四项核心回归全过（0 残留），证据见[沉桥与悬钟底层实拍](visuals/frost-rift-depths-showcase.jpg)与[验证摘录](verification/frost-rift-depths.txt)。待打包前同步更新 `bridge_route.gd`。
+- [x] **05、08 跨章节剧情收尾与音频无缝延展配平（开发工程阶段完成）**　已补齐灰烬海岸双分支回信跨章后续（[flare](../splatblade_godot/data/story/ash_harbor_reply_flare.json) / [lantern](../splatblade_godot/data/story/ash_harbor_reply_lantern.json)）、五人手记终章引子与全节点防重复发奖、R21 旧档兼容校验；已通过 [polish_audio_loops.py](../tools/polish_audio_loops.py) 将全部短循环 WAV 延展至 33.8s～63.5s 零断层并在 [BgmManager.gd](../splatblade_godot/scripts/BgmManager.gd) 落地逐曲目响度配平与退出释放。隔离开发工程 `story_audio_verify`（50/50 0 残留）及全套 7 项回归全部通过，证据见[验证摘录](verification/story-audio-stage-c.txt)与[回信实拍](visuals/ash-harbor-followup-showcase.jpg)。
+- [ ] **09、10 发行前打包与真机复核**　待用户指示导出新试玩包时，适配 `bridge_route.gd`、构建双端发行包并做初次试玩者实机体验与素材许可核验。保留未解决问题，不自动发布。
 
 ## 设计要求
 

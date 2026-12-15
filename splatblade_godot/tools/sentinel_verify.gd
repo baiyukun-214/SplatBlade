@@ -45,7 +45,7 @@ func _ready() -> void:
 	var boss=battle._get_dragon_unit()
 	if not await _advance_until(func():return _story._phase==2 and _story._index==5,"guardians"):return
 	await _wait_frames(48)
-	if not _check(_parts(hound)==2702 and _parts(owl)==2292 and not owl.node.has_node("Sprite3D") and not hound.node.has_node("Sprite3D"),"rigged meshes"):return
+	if not _check(_parts(hound)==14396 and _parts(owl)==13808 and not owl.node.has_node("Sprite3D") and not hound.node.has_node("Sprite3D"),"rigged meshes"):return
 	if not _check(owl.face.resource_path.ends_with("portrait_rift_owl.png") and hound.face.resource_path.ends_with("portrait_rift_hound.png"),"portrait paths"):return
 	await _shot("pair.png")
 	if not await _advance_until(func():return battle.state==2,"deployment"):return

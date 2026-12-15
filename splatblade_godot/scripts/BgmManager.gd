@@ -26,16 +26,38 @@ const AMBIENCE_TRACKS: Dictionary = {
 	"rain_bridge": "res://assets/audio/amb_rain_bridge.wav",
 }
 
+const TRACK_TRIM_DB: Dictionary = {
+	"opening_overture": 0.0,
+	"title": 0.0,
+	"town": 1.0,
+	"interior": 2.6,
+	"battle": 2.4,
+	"boss": 0.0,
+	"boss_phase2": -0.6,
+	"frostlake": 0.6,
+	"frostlake_battle": 2.4,
+	"wilderness": 0.4,
+	"dragon_boss": -1.4,
+}
+
+const AMBIENCE_TRIM_DB: Dictionary = {
+	"rift_wind": 3.5,
+	"rain_bridge": -3.5,
+}
+
 const SCENE_TRACK_MAP: Dictionary = {
 	"title_screen.tscn": "title",
 	"m0_border_bridge.tscn": "title",
 	"act1_red_iron_town.tscn": "town",
 	"act1_town_interior.tscn": "interior",
+	"act1_red_iron_depths.tscn": "interior",
 	"act1_red_iron_mine.tscn": "battle",
 	"act1_furnace_boss.tscn": "boss",
 	"act2_frostlake_village.tscn": "frostlake",
+	"act2_frostlake_underbridge.tscn": "frostlake",
 	"act2_frostlake_battle.tscn": "frostlake_battle",
 	"act_wilderness_frontier.tscn": "wilderness",
+	"act_rift_bell_gallery.tscn": "wilderness",
 	"act_wilderness_battle.tscn": "battle",
 }
 
@@ -88,6 +110,8 @@ func release_audio() -> void:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
+	_current_track = ""
+	_current_ambience = ""
 	_stream_cache.clear()
 	SfxManager.clear_cache()
 
@@ -95,7 +119,7 @@ func _exit_tree() -> void:
 	release_audio()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE) and is_node_ready():
 		release_audio()
 
 func _ensure_commercial_audio_buses() -> void:
@@ -138,7 +162,7 @@ func _sync_scene_bgm() -> void:
 	if fname == "m0_border_bridge.tscn" and GameState.pending_prologue_intro:
 		# Let prologue_bridge.json drive the opening overture without double-switching
 		return
-	if fname=="act_wilderness_frontier.tscn":
+	if fname in ["act_wilderness_frontier.tscn", "act_rift_bell_gallery.tscn"]:
 		start_ambience("rift_wind",1.6)
 	elif _current_ambience=="rift_wind":
 		stop_ambience(.7)
@@ -147,6 +171,16 @@ func _sync_scene_bgm() -> void:
 		return
 	if SCENE_TRACK_MAP.has(fname):
 		play_track(str(SCENE_TRACK_MAP[fname]))
+
+func get_track_target_db(track_id: String) -> float:
+	if muted:
+		return -80.0
+	return master_volume_db + float(TRACK_TRIM_DB.get(track_id, 0.0))
+
+func get_ambience_target_db(track_id: String) -> float:
+	if muted:
+		return -80.0
+	return ambience_volume_db + float(AMBIENCE_TRIM_DB.get(track_id, 0.0))
 
 func play_track(track_id: String, fade_sec: float = 1.1) -> void:
 	if not TRACKS.has(track_id):
@@ -167,25 +201,31 @@ func play_track(track_id: String, fade_sec: float = 1.1) -> void:
 
 	_current_track = track_id
 	var target_pitch: float = 1.03 if track_id == "frostlake_battle" else 1.0
-	var target_db: float = -80.0 if muted else (master_volume_db + (1.5 if track_id == "boss_phase2" else 0.0))
+	var target_db: float = get_track_target_db(track_id)
 
 	var incoming: AudioStreamPlayer = _player_b if _active_is_a else _player_a
 	var outgoing: AudioStreamPlayer = _player_a if _active_is_a else _player_b
 	_active_is_a = not _active_is_a
 
+	if _fade_tween != null:
+		_fade_tween.kill()
+		_fade_tween = null
 	incoming.stop()
 	incoming.stream = stream
 	incoming.pitch_scale = target_pitch
 	incoming.volume_db = -42.0 if not muted else -80.0
 	incoming.play()
 
-	if _fade_tween != null:
-		_fade_tween.kill()
+	var dur: float = maxf(fade_sec, 0.08)
 	_fade_tween = create_tween().set_parallel(true)
-	_fade_tween.tween_property(incoming, "volume_db", target_db, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_fade_tween.tween_property(incoming, "volume_db", target_db, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if outgoing.playing:
-		_fade_tween.tween_property(outgoing, "volume_db", -55.0, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		_fade_tween.chain().tween_callback(outgoing.stop)
+		_fade_tween.tween_property(outgoing, "volume_db", -58.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_fade_tween.chain().tween_callback(func() -> void:
+			if is_instance_valid(outgoing):
+				outgoing.stop()
+				outgoing.stream = null
+		)
 
 func duck_bgm(duck_db: float, fade_sec: float = 0.65) -> void:
 	_bgm_duck_db = duck_db
@@ -226,7 +266,7 @@ func start_ambience(track_id: String, fade_sec: float = 2.0) -> void:
 		_amb_tween.kill()
 	if not muted:
 		_amb_tween = create_tween()
-		_amb_tween.tween_property(_ambience_player, "volume_db", ambience_volume_db, maxf(fade_sec, 0.1)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_amb_tween.tween_property(_ambience_player, "volume_db", get_ambience_target_db(track_id), maxf(fade_sec, 0.1)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func stop_ambience(fade_sec: float = 1.2) -> void:
 	_current_ambience = ""
@@ -236,17 +276,21 @@ func stop_ambience(fade_sec: float = 1.2) -> void:
 		_amb_tween.kill()
 	_amb_tween = create_tween()
 	_amb_tween.tween_property(_ambience_player, "volume_db", -56.0, maxf(fade_sec, 0.05)).set_trans(Tween.TRANS_SINE)
-	_amb_tween.tween_callback(_ambience_player.stop)
+	_amb_tween.tween_callback(func() -> void:
+		if is_instance_valid(_ambience_player):
+			_ambience_player.stop()
+			_ambience_player.stream = null
+	)
 
 func toggle_mute() -> bool:
 	muted = not muted
 	var active: AudioStreamPlayer = _player_a if _active_is_a else _player_b
 	var tw: Tween = create_tween().set_parallel(true)
 	if active != null and active.playing:
-		var target_db: float = -80.0 if muted else master_volume_db
+		var target_db: float = get_track_target_db(_current_track)
 		tw.tween_property(active, "volume_db", target_db, 0.25)
 	if _ambience_player != null and _ambience_player.playing:
-		var amb_db: float = -80.0 if muted else ambience_volume_db
+		var amb_db: float = get_ambience_target_db(_current_ambience)
 		tw.tween_property(_ambience_player, "volume_db", amb_db, 0.25)
 	return muted
 
@@ -328,9 +372,9 @@ func _get_or_build_procedural_rain() -> AudioStreamWAV:
 	const CACHE_KEY := "__proc_rain_bridge__"
 	if _stream_cache.has(CACHE_KEY):
 		return _stream_cache[CACHE_KEY] as AudioStreamWAV
-	# 3.0s seamless stereo pink/brown rain + distant rushing river loop
+	# 6.0s seamless stereo pink/brown rain + distant rushing river loop
 	var sample_rate: int = 22050
-	var frames: int = sample_rate * 3
+	var frames: int = sample_rate * 6
 	var pcm := PackedByteArray()
 	pcm.resize(frames * 4)
 	var rng := RandomNumberGenerator.new()
