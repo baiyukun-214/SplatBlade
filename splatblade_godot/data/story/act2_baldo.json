@@ -1,7 +1,7 @@
 {
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
       "text": "拿着，炉边捂热的石头。出镇时瓦格纳硬往我包里塞了五块。",
@@ -14,7 +14,7 @@
       "text": "五块？他连守望者那份也备好了？"
     },
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
       "text": "他怕咱们找到了人，却带不回来。走吧，别让石头凉了。",

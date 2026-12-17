@@ -1,0 +1,61 @@
+{
+  "id": "act1_ch03_waystation_intro",
+  "title": "第三章 · 残星驿站与热汤",
+  "chronicle": [
+    {
+      "chapter_tag": "第一幕 · 北行山口",
+      "text": "离开红铁镇北行半日，初雪封住了山口旧道。\n风雪尽头的石砌驿站门檐下，正亮着一盏暖橘色油灯。"
+    }
+  ],
+  "dialogue": [
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "emotion": "smile",
+      "text": "好香啊……是烤面包和热骨汤的味道！"
+    },
+    {
+      "speaker": "流浪药师 梅尔",
+      "portrait": "mia",
+      "side": "right",
+      "emotion": "smile",
+      "text": "哟！下这么大雪居然还有客人翻山口？快进来烤烤火——等等，这位扛着发光大锤的黑发大哥，难道就是红铁镇鼎鼎大名的熔火盾卫巴尔多？！"
+    },
+    {
+      "speaker": "熔火盾卫 巴尔多",
+      "portrait": "baldo",
+      "side": "left",
+      "emotion": "smile",
+      "text": "认识我？不过这锅汤……能替我盛一碗不放葱的吗？"
+    },
+    {
+      "speaker": "流浪药师 梅尔",
+      "portrait": "mia",
+      "side": "right",
+      "emotion": "surprised",
+      "text": "没问题！我叫梅尔，是个到处采药顺便给大家熬热汤的流浪药师！——呀，快听！山口外怎么传来那么多银铃乱响……不好，是庇佑雪山的「霜铃白鹿」又发狂冲下山了！"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "emotion": "determined",
+      "text": "好强的紫黑星蚀波动！王庭抽干北境地脉，把连山灵白鹿都逼入狂化了——周围还有被它惊动的冰原霜狼！"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "emotion": "determined",
+      "text": "梅尔，别怕！我们不杀它——只要斩断缠在它鹿角上的星蚀锁链，就能帮它清醒过来！"
+    },
+    {
+      "speaker": "流浪药师 梅尔",
+      "portrait": "mia",
+      "side": "right",
+      "emotion": "determined",
+      "text": "太好了，它以前救过好多迷路的采药人呢！艾什团长接好了，我这儿有安神熏香瓶、烈油瓶和暖身热汤，咱们把驿站篝火点旺，一起救下雪神白鹿！"
+    }
+  ]
+}

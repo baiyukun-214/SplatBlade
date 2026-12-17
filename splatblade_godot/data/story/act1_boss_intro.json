@@ -25,7 +25,7 @@
       "text": "我也数过。王都、书院、北边的十二座城……停了圣骸，你让我先救哪一座？"
     },
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "left",
       "emotion": "determined",
@@ -44,7 +44,7 @@
   "crew_lines": {
     "1": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "left",
         "fx": "baldo",
@@ -54,7 +54,7 @@
     ],
     "2": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "left",
         "fx": "baldo",

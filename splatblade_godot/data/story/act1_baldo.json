@@ -1,7 +1,7 @@
 {
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
       "text": "先别说话。手贴在铁轨上，数一数。",
@@ -18,7 +18,7 @@
       "fx": "forge_rail"
     },
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
       "text": "敲三下，井上就该回三下。这是矿里的规矩。王庭封了井口，底下的人已经敲了整整一夜。",
@@ -33,10 +33,10 @@
       "emotion": "determined"
     },
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
-      "text": "回过了。瞧，这是我画的舆图。顺着铁轨往东走，两盏灯底下就是升降机。老夫跟你们一块儿下去。",
+      "text": "回过了。瞧，这是我画的舆图。顺着铁轨往东走，两盏灯底下就是升降机。我跟你们一块儿下去。",
       "emotion": "neutral",
       "fx": "forge_lift"
     }
@@ -44,12 +44,12 @@
   "bridge_reply_lines": {
     "lamp": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "right",
         "fx": "river_reply",
         "sfx": "chime",
-        "text": "你们在桥上点的灯？我家小女儿在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。"
+        "text": "你们在桥上点的灯？我小妹在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。"
       },
       {
         "speaker": "米娅",
@@ -60,12 +60,12 @@
     ],
     "bell": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "right",
         "fx": "river_reply",
         "sfx": "rail_signal",
-        "text": "桥上的钟一响，我女儿就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。"
+        "text": "桥上的钟一响，我小妹就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。"
       },
       {
         "speaker": "莱拉",

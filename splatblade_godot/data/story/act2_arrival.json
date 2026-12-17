@@ -11,7 +11,7 @@
   ],
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多",
+      "speaker": "熔火盾卫 巴尔多",
       "portrait": "baldo",
       "side": "right",
       "text": "缆绳上还没结霜。这些船是今晚才冻住的。",
@@ -49,7 +49,7 @@
         "speaker": "米娅",
         "portrait": "mia",
         "side": "left",
-        "text": "归班牌上九盏灯，怎么多了一点亮？……在冰底下。老巴，借我敲三下。",
+        "text": "归班牌上九盏灯，怎么多了一点亮？……在冰底下。巴尔多哥，借我敲三下。",
         "fx": "moor",
         "emotion": "surprised"
       }

@@ -117,8 +117,8 @@ func _ready() -> void:
 	call_deferred("_play_arrival_sequence")
 
 func _spawn_town_npcs() -> void:
-	# 1. Central Great Forge Plaza: 老铁匠 巴尔多
-	_add_npc("baldo", "老铁匠 巴尔多", Vector3(-4.4, 0.0, -1.6), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.38), "mq_mine", "res://data/story/act1_baldo.json", "")
+	# 1. Central Great Forge Plaza: 熔火盾卫 巴尔多
+	_add_npc("baldo", "熔火盾卫 巴尔多", Vector3(-4.4, 0.0, -1.6), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.38), "mq_mine", "res://data/story/act1_baldo.json", "")
 	# 2. North Elevated Guild Terrace (+1.95m!): 铁腕统帅 瓦格纳 (east stairside near relocated Guild Hall)
 	_add_npc("wagner", "铁腕统帅 瓦格纳", Vector3(6.15, 1.95, -9.4), "res://assets/sprites/npc_wagner.png", Color(0.96, 0.48, 0.38), "sq_spy", "res://data/story/act1_wagner.json", "res://data/story/act1_wagner_done.json")
 	# 3. East Steam Workshop Quarter: 蒸汽工匠 加雷斯

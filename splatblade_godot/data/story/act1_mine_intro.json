@@ -13,7 +13,7 @@
   ],
   "fitter_lines": [
     {
-      "speaker": "老铁匠 巴尔多", "portrait": "baldo", "side": "left",
+      "speaker": "熔火盾卫 巴尔多", "portrait": "baldo", "side": "left",
       "text": "瞧那排青灯！刚才水里救起来的小子，把南边的便桥搭好了。", "emotion": "determined"
     }
   ],
@@ -45,7 +45,7 @@
   },
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多", "portrait": "baldo", "side": "left",
+      "speaker": "熔火盾卫 巴尔多", "portrait": "baldo", "side": "left",
       "text": "金盘上一道刻痕管北笼，两道管南笼。站稳了再松手，我来顶住！",
       "sfx": "rail_signal", "emotion": "determined"
     },

@@ -1,0 +1,54 @@
+{
+  "id": "act1_ch03_waystation_victory",
+  "title": "第三章 · 篝火夜谈与同行",
+  "dialogue": [
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "emotion": "smile",
+      "text": "鹿角上的紫黑锁链断了……霜铃白鹿化作漫天星雪回山里去了，风雪也停了。梅尔，多亏了你的安神药雾和热汤。"
+    },
+    {
+      "speaker": "流浪药师 梅尔",
+      "portrait": "mia",
+      "side": "right",
+      "emotion": "smile",
+      "text": "该我谢你们才对！我想走遍全大陆写一本边境穷人也用得起的《平民草药志》，可王庭到处封路。——艾什团长，你们缺不缺一个能治伤、会调药、还天天给大家熬热汤的随队大厨？"
+    },
+    {
+      "speaker": "米娅",
+      "portrait": "mia",
+      "side": "left",
+      "emotion": "smile",
+      "text": "缺！超级缺！巴尔多哥只会烤硬邦邦的铁板肉，莱拉姐姐一进厨房就会把锅电糊！"
+    },
+    {
+      "speaker": "莱拉",
+      "portrait": "lyra",
+      "side": "left",
+      "emotion": "surprised",
+      "text": "那是上次风太大影响了控温法阵好不好！……咳，不过有个懂草药学的人同行，去霜冻之湖确实稳妥得多。"
+    },
+    {
+      "speaker": "艾什",
+      "portrait": "ash",
+      "side": "left",
+      "emotion": "determined",
+      "text": "前面一路会很危险，说不定要和整个王庭作对。就算这样，也愿意同行吗？"
+    },
+    {
+      "speaker": "流浪药师 梅尔",
+      "portrait": "mia",
+      "side": "right",
+      "emotion": "smile",
+      "text": "成交！只要大家按时吃饭、不许带伤硬撑，天涯海角我都跟着走！"
+    }
+  ],
+  "epilogue_chronicle": [
+    {
+      "chapter_tag": "第一幕 · 旅团新友",
+      "text": "流浪药师梅尔正式加入碎星旅团。\n暖炉余温尚在，众人迎着初雪，踏上了通往霜冻之湖的北行古道。"
+    }
+  ]
+}

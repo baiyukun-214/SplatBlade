@@ -557,7 +557,7 @@ func _build_smithy_interior(root: Node3D) -> void:
 
 	# Interactables
 	_add_spot("forge", "巴尔多的锻造铁砧", "在铁砧旁整备队伍", Vector3(0.0, 0.0, -1.1), Color(1.0, 0.62, 0.24), root)
-	_add_lore_spot("褪色的旧矿图与徽章", "调查巴尔多的工作台", Vector3(-4.2, 0.0, -0.4), "【巴尔多的工作台手记】\n\n台面上摆着一枚沾满煤灰的学徒铁锤徽章，旁边压着一张泛黄的红铁矿层手绘图。\n背面用粗犷的字迹写着：『小托姆，上次矿难老头子没能把你拉上来……这一次，绝不会再让任何一个矿工留在底下。』", root)
+	_add_lore_spot("褪色的旧矿图与徽章", "调查巴尔多的工作台", Vector3(-4.2, 0.0, -0.4), "【巴尔多的工作台手记】\n\n台面上摆着一枚沾满煤灰的铁锤徽章，旁边压着一张泛黄的红铁矿层手绘图。\n背面用沉稳凌厉的字迹写着：『托姆，五年前那场塌方我撑住了横梁，却还是慢了半步……这一次，绝不会再让任何一个兄弟留在底下。』", root)
 	_interactables.back()["clue"]="smithy"
 	_add_lore_spot("锻造学徒 小锤", "和锻造学徒聊聊", Vector3(2.4, 0.0, -1.2), "【锻造学徒 小锤】\n\n“巴尔多师傅的星铁淬火手艺全边境独一份！只要把收集到的星铁矿带回来，在铁砧边就能把大家的武器锻造升级！”", root)
 	_add_indoor_chest("chest_int_smithy", "铁匠铺秘藏武器箱", Vector3(5.1, 0.0, 1.6), 140, 50, root)
@@ -589,7 +589,7 @@ func _build_workshop_interior(root: Node3D) -> void:
 	# Interactables
 	_add_lore_spot("工坊图纸", "查看黄铜风管图纸", Vector3(0.0, 0.0, -1.1), "图纸上密密麻麻画满了地热抽水机和矿道新风鼓风机。页脚的字压得很重。\n「再试一次。哪怕只能把风送到最底下一层。」——加雷斯", root)
 	_interactables.back()["clue"]="workshop"
-	_add_lore_spot("工坊学徒 小铁", "与工坊学徒交谈", Vector3(-3.8, 0.0, 1.2), "【工坊学徒 小铁】\n\n“别看加雷斯师傅天天和巴尔多大叔吵架，昨晚大叔的鼓风机坏了，师傅嘴上骂骂咧咧，半夜还是偷偷帮他焊好了黄铜叶片呢！”", root)
+	_add_lore_spot("工坊学徒 小铁", "与工坊学徒交谈", Vector3(-3.8, 0.0, 1.2), "【工坊学徒 小铁】\n\n“别看加雷斯师傅天天和巴尔多哥吵架，昨晚鼓风机坏了，师傅嘴上骂骂咧咧，半夜还是偷偷帮他焊好了黄铜叶片呢！”", root)
 	_add_indoor_chest("chest_int_workshop", "黄铜齿轮秘藏箱", Vector3(5.1, 0.0, 1.5), 160, 60, root)
 
 func _build_guild_hall_interior(root: Node3D) -> void:

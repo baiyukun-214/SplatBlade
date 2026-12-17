@@ -25,13 +25,13 @@
   "epilogue_chronicle": [
     {
       "chapter_tag": "第一幕 · 阶段达成",
-      "text": "老铁匠巴尔多正式加入碎星旅团。\n下层矿道深处显露的旧纪元碑文，悄然揭开了艾瑟兰千年圣骸背后的第一道裂痕……"
+      "text": "熔火盾卫巴尔多正式加入碎星旅团。\n下层矿道深处显露的旧纪元碑文，悄然揭开了艾瑟兰千年圣骸背后的第一道裂痕……"
     }
   ],
   "crew_lines": {
     "0": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "left",
         "fx": "baldo",
@@ -41,7 +41,7 @@
     ],
     "1": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "left",
         "fx": "baldo",
@@ -51,7 +51,7 @@
     ],
     "2": [
       {
-        "speaker": "老铁匠 巴尔多",
+        "speaker": "熔火盾卫 巴尔多",
         "portrait": "baldo",
         "side": "left",
         "fx": "baldo",

@@ -80,7 +80,7 @@ func _ready() -> void:
 func _spawn_npcs() -> void:
 	_add_npc("luna", "苍风游侠 露娜", Vector3(4.5, 0.0, -1.8), "res://assets/sprites/hero_luna.png", Color(0.55, 0.92, 1.0), "res://data/story/act2_luna.json", true)
 	_add_npc("torin", "老渡夫 托林", Vector3(10.14, 0.0, -3.74), "res://assets/sprites/npc_gareth.png", Color(0.75, 0.85, 1.0), "res://data/story/act2_torin.json", false)
-	_add_npc("baldo_camp", "老铁匠 巴尔多", Vector3(-4.45, 0.0, -0.24), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.36), "res://data/story/act2_baldo.json", false)
+	_add_npc("baldo_camp", "熔火盾卫 巴尔多", Vector3(-4.45, 0.0, -0.24), "res://assets/sprites/hero_baldo.png", Color(1.0, 0.72, 0.36), "res://data/story/act2_baldo.json", false)
 
 func _add_npc(id: String, uname: String, pos: Vector3, sprite_path: String, rim_tint: Color, story_file: String, is_main: bool) -> void:
 	var root: Node3D = Node3D.new()
