@@ -1,0 +1,84 @@
+2026-12-16 · 五人战技树第二层与前后排点选 · upgrade/godot-4.8 · 01c590c 上的移动开发工作区
+Godot 4.8 stable 6b1d9928d · Apple M3 · Forward Mobile / Metal · 1.45 倍横屏模拟触控
+全部在 SplatSteamAudit_nJbZOl 隔离工程中执行。使用独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CACHE_HOME、XDG_CONFIG_HOME。
+没有读写玩家存档。未打包、未安装手机、未推送。固定步长不能用于判断真机帧率与温升。
+
+复测
+复制 splatblade_godot 到新的临时目录，先将副本 project.godot 的应用名换成唯一的 SplatSteamAudit_ 前缀。设置上述临时目录，4.8 引擎对副本执行 --headless --import。
+设置 HUD_TOUCH=1 PARTY_TOUCH=1 DEPTHS_TOUCH=1，各场独立指定 ROUTE_SHOTS。战技专项自行启用模拟触控。保留脚本的应用名检查。
+使用 --path <副本> --rendering-method mobile --rendering-driver metal --resolution <尺寸> --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<名称>_verify.tscn。
+
+验证口径
+skill_forms_verify 在红铁镇预置招募、双笼救援与分支强化条件。先做锁定、非本人分支、未招募、首领免控、射线边界、高地额外一格和保底血量检查。
+两次用菜单切换五人专精，测试还原、免费切换、读回与按钮布局。两种横屏均跑十招，均用移动触控输入走格、选中技能、按住预报和松手释放。
+按组载入双笼和冰湖，未连续走完剧情。双笼两名敌人调至相邻格，敌方 HP 调至 120，米娅行动前将巴尔多 HP 设为 23。冰湖贯日箭用原站位，霜棘丛测试移动了一名冰灵。
+核对每招的图标、2 SP 费用、主目标实算、受影响单位、状态与特效清理。贯日箭直击 67，目标仅余 56，实际掉血 56，后排掉血 18。霜棘丛命中两人，主目标掉血 43，保留冰面。
+发现点击巴尔多胸前误选后排满血的艾什。移动端目标模式先比较地格与身体投影的距离。同一位置复测长明灯恢复 22，被护者巴尔多。
+天幕祷歌最初在敌人行动后取样，已消耗的盾误报缺失。改在治疗生效帧读取，实测保留强盾 20 和 10，新盾各 9。后续敌方仍会消耗护盾。
+原有双笼、冰湖、凯恩、龙契与旅团菜单复测范围见 mobile-party-skills.txt。mobile_walk 另测探索与入场。
+未在手机上实测。未验证十种专精的所有战场组合、独立试炼、战败重试、整章通关、进程重启、帧耗与温升。移动渲染仍提示 SSAO 与体积雾兼容性。
+图集见 ../visuals/mobile-specialization.jpg、mobile-forms-aim.jpg、mobile-forms-impact.jpg。
+
+最终摘录
+
+skill_forms_verify  1560×720
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=548 failures=0
+
+skill_forms_verify  1280×720
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=548 failures=0
+
+sword_paths_verify  1560×720
+SWORD_DONE checks=91 failures=0
+
+spell_paths_verify  1560×720
+SPELL_DONE checks=194 failures=0
+
+front_paths_verify  1560×720
+FRONT_DONE checks=202 failures=0
+
+spell_encounters_verify  1560×720
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+party_verify  1560×720
+PARTY_DONE checks=314 failures=0
+
+mobile_walk_verify  1560×720
+M1_DONE checks=85 failures=0
+
+8 场合计 2,048 项，含两种宽度和布局的重复检查。

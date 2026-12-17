@@ -1,0 +1,115 @@
+2026-12-16 · 三号井实景、支路与艾什转职 · 01c590c 上的移动开发工作区
+Godot 4.8 stable 6b1d9928d · Apple M3 · Forward Mobile / Metal · 1.45 倍模拟触控
+在独立副本 SplatSteamAudit_nJbZOl 中执行。独立 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME。
+仅隔离副本读写测试档。没有安装手机、导出或推送。固定模拟步长不能说明手机帧率或温升。
+
+复测顺序
+复制 splatblade_godot 到独立临时目录，更改副本 project.godot 应用名为唯一的 SplatSteamAudit_ 前缀，设置上述临时用户目录后，用 4.8 对副本执行 --headless --import。
+在副本使用 --rendering-method mobile --rendering-driver metal --resolution 对应尺寸 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<名称>_verify.tscn。
+每场独立设置 ROUTE_SHOTS 输出目录。设置 DEPTHS_TOUCH=1 HUD_TOUCH=1 PARTY_TOUCH=1。走路、支路及剑术专项自行启用模拟触控。
+计数包含截图保存、安全区、剧情状态和两种宽度重复检查。首轮发现碎石类型推断错误、拖尾参数尚未初始化和窄屏提示换行，修正后最终批次如下。
+以下七场 643 项通过，0 ERROR、0 ObjectDB 残留。各场仍有 SSAO、体积雾兼容性警告。
+
+检查边界
+sword_paths 在红铁镇打开战技页，点选转职、退回碎星剑士、读写隔离档。模拟删除字段的旧档和未知分支。预置夜班簿、救人标志，直载双笼首回合。
+弦月斩从 (7,3) 攻击 (4,3)。薪火斩预设已损 24 生命，触控走到 (5,3) 后攻击同一名斧兵。用脚本查询预报，模拟点战技和目标，检查实伤、自疗、消耗、落点和拖尾清理。
+branch_walk 单独实走夜班簿、熄灯、观察台、分流、救人、矿床和升笼。宽屏先救人，从北路开局。窄屏先采矿，从南路开局。分流状态、奖励和新一趟重置单独核对。
+mobile_walk 分段载入室内、镇上和矿井。depths 含传送到机关。hud 五战场检查 HUD 与手势，未逐场释放所有新增技能。
+尚未覆盖老版本实存档迁移、全流程失败重试、五战场每条分支全程、手机实际读字和连续运行性能。图中人物沿用现有像素帧。
+同机位参照来自此次改造前的 mobile_walk-guide，相同引擎与脚本，老岔口 528 帧、泵房 809 帧、观察台 996 帧。
+图集见 ../visuals/mobile-shaft-slate.jpg、mobile-branch-walk.jpg、mobile-sword-paths.jpg、mobile-sword-strike.jpg。
+
+[sword_paths · 1560x720]
+PARTY_LAYOUT skills page=[P: (85.0, 0.0), S: (1463.753, 690.8276)] header=[P: (97.01439, 7.008396), S: (157.1883, 87.10435)]
+ROUTE_FRAME gale_tree.png 91
+SWORD_ACTION gale range=3 hp_gain=0 damage=24 expected=24 cost=2 cell=(4, 3)
+PARTY_LAYOUT skills page=[P: (85.0, 0.0), S: (1463.753, 690.8276)] header=[P: (97.01439, 7.008396), S: (157.1883, 87.10435)]
+ROUTE_FRAME ember_tree.png 440
+SWORD_ACTION ember range=1 hp_gain=16 damage=24 expected=24 cost=2 cell=(4, 3)
+SWORD_DONE checks=87 failures=0
+
+[sword_paths · 1280x720]
+PARTY_LAYOUT skills page=[P: (85.0, 0.0), S: (1173.406, 690.8276)] header=[P: (97.01439, 7.008396), S: (125.1499, 87.10435)]
+ROUTE_FRAME gale_tree.png 91
+SWORD_ACTION gale range=3 hp_gain=0 damage=24 expected=24 cost=2 cell=(4, 3)
+PARTY_LAYOUT skills page=[P: (85.0, 0.0), S: (1173.406, 690.8276)] header=[P: (97.01439, 7.008396), S: (125.1499, 87.10435)]
+ROUTE_FRAME ember_tree.png 440
+SWORD_ACTION ember range=1 hp_gain=16 damage=24 expected=24 cost=2 cell=(4, 3)
+SWORD_DONE checks=87 failures=0
+
+[mobile_walk · 1560x720]
+ROUTE_FRAME m1_fork.png 528
+M1_PASS walk to valve
+ROUTE_FRAME m1_pump.png 809
+ROUTE_FRAME m1_cages.png 996
+M1_PASS party stayed on walkable floor
+M1_DONE checks=81 failures=0
+
+[branch_walk · 1560x720]
+BRANCH_VIEW [P: (0.0, 0.0), S: (1613.793, 744.8276)] ore_first=false
+M1_PASS trail to pump_valve via 22 cells, target=pump_valve
+M1_PASS reach shift_log got shift_log
+M1_PASS trail to breaker via 10 cells, target=breaker
+M1_PASS reach breaker got breaker
+M1_PASS trail to cage_gate via 43 cells, target=cage_gate
+M1_PASS reach bridge_wheel got bridge_wheel
+M1_PASS reach pump_valve got pump_valve
+M1_PASS reach distributor got distributor
+M1_PASS reach distributor got distributor
+M1_PASS trail to fitter via 12 cells, target=fitter
+M1_PASS reach fitter got fitter
+M1_PASS reach distributor got distributor
+M1_PASS reach deep_vein got deep_vein
+M1_PASS one deposit +3
+M1_PASS no duplicate reward
+M1_PASS loop complete
+M1_PASS party never left walkable surface
+M1_PASS reach cage_gate got cage_gate
+M1_PASS fitter dialogue
+M1_PASS baldo starts at south bridge
+M1_PASS adjacent to plate 0
+M1_PASS touch lifted 0
+M1_PASS adjacent to plate 1
+M1_PASS touch lifted 1
+M1_PASS saved both routes
+M1_PASS new run resets patrol and ore only
+BRANCH_DONE checks=86 failures=0
+
+[branch_walk · 1280x720]
+BRANCH_VIEW [P: (0.0, 0.0), S: (1324.138, 744.8276)] ore_first=true
+M1_PASS trail to pump_valve via 22 cells, target=pump_valve
+M1_PASS reach shift_log got shift_log
+M1_PASS trail to breaker via 10 cells, target=breaker
+M1_PASS reach breaker got breaker
+M1_PASS trail to cage_gate via 43 cells, target=cage_gate
+M1_PASS reach bridge_wheel got bridge_wheel
+M1_PASS reach pump_valve got pump_valve
+M1_PASS reach distributor got distributor
+M1_PASS reach distributor got distributor
+M1_PASS reach deep_vein got deep_vein
+M1_PASS one deposit +3
+M1_PASS no duplicate reward
+M1_PASS reach distributor got distributor
+M1_PASS trail to fitter via 12 cells, target=fitter
+M1_PASS reach fitter got fitter
+M1_PASS loop complete
+M1_PASS party never left walkable surface
+M1_PASS reach cage_gate got cage_gate
+M1_PASS fitter dialogue
+M1_PASS ash starts at south bridge
+M1_PASS adjacent to plate 1
+M1_PASS touch lifted 1
+M1_PASS saved both routes
+M1_PASS new run resets patrol and ore only
+BRANCH_DONE checks=83 failures=0
+
+[depths · 1560x720]
+DEPTHS_DONE checks=67 failures=0
+
+[hud · 1560x720]
+HUD_BOUNDS BridgeTacticsManager view=(1613.793, 744.8276) order=[P: (490.0, 15.0), S: (634.7564, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS ElevationTacticsManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS FurnaceBossManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS FrostlakeTacticsManager view=(1613.793, 744.8276) order=[P: (441.0, 15.0), S: (702.2473, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+ROUTE_FRAME rift.png 1607
+HUD_DONE checks=152 failures=0

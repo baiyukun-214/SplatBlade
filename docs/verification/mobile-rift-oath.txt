@@ -1,0 +1,170 @@
+2026-12-16 · 无铜铃路线，奔雷网断线、第三响、古龙结局与返回祭坛
+Godot 4.8 stable 6b1d9928d · Apple M3 · 隔离开发工程 Mobile / Metal · 1.45 倍模拟触控
+沿用 mobile-rift-gallery.txt 的隔离、参数与画幅。单独设置 RIFT_OATH=1，清空 RIFT_DIRECT，再加载 res://tools/rift_gallery_verify.tscn。另跑 spell_encounters_verify 和 hud_verify。四场 535 项脚本检查含存图及重复项。最后通过批次未见 ERROR、FAIL、ObjectDB、M1_CLIP，有 SSAO 和体积雾兼容提示。早期一次预报变量类型推断失败，已修复。
+从裂谷上层初始队伍开始，预置通关旗标和两次前章经验奖励，露娜与巴尔多入队，莱拉装备奔雷网。无铜铃。长屏走北道，短屏走中桥。两线取残页后回祭坛，选守灯，模拟触控实走 15 个我方行动到结局，无修改敌我血量和胜负。
+首响来自守灯，艾什在 (6,1) 鸣星补第二响。莱拉走到 (7,1) 按住晶卫赤鬃，预报断线、连锁和三响。松手后 SP 4→2，赤鬃 62→31，古龙 320→314。断线使龙息中断，断开的线段收缩后销毁。古龙受击的暖光转向轮廓，同一命中时刻低闪光系数 0.18，后仰系数仍为 1。长屏前后图均取第 1858 帧。
+第三回合核对十字预警 39 点和格数，正常行动获胜，检查奖励、结局、返回原祭坛位置。实调 load_game 核对自动档中龙契、奔雷网、残页、结局标记和落点，对照手动档哈希。没有通过标题或重启进程复验。战败、举火结局、完整二阶段吐息及真机待复验。
+
+rift_gallery-oath  1560×720
+RIFT_START direct=false north=true quiet=false party=5 view=(1613.793, 744.8276)
+M1_PASS walk (0.0, 0.0, 2.32) end (-0.026431, 0.083621, 2.367223)
+M1_PASS walk (6.51, 0.0, 2.32) end (6.463568, 0.0, 2.320312)
+ROUTE_FRAME west.png 202
+M1_PASS walk (-7.1, 0.0, 0.0) end (-7.192251, 0.85, -0.00273)
+ROUTE_FRAME fork.png 246
+M1_PASS walk (-7.1, 0.0, -5.82) end (-7.101324, 0.85, -5.737785)
+M1_PASS walk (-1.76, 0.0, -5.82) end (-1.743385, 0.679837, -5.820252)
+ROUTE_FRAME north.png 461
+M1_PASS walk (5.13, 0.0, -5.82) end (5.123993, 0.45, -5.820252)
+M1_PASS walk (5.13, 0.0, -2.39) end (5.129857, 0.45, -2.473407)
+M1_PASS walk (7.15, 0.0, -2.39) end (7.091965, 0.45, -2.3924)
+M1_PASS walk (7.15, 0.0, -0.26) end (7.148814, 0.45, -0.303661)
+ROUTE_FRAME winch.png 613
+M1_PASS walk (9.56, 0.0, -0.24) end (9.488986, 0.45, -0.241875)
+M1_PASS walk (9.56, 0.0, -5.97) end (9.560074, 0.65, -5.977216)
+M1_PASS walk (8.81, 0.0, -6.05) end (8.856934, 0.65, -6.045445)
+M1_PASS walk (9.8, 0.0, -7.48) end (9.797551, 0.65, -7.476272)
+ROUTE_FRAME chamber.png 802
+ROUTE_FRAME folio.png 816
+M1_PASS walk (9.8, 0.0, 2.04) end (9.799968, 0.45, 2.031509)
+M1_PASS walk (7.28, 0.0, 2.14) end (7.33555, 0.45, 2.137611)
+M1_PASS walk (7.28, 0.0, 3.48) end (7.280349, 0.45, 3.471583)
+M1_PASS walk (0.5, 0.0, 3.48) end (0.538703, 0.58835, 3.479944)
+ROUTE_FRAME south.png 1057
+M1_PASS walk (-7.15, 0.0, 3.48) end (-7.083076, 0.85, 3.479944)
+M1_PASS walk (-7.15, 0.0, 0.61) end (-7.149383, 0.85, 0.636805)
+M1_PASS walk (-11.55, 0.0, 0.61) end (-11.502, 0.85, 0.610294)
+M1_PASS walk (0.0, 0.0, 2.28) end (-0.015912, 0.083981, 2.290676)
+M1_PASS walk (0.0, 0.0, -5.28) end (-0.00016, 0.524983, -5.205349)
+ROUTE_FRAME hint.png 1648
+ROUTE_FRAME ready.png 1696
+ROUTE_FRAME fx_00.png 1762
+ROUTE_FRAME fx_25.png 1787
+RIFT_BREAK first bell station=(6, 1) knocks=2 next=lyra
+RIFT_FORECAST 晶卫·赤鬃   ·   62 → 31   −31   断线·攻−6   连锁 2 人   三响破息 count=2
+ROUTE_FRAME storm_aim.png 1845
+RIFT_FLINCH quiet=false wound=1.0 recoil=1.0
+ROUTE_FRAME storm_cut.png 1858
+ROUTE_FRAME storm_ring.png 1863
+RIFT_SEVER hp=62->31 sp=4->2 knocks=3
+RIFT_ACTION 1 mia -> (6, 4) target=valhara hp=314
+RIFT_ACTION 1 baldo -> (4, 3) target=valhara hp=314
+RIFT_ACTION 1 luna -> (5, 2) target=valhara hp=314
+RIFT_ACTION 2 ash -> (3, 2) target=drake_1 hp=255
+RIFT_ACTION 2 lyra -> (4, 1) target=valhara hp=255
+RIFT_ACTION 2 mia -> (4, 4) target=drake_2 hp=221
+RIFT_ACTION 2 baldo -> (1, 3) target=valhara hp=221
+RIFT_ACTION 2 luna -> (2, 3) target=valhara hp=184
+ROUTE_FRAME phase_two.png 2704
+RIFT_ACTION 3 ash -> (2, 2) target=valhara hp=140
+RIFT_ACTION 3 lyra -> (1, 1) target=valhara hp=101
+RIFT_ACTION 3 mia -> (3, 2) target=valhara hp=76
+RIFT_ACTION 3 baldo -> (0, 2) target=valhara hp=60
+RIFT_ACTION 3 luna -> (1, 3) target=valhara hp=23
+ROUTE_FRAME victory.png 3091
+ROUTE_FRAME ending.png 3143
+ROUTE_FRAME return.png 3286
+RIFT_OATH turns=15 position=(-0.00016, 0.525, -5.205349) pact=true saved=(-0.00016, 0.525, -5.205349)
+RIFT_GALLERY_DONE checks=163 taps=77 failures=0
+
+rift_gallery-oath16  1280×720
+RIFT_START direct=false north=false quiet=true party=5 view=(1324.138, 744.8276)
+M1_PASS walk (0.0, 0.0, 2.32) end (-0.026431, 0.083621, 2.367223)
+M1_PASS walk (6.51, 0.0, 2.32) end (6.463568, 0.0, 2.320312)
+ROUTE_FRAME west.png 202
+M1_PASS walk (-7.1, 0.0, 0.0) end (-7.192251, 0.85, -0.00273)
+ROUTE_FRAME fork.png 246
+M1_PASS walk (6.54, 0.0, -0.03) end (6.464707, 0.44994, -0.029851)
+ROUTE_FRAME winch.png 589
+M1_PASS walk (9.56, 0.0, -0.24) end (9.552974, 0.45, -0.239524)
+M1_PASS walk (9.56, 0.0, -5.97) end (9.56002, 0.65, -5.975302)
+M1_PASS walk (8.81, 0.0, -6.05) end (8.857053, 0.65, -6.045313)
+M1_PASS walk (9.8, 0.0, -7.48) end (9.79752, 0.65, -7.476233)
+ROUTE_FRAME chamber.png 784
+ROUTE_FRAME folio.png 798
+M1_PASS walk (9.8, 0.0, 2.04) end (9.799937, 0.45, 2.031548)
+M1_PASS walk (7.28, 0.0, 2.14) end (7.335498, 0.45, 2.137613)
+M1_PASS walk (7.28, 0.0, 3.48) end (7.280348, 0.45, 3.471585)
+M1_PASS walk (0.5, 0.0, 3.48) end (0.538702, 0.58835, 3.479945)
+ROUTE_FRAME south.png 1039
+M1_PASS walk (-7.15, 0.0, 3.48) end (-7.083077, 0.85, 3.479945)
+M1_PASS walk (-7.15, 0.0, 0.61) end (-7.149384, 0.85, 0.636807)
+M1_PASS walk (-11.55, 0.0, 0.61) end (-11.502, 0.85, 0.610292)
+M1_PASS walk (0.0, 0.0, 2.28) end (-0.015912, 0.083981, 2.290676)
+M1_PASS walk (0.0, 0.0, -5.28) end (-0.00016, 0.524983, -5.205349)
+ROUTE_FRAME hint.png 1630
+ROUTE_FRAME ready.png 1678
+ROUTE_FRAME fx_00.png 1681
+ROUTE_FRAME fx_25.png 1706
+RIFT_BREAK first bell station=(6, 1) knocks=2 next=lyra
+RIFT_FORECAST 晶卫·赤鬃   ·   62 → 31   −31   断线·攻−6   连锁 2 人   三响破息 count=2
+ROUTE_FRAME storm_aim.png 1764
+RIFT_FLINCH quiet=true wound=0.18 recoil=1.0
+ROUTE_FRAME storm_cut.png 1777
+ROUTE_FRAME storm_ring.png 1782
+RIFT_SEVER hp=62->31 sp=4->2 knocks=3
+RIFT_ACTION 1 mia -> (6, 4) target=valhara hp=314
+RIFT_ACTION 1 baldo -> (4, 3) target=valhara hp=314
+RIFT_ACTION 1 luna -> (5, 2) target=valhara hp=314
+RIFT_ACTION 2 ash -> (3, 2) target=drake_1 hp=255
+RIFT_ACTION 2 lyra -> (4, 1) target=valhara hp=255
+RIFT_ACTION 2 mia -> (4, 4) target=drake_2 hp=221
+RIFT_ACTION 2 baldo -> (1, 3) target=valhara hp=221
+RIFT_ACTION 2 luna -> (2, 3) target=valhara hp=184
+ROUTE_FRAME phase_two.png 2623
+RIFT_ACTION 3 ash -> (2, 2) target=valhara hp=140
+RIFT_ACTION 3 lyra -> (1, 1) target=valhara hp=101
+RIFT_ACTION 3 mia -> (3, 2) target=valhara hp=76
+RIFT_ACTION 3 baldo -> (0, 2) target=valhara hp=60
+RIFT_ACTION 3 luna -> (1, 3) target=valhara hp=23
+ROUTE_FRAME victory.png 3010
+ROUTE_FRAME ending.png 3062
+ROUTE_FRAME return.png 3205
+RIFT_OATH turns=15 position=(-0.00016, 0.525, -5.205349) pact=true saved=(-0.00016, 0.525, -5.205349)
+RIFT_GALLERY_DONE checks=154 taps=75 failures=0
+
+spell_encounters-oath  1560×720
+SPELL_CROSS furnace pos=(671.5104, 319.6482) preview=HP  54 / 54 预计伤害 −21 【仰攻-15%】  连锁 3 人 expected=21 links=3
+ROUTE_FRAME furnace_aim.png 363
+ROUTE_FRAME furnace_14.png 377
+ROUTE_FRAME furnace_18.png 381
+SPELL_SETTLED furnace damage=21 secondary=["royal_shield", "royal_archer"] cost=2 next=mia
+ROUTE_FRAME furnace_after.png 418
+SPELL_CROSS lake pos=(671.9908, 342.5268) preview=HP  56 → 21     伤害 35 连锁 3 人 · 碎冰 +10 expected=35 links=3
+ROUTE_FRAME lake_aim.png 768
+ROUTE_FRAME lake_14.png 782
+ROUTE_FRAME lake_18.png 786
+SPELL_SETTLED lake damage=35 secondary=["warden", "wraith_3"] cost=2 next=mia
+ROUTE_FRAME lake_after.png 823
+SPELL_CROSS rift pos=(637.9672, 286.5367) preview=晶卫·赤鬃   ·   62 → 24   −38   断线·攻−6   下击 +16   三响破息 expected=38 links=1
+ROUTE_FRAME rift_aim.png 1191
+ROUTE_FRAME rift_14.png 1205
+ROUTE_FRAME rift_18.png 1209
+SPELL_SETTLED rift damage=38 secondary=[] cost=2 next=mia
+ROUTE_FRAME rift_after.png 1233
+ROUTE_FRAME rift_pact.png 1233
+ROUTE_FRAME rift_breath.png 1283
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+hud-oath  1560×720
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+ROUTE_FRAME bridge.png 269
+ROUTE_FRAME intel.png 290
+ROUTE_FRAME confirm.png 394
+ROUTE_FRAME impact.png 486
+ROUTE_FRAME spent.png 547
+ROUTE_FRAME enemy.png 588
+ROUTE_FRAME mine.png 791
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+ROUTE_FRAME furnace.png 1060
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+ROUTE_FRAME lake.png 1293
+ROUTE_FRAME warden.png 1308
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+ROUTE_FRAME rift.png 1607
+ROUTE_FRAME sentinel.png 1625
+ROUTE_FRAME chime.png 1668
+ROUTE_FRAME pact.png 1719
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0

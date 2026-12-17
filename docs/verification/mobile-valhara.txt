@@ -1,0 +1,78 @@
+2026-12-16 · 七龙 CG 与星穹古龙瓦尔哈拉，移动端开发工程
+Apple M3 · Godot 4.8 stable 6b1d9928d · Mobile / Metal · 1.45 倍模拟触控。沿用 mobile-rift-flare.txt 中的隔离副本与串行运行参数，独立用户目录。导入模型前在 SplatSteamAudit_nJbZOl 内运行 --headless --import，核对缓存 md5 与新 GLB 相符。未读写玩家存档，未上手机，固定 30 步不代表真机帧率。
+python3 -B -m unittest tools.test_valhara 通过 2 项。19 部件，39,384 个三角形。两次独立写文件与工作区 GLB 逐字节一致，肩翼、颌骨父节点、法线、索引与翼面 UV 已核对。
+SHA-256 7ad82b62cb7e6f70a09e8548041071f8f50a7f4bd8466111656e5be55310b2bf
+
+开启 VALHARA_TOUCH=1，VALHARA_MOVIE=1，VALHARA_REEL=1 运行 res://tools/valhara_verify.tscn。短屏启用低闪光。标题点回看序章，核对实际播放 cg_myth_dragons.ogv 后截图，再通过跳过处理函数回标题。随后预设四级全员、守灯和铜铃，直接进入古龙试炼。此专项混用键盘、触控与脚本，设定血量与回合来查看两阶段和立誓。核对头部、吻部投影在视口内，角冠和翼面尺寸符合新模型，缩放按钮在镜头演出时隐藏、回合开始时恢复。存档提示原来截断，实测所需宽 346，可用宽 362。半速视频每段先给片头静帧，再用出场连续 49 帧，以每秒 15 帧播放。对比图中的旧版来自本轮修改前 valhara-before，同一专项的同一采集点。战棋和二阶段用相同机位，出场镜头角度也有改变。
+最终五场 1,472 项检查。另有调整短屏出场距离和存档提示宽度前的新模型守灯路线和跨战场检查各一场。七场共 1,701 项，含存图和重复检查，无 ERROR、FAIL、M1_CLIP。SSAO 和体积雾有渲染器兼容提示。举火短屏结束仍报一个 RefCounted 残留，来源未确定。其他六场没有 ObjectDB 告警。
+守灯用 RIFT_OATH=1 运行 rift_gallery_verify。举火用 rift_flare_verify。两场都是隔离进度，从裂谷上层开始模拟触控打到结局，没有直接改战斗血量。两路线的前置条件见 mobile-rift-oath.txt 与 mobile-rift-flare.txt。
+
+valhara-final   1560×720
+CROWN_MOVIE res://assets/videos/cg_myth_dragons.ogv 2.26666666666667 (736.0, 384.0)
+ROUTE_FRAME movie.png 1505
+ROUTE_FRAME intro_00.png 1615
+ROUTE_FRAME intro_48.png 1663
+ROUTE_FRAME crown.png 1664
+CROWN_FRAME intro top=(878.078, 169.1084) mouth=(980.2804, 322.7027) size=(1613.793, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(-3.178535, 3.185796, 6.457535)
+ROUTE_FRAME plan.png 1991
+CROWN_FRAME plan top=(486.1548, 197.8851) mouth=(539.6005, 254.7175) size=(1613.793, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(-1.888958, 12.92689, 16.2592)
+BELLS_PHASE 1/1 warmth=0.0 stone=0.0
+ROUTE_FRAME fury.png 2256
+CROWN_FRAME fury top=(870.5228, 161.8678) mouth=(942.1934, 295.2939) size=(1613.793, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(1.439067, 4.7581, 5.567621)
+BELLS_PHASE 1/1 warmth=1.0 stone=1.0
+ROUTE_FRAME oath.png 2436
+CROWN_FRAME oath top=(858.023, 216.3251) mouth=(861.636, 452.6613) size=(1613.793, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(0.745, 3.55, 3.764999)
+CROWN_CHECKPOINT 古龙共鸣  ·  全队已恢复并存档 measured=346.0 available=362.0
+VALHARA_DONE checks=284 failures=0
+
+valhara-short   1280×720
+CROWN_MOVIE res://assets/videos/cg_myth_dragons.ogv 2.33333333333333 (736.0, 384.0)
+ROUTE_FRAME movie.png 1502
+ROUTE_FRAME intro_00.png 1612
+ROUTE_FRAME intro_48.png 1660
+ROUTE_FRAME crown.png 1661
+CROWN_FRAME intro top=(721.0529, 203.9465) mouth=(804.0485, 331.7067) size=(1324.138, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(-2.895917, 3.201329, 7.880575)
+ROUTE_FRAME plan.png 1988
+CROWN_FRAME plan top=(341.3272, 197.8851) mouth=(394.7729, 254.7175) size=(1324.138, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(-1.888958, 12.92689, 16.2592)
+BELLS_PHASE 1/1 warmth=0.0 stone=0.0
+ROUTE_FRAME fury.png 2253
+CROWN_FRAME fury top=(725.6952, 161.8678) mouth=(797.3658, 295.2939) size=(1324.138, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(1.439067, 4.7581, 5.567621)
+BELLS_PHASE 1/1 warmth=1.0 stone=1.0
+ROUTE_FRAME oath.png 2433
+CROWN_FRAME oath top=(713.1954, 216.3251) mouth=(716.8085, 452.6613) size=(1324.138, 744.8276) crown=[P: (-0.964206, -0.205961, -1.365622), S: (1.928411, 1.329819, 2.70611)] camera=(0.745, 3.55, 3.764999)
+CROWN_CHECKPOINT 古龙共鸣  ·  全队已恢复并存档 measured=346.0 available=362.0
+VALHARA_DONE checks=284 failures=0
+
+party-crown   1560×720
+PARTY_DONE checks=314 failures=0
+
+hud-crown   1560×720
+HUD_DONE checks=152 failures=0
+
+rift_flare-crown   1280×720
+FLARE_START width=(1324.138, 744.8276) quiet=true
+FLARE_PAUSE [-0.06963589042425, 0.52499997615814, -5.17665767669678] 退出自动存档
+FLARE_BREATH round=1 phase=1 cells=9 power=30 anchor=(8, 2) party={ "ash": 98, "lyra": 90, "mia": 100, "baldo": 152, "luna": 92 }
+FLARE_BREATH round=4 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 68, "lyra": 90, "mia": 100, "baldo": 141, "luna": 62 }
+FLARE_BREATH round=5 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 29, "lyra": 51, "mia": 61, "baldo": 102, "luna": 23 }
+FLARE_BREATH round=6 phase=2 cells=15 power=39 anchor=(3, 4) party={ "lyra": 12, "mia": 22, "baldo": 63 }
+FLARE_BREATH round=7 phase=2 cells=14 power=39 anchor=(4, 2) party={ "lyra": 12, "baldo": 24 }
+FLARE_BREATH round=8 phase=2 cells=15 power=39 anchor=(3, 3) party={ "baldo": 24 }
+FLARE_LOSS round=8 coins=1220
+FLARE_LANDING retreated (-0.069636, 0.525, -5.176658)
+FLARE_RESULT victory=true ending=true second_plan=true actions=17
+FLARE_LANDING won (-0.069636, 0.525, -5.176658)
+FLARE_VICTORY actions=17 coins=2020 scales=3
+FLARE_LANDING resume (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME resume.png 3861
+RIFT_FLARE_DONE checks=438 taps=131 failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+Leaked instance: RefCounted:9223373372656716454 - Reference count: 0
+
+rift_gallery-dragon   1560×720
+ROUTE_FRAME storm_cut.png 1858
+RIFT_OATH turns=15 position=(-0.00016, 0.525, -5.205349) pact=true saved=(-0.00016, 0.525, -5.205349)
+RIFT_GALLERY_DONE checks=163 taps=77 failures=0
+
+spell_encounters-dragon   1560×720
+SPELL_ENCOUNTERS_DONE checks=66 failures=0

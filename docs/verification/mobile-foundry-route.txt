@@ -1,0 +1,373 @@
+2026-12-16 · 双笼至冰湖，战前战技树与专精演出
+upgrade/godot-4.8 · 01c590c 上的开发工作区 · Apple M3 · Godot 4.8 stable 6b1d9928d
+Mobile / Metal · 横屏缩放 1.45 · 独立 SplatSteamAudit_nJbZOl 工程和临时用户目录
+
+复测方法
+将 splatblade_godot 复制到新临时目录，副本应用名改成唯一的 SplatSteamAudit_ 前缀。为副本单独设 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME，先在副本 --headless --import。保留各脚本应用名检查。
+设置 DEPTHS_TOUCH=1 HUD_TOUCH=1 PARTY_TOUCH=1 LAMP_TOUCH=1，各场使用不同的 ROUTE_SHOTS 目录。仅 skill_forms 录制场另设 SKILL_REEL=1。
+调用 Godot 4.8 --path <副本> --rendering-method mobile --rendering-driver metal --resolution <宽>x720 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<专项名>_verify.tscn。
+宽 1560，短屏 1280。后缀 short 表示短屏。两次 foundry_route 和两次 skill_forms 分别模拟两种横屏。其余专项用宽屏，含直接定位、按键、预设状态和模拟触控。
+
+范围和限制
+共 8 场，1,971 项脚本检查通过，含存图、布局和逐目标断言。运行日志无 ERROR、FAIL、ObjectDB 残留。存在移动渲染不支持 SSAO、体积雾的兼容提示。
+未读取玩家存档，未做真机、安装、打包、音频或发行验证。固定步长不代表手机帧时间。不是从标题到片尾的通关测试。
+
+foundry_route_verify 从观察台开始，预置序章结束、见过巴尔多、铜管及开路进度。自动决策复用 bridge_route，按键指令转成屏幕点按，探索用摇杆。下列 WORKS_INPUT 中的 key 是指令编号。两场实战未改血、移敌人、强制胜利或在镇上直跳交班所。
+宽屏北路先升两笼，西炉先归灯后添火。凯恩战使用奔雷网，先降温再断虹吸。短屏南路只提前升一笼，西炉先添火后归灯，使用群星雷篆，唯一支援用来断虹吸。
+检查战前换技保留入口、返回防误点、装备页、归班牌取消和替换、取消升降机、交班所再出发、两场结算档、凯恩二阶段、归班牌对白、露娜对话与任务更新。
+实战中主动请求一次定时自动存档。完整路线结束后把当时的隔离档读回，实际加载交班所，验证专精。胜利时的档只做读回和续玩地点判断，模拟旧档残留的凯恩场景名。检查手动档哈希不变。未模拟操作系统杀进程。
+works_retry_verify 注入全员阵亡，重试后再撤退。分别测试直接载入凯恩战回镇、设定交班所入口后返回交班所。未测自然团灭。
+skill_forms_verify 用预设探索进度与阵型逐招检验。录制场另存每招 28 张，取第 01–27 帧连续画面，以 15 fps 半速回放，每段末帧再停留 0.4 秒。片长 22 秒，底部说明条为后期添加。聚合图与视频取自开发工程。
+depths、depths_ext、spell_encounters 为分段回归。石桥、裂谷尚未连续验证这轮专精演出。低闪光、人物动作、真机负载及温升待验。
+
+日志摘录
+
+foundry_route-main
+ROUTE_FRAME lookout.png 102
+FOUNDRY_ENTER boss=false resume=[-3.59999990463257, 0.85000002384186, 0.0] path=
+ROUTE_FRAME mine_intro.png 163
+ROUTE_FRAME mine.png 340
+ROUTE_FRAME lift_0.png 385
+WORKS_INPUT 1 ash (5, 1) -> (1, 2) key=4 calls=0
+ROUTE_FRAME lift_1.png 517
+WORKS_INPUT 1 baldo (4, 5) -> (4, 3) key=4 calls=0
+WORKS_INPUT 1 lyra (5, 2) -> (1, 2) key=3 calls=0
+WORKS_INPUT 1 mia (5, 4) -> (4, 3) key=2 calls=0
+WORKS_INPUT 2 ash (3, 1) -> (3, 2) key=5 calls=0
+FOUNDRY_WIN act1_red_iron_town.tscn gold=620.0
+ROUTE_FRAME mine_win.png 1286
+WORKS_END boss=false won=true calls=0 actions=5 crews=2
+M1_PASS walk (0.0, 0.0, 0.27) end (-0.000574, 0.0, 0.287688)
+M1_PASS walk (-5.9, 0.0, 0.27) end (-5.862057, 0.0, 0.270206)
+ROUTE_FRAME shift.png 1617
+FOUNDRY_FACE rel_shift_haven HP=162 ATK=25
+FOUNDRY_FACE rel_shift_ember HP=144 ATK=30
+M1_PASS walk (3.83, 0.0, 0.27) end (3.771416, 0.0, 0.241648)
+M1_PASS walk (3.83, 0.0, -1.91) end (3.828289, 0.0, -1.847089)
+ROUTE_FRAME lift.png 1906
+ROUTE_FRAME lift.png 1946
+M1_PASS walk (15.12, 0.0, 14.48) end (15.11735, 0.0, 14.46702)
+ROUTE_FRAME specialist.png 2151
+ROUTE_FRAME furnace_gate.png 2169
+FOUNDRY_ENTER boss=true resume=[12.3999996185303, 0.0, 14.3999996185303] path=storm
+ROUTE_FRAME furnace.png 2390
+ROUTE_FRAME cool.png 2407
+WORKS_INPUT 1 ash (4, 2) -> (3, 2) key=5 calls=1
+WORKS_INPUT 1 baldo (4, 3) -> (3, 3) key=5 calls=1
+WORKS_INPUT 1 lyra (6, 1) -> (2, 1) key=5 calls=1
+WORKS_INPUT 1 mia (8, 2) -> (1, 2) key=4 calls=1
+WORKS_INPUT 2 ash (4, 2) -> (3, 2) key=3 calls=1
+WORKS_INPUT 2 baldo (2, 3) -> (2, 2) key=3 calls=1
+WORKS_INPUT 2 lyra (4, 0) -> (2, 2) key=3 calls=1
+ROUTE_FRAME aim.png 3416
+ROUTE_FRAME charge.png 3423
+ROUTE_FRAME strike.png 3430
+ROUTE_FRAME echoes.png 3436
+WORKS_INPUT 2 mia (5, 2) -> (2, 2) key=5 calls=1
+ROUTE_FRAME lock.png 3811
+ROUTE_FRAME counter.png 3823
+WORKS_INPUT 3 ash (4, 2) -> (3, 2) key=3 calls=2
+WORKS_INPUT 3 baldo (2, 3) -> (2, 2) key=3 calls=2
+WORKS_INPUT 3 lyra (3, 2) -> (2, 2) key=3 calls=2
+FOUNDRY_WIN act2_frostlake_village.tscn gold=1220.0
+ROUTE_FRAME furnace_win.png 4101
+WORKS_END boss=true won=true calls=2 actions=11 crews=2
+ROUTE_FRAME echo.png 4411
+M1_PASS walk (3.18, 0.0, 2.4) end (3.101205, 0.0, 2.418001)
+M1_PASS walk (3.18, 0.0, -0.25) end (3.177757, 0.0, -0.173314)
+ROUTE_FRAME luna.png 4614
+ROUTE_FRAME village.png 4780
+FOUNDRY_LAKE 牌子还烫着，贴上去，冰就薄了一层。你看，底下有人在敲，三下，停一停，又是三下。 goal=到东侧栈桥出发   ·   可先在听冰台调音
+FOUNDRY_RESUME res://scenes/world/act1_red_iron_depths.tscn gold=620
+FOUNDRY_RESUME res://scenes/world/act2_frostlake_village.tscn gold=1220
+FOUNDRY_DONE checks=134 touches=159 failures=0
+
+foundry_route-short
+ROUTE_FRAME lookout.png 96
+FOUNDRY_ENTER boss=false resume=[-3.59999990463257, 0.85000002384186, 0.0] path=
+ROUTE_FRAME mine_intro.png 157
+ROUTE_FRAME mine.png 334
+ROUTE_FRAME lift_1.png 385
+WORKS_INPUT 1 ash (4, 5) -> (4, 3) key=4 calls=0
+WORKS_INPUT 1 baldo (4, 4) -> (4, 3) key=3 calls=0
+WORKS_INPUT 1 lyra (5, 2) -> (4, 2) key=3 calls=0
+WORKS_INPUT 1 mia (5, 4) -> (3, 4) key=2 calls=0
+WORKS_INPUT 2 ash (3, 5) -> (3, 2) key=5 calls=0
+WORKS_INPUT 2 baldo (3, 3) -> (3, 2) key=2 calls=0
+WORKS_INPUT 2 lyra (5, 2) -> (3, 2) key=2 calls=0
+WORKS_INPUT 2 mia (4, 4) -> (3, 4) key=5 calls=0
+WORKS_INPUT 3 ash (3, 5) -> (3, 4) key=3 calls=0
+WORKS_INPUT 3 baldo (3, 3) -> (3, 4) key=5 calls=0
+WORKS_INPUT 3 lyra (5, 2) -> (4, 2) key=5 calls=0
+WORKS_INPUT 3 mia (4, 2) -> (4, 1) key=2 calls=0
+FOUNDRY_WIN act1_red_iron_town.tscn gold=620.0
+ROUTE_FRAME mine_win.png 2078
+WORKS_END boss=false won=true calls=0 actions=12 crews=1
+M1_PASS walk (0.0, 0.0, 0.27) end (-0.000574, 0.0, 0.287688)
+M1_PASS walk (-5.9, 0.0, 0.27) end (-5.862057, 0.0, 0.270206)
+ROUTE_FRAME shift.png 2404
+FOUNDRY_FACE rel_shift_ember HP=144 ATK=30
+FOUNDRY_FACE rel_shift_haven HP=162 ATK=25
+M1_PASS walk (3.83, 0.0, 0.27) end (3.771416, 0.0, 0.241648)
+M1_PASS walk (3.83, 0.0, -1.91) end (3.828289, 0.0, -1.847089)
+ROUTE_FRAME lift.png 2693
+ROUTE_FRAME lift.png 2733
+M1_PASS walk (15.12, 0.0, 14.48) end (15.11735, 0.0, 14.46702)
+ROUTE_FRAME specialist.png 2938
+ROUTE_FRAME furnace_gate.png 2956
+FOUNDRY_ENTER boss=true resume=[12.3999996185303, 0.0, 14.3999996185303] path=glyph
+ROUTE_FRAME furnace.png 3177
+WORKS_INPUT 1 ash (4, 2) -> (3, 2) key=5 calls=0
+WORKS_INPUT 1 baldo (4, 3) -> (3, 3) key=5 calls=0
+WORKS_INPUT 1 lyra (6, 1) -> (2, 1) key=5 calls=0
+WORKS_INPUT 1 mia (8, 2) -> (1, 2) key=4 calls=0
+WORKS_INPUT 2 ash (4, 2) -> (3, 2) key=3 calls=0
+WORKS_INPUT 2 baldo (2, 3) -> (2, 2) key=3 calls=0
+WORKS_INPUT 2 lyra (3, 1) -> (2, 2) key=3 calls=0
+ROUTE_FRAME aim.png 4002
+ROUTE_FRAME charge.png 4009
+ROUTE_FRAME strike.png 4016
+ROUTE_FRAME echoes.png 4022
+WORKS_INPUT 2 mia (5, 2) -> (2, 2) key=5 calls=0
+ROUTE_FRAME lock.png 4565
+ROUTE_FRAME counter.png 4577
+WORKS_INPUT 3 ash (4, 2) -> (3, 2) key=3 calls=1
+WORKS_INPUT 3 baldo (2, 3) -> (2, 2) key=3 calls=1
+WORKS_INPUT 3 lyra (3, 2) -> (2, 2) key=3 calls=1
+FOUNDRY_WIN act2_frostlake_village.tscn gold=1220.0
+ROUTE_FRAME furnace_win.png 4846
+WORKS_END boss=true won=true calls=1 actions=11 crews=1
+ROUTE_FRAME echo.png 5156
+M1_PASS walk (3.18, 0.0, 2.4) end (3.101205, 0.0, 2.418001)
+M1_PASS walk (3.18, 0.0, -0.25) end (3.177757, 0.0, -0.173314)
+ROUTE_FRAME luna.png 5359
+ROUTE_FRAME village.png 5525
+FOUNDRY_LAKE 归班牌上九盏灯，怎么多了一点亮？……在冰底下。老巴，借我敲三下。 goal=到东侧栈桥出发   ·   可先在听冰台调音
+FOUNDRY_RESUME res://scenes/world/act1_red_iron_depths.tscn gold=620
+FOUNDRY_RESUME res://scenes/world/act2_frostlake_village.tscn gold=1220
+FOUNDRY_DONE checks=131 touches=170 failures=0
+
+skill_forms-polish
+ROUTE_FRAME orbit_menu.png 98
+ROUTE_FRAME storm_menu.png 140
+ROUTE_FRAME beacon_menu.png 160
+ROUTE_FRAME fault_menu.png 180
+ROUTE_FRAME pierce_menu.png 200
+ROUTE_FRAME tree_0.png 211
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+ROUTE_FRAME orbit_aim.png 491
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+ROUTE_FRAME fault_aim.png 648
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+ROUTE_FRAME storm_aim.png 797
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+ROUTE_FRAME beacon_aim.png 959
+FORMS_SHIELD beacon frame=11 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+ROUTE_FRAME mine_0.png 1071
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+ROUTE_FRAME pierce_aim.png 1323
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_menu.png 1459
+ROUTE_FRAME glyph_menu.png 1501
+ROUTE_FRAME veil_menu.png 1521
+ROUTE_FRAME bastion_menu.png 1541
+ROUTE_FRAME rime_menu.png 1561
+ROUTE_FRAME tree_1.png 1572
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+ROUTE_FRAME hearth_aim.png 1852
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+ROUTE_FRAME bastion_aim.png 2001
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+ROUTE_FRAME glyph_aim.png 2150
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+ROUTE_FRAME veil_aim.png 2303
+FORMS_SHIELD veil frame=11 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+ROUTE_FRAME mine_1.png 2415
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+ROUTE_FRAME rime_aim.png 2667
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=812 failures=0
+
+skill_forms-short
+ROUTE_FRAME orbit_menu.png 98
+ROUTE_FRAME storm_menu.png 140
+ROUTE_FRAME beacon_menu.png 160
+ROUTE_FRAME fault_menu.png 180
+ROUTE_FRAME pierce_menu.png 200
+ROUTE_FRAME tree_0.png 211
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+ROUTE_FRAME orbit_aim.png 491
+ROUTE_FRAME orbit_10.png 501
+ROUTE_FRAME orbit_13.png 504
+ROUTE_FRAME orbit_16.png 507
+ROUTE_FRAME orbit_19.png 510
+ROUTE_FRAME orbit_22.png 513
+ROUTE_FRAME orbit_25.png 516
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+ROUTE_FRAME fault_aim.png 647
+ROUTE_FRAME fault_10.png 657
+ROUTE_FRAME fault_13.png 660
+ROUTE_FRAME fault_16.png 663
+ROUTE_FRAME fault_19.png 666
+ROUTE_FRAME fault_22.png 669
+ROUTE_FRAME fault_25.png 672
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+ROUTE_FRAME storm_aim.png 795
+ROUTE_FRAME storm_charge.png 801
+ROUTE_FRAME storm_10.png 805
+ROUTE_FRAME storm_13.png 808
+ROUTE_FRAME storm_16.png 811
+ROUTE_FRAME storm_19.png 814
+ROUTE_FRAME storm_22.png 817
+ROUTE_FRAME storm_25.png 820
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+ROUTE_FRAME beacon_aim.png 957
+ROUTE_FRAME beacon_10.png 967
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+ROUTE_FRAME beacon_13.png 970
+ROUTE_FRAME beacon_16.png 973
+ROUTE_FRAME beacon_19.png 976
+ROUTE_FRAME beacon_22.png 979
+ROUTE_FRAME beacon_25.png 982
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+ROUTE_FRAME mine_0.png 1068
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+ROUTE_FRAME pierce_aim.png 1320
+ROUTE_FRAME pierce_10.png 1330
+ROUTE_FRAME pierce_13.png 1333
+ROUTE_FRAME pierce_16.png 1336
+ROUTE_FRAME pierce_19.png 1339
+ROUTE_FRAME pierce_22.png 1342
+ROUTE_FRAME pierce_25.png 1345
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_menu.png 1455
+ROUTE_FRAME glyph_menu.png 1497
+ROUTE_FRAME veil_menu.png 1517
+ROUTE_FRAME bastion_menu.png 1537
+ROUTE_FRAME rime_menu.png 1557
+ROUTE_FRAME tree_1.png 1568
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+ROUTE_FRAME hearth_aim.png 1848
+ROUTE_FRAME hearth_10.png 1858
+ROUTE_FRAME hearth_13.png 1861
+ROUTE_FRAME hearth_16.png 1864
+ROUTE_FRAME hearth_19.png 1867
+ROUTE_FRAME hearth_22.png 1870
+ROUTE_FRAME hearth_25.png 1873
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+ROUTE_FRAME bastion_aim.png 2000
+ROUTE_FRAME bastion_10.png 2010
+ROUTE_FRAME bastion_13.png 2013
+ROUTE_FRAME bastion_16.png 2016
+ROUTE_FRAME bastion_19.png 2019
+ROUTE_FRAME bastion_22.png 2022
+ROUTE_FRAME bastion_25.png 2025
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+ROUTE_FRAME glyph_aim.png 2148
+ROUTE_FRAME glyph_charge.png 2154
+ROUTE_FRAME glyph_10.png 2158
+ROUTE_FRAME glyph_13.png 2161
+ROUTE_FRAME glyph_16.png 2164
+ROUTE_FRAME glyph_19.png 2167
+ROUTE_FRAME glyph_22.png 2170
+ROUTE_FRAME glyph_25.png 2173
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+ROUTE_FRAME veil_aim.png 2300
+ROUTE_FRAME veil_10.png 2310
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+ROUTE_FRAME veil_13.png 2313
+ROUTE_FRAME veil_16.png 2316
+ROUTE_FRAME veil_19.png 2319
+ROUTE_FRAME veil_22.png 2322
+ROUTE_FRAME veil_25.png 2325
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+ROUTE_FRAME mine_1.png 2411
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+ROUTE_FRAME rime_aim.png 2663
+ROUTE_FRAME rime_10.png 2673
+ROUTE_FRAME rime_13.png 2676
+ROUTE_FRAME rime_16.png 2679
+ROUTE_FRAME rime_19.png 2682
+ROUTE_FRAME rime_22.png 2685
+ROUTE_FRAME rime_25.png 2688
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=594 failures=0
+
+works_retry-final
+ROUTE_FRAME retry_act1_mine_rescue.png 303
+RETRY_OK act1_mine_rescue from_office=false
+ROUTE_FRAME retry_act1_colossus_bounty.png 415
+RETRY_OK act1_colossus_bounty from_office=false
+ROUTE_FRAME retry_act1_furnace_boss.png 642
+RETRY_OK act1_furnace_boss from_office=false
+ROUTE_FRAME retry_act1_furnace_boss.png 869
+RETRY_OK act1_furnace_boss from_office=true
+RETRY_DONE checks=86 failures=0
+
+depths-final
+ROUTE_FRAME 01_entry_fork.png 41
+ROUTE_FRAME 02_north_vent.png 179
+ROUTE_FRAME 03_pump_flooded.png 193
+ROUTE_FRAME 04_pump_drained.png 257
+ROUTE_FRAME 05_bridge_lowered.png 373
+ROUTE_FRAME 06_cage_prep_card.png 419
+ROUTE_FRAME 07_lift_choice.png 496
+ROUTE_FRAME 08_shift_office.png 586
+ROUTE_FRAME 09_checkpoint_menu.png 642
+ROUTE_FRAME 10_iron_forge.png 661
+ROUTE_FRAME 12_caldera_colossus.png 738
+ROUTE_FRAME 11_kain_prep_card.png 774
+DEPTHS_DONE checks=68 failures=0
+
+depths_ext-final
+ROUTE_FRAME 01_frost_beacon_road.png 88
+ROUTE_FRAME 02_frost_ice_cavern.png 206
+ROUTE_FRAME 03_frost_choice_modal.png 236
+ROUTE_FRAME 04_frost_sanctuary_craft.png 294
+ROUTE_FRAME 05_rift_west_deck.png 420
+ROUTE_FRAME 06_rift_shelter_gale.png 516
+ROUTE_FRAME 07_rift_winch_catwalk.png 602
+ROUTE_FRAME 08_rift_secret_note.png 662
+DEPTHS_EXT_DONE checks=80 failures=0
+
+spell_encounters-current
+SPELL_CROSS furnace pos=(671.5104, 319.6482) preview=HP  54 / 54 预计伤害 −21 【仰攻-15%】  连锁 3 人 expected=21 links=3
+ROUTE_FRAME furnace_aim.png 363
+ROUTE_FRAME furnace_14.png 377
+ROUTE_FRAME furnace_18.png 381
+SPELL_SETTLED furnace damage=21 secondary=["royal_shield", "royal_archer"] cost=2 next=mia
+ROUTE_FRAME furnace_after.png 418
+SPELL_CROSS lake pos=(671.9908, 342.5268) preview=HP  56 → 21     伤害 35 连锁 3 人 · 碎冰 +10 expected=35 links=3
+ROUTE_FRAME lake_aim.png 768
+ROUTE_FRAME lake_14.png 782
+ROUTE_FRAME lake_18.png 786
+SPELL_SETTLED lake damage=35 secondary=["warden", "wraith_3"] cost=2 next=mia
+ROUTE_FRAME lake_after.png 823
+SPELL_CROSS rift pos=(637.9672, 286.5367) preview=晶卫·赤鬃   ·   62 → 24   −38   断线·攻−6   下击 +16 expected=38 links=1
+ROUTE_FRAME rift_aim.png 1191
+ROUTE_FRAME rift_14.png 1205
+ROUTE_FRAME rift_18.png 1209
+SPELL_SETTLED rift damage=38 secondary=[] cost=2 next=mia
+ROUTE_FRAME rift_after.png 1233
+ROUTE_FRAME rift_pact.png 1233
+ROUTE_FRAME rift_breath.png 1283
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0

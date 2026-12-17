@@ -1,0 +1,94 @@
+2026-12-16  移动端 M1 及探索 HUD · 第一轮工作区，基于 01c590c，含接手时本地输入与头像改动
+SplatSteamAudit_nJbZOl · 独立 HOME / CFFIXED_USER_HOME / XDG，未读写原玩家存档
+Godot 4.8.stable.official.6b1d9928d，Apple M3，Metal 4.0 Forward Mobile，开发工程模拟触控
+--rendering-method mobile --rendering-driver metal --resolution 1560x720 --fixed-fps 30 --audio-driver Dummy
+五个专项的模拟分支读取项目 scale.mobile=1.45。journey 为混合输入并用 F10 切换，沿用其脚本内配置。
+mobile_walk 脚本直载各场景进行分段测试，段内摇杆连续行走、点击 GUI 触发交互。五间室内逐一抽查一个实体和入口，议事厅另走绕桌路线。
+手势用例通过屏幕事件检查共同判定，未在五个战场逐一进行双指测试。固定帧步长不测性能。没有重新安装手机。
+第一轮暴露石桥卡片动画重置缩放与旧采矿用例误进虫巢。保留安全区断言，改为回到布局缩放，采尽后分别断言交互让位与重复采集无奖励。修正后重跑 hud、depths。退出按原专项方式延迟清理，最终七场均无 ObjectDB 残留。
+预导入首次缺字体缓存，导入完成后运行正常。以下为运行摘要，SSAO、体积雾警告保留一份。
+
+[tools/mobile_walk_verify.gd]
+M1_SCREEN [P: (0.0, 0.0), S: (1613.793, 744.8276)] scale=1.45000004768372
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+M1_PASS tavern solid prop + free entrance
+M1_PASS smithy solid prop + free entrance
+M1_PASS workshop solid prop + free entrance
+M1_PASS miner_hall solid prop + free entrance
+M1_PASS guild_hall solid prop + free entrance
+M1_PASS quarter stick speed 1.15
+M1_PASS stopped at sandbox (-0.004278, 0.0, 0.768902)
+M1_PASS walk (2.7, 0.0, 0.768902) end (2.7139, 0.0, 0.768902)
+M1_PASS walk (2.7, 0.0, -1.94) end (2.699953, 0.0, -1.94924)
+M1_PASS walk (0.0, 0.0, -1.94) end (-0.018209, 0.0, -1.939937)
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+M1_PASS compact field menu
+M1_PASS drawer and zoom open with touch
+M1_PASS drawer closed
+M1_PASS tap accepted once
+M1_PASS drag out and back, pinch either release order suppressed
+M1_PASS next tap recovered
+M1_PASS walk (4.38, 0.0, 2.0) end (4.35174, 0.0, 2.089494)
+M1_PASS walk (4.38, 0.0, -1.93) end (4.379827, 0.0, -1.885919)
+M1_PASS fork clue and copper pipe copper_pipe
+M1_PASS walk (11.4, 0.0, 0.0) end (11.48771, 0.85, 0.008554)
+M1_PASS walk (11.4, 0.0, 7.48) end (11.40293, 0.0, 7.378376)
+M1_PASS walk (7.4, 0.0, 7.48) end (7.428708, 0.0, 7.479271)
+M1_PASS walk to valve
+M1_PASS pump drained
+M1_PASS walk (-3.4, 0.0, 7.23) end (-3.333549, 0.0, 7.231538)
+M1_PASS walk (-3.4, 0.0, 0.0) end (-3.400119, 0.85, -0.012728)
+M1_PASS walk (-5.25, 0.0, 0.0) end (-5.238122, 0.85, -0.000082)
+M1_PASS south path to twin cages
+M1_PASS walk (11.4, 0.0, 0.0) end (11.48772, 0.85, 0.009868)
+M1_PASS walk (11.4, 0.0, -6.14) end (11.3989, 1.65, -6.102464)
+M1_PASS walk (8.25, 0.0, -6.14) end (8.303734, 1.65, -6.139351)
+M1_PASS north cart in reach
+M1_PASS cart vacated track
+M1_PASS walk (2.2, 0.0, -6.14) end (2.190754, 1.65, -6.139351)
+M1_PASS walk (2.4, 0.0, -10.3) end (2.396748, 1.65, -10.23542)
+M1_PASS next interaction tom_mark
+M1_PASS walk (2.2, 0.0, -6.14) end (2.199947, 1.65, -6.138885)
+M1_PASS walk (-3.4, 0.0, -6.13) end (-3.410092, 1.65, -6.129992)
+M1_PASS walk (-3.4, 0.0, 0.0) end (-3.40003, 0.85, -0.017017)
+M1_PASS walk (-5.25, 0.0, 0.0) end (-5.237994, 0.85, -0.000111)
+M1_PASS north path to twin cages
+M1_PASS local objective 北栈桥深处还有一架近道爬梯
+M1_PASS party stayed on walkable floor
+M1_DONE checks=51 failures=0
+
+[tools/hud_verify.gd]
+HUD_BOUNDS BridgeTacticsManager view=(1613.793, 744.8276) order=[P: (490.0, 15.0), S: (634.7564, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS ElevationTacticsManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS FurnaceBossManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_BOUNDS FrostlakeTacticsManager view=(1613.793, 744.8276) order=[P: (441.0, 15.0), S: (702.2473, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+HUD_DONE checks=127 failures=0
+
+[tools/party_verify.gd]
+PARTY_DONE checks=137 failures=0
+
+[tools/depths_verify.gd]
+DEPTHS_DONE checks=62 failures=0
+
+[tools/depths_ext_verify.gd]
+DEPTHS_EXT_DONE checks=79 failures=0
+
+[tools/lamp_verify.gd]
+LAMP_DONE checks=121 failed=0
+
+[tools/journey_verify.gd]
+JOURNEY_DONE 590 failures=0
+
+第二批补测 · 2026-12-16 · 移动端 1.45 倍
+在同一隔离环境补充目标切换、五战场真实格子坐标上的触控事件回归。以下两场替换原计数，其他五场为首批快照。
+首次扩展运行有一次裂谷查看晶卫失败，添加选择日志后重跑通过，保留跟踪。未据此判定真机通过。
+M1_PASS multiple targets show switch
+M1_PASS switch target without triggering action
+M1_DONE checks=54 failures=0
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+SENTINEL_SELECTION drake_1 state=2 rect=[P: (420.7254, 22.0), S: (44.3575, 66.97112)]
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0

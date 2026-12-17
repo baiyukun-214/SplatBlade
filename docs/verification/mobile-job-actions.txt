@@ -1,0 +1,168 @@
+2026-12-16    手机战技页重播与五人职业动作    开发工程
+收尾时在新的隔离副本统一复测。独立应用名 SplatSteamAudit_JobActions，HOME、CFFIXED_USER_HOME、XDG 数据、配置和缓存目录均指向临时目录。未使用玩家存档。初次导入在字体缓存生成前提示缺少项目字体，确认两份字体的导入文件都已生成。以下两次运行均正常加载字体，无 ERROR、FAIL 或 ObjectDB 残留报告。Mobile 对 SSAO 和体积雾有兼容性提示。
+
+Godot 4.8 --rendering-method mobile --rendering-driver metal --resolution 1560x720 --fixed-fps 30 --audio-driver Dummy res://tools/skill_forms_verify.tscn
+第二场改为 1280x720。两场均设置 ROUTE_SHOTS 为隔离副本外的各自截图目录。SKILL_REEL 留空。按模拟宽度使用常规显示或低闪光，缩放 1.45 倍。两次各 1,082 项通过，共 2,164 项，含保存截图和重复检查。另跑 python3 -B -m unittest tools.test_job_actions，两项通过。核对十张 1248 × 128 图集可从当前角色素材重建、六帧均不同、脚底一致、边缘留白、导入参数以及同一角色的两套蓄势与出手剪影有差异。
+
+专项预置双笼救援、入队和探索标记。在旅团战技页触控选择十种专精，核对按钮边界和存档提示保持单行。点按重播，检查图片、出手帧、职业和金币，两组各用艾什检查停播及还原。读档后预设双笼和冰湖战斗阵型、敌方血量、受伤队友。模拟移动、按住预览、松手命中，验证主目标结算、2 SP、各专精效果及清理。技能运行期间逐帧读取 Sprite3D 的贴图、尺寸、帧数、帧序、材质与待机恢复。普攻、奥义选图和原贴图还原用隐藏副本检查，未逐人播放完整奥义。
+
+曾复现按住回月轮目标 (4,3) 时鼠标移到 (23,28) 使预报退回 (-1,-1)。修正后在每次目标按下期间注入同样的鼠标移动，核对保持原格。这个保护用于双笼、熔炉和冰湖共用的 ElevationTacticsManager。以下 JOB_HOLD 分别记录手指位置、注入移动后的指针位置及前后格。
+先前的首层分支回归另有剑术 95 项、法术 202 项、前排和弓手 210 项、跨战场 69 项。各场为零失败。只保留下方收尾复测的详细日志摘录，不与旧批次合计。
+
+mobile-job-actions.jpg 是前后两次同一技能、相同动作采样位置的实战局部。mobile-job-actions.mp4 取先前长屏 SKILL_REEL=1 的同一套动作录像，逐职业并列两个分支，每段采用 clip_01 至 clip_27 连续帧，首尾各延长 5 帧，15 fps 半速，合计 185 帧。mobile-job-preview.jpg 来自本次重播实测，每人左栏取长屏第一分支，右栏取短屏第二分支。每个分支均在两种画幅跑过。
+当前只做隔离开发工程模拟。未验证 iPhone 实际手指遮挡、帧时间和温升，未部署、打包或推送。
+
+
+1560x720    102 张截图
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+FORMS_DISPLAY (1613.793, 744.8276) quiet=false
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+ROUTE_FRAME orbit_preview.png 118
+ROUTE_FRAME storm_preview.png 205
+ROUTE_FRAME beacon_preview.png 245
+ROUTE_FRAME fault_preview.png 285
+ROUTE_FRAME pierce_preview.png 325
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_HOLD orbit state=3 touch=0 contact=(767.5676, 389.2687) hover=(767.5676, 389.2687) cell=(4, 3) -> (4, 3)
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+FORMS_VANGUARD orbit pieces=2 expected=2
+JOB_POSE orbit hero_ash_job_gale.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_attack.png restored=true
+JOB_HOLD fault state=3 touch=0 contact=(778.5603, 400.3495) hover=(778.5603, 400.3495) cell=(4, 4) -> (4, 4)
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+JOB_POSE fault hero_baldo_job_breach.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_cast.png restored=true
+JOB_HOLD storm state=3 touch=0 contact=(673.4874, 346.5908) hover=(673.4874, 346.5908) cell=(3, 2) -> (3, 2)
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+JOB_POSE storm hero_lyra_job_chain.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_cast.png restored=true
+JOB_HOLD beacon state=3 touch=0 contact=(861.3425, 391.9762) hover=(861.3425, 391.9762) cell=(5, 4) -> (5, 4)
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+JOB_POSE beacon hero_mia_job_rescue.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_attack.png restored=true
+JOB_HOLD pierce state=3 touch=0 contact=(771.482, 383.15) hover=(771.482, 383.15) cell=(4, 3) -> (4, 3)
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+JOB_POSE pierce hero_luna_job_snipe.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_PIERCED { "wraith_2": 15, "wraith_1": 18 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_preview.png 1603
+ROUTE_FRAME glyph_preview.png 1690
+ROUTE_FRAME veil_preview.png 1730
+ROUTE_FRAME bastion_preview.png 1770
+ROUTE_FRAME rime_preview.png 1810
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_HOLD hearth state=3 touch=0 contact=(767.5676, 389.2687) hover=(767.5676, 389.2687) cell=(4, 3) -> (4, 3)
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+FORMS_VANGUARD hearth pieces=1 expected=1
+JOB_POSE hearth hero_ash_job_ember.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_attack.png restored=true
+JOB_HOLD bastion state=3 touch=0 contact=(778.5603, 400.3495) hover=(778.5603, 400.3495) cell=(4, 4) -> (4, 4)
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+FORMS_VANGUARD bastion pieces=2 expected=2
+FORMS_SEPARATION (793.7285, 399.9262) (880.0923, 379.3271) separation=88.7864074707031
+JOB_POSE bastion hero_baldo_job_rally.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_cast.png restored=true
+JOB_HOLD glyph state=3 touch=0 contact=(673.4874, 346.5908) hover=(673.4874, 346.5908) cell=(3, 2) -> (3, 2)
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+JOB_POSE glyph hero_lyra_job_brand.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_cast.png restored=true
+JOB_HOLD veil state=3 touch=0 contact=(861.3424, 391.9763) hover=(861.3424, 391.9763) cell=(5, 4) -> (5, 4)
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+JOB_POSE veil hero_mia_job_ward.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_attack.png restored=true
+JOB_HOLD rime state=3 touch=0 contact=(771.482, 383.15) hover=(771.482, 383.15) cell=(4, 3) -> (4, 3)
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+JOB_POSE rime hero_luna_job_bind.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=1082 failures=0
+
+1280x720    102 张截图
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+FORMS_DISPLAY (1324.138, 744.8276) quiet=true
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+ROUTE_FRAME orbit_preview.png 118
+ROUTE_FRAME storm_preview.png 205
+ROUTE_FRAME beacon_preview.png 245
+ROUTE_FRAME fault_preview.png 285
+ROUTE_FRAME pierce_preview.png 325
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_HOLD orbit state=3 touch=0 contact=(622.7401, 389.2687) hover=(622.7401, 389.2687) cell=(4, 3) -> (4, 3)
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+FORMS_VANGUARD orbit pieces=2 expected=2
+JOB_POSE orbit hero_ash_job_gale.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_attack.png restored=true
+JOB_HOLD fault state=3 touch=0 contact=(633.7327, 400.3495) hover=(633.7327, 400.3495) cell=(4, 4) -> (4, 4)
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+JOB_POSE fault hero_baldo_job_breach.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_cast.png restored=true
+JOB_HOLD storm state=3 touch=0 contact=(528.6598, 346.5908) hover=(528.6598, 346.5908) cell=(3, 2) -> (3, 2)
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+JOB_POSE storm hero_lyra_job_chain.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_cast.png restored=true
+JOB_HOLD beacon state=3 touch=0 contact=(716.5149, 391.9762) hover=(716.5149, 391.9762) cell=(5, 4) -> (5, 4)
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+JOB_POSE beacon hero_mia_job_rescue.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_attack.png restored=true
+JOB_HOLD pierce state=3 touch=0 contact=(626.6544, 383.15) hover=(626.6544, 383.15) cell=(4, 3) -> (4, 3)
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+JOB_POSE pierce hero_luna_job_snipe.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_PIERCED { "wraith_2": 15, "wraith_1": 18 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_preview.png 1603
+ROUTE_FRAME glyph_preview.png 1690
+ROUTE_FRAME veil_preview.png 1730
+ROUTE_FRAME bastion_preview.png 1770
+ROUTE_FRAME rime_preview.png 1810
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_HOLD hearth state=3 touch=0 contact=(622.7401, 389.2687) hover=(622.7401, 389.2687) cell=(4, 3) -> (4, 3)
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+FORMS_VANGUARD hearth pieces=1 expected=1
+JOB_POSE hearth hero_ash_job_ember.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_attack.png restored=true
+JOB_HOLD bastion state=3 touch=0 contact=(633.7327, 400.3495) hover=(633.7327, 400.3495) cell=(4, 4) -> (4, 4)
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+FORMS_VANGUARD bastion pieces=2 expected=2
+FORMS_SEPARATION (648.9347, 399.8557) (735.077, 379.3093) separation=88.5586929321289
+JOB_POSE bastion hero_baldo_job_rally.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_cast.png restored=true
+JOB_HOLD glyph state=3 touch=0 contact=(528.6598, 346.5908) hover=(528.6598, 346.5908) cell=(3, 2) -> (3, 2)
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+JOB_POSE glyph hero_lyra_job_brand.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_cast.png restored=true
+JOB_HOLD veil state=3 touch=0 contact=(716.5148, 391.9763) hover=(716.5148, 391.9763) cell=(5, 4) -> (5, 4)
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+JOB_POSE veil hero_mia_job_ward.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_attack.png restored=true
+JOB_HOLD rime state=3 touch=0 contact=(626.6544, 383.15) hover=(626.6544, 383.15) cell=(4, 3) -> (4, 3)
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+JOB_POSE rime hero_luna_job_bind.png cells=[0, 1, 2, 3, 4, 5] material=true idle=true
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=1082 failures=0

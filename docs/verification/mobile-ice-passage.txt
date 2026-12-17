@@ -1,0 +1,452 @@
+2026-12-16 · M4 冰湖沉桥、露娜与米娅的战技演出
+upgrade/godot-4.8 · 基于 01c590c 的开发工作区 · Godot 4.8 stable 6b1d9928d · Apple M3
+Mobile / Metal，横屏 1.45 倍模拟触控。8 场共 2,174 项脚本检查，含存图、布局和逐目标检查。
+以下为每项最后通过的一场。技能四场先完成，之后仅调整整备卡通知、沉桥漂流箱标签与冰湖脚本，再复测两条冰湖及两个地下区域专项。
+日志未见 ERROR、FAIL 或 ObjectDB 残留。各场有 SSAO、体积雾不受当前渲染器支持的提示。
+
+复测
+复制 splatblade_godot 到临时目录，将副本应用名改成唯一的 SplatSteamAudit_ 前缀，本轮为 SplatSteamAudit_nJbZOl。
+单独设置 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME，在副本 --headless --import，保留脚本隔离检查。
+设置 DEPTHS_TOUCH=1 HUD_TOUCH=1 PARTY_TOUCH=1 LAMP_TOUCH=1，ROUTE_SHOTS 按场区分目录。仅 skill_forms-sun 另设 SKILL_REEL=1。
+Godot 4.8 --path <隔离副本> --rendering-method mobile --rendering-driver metal --resolution <下列宽度>x720 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<去除最后一个连字符及后缀的标签>_verify.tscn
+脚本会改写隔离档，禁止在玩家工程运行。未测真机、系统杀进程恢复、性能、音频、安装、发行或打包。
+
+冰湖连续路线
+起步预置已见露娜和前章进度，发放两次模拟前章奖励。先存一份手动档。摇杆步行、听冰台选调、下沉桥、点灯、开闸、取消抉择、再选一边。
+长屏回潮调取航图，找到铜标，沿冰脊向东拓钟，检查屋顶隐藏与返程复原。短屏归巢调护送老人，采西矿，到候船点再交谈。
+两线都开漂流箱，到候船点从整备卡为客座露娜换贯日箭，验证未提前入队、实战技能、存档提示、战前情报。沿用 bridge_route 决策，key 表示指令编号，脚本翻译成触控。
+取宝线露娜首击普攻消耗一条拓片裂痕，护送线实测第二潮六格都在 x=8。未移敌或强制结算。战后回村取信，再点听冰台复查不重复发鳞。
+结束后在隔离档中重放快照。取航图后开路未拓钟的档可走到旧钟。两条战中档均实际载入候船点并保留专精、分支收益与开启的箱盖。检查手动档 SHA-256 未变。
+本批未从标题或凯恩一路走到白羽信，未测全队自然败退、未触发听冰台直接上冰、捷径返村后托林预报与再次下层的连续路线。
+
+战技与分段专项
+skill_forms 为预置进度与阵型，实际点选、移步、瞄准、松手施放五人十专精。贯日箭依距离排序并验证主副目标受击帧，检查护盾、代价、特效清理。长明灯和天幕祷歌区分单体与群体受益者。
+mobile-ice-magic.mp4 取长屏录制的 3 招各第 01–27 帧，15 fps 半速，全景后为同段裁切近景，每段停留 5 帧，说明条为后期添加。共 192 帧，12.8 秒。
+depths 和 depths_ext 使用直接定位、状态设置及交互检查。沉桥撤退只校验面板返回目标。spell_encounters 分段抽查凯恩、冰湖和古龙的术式及龙契，front_paths 检查前排和射手首层技能。裂谷贯日箭尚未单独实战复核。
+固定步长不能推断手机帧时间、触控延迟或发热。专属角色动作和低闪光选项仍待制作。
+
+日志摘录
+ice_passage-final  1560×720
+M1_PASS walk (6.45, 0.0, 2.34) end (6.369584, 0.0, 2.296938)
+M1_PASS walk (6.45, 0.0, -2.37) end (6.448894, 0.0, -2.306557)
+M1_PASS walk (6.45, 0.0, 0.86) end (6.451569, 0.0, 0.788819)
+M1_PASS walk (11.41, 0.0, 0.86) end (11.30672, 0.0, 0.858498)
+M1_PASS walk (11.41, 0.0, -1.33) end (11.40521, 0.0, -1.22869)
+M1_PASS walk (-7.72, 0.0, 0.52) end (-7.700254, 1.0, 0.51083)
+ROUTE_FRAME lamp.png 443
+M1_PASS walk (1.03, 0.0, 0.46) end (0.927256, 0.25, 0.460597)
+ROUTE_FRAME high.png 522
+ROUTE_FRAME drain.png 543
+ROUTE_FRAME low.png 595
+M1_PASS walk (1.03, 0.0, -5.85) end (1.00321, -0.349998, -5.777652)
+M1_PASS walk (-0.16, 0.0, -7.48) end (-0.104697, -0.35, -7.399066)
+ROUTE_FRAME cave.png 680
+ROUTE_FRAME choice.png 705
+M1_PASS walk (4.99, 0.0, -7.52) end (5.000979, -0.35, -7.520273)
+M1_PASS walk (4.99, 0.0, -8.69) end (4.99081, -0.35, -8.603872)
+ROUTE_FRAME spine.png 872
+M1_PASS walk (9.87, 0.0, -8.69) end (9.845684, 0.119876, -8.689542)
+ROUTE_FRAME bell.png 946
+M1_PASS walk (4.88, 0.0, -8.69) end (4.864315, -0.349993, -8.689542)
+M1_PASS walk (4.88, 0.0, -5.72) end (4.879994, -0.35, -5.719937)
+M1_PASS walk (1.03, 0.0, -5.72) end (1.030216, -0.35, -5.719937)
+M1_PASS walk (1.03, 0.0, 0.52) end (1.030216, 0.25, 0.518776)
+M1_PASS walk (7.6, 0.0, 0.52) end (7.520395, 0.449999, 0.519937)
+ROUTE_FRAME drift.png 1189
+M1_PASS walk (9.6, 0.0, 0.52) end (9.609896, 0.45, 0.519937)
+ROUTE_FRAME east.png 1240
+M1_PASS walk (12.02, 0.0, 0.43) end (11.94925, 0.45, 0.43264)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01603, 0.45, -0.9008)
+ROUTE_FRAME guest.png 1356
+ROUTE_FRAME prep.png 1377
+ICE_PASSAGE_CHOICE treasure 航图拓片 · 两只冰灵脚下有裂痕，普攻追击 +8 gold=1440
+ROAD_ROUTE lit=false safe=false tone=echo
+ROUTE_FRAME ice.png 1543
+ROAD_ROUTE lit=false safe=false tone=echo
+ROUTE_FRAME ice.png 1605
+ICE_ACTION 1 luna key=2
+ICE_PASSAGE_CHAIN (3, 2) hp_before=56 spent=true
+ROUTE_FRAME chain.png 1640
+ICE_ACTION 1 ash key=3
+ICE_ACTION 1 baldo key=4
+ICE_ACTION 1 lyra key=4
+ICE_ACTION 1 mia key=4
+ICE_ACTION 2 luna key=5
+ICE_PASSAGE_WAVE [(6, 0), (6, 1), (6, 2), (6, 3), (6, 4), (6, 5)]
+ROUTE_FRAME second.png 2217
+ICE_ACTION 2 ash key=5
+ICE_ACTION 2 baldo key=5
+ICE_ACTION 2 lyra key=5
+ICE_ACTION 2 mia key=4
+ICE_ACTION 3 luna key=4
+ICE_ACTION 3 ash key=4
+ICE_ACTION 3 baldo key=4
+ICE_ACTION 3 lyra key=4
+ICE_ACTION 3 mia key=4
+ICE_ACTION 4 luna key=5
+ROUTE_FRAME ice_won.png 2793
+M1_PASS walk (6.45, 0.0, 2.32) end (6.369525, 0.0, 2.292551)
+M1_PASS walk (6.45, 0.0, -2.36) end (6.449148, 0.0, -2.310939)
+ROUTE_FRAME note.png 3251
+ICE_PASSAGE_NOTE 这排针脚和旧钟上的裂纹一样。第一次停炉那晚，祖母把一张航图缝进了调音谱。
+ICE_PASSAGE_RESUME (4.99081, -0.35, -8.603872) treasure
+M1_PASS walk (9.87, 0.0, -8.69) end (9.844999, 0.119875, -8.722186)
+ICE_PASSAGE_RESUME (9.8, 0.45, 0.4) treasure pierce
+M1_PASS walk (7.6, 0.0, 0.52) end (7.588772, 0.45, 0.533228)
+ICE_PASSAGE_DONE checks=145 taps=89 failures=0
+
+ice_passage-short  1280×720
+M1_PASS walk (6.45, 0.0, 2.34) end (6.369584, 0.0, 2.296938)
+M1_PASS walk (6.45, 0.0, -2.37) end (6.448894, 0.0, -2.306557)
+M1_PASS walk (6.45, 0.0, 0.86) end (6.451569, 0.0, 0.788819)
+M1_PASS walk (11.41, 0.0, 0.86) end (11.30672, 0.0, 0.858498)
+M1_PASS walk (11.41, 0.0, -1.33) end (11.40521, 0.0, -1.22869)
+M1_PASS walk (-7.72, 0.0, 0.52) end (-7.700254, 1.0, 0.51083)
+ROUTE_FRAME lamp.png 443
+M1_PASS walk (1.03, 0.0, 0.46) end (0.927256, 0.25, 0.460597)
+ROUTE_FRAME high.png 522
+ROUTE_FRAME drain.png 543
+ROUTE_FRAME low.png 595
+M1_PASS walk (1.03, 0.0, -5.85) end (1.00321, -0.349998, -5.777652)
+M1_PASS walk (-0.16, 0.0, -7.48) end (-0.104697, -0.35, -7.399066)
+ROUTE_FRAME cave.png 680
+ROUTE_FRAME choice.png 705
+M1_PASS walk (-3.2, 0.0, -7.11) end (-3.186666, -0.35, -7.111247)
+M1_PASS walk (-3.2, 0.0, -5.72) end (-3.199461, -0.35, -5.776197)
+M1_PASS walk (1.03, 0.0, -5.72) end (1.027144, -0.35, -5.720028)
+M1_PASS walk (1.03, 0.0, 0.52) end (1.02999, 0.25, 0.518683)
+M1_PASS walk (7.6, 0.0, 0.52) end (7.52017, 0.449999, 0.519933)
+ROUTE_FRAME drift.png 1021
+M1_PASS walk (9.6, 0.0, 0.52) end (9.609671, 0.45, 0.519933)
+ROUTE_FRAME east.png 1072
+M1_PASS walk (9.65, 0.0, -0.91) end (9.647306, 0.45, -0.814647)
+M1_PASS walk (9.65, 0.0, 0.46) end (9.649859, 0.45, 0.394728)
+M1_PASS walk (12.02, 0.0, 0.43) end (11.99057, 0.45, 0.429563)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01844, 0.45, -0.905257)
+ROUTE_FRAME guest.png 1252
+ROUTE_FRAME prep.png 1273
+ICE_PASSAGE_CHOICE escort 冰渔预报 · 第二潮沿右起第 2 列 gold=1380
+ROAD_ROUTE lit=false safe=false tone=harbor
+ROUTE_FRAME ice.png 1439
+ROAD_ROUTE lit=false safe=false tone=harbor
+ROUTE_FRAME ice.png 1501
+ICE_ACTION 1 luna key=3
+ICE_ACTION 1 ash key=3
+ICE_ACTION 1 baldo key=4
+ICE_ACTION 1 lyra key=4
+ICE_ACTION 1 mia key=4
+ICE_ACTION 2 luna key=5
+ICE_PASSAGE_WAVE [(8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5)]
+ROUTE_FRAME second.png 2070
+ICE_ACTION 2 ash key=5
+ICE_ACTION 2 baldo key=5
+ICE_ACTION 2 lyra key=5
+ICE_ACTION 2 mia key=4
+ICE_ACTION 3 luna key=4
+ICE_ACTION 3 ash key=4
+ICE_ACTION 3 baldo key=4
+ICE_ACTION 3 lyra key=4
+ICE_ACTION 3 mia key=4
+ICE_ACTION 4 luna key=4
+ICE_ACTION 4 ash key=4
+ICE_ACTION 4 baldo key=5
+ROUTE_FRAME ice_won.png 2630
+M1_PASS walk (6.45, 0.0, 2.32) end (6.369525, 0.0, 2.292551)
+M1_PASS walk (6.45, 0.0, -2.36) end (6.449148, 0.0, -2.310939)
+ROUTE_FRAME note.png 3093
+ICE_PASSAGE_NOTE 是老人拴缆绳的结。祖母第一次停炉那晚，也是这么把渡船系在冰面上的。
+ICE_PASSAGE_RESUME (9.8, 0.45, 0.4) escort pierce
+M1_PASS walk (7.6, 0.0, 0.52) end (7.588772, 0.45, 0.533228)
+ICE_PASSAGE_DONE checks=134 taps=91 failures=0
+
+skill_forms-sun  1560×720
+ROUTE_FRAME orbit_menu.png 98
+ROUTE_FRAME storm_menu.png 140
+ROUTE_FRAME beacon_menu.png 160
+ROUTE_FRAME fault_menu.png 180
+ROUTE_FRAME pierce_menu.png 200
+ROUTE_FRAME tree_0.png 211
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+ROUTE_FRAME orbit_aim.png 491
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+ROUTE_FRAME fault_aim.png 648
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+ROUTE_FRAME storm_aim.png 797
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+ROUTE_FRAME beacon_aim.png 959
+ROUTE_FRAME beacon_clip_01.png 961
+ROUTE_FRAME beacon_clip_06.png 966
+ROUTE_FRAME beacon_clip_07.png 967
+ROUTE_FRAME beacon_clip_09.png 969
+FORMS_SHIELD beacon frame=11 wards={ "baldo": 18 }
+ROUTE_FRAME beacon_clip_12.png 972
+ROUTE_FRAME beacon_clip_14.png 974
+ROUTE_FRAME beacon_clip_15.png 975
+ROUTE_FRAME beacon_clip_17.png 977
+ROUTE_FRAME beacon_clip_19.png 979
+ROUTE_FRAME beacon_clip_27.png 987
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+ROUTE_FRAME mine_0.png 1071
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+ROUTE_FRAME pierce_aim.png 1323
+ROUTE_FRAME pierce_clip_01.png 1325
+ROUTE_FRAME pierce_clip_06.png 1330
+ROUTE_FRAME pierce_clip_07.png 1331
+ROUTE_FRAME pierce_clip_09.png 1333
+ROUTE_FRAME pierce_clip_12.png 1336
+ROUTE_FRAME pierce_clip_14.png 1338
+ROUTE_FRAME pierce_clip_15.png 1339
+ROUTE_FRAME pierce_clip_17.png 1341
+ROUTE_FRAME pierce_clip_19.png 1343
+ROUTE_FRAME pierce_clip_27.png 1351
+FORMS_PIERCED { "wraith_2": 14, "wraith_1": 17 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_menu.png 1461
+ROUTE_FRAME glyph_menu.png 1503
+ROUTE_FRAME veil_menu.png 1523
+ROUTE_FRAME bastion_menu.png 1543
+ROUTE_FRAME rime_menu.png 1563
+ROUTE_FRAME tree_1.png 1574
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+ROUTE_FRAME hearth_aim.png 1854
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+ROUTE_FRAME bastion_aim.png 2003
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+ROUTE_FRAME glyph_aim.png 2152
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+ROUTE_FRAME veil_aim.png 2305
+ROUTE_FRAME veil_clip_01.png 2307
+ROUTE_FRAME veil_clip_06.png 2312
+ROUTE_FRAME veil_clip_07.png 2313
+ROUTE_FRAME veil_clip_09.png 2315
+FORMS_SHIELD veil frame=11 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+ROUTE_FRAME veil_clip_12.png 2318
+ROUTE_FRAME veil_clip_14.png 2320
+ROUTE_FRAME veil_clip_15.png 2321
+ROUTE_FRAME veil_clip_17.png 2323
+ROUTE_FRAME veil_clip_19.png 2325
+ROUTE_FRAME veil_clip_27.png 2333
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+ROUTE_FRAME mine_1.png 2417
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+ROUTE_FRAME rime_aim.png 2669
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=847 failures=0
+
+skill_forms-short  1280×720
+ROUTE_FRAME orbit_menu.png 98
+ROUTE_FRAME storm_menu.png 140
+ROUTE_FRAME beacon_menu.png 160
+ROUTE_FRAME fault_menu.png 180
+ROUTE_FRAME pierce_menu.png 200
+ROUTE_FRAME tree_0.png 211
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+ROUTE_FRAME orbit_aim.png 491
+ROUTE_FRAME orbit_10.png 501
+ROUTE_FRAME orbit_13.png 504
+ROUTE_FRAME orbit_16.png 507
+ROUTE_FRAME orbit_19.png 510
+ROUTE_FRAME orbit_22.png 513
+ROUTE_FRAME orbit_25.png 516
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+ROUTE_FRAME fault_aim.png 647
+ROUTE_FRAME fault_10.png 657
+ROUTE_FRAME fault_13.png 660
+ROUTE_FRAME fault_16.png 663
+ROUTE_FRAME fault_19.png 666
+ROUTE_FRAME fault_22.png 669
+ROUTE_FRAME fault_25.png 672
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+ROUTE_FRAME storm_aim.png 795
+ROUTE_FRAME storm_charge.png 801
+ROUTE_FRAME storm_10.png 805
+ROUTE_FRAME storm_13.png 808
+ROUTE_FRAME storm_16.png 811
+ROUTE_FRAME storm_19.png 814
+ROUTE_FRAME storm_22.png 817
+ROUTE_FRAME storm_25.png 820
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+ROUTE_FRAME beacon_aim.png 957
+ROUTE_FRAME beacon_charge.png 963
+ROUTE_FRAME beacon_10.png 967
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+ROUTE_FRAME beacon_13.png 970
+ROUTE_FRAME beacon_16.png 973
+ROUTE_FRAME beacon_19.png 976
+ROUTE_FRAME beacon_22.png 979
+ROUTE_FRAME beacon_25.png 982
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+ROUTE_FRAME mine_0.png 1068
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+ROUTE_FRAME pierce_aim.png 1320
+ROUTE_FRAME pierce_charge.png 1326
+ROUTE_FRAME pierce_10.png 1330
+ROUTE_FRAME pierce_13.png 1333
+ROUTE_FRAME pierce_16.png 1336
+ROUTE_FRAME pierce_19.png 1339
+ROUTE_FRAME pierce_22.png 1342
+ROUTE_FRAME pierce_25.png 1345
+FORMS_PIERCED { "wraith_2": 15, "wraith_1": 18 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+ROUTE_FRAME hearth_menu.png 1458
+ROUTE_FRAME glyph_menu.png 1500
+ROUTE_FRAME veil_menu.png 1520
+ROUTE_FRAME bastion_menu.png 1540
+ROUTE_FRAME rime_menu.png 1560
+ROUTE_FRAME tree_1.png 1571
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+ROUTE_FRAME hearth_aim.png 1851
+ROUTE_FRAME hearth_10.png 1861
+ROUTE_FRAME hearth_13.png 1864
+ROUTE_FRAME hearth_16.png 1867
+ROUTE_FRAME hearth_19.png 1870
+ROUTE_FRAME hearth_22.png 1873
+ROUTE_FRAME hearth_25.png 1876
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+ROUTE_FRAME bastion_aim.png 2003
+ROUTE_FRAME bastion_10.png 2013
+ROUTE_FRAME bastion_13.png 2016
+ROUTE_FRAME bastion_16.png 2019
+ROUTE_FRAME bastion_19.png 2022
+ROUTE_FRAME bastion_22.png 2025
+ROUTE_FRAME bastion_25.png 2028
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+ROUTE_FRAME glyph_aim.png 2151
+ROUTE_FRAME glyph_charge.png 2157
+ROUTE_FRAME glyph_10.png 2161
+ROUTE_FRAME glyph_13.png 2164
+ROUTE_FRAME glyph_16.png 2167
+ROUTE_FRAME glyph_19.png 2170
+ROUTE_FRAME glyph_22.png 2173
+ROUTE_FRAME glyph_25.png 2176
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+ROUTE_FRAME veil_aim.png 2303
+ROUTE_FRAME veil_charge.png 2309
+ROUTE_FRAME veil_10.png 2313
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+ROUTE_FRAME veil_13.png 2316
+ROUTE_FRAME veil_16.png 2319
+ROUTE_FRAME veil_19.png 2322
+ROUTE_FRAME veil_22.png 2325
+ROUTE_FRAME veil_25.png 2328
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+ROUTE_FRAME mine_1.png 2414
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+ROUTE_FRAME rime_aim.png 2666
+ROUTE_FRAME rime_10.png 2676
+ROUTE_FRAME rime_13.png 2679
+ROUTE_FRAME rime_16.png 2682
+ROUTE_FRAME rime_19.png 2685
+ROUTE_FRAME rime_22.png 2688
+ROUTE_FRAME rime_25.png 2691
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=632 failures=0
+
+depths_ext-final  1560×720
+ROUTE_FRAME 01_frost_beacon_road.png 88
+ROUTE_FRAME 02_frost_ice_cavern.png 221
+ROUTE_FRAME 03_frost_choice_modal.png 251
+ROUTE_FRAME 04_frost_sanctuary_craft.png 309
+ROUTE_FRAME 05_rift_west_deck.png 435
+ROUTE_FRAME 06_rift_shelter_gale.png 531
+ROUTE_FRAME 07_rift_winch_catwalk.png 617
+ROUTE_FRAME 08_rift_secret_note.png 677
+DEPTHS_EXT_DONE checks=80 failures=0
+
+depths-final  1560×720
+ROUTE_FRAME 01_entry_fork.png 41
+ROUTE_FRAME 02_north_vent.png 179
+ROUTE_FRAME 03_pump_flooded.png 193
+ROUTE_FRAME 04_pump_drained.png 257
+ROUTE_FRAME 05_bridge_lowered.png 373
+ROUTE_FRAME 06_cage_prep_card.png 419
+ROUTE_FRAME 07_lift_choice.png 496
+ROUTE_FRAME 08_shift_office.png 586
+ROUTE_FRAME 09_checkpoint_menu.png 642
+ROUTE_FRAME 10_iron_forge.png 661
+ROUTE_FRAME 12_caldera_colossus.png 738
+ROUTE_FRAME 11_kain_prep_card.png 774
+DEPTHS_DONE checks=68 failures=0
+
+spell_encounters-sun  1560×720
+SPELL_CROSS furnace pos=(671.5104, 319.6482) preview=HP  54 / 54 预计伤害 −21 【仰攻-15%】  连锁 3 人 expected=21 links=3
+ROUTE_FRAME furnace_aim.png 363
+ROUTE_FRAME furnace_14.png 377
+ROUTE_FRAME furnace_18.png 381
+SPELL_SETTLED furnace damage=21 secondary=["royal_shield", "royal_archer"] cost=2 next=mia
+ROUTE_FRAME furnace_after.png 418
+SPELL_CROSS lake pos=(671.9908, 342.5268) preview=HP  56 → 21     伤害 35 连锁 3 人 · 碎冰 +10 expected=35 links=3
+ROUTE_FRAME lake_aim.png 768
+ROUTE_FRAME lake_14.png 782
+ROUTE_FRAME lake_18.png 786
+SPELL_SETTLED lake damage=35 secondary=["warden", "wraith_3"] cost=2 next=mia
+ROUTE_FRAME lake_after.png 823
+SPELL_CROSS rift pos=(637.9672, 286.5367) preview=晶卫·赤鬃   ·   62 → 24   −38   断线·攻−6   下击 +16 expected=38 links=1
+ROUTE_FRAME rift_aim.png 1191
+ROUTE_FRAME rift_14.png 1205
+ROUTE_FRAME rift_18.png 1209
+SPELL_SETTLED rift damage=38 secondary=[] cost=2 next=mia
+ROUTE_FRAME rift_after.png 1233
+ROUTE_FRAME rift_pact.png 1233
+ROUTE_FRAME rift_breath.png 1283
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+front_paths-sun  1560×720
+ROUTE_FRAME breach_menu.png 93
+ROUTE_FRAME snipe_menu.png 119
+FRONT_AIM snipe at=(673.8904, 338.4265) hp=HP  56 → 0     伤害 92 effect=远射 +16 · 高地 +20% · 暴击 · 碎冰 +10 expected=92
+ROUTE_FRAME snipe_aim.png 375
+ROUTE_FRAME snipe_10.png 385
+ROUTE_FRAME snipe_13.png 388
+ROUTE_FRAME snipe_16.png 391
+ROUTE_FRAME snipe_19.png 394
+ROUTE_FRAME snipe_22.png 397
+FRONT_HIT snipe damage=56 sp=2
+FRONT_AIM breach at=(771.8146, 382.2721) hp=HP  56 → 31     伤害 25 effect=破甲 +8×2 expected=25
+ROUTE_FRAME breach_aim.png 542
+ROUTE_FRAME breach_10.png 552
+ROUTE_FRAME breach_13.png 555
+ROUTE_FRAME breach_16.png 558
+ROUTE_FRAME breach_19.png 561
+ROUTE_FRAME breach_22.png 564
+FRONT_HIT breach damage=25 sp=2
+ROUTE_FRAME breach_marks.png 584
+ROUTE_FRAME rally_menu.png 838
+ROUTE_FRAME bind_menu.png 864
+FRONT_AIM bind at=(673.8904, 338.4265) hp=HP  56 → 13     伤害 43 effect=禁移 1 轮 · 高地 +20% · 暴击 expected=43
+ROUTE_FRAME bind_aim.png 1120
+ROUTE_FRAME bind_10.png 1130
+ROUTE_FRAME bind_13.png 1133
+ROUTE_FRAME bind_16.png 1136
+ROUTE_FRAME bind_19.png 1139
+ROUTE_FRAME bind_22.png 1142
+FRONT_HIT bind damage=43 sp=2
+FRONT_AIM rally at=(769.0782, 382.6554) hp=HP  56 → 34     伤害 22 effect=嘲讽 护14 expected=22
+ROUTE_FRAME rally_aim.png 1287
+ROUTE_FRAME rally_10.png 1297
+ROUTE_FRAME rally_13.png 1300
+ROUTE_FRAME rally_16.png 1303
+ROUTE_FRAME rally_19.png 1306
+ROUTE_FRAME rally_22.png 1309
+FRONT_HIT rally damage=22 sp=2
+ROUTE_FRAME rally_marks.png 1329
+FRONT_AI locked=(3, 2) challenger=(5, 3) guard_hit=1 archer_hit=0
+ROUTE_FRAME enemy_reply.png 1394
+FRONT_DONE checks=202 failures=0

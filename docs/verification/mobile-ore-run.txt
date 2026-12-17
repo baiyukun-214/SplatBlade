@@ -1,0 +1,79 @@
+2026-12-16 · 星铁号限时护送与战败重试 · upgrade/godot-4.8 · 01c590c 上的移动开发工作区
+Godot 4.8 stable 6b1d9928d · Apple M3 · Forward Mobile / Metal · 1.45 倍横屏模拟触控
+全部在 SplatSteamAudit_nJbZOl 隔离工程中执行。使用独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CACHE_HOME、XDG_CONFIG_HOME。
+没有读写玩家存档。未打包、未安装手机、未推送。固定步长不能用于判断真机帧率与温升。
+
+复测
+复制 splatblade_godot 到新的临时目录，先将副本 project.godot 的应用名换成唯一的 SplatSteamAudit_ 前缀。设置上述临时目录，4.8 引擎对副本执行 --headless --import。
+设置 HUD_TOUCH=1 PARTY_TOUCH=1 DEPTHS_TOUCH=1 LAMP_TOUCH=1，各场独立指定 ROUTE_SHOTS。战技专项自行启用模拟触控。保留脚本的应用名检查。
+使用 --path <副本> --rendering-method mobile --rendering-driver metal --resolution <尺寸> --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<名称>_verify.tscn。
+
+测试范围
+ore_run_verify 预置序章通关，从红铁镇步行至告示板，检查双笼救援前锁定。设为已救援并招募巴尔多。宽屏未修轨，窄屏预置已修轨。
+从公会出发，到交班所，开启指路，走到扳道台，取消一次再确认出车。预设艾什已选回月轮，使用移动端按钮和点格操作，无战中改血、改站位、直接触发胜负。
+第一次全员待机，敌人撞车耗尽车甲。点重新挑战，检查新战场、满血、满车甲、第一轮、回月轮与本趟任务保持。
+第二次巴尔多、莱拉开奥义，艾什再击败石灵。故意无人贴车，清场后第四轮超时。两次失败均未增加星币、星陨铁或写入到站标志。
+点退回门前，走回扳道台再战。第三次每轮移动艾什贴车。宽屏巴尔多踩住红叉，车甲 2 完整到站。窄屏放出侧翼矿虫，车甲 3 → 2 → 1，两者均在第三轮结束抵达西站。
+检查交货奖励和本趟委托清除，步行到升降机回镇，再步行至公会重接，核对 run_id 递增且未重复结算。关卡出发和结算均使用开发工程转场。
+works_retry_verify 另行直载双笼、巨像和凯恩。强制将队员设为阵亡后点重试，校验部署、生命、SP、专注、升笼、凯恩支援与艾什专精回月轮。第二次模拟阵亡后点撤退，回镇无额外收益。未模拟这三场的自然团灭。
+另跑原有修轨采运、井下行走和五人专精专项。六场含两种尺寸及重复断言。未测试进程重启、真实手机、所有专精组合、实际整章通关与帧时间。各场均有 SSAO、体积雾移动兼容提示。
+图片见 ../visuals/mobile-ore-run.jpg 与 ../visuals/mobile-ore-retry.jpg。首次尝试以为两次奥义可以清场，实测石灵存活，追加艾什的奥义后才验证了超时。
+本轮增加侧翼虫巢前的验证不计入最终批次。最终批次无 ERROR、ObjectDB 残留报告。
+
+最终批次摘录
+
+ore_run_verify  1560×720
+M1_PASS trail to rail_signal via 9 cells, target=rail_signal
+ORE_BOARD armor=2 cell=(6, 3) skill=回月轮
+ORE_WAIT timeout=false round=1 hull=1 steps=0
+ORE_WAIT timeout=false round=2 hull=0 steps=0
+ORE_BOARD armor=2 cell=(6, 3) skill=回月轮
+ORE_WAIT timeout=true round=1 hull=2 steps=0
+ORE_WAIT timeout=true round=2 hull=2 steps=0
+ORE_WAIT timeout=true round=3 hull=2 steps=0
+ORE_WAIT timeout=true round=4 hull=2 steps=0
+ORE_RETREAT run=2 tag=act1_ore_run
+ORE_BOARD armor=2 cell=(6, 3) skill=回月轮
+ORE_MOVE (5, 3) hull=2 round=2
+ORE_MOVE (4, 3) hull=2 round=3
+ORE_MOVE (3, 3) hull=2 round=3
+ORE_PAID gold=320 iron=4 tag=explore
+JOBS_RETURN rail=false landing=(4.38, 0.0, -1.93)
+ORE_DONE checks=122 failures=0
+
+ore_run_verify  1280×720
+M1_PASS trail to rail_signal via 9 cells, target=rail_signal
+ORE_BOARD armor=3 cell=(6, 3) skill=回月轮
+ORE_WAIT timeout=false round=1 hull=2 steps=0
+ORE_WAIT timeout=false round=2 hull=1 steps=0
+ORE_WAIT timeout=false round=3 hull=0 steps=0
+ORE_BOARD armor=3 cell=(6, 3) skill=回月轮
+ORE_WAIT timeout=true round=1 hull=3 steps=0
+ORE_WAIT timeout=true round=2 hull=3 steps=0
+ORE_WAIT timeout=true round=3 hull=3 steps=0
+ORE_WAIT timeout=true round=4 hull=3 steps=0
+ORE_RETREAT run=2 tag=act1_ore_run
+ORE_BOARD armor=3 cell=(6, 3) skill=回月轮
+ORE_MOVE (5, 3) hull=3 round=2
+ORE_MOVE (4, 3) hull=2 round=3
+ORE_MOVE (3, 3) hull=1 round=3
+ORE_PAID gold=320 iron=3 tag=explore
+JOBS_RETURN rail=false landing=(4.38, 0.0, -1.93)
+ORE_DONE checks=118 failures=0
+
+works_retry_verify  1560×720
+RETRY_OK act1_mine_rescue
+RETRY_OK act1_colossus_bounty
+RETRY_OK act1_furnace_boss
+RETRY_DONE checks=61 failures=0
+
+shaft_jobs_verify  1560×720
+JOBS_DONE checks=145 failures=0
+
+mobile_walk_verify  1560×720
+M1_DONE checks=85 failures=0
+
+skill_forms_verify  1560×720
+FORMS_DONE checks=548 failures=0
+
+合计 1,079 项。

@@ -1,0 +1,91 @@
+2026-12-16 · 回月轮、炉心壁和连城盾
+Godot 4.8 stable 6b1d9928d，Apple M3，Mobile / Metal，1.45 倍模拟触控。临时副本应用名 SplatSteamAudit_nJbZOl，HOME、CFFIXED_USER_HOME 和 XDG 目录独立于玩家。每场串行运行，未打包或上机。
+用本机复本替换 --path，运行前先核对隔离前缀。设置 ROUTE_SHOTS 指向各场独立临时目录，DEPTHS_TOUCH、HUD_TOUCH、PARTY_TOUCH、LAMP_TOUCH 各为 1。
+Godot --verbose --path <isolated-game> --rendering-method mobile --rendering-driver metal --resolution <width>x720 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<scene>_verify.tscn
+固定模拟步长不能反映手机帧率。各场有 SSAO、体积雾兼容提示。计数含保存截图、相同检查在不同路径的重复执行。没有把多次重跑当成独立覆盖。
+
+三场共 1,780 项脚本检查通过。两次 skill_forms 加一次 hud。长屏 SKILL_REEL=1，短屏在内存开启低闪光。回放使用三招各自第 01 至 27 号连续帧，按 15 帧每秒播放，同段局部裁切重放，附瞄准静帧。第 00 帧到 01 帧的日志跨了两步，未将 00 帧用于连续回放。
+隔离进度已点亮探索强化，预设双笼及冰湖密集阵型，移动部分敌人并设置生命以保证足够的目标。触控选职、装备和卸下专精，读档后实点行动，核对射程、预报、SP、实际打击、保护名单、起势与命中节点数量和清理。不代表自然推进的难度或帧率。
+调整前后同一测试阵型。回月轮命中三敌，双弧收剑，两个邻敌按各自高度受击。炉心壁护住艾什。连城盾击中重盾卫，给巴尔多和邻格艾什各生成一个护壁，保留较强的旧盾。原镜头正好挡住后排，调整局部角度并把伤害字移至敌人外侧。FORMS_SEPARATION 为命中第 19 号画面两点投影的逻辑像素距离。
+初次试跑发现着色器参数未初始化导致轨迹没有回收，镜头修正时还有 GDScript 布尔类型推断错误，均已修正。最终三场没有 ERROR、FAIL、ObjectDB 或 M1_CLIP。角色独立原画动作、其他阵型和设备帧耗仍需继续核对。
+
+skill_forms-vanguard   1560×720
+FORMS_DISPLAY (1613.793, 744.8276) quiet=false
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+ROUTE_FRAME orbit_clip_00.png 491
+ROUTE_FRAME orbit_clip_01.png 493
+FORMS_VANGUARD orbit pieces=2 expected=2
+ROUTE_FRAME orbit_clip_27.png 519
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=11 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+FORMS_PIERCED { "wraith_2": 14, "wraith_1": 17 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+ROUTE_FRAME hearth_clip_00.png 1854
+ROUTE_FRAME hearth_clip_01.png 1856
+FORMS_VANGUARD hearth pieces=1 expected=1
+ROUTE_FRAME hearth_clip_27.png 1882
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+ROUTE_FRAME bastion_clip_00.png 2003
+ROUTE_FRAME bastion_clip_01.png 2005
+FORMS_VANGUARD bastion pieces=2 expected=2
+FORMS_SEPARATION (793.7667, 399.5273) (880.9354, 379.256) separation=89.4948043823242
+ROUTE_FRAME bastion_clip_27.png 2031
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=11 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=920 failures=0
+
+skill_forms-short   1280×720
+FORMS_DISPLAY (1324.138, 744.8276) quiet=true
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+FORMS_VANGUARD orbit pieces=2 expected=2
+ROUTE_FRAME orbit_19.png 510
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+FORMS_PIERCED { "wraith_2": 15, "wraith_1": 18 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+FORMS_VANGUARD hearth pieces=1 expected=1
+ROUTE_FRAME hearth_19.png 1870
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+FORMS_VANGUARD bastion pieces=2 expected=2
+FORMS_SEPARATION (648.9347, 399.8557) (735.077, 379.3093) separation=88.5586929321289
+ROUTE_FRAME bastion_19.png 2018
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=708 failures=0
+
+hud-vanguard   1560×720
+HUD_DONE checks=152 failures=0

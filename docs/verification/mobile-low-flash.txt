@@ -1,0 +1,121 @@
+2026-12-16 · 手机低闪光、标题安全区和战技回归
+Godot 4.8 stable 6b1d9928d · Apple M3 · 隔离开发工程 Mobile / Metal · 5 场 1,134 项脚本检查，含录帧存图。
+同一阶段重跑，不与 mobile-bridge-crossing.txt 累加。日志未见 ERROR、FAIL、M1_CLIP、ObjectDB 残留。有 SSAO 和体积雾不支持的提示。
+复测隔离条件与命令同 mobile-bridge-crossing.txt。5 场使用同一个全新的隔离显示配置，保持同一临时用户目录，各场为新启动的引擎进程。
+两条 bridge_crossing 均设置 BRIDGE_REEL=1，第一场另设 BRIDGE_LOW_FLASH=1，第二场取消该变量。两场都从标题实走到巴尔多并重载两份快照。
+长屏亮灯从默认关闭切到开启。短屏鸣钟重启时读到开启，再切回关闭。检查设置按钮与存档提示互不覆盖、预留安全边距、战后偏好和手动档哈希。
+监控石桥相机震动强度、凯恩演出红白遮罩、雷电单次渐变节点、伤害预报与结算。图集下两排为同一亮灯路线同帧，常规画面来自上一批 bridge_crossing-beam。
+polish 复查回看序章与战斗预报。skill_forms 预设阵型抽查五人十种专精。hud 复查五个战场点格。三个专项均为低闪光关闭。
+限制：低闪光不是全游戏无闪光。动态光、素材内光效和预渲染 CG 仍可变化。其他场景低闪光、真机性能与前后台、系统强杀恢复未验。
+
+bridge_crossing-soft  1560×720
+CROSSING_SETTING initial=false desired=true
+ROUTE_FRAME setting.png 80
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+CROSSING_WALK (3.375, 0.0, 0.675) 2
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 mia (10, 2) staged=false
+CROSSING_ACT 1 mia (6, 3) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=true
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (8, 1) staged=false
+CROSSING_ACT 2 mia (6, 3) staged=false
+CROSSING_FEEDBACK low_flash=true boss_flash=false shake=false
+CROSSING_ARRIVAL 七颗灯钉都亮了。那条小船跟着灯光出了雾，一直把我们送到镇口。
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+M1_PASS walk (-3.84, 0.0, 2.0) end (-3.849736, 0.0, 2.01706)
+M1_PASS walk (-3.84, 0.0, -0.67) end (-3.840372, 0.0, -0.575368)
+CROSSING_SMITH 你们在桥上点的灯？我家小女儿在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=157 taps=135 failures=0
+
+bridge_crossing-short  1280×720
+CROSSING_SETTING initial=true desired=false
+ROUTE_FRAME setting.png 80
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+CROSSING_WALK (3.375, 0.0, 0.675) 2
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=0
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=true
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 1 mia (10, 2) staged=false
+CROSSING_ACT 1 mia (6, 2) staged=false
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (9, 1) staged=false
+CROSSING_ACT 2 mia (6, 2) staged=false
+CROSSING_FEEDBACK low_flash=false boss_flash=true shake=true
+CROSSING_ARRIVAL 钟响的时候，船夫把最后一船人带进了涵洞。米娅，你救了他们。
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+M1_PASS walk (-3.84, 0.0, 2.0) end (-3.849736, 0.0, 2.01706)
+M1_PASS walk (-3.84, 0.0, -0.67) end (-3.840372, 0.0, -0.575368)
+CROSSING_SMITH 桥上的钟一响，我女儿就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=156 taps=132 failures=0
+
+polish-effects  1560×720
+POLISH_DONE checks=37 failed=0
+
+skill_forms-effects  1560×720
+FORMS_LOAD ["gale", "chain", "rescue", "breach", "snipe"] gold=240
+FORMS_AIM orbit n=3 cell=(4, 3) expected=-24 text=预计伤害 −24   回旋 3 人
+FORMS_HIT orbit delta=-24 cost=2 units=["guard_1", "guard_3", "guard_6"]
+FORMS_AIM fault n=2 cell=(4, 4) expected=-24 text=预计伤害 −24   破2人 +10
+FORMS_HIT fault delta=-24 cost=2 units=["guard_3", "guard_1"]
+FORMS_AIM storm n=4 cell=(3, 2) expected=-24 text=预计伤害 −24   连锁 4 人
+FORMS_HIT storm delta=-24 cost=2 units=["guard_2", "guard_6", "guard_1", "guard_3"]
+FORMS_AIM beacon n=1 cell=(5, 4) expected=22 text=预计恢复 +22   护盾 −18
+FORMS_SHIELD beacon frame=12 wards={ "baldo": 18 }
+FORMS_HIT beacon delta=22 cost=2 units=["baldo"]
+FORMS_AIM pierce n=2 cell=(4, 3) expected=-67 text=HP  56 → 0     伤害 67 贯穿 2 人 · 高地 +20% · 暴击 · 碎冰 +10
+FORMS_PIERCED { "wraith_2": 15, "wraith_1": 18 } flight=true
+FORMS_HIT pierce delta=-56 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_LOAD ["ember", "brand", "ward", "rally", "bind"] gold=240
+FORMS_AIM hearth n=2 cell=(4, 3) expected=-24 text=预计伤害 −24   护盾 −20
+FORMS_HIT hearth delta=-24 cost=2 units=["guard_1", "ash"]
+FORMS_AIM bastion n=3 cell=(4, 4) expected=-21 text=预计伤害 −21   护2人 −10
+FORMS_HIT bastion delta=-21 cost=2 units=["guard_3", "baldo", "ash"]
+FORMS_AIM glyph n=2 cell=(3, 2) expected=-28 text=预计伤害 −28   2印 +10
+FORMS_HIT glyph delta=-28 cost=2 units=["guard_2", "guard_6"]
+FORMS_AIM veil n=4 cell=(5, 4) expected=16 text=预计恢复 +16   护4人 −9
+FORMS_SHIELD veil frame=12 wards={ "baldo": 10, "ash": 20, "lyra": 9, "mia": 9 }
+FORMS_HIT veil delta=16 cost=2 units=["baldo", "ash", "lyra", "mia"]
+FORMS_AIM rime n=2 cell=(4, 3) expected=-43 text=HP  56 → 13     伤害 43 禁移2人 · 高地 +20% · 暴击
+FORMS_HIT rime delta=-43 cost=2 units=["wraith_2", "wraith_1"]
+FORMS_DONE checks=632 failures=0
+
+hud-effects  1560×720
+HUD_BOUNDS BridgeTacticsManager view=(1613.793, 744.8276) order=[P: (490.0, 15.0), S: (634.7564, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+HUD_BOUNDS ElevationTacticsManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+HUD_BOUNDS FurnaceBossManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+HUD_BOUNDS FrostlakeTacticsManager view=(1613.793, 744.8276) order=[P: (441.0, 15.0), S: (702.2473, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0

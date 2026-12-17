@@ -1,0 +1,185 @@
+2026-12-16 · M4 石桥两次护送、红铁镇抵达与首战演出
+upgrade/godot-4.8 · 基于 01c590c 的工作区 · Godot 4.8 stable 6b1d9928d · Apple M3 · Mobile / Metal
+4 场共 486 项脚本检查，含录帧存图。两条连续路线与 HUD 使用最新演出，polish 在两招改造前完成，仅用于回看序章、标题页保护及界面抽查。
+通过的场次未见 ERROR、FAIL、M1_CLIP 或 ObjectDB 残留。Mobile 不支持 SSAO 和体积雾，启动时有对应提示。
+
+复测
+复制 splatblade_godot，改副本应用名为唯一的 SplatSteamAudit_ 前缀，本轮为 SplatSteamAudit_nJbZOl。
+设置独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME，副本 --headless --import。不得在玩家工程运行。
+设置 ROUTE_SHOTS 为各场独立目录，HUD_TOUCH=1。两场 bridge_crossing 另设 BRIDGE_REEL=1，按窗口宽度选择分支。
+Godot 4.8 --path <隔离副本> --rendering-method mobile --rendering-driver metal --resolution <宽度>x720 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<去掉标签末尾连字符和后缀>_verify.tscn
+
+范围
+两场 bridge_crossing 在隔离目录预存一份手动档。1.45 倍模拟触控，左右底部预留 85、65、54。标题新游戏、片头、查看伤兵、回信、触发伏击、技能预报和取消、撤销再走、艾什破阵、护送米娅、凯恩反击、战后对话、抵达红铁镇，实走到巴尔多取舆图并接三号井任务。测试负责推进对话，未自动判断每一帧黑屏时长。
+1560×720 亮灯，米娅移动 5，点已行动的艾什不能重新激活，点米娅换人再走，莱拉前进一格施法。1280×720 鸣钟，米娅移动 4，莱拉从原位打到五格外的重卫。两线都在第 2 回合撤离。记录探索、战斗与红铁镇的三人实际贴图、分帧与帧号。
+模拟失焦后的抬指无效。艾什破阵后向 GameState 发送应用暂停通知，读出自动档。战后转场期间另取自动档。见过巴尔多后确认舆图已写入自动档、手动档 SHA-256 未变。用这两个快照先后写回隔离自动档，调用 load_game、按安全场景重进，分别验证伏击前恢复控制、抵达对白重播再恢复控制。不是进程冷启动，未模拟系统强杀。
+已复现并修正标题淡出误清会话状态、自动领取舆图覆盖手动档、米娅撤离最后一步越过桥面边界。手机真机过场黑屏、前后台恢复、自然失败、低帧率和温升仍待复核。未打包、安装或推送。
+
+特效
+mobile-bridge-strikes.jpg 和 .mp4 均取亮灯实战。另录改造前的 bridge_crossing-before，只用于同帧对照，不计入通过数。时间以确认出手后录制的首帧为 1。两场伤害与预报核对，碎星斩在第 9 帧造成 28 并击退一格，苍雷术第 10 帧造成 33，消耗各 2 SP。检查起势、碎芒和临时节点回收。冲击波着色器改为内收并按半径淡出，保留地砖。原有闪光和角色受击在其他技能仍需逐一复核。
+视频取每段连续 30 帧，15 fps 半速，段尾各停留 5 帧。共 140 帧，9.33 秒。画面下方为后期说明。固定步长不能衡量手机性能。
+
+日志摘录
+bridge_crossing-beam  1560×720
+ROUTE_FRAME title.png 71
+ROUTE_FRAME bridge.png 615
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+ROUTE_FRAME guard.png 640
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+ROUTE_FRAME reply.png 832
+ROUTE_FRAME answer.png 857
+CROSSING_WALK (3.375, 0.0, 0.675) 2
+ROUTE_FRAME banner.png 1070
+ROUTE_FRAME open.png 1115
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=3
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=0
+ROUTE_FRAME forecast.png 1193
+ROUTE_FRAME undo.png 1204
+ROUTE_FRAME ash_cast_01.png 1293
+ROUTE_FRAME ash_cast_08.png 1300
+ROUTE_FRAME ash_cast_09.png 1301
+ROUTE_FRAME ash_cast_10.png 1302
+ROUTE_FRAME ash_cast_14.png 1306
+ROUTE_FRAME ash_cast_17.png 1309
+ROUTE_FRAME ash_cast_30.png 1322
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+ROUTE_FRAME breach.png 1347
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 mia (10, 2) staged=false
+ROUTE_FRAME approach.png 1413
+CROSSING_ACT 1 mia (6, 3) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=true
+ROUTE_FRAME lyra_cast_01.png 1542
+ROUTE_FRAME lyra_cast_08.png 1549
+ROUTE_FRAME lyra_cast_09.png 1550
+ROUTE_FRAME lyra_cast_10.png 1551
+ROUTE_FRAME lyra_cast_14.png 1555
+ROUTE_FRAME lyra_cast_17.png 1558
+ROUTE_FRAME lyra_cast_30.png 1571
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (8, 1) staged=false
+CROSSING_ACT 2 mia (6, 3) staged=false
+ROUTE_FRAME exit.png 1772
+ROUTE_FRAME loading.png 2107
+CROSSING_ARRIVAL 七颗灯钉都亮了。那条小船跟着灯光出了雾，一直把我们送到镇口。
+ROUTE_FRAME arrival.png 2206
+ROUTE_FRAME town.png 2287
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+M1_PASS walk (-3.84, 0.0, 2.0) end (-3.849736, 0.0, 2.01706)
+M1_PASS walk (-3.84, 0.0, -0.67) end (-3.840372, 0.0, -0.575368)
+ROUTE_FRAME smith.png 2358
+CROSSING_SMITH 你们在桥上点的灯？我家小女儿在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。
+ROUTE_FRAME smith_reply.png 2419
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+ROUTE_FRAME resume.png 2553
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=149 taps=134 failures=0
+
+bridge_crossing-short  1280×720
+ROUTE_FRAME title.png 71
+ROUTE_FRAME bridge.png 615
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+ROUTE_FRAME guard.png 640
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+ROUTE_FRAME reply.png 832
+ROUTE_FRAME answer.png 857
+CROSSING_WALK (3.375, 0.0, 0.675) 2
+ROUTE_FRAME banner.png 1070
+ROUTE_FRAME open.png 1115
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=3
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=1
+ROUTE_FRAME forecast.png 1193
+ROUTE_FRAME undo.png 1204
+ROUTE_FRAME ash_cast_01.png 1293
+ROUTE_FRAME ash_cast_08.png 1300
+ROUTE_FRAME ash_cast_09.png 1301
+ROUTE_FRAME ash_cast_10.png 1302
+ROUTE_FRAME ash_cast_14.png 1306
+ROUTE_FRAME ash_cast_17.png 1309
+ROUTE_FRAME ash_cast_30.png 1322
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+ROUTE_FRAME breach.png 1347
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=true
+ROUTE_FRAME lyra_cast_01.png 1373
+ROUTE_FRAME lyra_cast_08.png 1380
+ROUTE_FRAME lyra_cast_09.png 1381
+ROUTE_FRAME lyra_cast_10.png 1382
+ROUTE_FRAME lyra_cast_14.png 1386
+ROUTE_FRAME lyra_cast_17.png 1389
+ROUTE_FRAME lyra_cast_30.png 1402
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 1 mia (10, 2) staged=false
+ROUTE_FRAME approach.png 1454
+CROSSING_ACT 1 mia (6, 2) staged=false
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (9, 1) staged=false
+CROSSING_ACT 2 mia (6, 2) staged=false
+ROUTE_FRAME exit.png 1700
+ROUTE_FRAME loading.png 2035
+CROSSING_ARRIVAL 钟响的时候，船夫把最后一船人带进了涵洞。米娅，你救了他们。
+ROUTE_FRAME arrival.png 2134
+ROUTE_FRAME town.png 2215
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (1024.0, 256.0) frames=4x1 frame=2
+M1_PASS walk (-3.84, 0.0, 2.0) end (-3.849736, 0.0, 2.01706)
+M1_PASS walk (-3.84, 0.0, -0.67) end (-3.840372, 0.0, -0.575368)
+ROUTE_FRAME smith.png 2286
+CROSSING_SMITH 桥上的钟一响，我女儿就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。
+ROUTE_FRAME smith_reply.png 2347
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+ROUTE_FRAME resume.png 2481
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=148 taps=131 failures=0
+
+hud-beam  1560×720
+HUD_BOUNDS BridgeTacticsManager view=(1613.793, 744.8276) order=[P: (490.0, 15.0), S: (634.7564, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+ROUTE_FRAME bridge.png 269
+ROUTE_FRAME intel.png 290
+ROUTE_FRAME confirm.png 394
+ROUTE_FRAME impact.png 486
+ROUTE_FRAME spent.png 547
+ROUTE_FRAME enemy.png 588
+HUD_BOUNDS ElevationTacticsManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+ROUTE_FRAME mine.png 791
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+HUD_BOUNDS FurnaceBossManager view=(1613.793, 744.8276) order=[P: (557.0, 15.0), S: (499.7745, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+ROUTE_FRAME furnace.png 1060
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+HUD_BOUNDS FrostlakeTacticsManager view=(1613.793, 744.8276) order=[P: (441.0, 15.0), S: (702.2473, 88.84881)] actions=[P: (570.1145, 575.3242), S: (958.6786, 111.6533)]
+ROUTE_FRAME lake.png 1293
+ROUTE_FRAME warden.png 1308
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+ROUTE_FRAME rift.png 1607
+ROUTE_FRAME sentinel.png 1625
+ROUTE_FRAME chime.png 1668
+ROUTE_FRAME pact.png 1719
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0
+
+polish-pier  1560×720
+ROUTE_FRAME 01_title_replay_entry.png 34
+ROUTE_FRAME 02_cg_demon_sub.png 153
+ROUTE_FRAME 03_cg_dragons_sub.png 199
+ROUTE_FRAME 04_atlas_from_depths.png 317
+ROUTE_FRAME 05_town_fullmap_touch.png 384
+ROUTE_FRAME 06_furnace_ward_forecast.png 583
+ROUTE_FRAME 07_frost_ward_forecast.png 719
+ROUTE_FRAME 08_rift_crit_impact.png 903
+POLISH_DONE checks=37 failed=0

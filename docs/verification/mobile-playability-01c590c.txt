@@ -1,0 +1,68 @@
+碎星远征 · 2026-12-15 移动端体验抽查
+开发工程模拟触控，非真机录像。对应 docs/mobile-playability-audit.md 与 docs/visuals/mobile-audit-{play,ui}.jpg。
+项目版本 01c590c，沿用本地模型和缓存。副本内用 git show 还原四个脏脚本，排除未提交的头像 shader。
+副本名称 SplatSteamAudit_oJpnxQ，独立 HOME / CFFIXED_USER_HOME / XDG，关闭自动存档。
+临时驱动继承 tools/bridge_route.gd，校验 SplatSteamAudit_ 前缀后才运行。
+首次单独预导入时字体尚未生成 .fontdata，出现字体加载报错。导入生成缓存后，下面的运行日志无字体错误。
+引擎参数 --rendering-method mobile --rendering-driver metal --resolution 1560x720 --fixed-fps 30 --audio-driver Dummy
+MobileTouchOverlay.mobile_active = true，root.content_scale_factor = 1.45，模拟左右下边距为逻辑单位 85/65/54。
+固定帧步长仅用于复现输入，不可用于推算 iPhone 性能和帧率。场景间直载并设置进度，无连续通关或战斗点格结论。
+
+复现步骤
+1. reset_new_game(false)。对照场景设置 prologue_won、town_arrived、baldo_met、lamp_workshop 为真，巴尔多在队。
+   为观察四人队布局提前招募巴尔多，不代表主线此时已入队。interior_id 设为 guild_hall，直载 act1_town_interior。
+   以 (350,510) 为屏幕逻辑坐标起点，用 Viewport.push_input(event,true) 注入 index=1 的 ScreenTouch/ScreenDrag。
+   取相机水平右向、后向分别与世界目标方向点乘，归一化得到拖动方向，长度为 78 × 推幅。
+   从入口沿 -Z 推 25% 持续 20 帧，松手，重置到入口，静置 24 帧，按同方向全推 20 帧。
+   沙盘投影 x ∈ [-1.6,1.6]，z ∈ [-1.275,0.475]。两次脚点均落在桌内，末速度相同，距离略不同。
+2. 直载 act1_red_iron_town，依次 open_tab("party")、open_tab("equip")，读取页签 get_global_rect()。
+   高度 52.52837 / 744.8276 × 393 ≈ 27.7 pt，仅按目标机横屏逻辑高度估算，未量取手机触摸边界。
+3. begin_depths_run("lift","explore",true)，直载 act1_red_iron_depths，约 36 帧后记录升降机首屏与 _nearest_poi。
+   向 -X 推 35% 持续 17 帧。矿车测试另行定位在 (8.8,1.65,-6.1)，等待 13 帧，巡逻已将人推回，未走到矿车。
+   矿车只记代码风险。不可用这次走路证明角色已经穿过矿车。
+4. 定位到 (2.8,1.65,-10.3)，等 30 帧，使用测试辅助 _key(KEY_F) 触发采矿，再等 16 帧。
+   矿已采完，刻痕和矿虫巢均在候选距离 2.45 内，当前交互仍为 vent_vein。这一步检查交互选择，不测手指点击。
+5. 设置 mine_cleared、act1_boss_cleared、frost_arrived、luna_met 为真，露娜在队。
+   依次 begin_frost_underbridge_run("stairs",true) 和 begin_rift_bell_run("ladder",true) 后直载对应地图拍入口。
+   再设 act2_frostlake_cleared 为真，重新从 lift 直载三号井，记录任务文本。该组为合成进度状态。
+
+运行日志摘录，省略警告调用栈。截图名为运行时临时文件名，跨机器保留八幅带标注画面见上方图集。
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+AREA act1_town_interior spawn=(0.0, 0.0, 2.4) mode= obj=沿铁轨向东，乘升降机下三号井救人 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+ROUTE_FRAME hall.png 53
+STICK table25 frames=20 strength=0.25 from=(0.0, 0.0, 2.4) to=(-0.002967, 0.0, -0.106665) dist=2.507 speed=4.6
+ROUTE_FRAME table25.png 73
+STICK table100 frames=20 strength=1.0 from=(0.0, 0.0, 2.4) to=(-0.000001, 0.0, -0.26) dist=2.66 speed=4.6
+ROUTE_FRAME table100.png 131
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+AREA act1_red_iron_town spawn=(0.0, 0.0, 2.0) mode=town obj=沿铁轨向东，乘升降机下三号井救人 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+ROUTE_FRAME town.png 190
+MENU scale=(0.795884, 0.795884)
+BTN Tab_equip rect=[P: (511.0879, 9.325917), S: (125.7497, 52.52837)]
+BTN Tab_skills rect=[P: (644.7964, 9.325917), S: (125.7497, 52.52837)]
+BTN Tab_party rect=[P: (778.505, 9.325917), S: (125.7497, 52.52837)]
+BTN Tab_bag rect=[P: (912.2136, 9.325917), S: (125.7497, 52.52837)]
+ROUTE_FRAME party.png 204
+ROUTE_FRAME equip.png 216
+AREA act1_red_iron_depths spawn=(13.2, 0.85, 0.0) mode=mine_depths obj=沿北侧栈桥或南侧泵房绕过断桥，前往双笼观察台 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+FORK nearest=lift pipe_label=false notches_label=false
+ROUTE_FRAME fork.png 269
+STICK forkwalk frames=17 strength=0.35 from=(13.2, 0.85, 0.0) to=(11.15333, 0.85, 0.002452) dist=2.047 speed=4.6
+ROUTE_FRAME forkwalk.png 286
+FORK second nearest=rail_notches
+CART (6.2, 1.65, -6.1) guard=(7.071268, 1.65, -6.0)
+STICK cart frames=19 strength=1.0 from=(10.8, 1.65, -6.2) to=(8.293329, 1.65, -6.199993) dist=2.507 speed=4.6
+ROUTE_FRAME cart.png 332
+NEST before=vent_vein
+ROUTE_FRAME nest.png 376
+NEST after=vent_vein prompt=本趟已采尽（星陨铁） near_ladder=2.46981811523438 near_tom=1.74928534030914 near_nest=2.08806133270264
+ROUTE_FRAME harvest.png 396
+AREA act2_frostlake_underbridge spawn=(-11.8, 1.0, 0.4) mode=frost_underbridge obj=在西岸桥墩点亮水下航灯，照出水下旧路 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+ROUTE_FRAME ice.png 442
+AREA act_rift_bell_gallery spawn=(-11.4, 0.85, 0.4) mode=rift_bell_gallery obj=避开逆风强窗，前往东端转动绞轮接通悬钟栈桥 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+ROUTE_FRAME rift.png 488
+AREA act1_red_iron_depths spawn=(13.2, 0.85, 0.0) mode=mine_depths obj=露娜已入队，可在行程中探索三境 scale=1.45000004768372 viewport=(1613.793, 744.8276) joystick=true pad=(85.0, 65.0, 54.0)
+ROUTE_FRAME return.png 534
+DONE_REVIEW

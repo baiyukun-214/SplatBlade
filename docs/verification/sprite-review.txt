@@ -1,0 +1,60 @@
+2026-12-16 | SplatSteamAudit_SpriteReview | 1560x720 | 1.45x | simulated desktop | act2_frostlake_battle
+Godot development scene with preset progress, observations by direct animation calls. See sprite-review.md for scope.
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+OBS initial luna visible=true tex=hero_luna_combat_idle.png cell=5/6 material=true baseY=0.00000001490116
+OBS initial ash visible=true tex=hero_ash_combat_idle.png cell=0/6 material=true baseY=0.00000001490116
+OBS initial baldo visible=true tex=hero_baldo_combat_idle.png cell=1/6 material=true baseY=0.00000001490116
+OBS initial lyra visible=true tex=hero_lyra_combat_idle.png cell=5/6 material=true baseY=0.00000001490116
+OBS initial mia visible=true tex=hero_mia_combat_idle.png cell=5/6 material=true baseY=0.00000001490116
+OBS initial wraith_3 visible=true tex=enemy_aurora_mage_combat_idle.png cell=0/6 material=true baseY=0.00000001490116
+OBS initial scout_1 visible=true tex=enemy_frost_scout_combat_idle.png cell=5/6 material=true baseY=0.00000001490116
+OBS initial warden visible=false tex=boss_frost_warden_combat_idle.png cell=3/6 material=true baseY=0.0
+MODEL res://assets/props/frost_warden.glb visible=true meshes=17
+OBS walk luna visible=true tex=hero_luna_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS run luna visible=true tex=hero_luna_run.png cell=0/6 material=true baseY=0.00000001490116
+OBS walk ash visible=true tex=hero_ash_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS run ash visible=true tex=hero_ash_run.png cell=0/6 material=true baseY=0.00000001490116
+OBS walk baldo visible=true tex=hero_baldo_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS run baldo visible=true tex=hero_baldo_run.png cell=0/6 material=true baseY=0.00000001490116
+OBS walk lyra visible=true tex=hero_lyra_walk.png cell=1/6 material=true baseY=0.00000000372529
+OBS run lyra visible=true tex=hero_lyra_run.png cell=0/6 material=true baseY=0.00000003539026
+OBS walk mia visible=true tex=hero_mia_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS run mia visible=true tex=hero_mia_run.png cell=0/6 material=true baseY=0.00000001490116
+OBS walk wraith_3 visible=true tex=enemy_aurora_mage_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS walk scout_1 visible=true tex=enemy_frost_scout_walk.png cell=1/6 material=true baseY=0.00000001490116
+OBS walk warden visible=false tex=boss_frost_warden_walk.png cell=1/6 material=true baseY=0.0
+OBS hurt luna visible=true tex=hero_luna_hurt.png cell=1/4 material=true baseY=0.00000002980232
+OBS hurt ash visible=true tex=hero_ash_recoil.png cell=1/5 material=true baseY=0.00000001490116
+OBS hurt baldo visible=true tex=hero_baldo_recoil.png cell=1/5 material=true baseY=0.00000001490116
+OBS hurt lyra visible=true tex=hero_lyra_recoil.png cell=1/5 material=true baseY=-0.00000000745058
+OBS hurt mia visible=true tex=hero_mia_recoil.png cell=1/5 material=true baseY=0.00000001490116
+OBS hurt wraith_3 visible=true tex=enemy_aurora_mage_hurt.png cell=1/4 material=true baseY=0.00000001490116
+OBS hurt scout_1 visible=true tex=enemy_frost_scout_hurt.png cell=1/4 material=true baseY=0.00000001490116
+OBS hurt warden visible=false tex=boss_frost_warden_hurt.png cell=1/4 material=true baseY=0.0
+OBS action luna visible=true tex=hero_luna_attack.png cell=3/6 material=true baseY=0.00000001490116
+OBS action ash visible=true tex=hero_ash_attack.png cell=3/6 material=true baseY=-0.00000000186265
+OBS action baldo visible=true tex=hero_baldo_attack.png cell=3/6 material=true baseY=-0.00000001303852
+OBS action lyra visible=true tex=hero_lyra_cast.png cell=3/6 material=true baseY=0.00000005587935
+OBS action mia visible=true tex=hero_mia_cast.png cell=3/6 material=true baseY=0.00000001490116
+OBS action wraith_3 visible=true tex=enemy_aurora_mage_cast.png cell=3/6 material=true baseY=0.00000005587935
+OBS action scout_1 visible=true tex=enemy_frost_scout_attack.png cell=3/6 material=true baseY=0.00000001490116
+OBS action warden visible=false tex=boss_frost_warden_attack.png cell=3/6 material=true baseY=0.00000001490116
+OBS ultimate luna visible=true tex=hero_luna_attack.png cell=3/6 material=true baseY=0.00000001490116
+OBS job0 luna visible=true tex=hero_luna_job_snipe.png cell=3/6 material=true baseY=0.0
+OBS job1 luna visible=true tex=hero_luna_job_bind.png cell=3/6 material=true baseY=0.0
+OBS ultimate ash visible=true tex=hero_ash_attack.png cell=3/6 material=true baseY=-0.00000000186265
+OBS job0 ash visible=true tex=hero_ash_job_gale.png cell=3/6 material=true baseY=0.0
+OBS job1 ash visible=true tex=hero_ash_job_ember.png cell=3/6 material=true baseY=0.0
+OBS ultimate baldo visible=true tex=hero_baldo_attack.png cell=3/6 material=true baseY=-0.00000001303852
+OBS job0 baldo visible=true tex=hero_baldo_job_breach.png cell=3/6 material=true baseY=0.0
+OBS job1 baldo visible=true tex=hero_baldo_job_rally.png cell=3/6 material=true baseY=0.0
+OBS ultimate lyra visible=true tex=hero_lyra_cast.png cell=3/6 material=true baseY=0.00000005587935
+OBS job0 lyra visible=true tex=hero_lyra_job_chain.png cell=3/6 material=true baseY=0.0
+OBS job1 lyra visible=true tex=hero_lyra_job_brand.png cell=3/6 material=true baseY=0.0
+OBS ultimate mia visible=true tex=hero_mia_cast.png cell=3/6 material=true baseY=0.00000001490116
+OBS job0 mia visible=true tex=hero_mia_job_rescue.png cell=3/6 material=true baseY=0.0
+OBS job1 mia visible=true tex=hero_mia_job_ward.png cell=3/6 material=true baseY=0.0
+REVIEW_DONE actors=8

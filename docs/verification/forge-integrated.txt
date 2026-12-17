@@ -1,0 +1,37 @@
+2026-12-17  SplatBlade  upgrade/godot-4.8  工作区基线 01c590c
+Mac M3 / Godot 4.8 stable 6b1d9928d / Mobile Metal / 1560×720 / --fixed-fps 30 / Dummy audio
+隔离开发工程 SplatSteamAudit_，独立用户目录。除 polish 仅部分切换触控外，使用模拟触控布局。未在 iPhone 验收。
+每项在隔离副本运行 res://tools/<专项>_verify.tscn，使用 ROUTE_SHOTS 指向临时截图目录。hud 和 skill_forms 设 HUD_TOUCH=1，valhara 设 VALHARA_TOUCH=1 VALHARA_MOVIE=1。
+首次导入前缓存过期，重新导入后完成复测。已更新五人奥义断言、连续片头字幕和回放触摸坐标，新增锻炉专项并在退出前释放音频。
+锻炉专项预置两种清井状态，检查挂件、阻挡、火烟动画和两种救援结果。未覆盖完整剧情流程、全部转镜、真机性能或发行包。
+
+forge.fix
+FORGE_VERIFY checks=36 failures=0
+skill_forms.fix
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_ultimate.png restored=true
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_ultimate.png restored=true
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_ultimate.png restored=true
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_ultimate.png restored=true
+JOB_DEFAULT ash hero_ash_attack.png hero_ash_ultimate.png restored=true
+JOB_DEFAULT baldo hero_baldo_attack.png hero_baldo_ultimate.png restored=true
+JOB_DEFAULT lyra hero_lyra_cast.png hero_lyra_ultimate.png restored=true
+JOB_DEFAULT mia hero_mia_cast.png hero_mia_ultimate.png restored=true
+JOB_DEFAULT luna hero_luna_attack.png hero_luna_ultimate.png restored=true
+FORMS_DONE checks=1082 failures=0
+hud.final
+HUD_DONE checks=152 failures=0
+ultimate_cutins.log
+CUTINS_DONE checks=88 failures=0
+valhara.fix
+CROWN_MOVIE res://assets/videos/cg_opening_full.ogv 2.3 (848.0, 480.0)
+VALHARA_DONE checks=235 failures=0
+polish.log
+POLISH_DONE checks=36 failed=0
+forge-props.log
+PROPS_VERIFY checks=177 failures=0
+yard-props.log
+YARD_PROPS_VERIFY checks=346 failures=0
+py.log
+Ran 12 tests in 0.345s
+OK

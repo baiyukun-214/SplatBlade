@@ -1,0 +1,210 @@
+=== 1560x720 · full · recording ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+CUTIN_PREF mode=1 flash=true button=奥义  ·  精简
+CUTIN_PREF mode=2 flash=true button=奥义  ·  关闭
+CUTIN_PREF mode=0 flash=true button=奥义  ·  完整
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+CUTIN ash position=1.1 visible=false time=1.16
+INTRO 3.96666666666666 frames=121
+SPRITE hero_lyra_ultimate.png frame=0 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=1 flip=true capture=4
+SPRITE hero_lyra_ultimate.png frame=2 flip=true capture=52
+SPRITE hero_lyra_ultimate.png frame=3 flip=true capture=75
+SPRITE hero_lyra_ultimate.png frame=4 flip=true capture=82
+SPRITE hero_lyra_ultimate.png frame=5 flip=true capture=86
+SPRITE hero_mia_ultimate.png frame=0 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=1 flip=true capture=4
+SPRITE hero_mia_ultimate.png frame=2 flip=true capture=54
+SPRITE hero_mia_ultimate.png frame=3 flip=true capture=64
+SPRITE hero_mia_ultimate.png frame=4 flip=true capture=73
+SPRITE hero_mia_ultimate.png frame=5 flip=true capture=77
+SPRITE boss_kain_ultimate.png frame=0 flip=false capture=46
+CUTIN kain position=1.06666666666667 visible=false time=1.16
+SPRITE boss_kain_ultimate.png frame=1 flip=false capture=48
+SPRITE boss_kain_ultimate.png frame=2 flip=false capture=50
+SPRITE boss_kain_ultimate.png frame=3 flip=false capture=51
+SPRITE boss_kain_ultimate.png frame=4 flip=false capture=53
+SPRITE boss_kain_ultimate.png frame=5 flip=false capture=57
+SPRITE boss_kain_ultimate.png frame=6 flip=false capture=61
+SPRITE boss_kain_ultimate.png frame=7 flip=false capture=64
+KAIN_HIT frame=4 hp=0
+SPRITE hero_luna_ultimate.png frame=0 flip=true capture=35
+CUTIN luna position=1.1 visible=false time=1.16
+SPRITE hero_luna_ultimate.png frame=1 flip=true capture=38
+SPRITE hero_luna_ultimate.png frame=2 flip=true capture=41
+SPRITE hero_luna_ultimate.png frame=3 flip=true capture=43
+SPRITE hero_luna_ultimate.png frame=4 flip=true capture=45
+SPRITE hero_luna_ultimate.png frame=5 flip=true capture=48
+SPRITE hero_baldo_ultimate.png frame=0 flip=true capture=35
+CUTIN baldo position=1.1 visible=false time=1.16
+SPRITE hero_baldo_ultimate.png frame=1 flip=true capture=40
+SPRITE hero_baldo_ultimate.png frame=2 flip=true capture=44
+SPRITE hero_baldo_ultimate.png frame=3 flip=true capture=49
+SPRITE hero_baldo_ultimate.png frame=4 flip=true capture=52
+SPRITE hero_baldo_ultimate.png frame=5 flip=true capture=55
+SPRITE hero_lyra_ultimate.png frame=0 flip=true capture=35
+CUTIN lyra position=1.1 visible=false time=1.16
+SPRITE hero_lyra_ultimate.png frame=1 flip=true capture=42
+SPRITE hero_lyra_ultimate.png frame=2 flip=true capture=49
+SPRITE hero_lyra_ultimate.png frame=3 flip=true capture=52
+SPRITE hero_lyra_ultimate.png frame=4 flip=true capture=59
+SPRITE hero_lyra_ultimate.png frame=5 flip=true capture=65
+SPRITE hero_mia_ultimate.png frame=0 flip=true capture=35
+CUTIN mia position=1.1 visible=false time=1.16
+SPRITE hero_mia_ultimate.png frame=1 flip=true capture=43
+SPRITE hero_mia_ultimate.png frame=2 flip=true capture=50
+SPRITE hero_mia_ultimate.png frame=3 flip=true capture=53
+SPRITE hero_mia_ultimate.png frame=4 flip=true capture=60
+SPRITE hero_mia_ultimate.png frame=5 flip=true capture=63
+CUTINS_DONE checks=881 failures=0
+
+=== 1280x720 · full · low flash ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+CUTIN_PREF mode=1 flash=true button=奥义  ·  精简
+CUTIN_PREF mode=2 flash=true button=奥义  ·  关闭
+CUTIN_PREF mode=0 flash=true button=奥义  ·  完整
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+CUTIN ash position=1.1 visible=false time=1.16
+INTRO 3.96666666666666 frames=121
+SPRITE hero_lyra_ultimate.png frame=0 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=5 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=0 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=5 flip=true capture=0
+SPRITE boss_kain_ultimate.png frame=0 flip=false capture=0
+CUTIN kain position=1.06666666666667 visible=false time=1.16
+SPRITE boss_kain_ultimate.png frame=1 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=2 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=3 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=4 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=5 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=6 flip=false capture=0
+SPRITE boss_kain_ultimate.png frame=7 flip=false capture=0
+KAIN_HIT frame=4 hp=0
+SPRITE hero_luna_ultimate.png frame=0 flip=true capture=0
+CUTIN luna position=1.1 visible=false time=1.16
+SPRITE hero_luna_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_luna_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_luna_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_luna_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_luna_ultimate.png frame=5 flip=true capture=0
+SPRITE hero_baldo_ultimate.png frame=0 flip=true capture=0
+CUTIN baldo position=1.1 visible=false time=1.16
+SPRITE hero_baldo_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_baldo_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_baldo_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_baldo_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_baldo_ultimate.png frame=5 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=0 flip=true capture=0
+CUTIN lyra position=1.1 visible=false time=1.16
+SPRITE hero_lyra_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_lyra_ultimate.png frame=5 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=0 flip=true capture=0
+CUTIN mia position=1.1 visible=false time=1.16
+SPRITE hero_mia_ultimate.png frame=1 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=2 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=3 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=4 flip=true capture=0
+SPRITE hero_mia_ultimate.png frame=5 flip=true capture=0
+CUTINS_DONE checks=88 failures=0
+
+=== 1560x720 · lamp · route ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+CROSSING_SETTING initial=false desired=false
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=5
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=3
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+CROSSING_WALK (3.375, 0.0, 0.675) 0
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=0
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=5
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=5
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 mia (10, 2) staged=false
+CROSSING_ACT 1 mia (6, 3) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=false
+CROSSING_ACT 1 lyra (8, 1) staged=true
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (8, 1) staged=false
+CROSSING_ACT 2 mia (6, 3) staged=false
+LIVE_KAIN frame=0 capture=80 flip=false timescale=1.0
+LIVE_KAIN frame=1 capture=82 flip=false timescale=1.0
+LIVE_KAIN frame=2 capture=84 flip=false timescale=1.0
+LIVE_KAIN frame=3 capture=85 flip=false timescale=1.0
+LIVE_KAIN frame=4 capture=87 flip=false timescale=0.0
+LIVE_KAIN frame=5 capture=91 flip=false timescale=1.0
+LIVE_KAIN frame=6 capture=95 flip=false timescale=1.0
+LIVE_KAIN frame=7 capture=98 flip=false timescale=1.0
+CROSSING_FEEDBACK low_flash=false boss_flash=true shake=true
+CROSSING_ARRIVAL 七颗灯钉都亮了。那条小船跟着灯光出了雾，一直把我们送到镇口。
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=0
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=4
+CROSSING_SMITH 你们在桥上点的灯？我家小女儿在最后一条船上。她说，雾里一下子亮起七颗星，数完就靠岸了。
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=97 taps=136 failures=0
+
+=== 1280x720 · bell · route · low flash ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+CROSSING_SETTING initial=false desired=true
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+CROSSING_TEXTURE explore res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=5
+CROSSING_TEXTURE explore res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=1
+CROSSING_TEXTURE explore res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=3
+CROSSING_WALK (-1.747177, 0.0, 0.25) 0
+CROSSING_WALK (-3.849376, 0.0, 0.362606) 2
+CROSSING_WALK (3.375, 0.0, 0.675) 0
+CROSSING_TEXTURE battle res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=4
+CROSSING_TEXTURE battle res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=0
+CROSSING_TEXTURE battle res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=5
+CROSSING_HIT ash (4, 2) -> (3, 2) frame=9 hp=78 -> 50 sp=4 -> 2
+CROSSING_PAUSE res://scenes/world/m0_border_bridge.tscn [-5.33, 0.0, 0.15]
+CROSSING_ACT 1 lyra (9, 1) staged=false
+CROSSING_ACT 1 lyra (9, 1) staged=true
+CROSSING_HIT lyra (4, 1) -> (4, 1) frame=10 hp=78 -> 45 sp=4 -> 2
+CROSSING_ACT 1 mia (10, 2) staged=false
+CROSSING_ACT 1 mia (6, 2) staged=false
+CROSSING_ACT 2 ash (5, 2) staged=false
+CROSSING_ACT 2 lyra (9, 1) staged=false
+CROSSING_ACT 2 mia (6, 2) staged=false
+LIVE_KAIN frame=0 capture=80 flip=false timescale=1.0
+LIVE_KAIN frame=1 capture=82 flip=false timescale=1.0
+LIVE_KAIN frame=2 capture=84 flip=false timescale=1.0
+LIVE_KAIN frame=3 capture=85 flip=false timescale=1.0
+LIVE_KAIN frame=4 capture=87 flip=false timescale=0.0
+LIVE_KAIN frame=5 capture=91 flip=false timescale=1.0
+LIVE_KAIN frame=6 capture=95 flip=false timescale=1.0
+LIVE_KAIN frame=7 capture=98 flip=false timescale=1.0
+CROSSING_FEEDBACK low_flash=true boss_flash=false shake=false
+CROSSING_ARRIVAL 钟响的时候，船夫把最后一船人带进了涵洞。米娅，你救了他们。
+CROSSING_TEXTURE town res://assets/sprites/hero_ash_combat_idle.png (480.0, 80.0) frames=6x1 frame=0
+CROSSING_TEXTURE town res://assets/sprites/hero_lyra_combat_idle.png (480.0, 80.0) frames=6x1 frame=2
+CROSSING_TEXTURE town res://assets/sprites/hero_mia_combat_idle.png (480.0, 80.0) frames=6x1 frame=4
+CROSSING_SMITH 桥上的钟一响，我女儿就带船躲进旧涵洞。搜船的人在河面上兜了三圈，连个桨影也没逮着。
+CROSSING_RESUME res://scenes/world/m0_border_bridge.tscn (-5.33, 0.0, 0.15)
+CROSSING_RESUME res://scenes/world/act1_red_iron_town.tscn (0.0, 0.0, 2.0)
+CROSSING_DONE checks=96 taps=132 failures=0

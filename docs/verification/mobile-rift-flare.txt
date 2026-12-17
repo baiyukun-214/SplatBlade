@@ -1,0 +1,193 @@
+2026-12-16 · 苍穹裂谷，横列和十字、战败重试、举火结局与标题续玩
+Godot 4.8 stable 6b1d9928d，Apple M3，Mobile / Metal，1.45 倍模拟触控。临时副本应用名 SplatSteamAudit_nJbZOl，HOME、CFFIXED_USER_HOME 和 XDG 目录独立于玩家。每场串行运行，未打包或上机。
+用本机复本替换 --path，运行前先核对隔离前缀。设置 ROUTE_SHOTS 指向各场独立临时目录，DEPTHS_TOUCH、HUD_TOUCH、PARTY_TOUCH、LAMP_TOUCH 各为 1。
+Godot --verbose --path <isolated-game> --rendering-method mobile --rendering-driver metal --resolution <width>x720 --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<scene>_verify.tscn
+固定模拟步长不能反映手机帧率。各场有 SSAO、体积雾兼容提示。计数含保存截图、相同检查在不同路径的重复执行。没有把多次重跑当成独立覆盖。
+
+七场共 1,542 项检查通过，日志没有 ERROR、FAIL 或 M1_CLIP。两场 rift_flare 设置 RIFT_REEL=1。rift_gallery 设置 RIFT_OATH=1 且不设 RIFT_DIRECT。其余场沿用对应专项原设定。横列与十字各捕捉连续 46 步，以 15 帧每秒回放，段首附预警画面。
+裂谷从上层开始，预置前章完成旗标、五人队、两次经验奖励和莱拉奔雷网。摇杆走到祭坛选举火。战中选技时撤回再取消，保留位置、目标集合、技能和 SP，撤销走位恢复暴露人数。模拟应用暂停通知后直接查自动档，落点在祭坛。没有将手机切到后台。
+两种画幅都让队伍承受第一轮横列，继续战斗至二阶段，随后待机到自然战败。未改血量或注入胜负。射线第一次命中可走的高台时会误选 (4,4)，修正后可按投影中心选择巴尔多前方的 (4,3)。同屏伤害读数按实际绘制矩形分开。逐格验证红格集合、命中去重、前后顺序、生命变化和特效退出。
+长屏先测试主动撤回再入场，战败后直接重试。短屏低闪光，战败后退回祭坛再入场，第二次挑战让露娜第三回合待机，打到第四轮。均看到举火结局，回祭坛核对一次奖励、手动档哈希。行程的保存并返回标题会主动写隔离手动档，点击继续旅途后再检查落点、龙契、专精、结局和奖励。没有重启进程。
+退出警告仍待定位。带录帧的早期长屏两次报告 1 个 ObjectDB 实例。清理专项引用、延迟退出后，以下录帧长屏无残留，短屏退出仍报 1 个 RefCounted，引用数 0。无法据此判断具体来源。关闭连续录帧后，长屏未出现，短屏仍报 1 个 RefCounted，不能归因于录帧。两场复跑另附，未计入七场。
+
+rift_flare-wide   1560×720
+FLARE_START width=(1613.793, 744.8276) quiet=false
+ROUTE_FRAME flare.png 185
+ROUTE_FRAME first.png 405
+ROUTE_FRAME cancel.png 441
+ROUTE_FRAME retained.png 452
+FLARE_PAUSE [-0.06963589042425, 0.52499997615814, -5.17665767669678] 退出自动存档
+FLARE_LANDING voluntary (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME voluntary.png 526
+ROUTE_FRAME flare.png 558
+ROUTE_FRAME line_00.png 676
+ROUTE_FRAME line_23.png 699
+ROUTE_FRAME line_45.png 721
+FLARE_BREATH round=1 phase=1 cells=9 power=30 anchor=(8, 2) party={ "ash": 98, "lyra": 90, "mia": 100, "baldo": 152, "luna": 92 }
+RIFT_ACTION 2 ash -> (5, 1) target=drake_1 hp=320
+RIFT_ACTION 2 lyra -> (6, 1) target=drake_1 hp=320
+RIFT_ACTION 2 mia -> (6, 4) target=drake_2 hp=320
+RIFT_ACTION 2 baldo -> (6, 3) target=drake_2 hp=320
+RIFT_ACTION 2 luna -> (5, 2) target=valhara hp=320
+RIFT_ACTION 3 ash -> (2, 2) target=valhara hp=251
+RIFT_ACTION 3 lyra -> (4, 2) target=valhara hp=197
+RIFT_ACTION 3 mia -> (3, 4) target=valhara hp=150
+RIFT_ACTION 3 baldo -> (3, 3) target=valhara hp=150
+RIFT_ACTION 3 luna -> (3, 2) target=valhara hp=150
+ROUTE_FRAME warning.png 1674
+ROUTE_FRAME cross_00.png 1714
+ROUTE_FRAME cross_23.png 1737
+ROUTE_FRAME cross_45.png 1759
+FLARE_BREATH round=4 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 68, "lyra": 90, "mia": 100, "baldo": 141, "luna": 62 }
+FLARE_BREATH round=5 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 29, "lyra": 51, "mia": 61, "baldo": 102, "luna": 23 }
+FLARE_BREATH round=6 phase=2 cells=15 power=39 anchor=(3, 4) party={ "lyra": 12, "mia": 22, "baldo": 63 }
+FLARE_BREATH round=7 phase=2 cells=14 power=39 anchor=(4, 2) party={ "lyra": 12, "baldo": 24 }
+FLARE_BREATH round=8 phase=2 cells=15 power=39 anchor=(3, 3) party={ "baldo": 24 }
+FLARE_LOSS round=8 coins=1220
+ROUTE_FRAME defeat.png 2082
+ROUTE_FRAME retry.png 2160
+RIFT_ACTION 1 ash -> (5, 3) target=valhara hp=320
+RIFT_ACTION 1 lyra -> (6, 1) target=drake_1 hp=320
+RIFT_ACTION 1 mia -> (6, 4) target=valhara hp=314
+RIFT_ACTION 1 baldo -> (6, 3) target=valhara hp=314
+RIFT_ACTION 1 luna -> (5, 2) target=valhara hp=314
+RIFT_ACTION 2 ash -> (2, 2) target=valhara hp=259
+RIFT_ACTION 2 lyra -> (5, 0) target=drake_1 hp=235
+RIFT_ACTION 2 mia -> (3, 4) target=drake_2 hp=235
+RIFT_ACTION 2 baldo -> (4, 3) target=drake_2 hp=235
+ROUTE_FRAME baldo.png 2874
+RIFT_ACTION 2 luna -> (3, 2) target=valhara hp=235
+RIFT_ACTION 3 ash -> (1, 1) target=valhara hp=184
+RIFT_ACTION 3 lyra -> (2, 0) target=valhara hp=141
+RIFT_ACTION 3 mia -> (1, 3) target=valhara hp=113
+RIFT_ACTION 3 baldo -> (2, 2) target=valhara hp=93
+RIFT_ACTION 3 luna -> (2, 3) target=valhara hp=52
+ROUTE_FRAME victory.png 3459
+ROUTE_FRAME ending.png 3515
+FLARE_RESULT victory=true ending=true second_plan=false actions=15
+FLARE_LANDING won (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME won.png 3646
+FLARE_VICTORY actions=15 coins=2020 scales=3
+ROUTE_FRAME title.png 3759
+FLARE_LANDING resume (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME resume.png 3809
+RIFT_FLARE_DONE checks=523 taps=130 failures=0
+
+rift_flare-short   1280×720
+FLARE_START width=(1324.138, 744.8276) quiet=true
+ROUTE_FRAME flare.png 185
+ROUTE_FRAME first.png 405
+ROUTE_FRAME cancel.png 441
+ROUTE_FRAME retained.png 452
+FLARE_PAUSE [-0.06963589042425, 0.52499997615814, -5.17665767669678] 退出自动存档
+ROUTE_FRAME line_00.png 509
+ROUTE_FRAME line_23.png 532
+ROUTE_FRAME line_45.png 554
+FLARE_BREATH round=1 phase=1 cells=9 power=30 anchor=(8, 2) party={ "ash": 98, "lyra": 90, "mia": 100, "baldo": 152, "luna": 92 }
+RIFT_ACTION 2 ash -> (5, 1) target=drake_1 hp=320
+RIFT_ACTION 2 lyra -> (6, 1) target=drake_1 hp=320
+RIFT_ACTION 2 mia -> (6, 4) target=drake_2 hp=320
+RIFT_ACTION 2 baldo -> (6, 3) target=drake_2 hp=320
+RIFT_ACTION 2 luna -> (5, 2) target=valhara hp=320
+RIFT_ACTION 3 ash -> (2, 2) target=valhara hp=251
+RIFT_ACTION 3 lyra -> (4, 2) target=valhara hp=197
+RIFT_ACTION 3 mia -> (3, 4) target=valhara hp=150
+RIFT_ACTION 3 baldo -> (3, 3) target=valhara hp=150
+RIFT_ACTION 3 luna -> (3, 2) target=valhara hp=150
+ROUTE_FRAME warning.png 1507
+ROUTE_FRAME cross_00.png 1547
+ROUTE_FRAME cross_23.png 1570
+ROUTE_FRAME cross_45.png 1592
+FLARE_BREATH round=4 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 68, "lyra": 90, "mia": 100, "baldo": 141, "luna": 62 }
+FLARE_BREATH round=5 phase=2 cells=14 power=39 anchor=(3, 2) party={ "ash": 29, "lyra": 51, "mia": 61, "baldo": 102, "luna": 23 }
+FLARE_BREATH round=6 phase=2 cells=15 power=39 anchor=(3, 4) party={ "lyra": 12, "mia": 22, "baldo": 63 }
+FLARE_BREATH round=7 phase=2 cells=14 power=39 anchor=(4, 2) party={ "lyra": 12, "baldo": 24 }
+FLARE_BREATH round=8 phase=2 cells=15 power=39 anchor=(3, 3) party={ "baldo": 24 }
+FLARE_LOSS round=8 coins=1220
+ROUTE_FRAME defeat.png 1915
+FLARE_LANDING retreated (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME retreated.png 1961
+ROUTE_FRAME flare.png 1993
+RIFT_ACTION 1 ash -> (5, 3) target=valhara hp=320
+RIFT_ACTION 1 lyra -> (6, 1) target=drake_1 hp=320
+RIFT_ACTION 1 mia -> (6, 4) target=valhara hp=314
+RIFT_ACTION 1 baldo -> (6, 3) target=valhara hp=314
+RIFT_ACTION 1 luna -> (5, 2) target=valhara hp=314
+RIFT_ACTION 2 ash -> (2, 2) target=valhara hp=259
+RIFT_ACTION 2 lyra -> (5, 0) target=drake_1 hp=235
+RIFT_ACTION 2 mia -> (3, 4) target=drake_2 hp=235
+RIFT_ACTION 2 baldo -> (4, 3) target=drake_2 hp=235
+ROUTE_FRAME baldo.png 2784
+RIFT_ACTION 2 luna -> (3, 2) target=valhara hp=235
+RIFT_ACTION 3 ash -> (1, 1) target=valhara hp=184
+RIFT_ACTION 3 lyra -> (2, 0) target=valhara hp=141
+RIFT_ACTION 3 mia -> (1, 3) target=valhara hp=113
+RIFT_ACTION 3 baldo -> (2, 2) target=valhara hp=93
+RIFT_ACTION 4 ash -> (1, 1) target=valhara hp=52
+RIFT_ACTION 4 lyra -> (1, 0) target=valhara hp=12
+ROUTE_FRAME victory.png 3513
+ROUTE_FRAME ending.png 3569
+FLARE_RESULT victory=true ending=true second_plan=true actions=17
+FLARE_LANDING won (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME won.png 3700
+FLARE_VICTORY actions=17 coins=2020 scales=3
+ROUTE_FRAME title.png 3812
+FLARE_LANDING resume (-0.069636, 0.525, -5.176658)
+ROUTE_FRAME resume.png 3862
+RIFT_FLARE_DONE checks=520 taps=131 failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+Leaked instance: RefCounted:9223373380827221379 - Reference count: 0
+
+hud-flare   1560×720
+HUD_DONE checks=152 failures=0
+
+spell_encounters-flare   1560×720
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+works_retry-flare   1560×720
+RETRY_OK act1_mine_rescue from_office=false
+RETRY_OK act1_colossus_bounty from_office=false
+RETRY_OK act1_furnace_boss from_office=false
+RETRY_OK act1_furnace_boss from_office=true
+RETRY_DONE checks=86 failures=0
+
+ice_retreat-flare   1560×720
+ROUTE_FRAME defeat.png 2187
+ROUTE_FRAME defeat.png 4189
+ICE_RETREAT_DONE checks=32 taps=92 failures=0
+
+rift_gallery-recheck   1560×720
+RIFT_ACTION 1 mia -> (6, 4) target=valhara hp=314
+RIFT_ACTION 1 baldo -> (4, 3) target=valhara hp=314
+RIFT_ACTION 1 luna -> (5, 2) target=valhara hp=314
+RIFT_ACTION 2 ash -> (3, 2) target=drake_1 hp=255
+RIFT_ACTION 2 lyra -> (4, 1) target=valhara hp=255
+RIFT_ACTION 2 mia -> (4, 4) target=drake_2 hp=221
+RIFT_ACTION 2 baldo -> (1, 3) target=valhara hp=221
+RIFT_ACTION 2 luna -> (2, 3) target=valhara hp=184
+RIFT_ACTION 3 ash -> (2, 2) target=valhara hp=140
+RIFT_ACTION 3 lyra -> (1, 1) target=valhara hp=101
+RIFT_ACTION 3 mia -> (3, 2) target=valhara hp=76
+RIFT_ACTION 3 baldo -> (0, 2) target=valhara hp=60
+RIFT_ACTION 3 luna -> (1, 3) target=valhara hp=23
+ROUTE_FRAME victory.png 3091
+ROUTE_FRAME ending.png 3143
+RIFT_OATH turns=15 position=(-0.00016, 0.525, -5.205349) pact=true saved=(-0.00016, 0.525, -5.205349)
+RIFT_GALLERY_DONE checks=163 taps=77 failures=0
+
+不录连续帧的退出复核
+rift_flare-recheck   1560×720
+FLARE_START width=(1613.793, 744.8276) quiet=false
+FLARE_LOSS round=8 coins=1220
+FLARE_VICTORY actions=15 coins=2020 scales=3
+FLARE_LANDING resume (-0.069636, 0.525, -5.176658)
+RIFT_FLARE_DONE checks=441 taps=130 failures=0
+
+rift_flare-noreel   1280×720
+FLARE_START width=(1324.138, 744.8276) quiet=true
+FLARE_LOSS round=8 coins=1220
+FLARE_VICTORY actions=17 coins=2020 scales=3
+FLARE_LANDING resume (-0.069636, 0.525, -5.176658)
+RIFT_FLARE_DONE checks=438 taps=131 failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+Leaked instance: RefCounted:9223373372354726661 - Reference count: 0

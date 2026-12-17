@@ -1,0 +1,85 @@
+2026-12-16 · 五人战技树首层 · upgrade/godot-4.8 · 01c590c 上的移动开发工作区
+Godot 4.8 stable 6b1d9928d · Apple M3 · Forward Mobile / Metal · 1.45 倍横屏模拟触控
+全部在 SplatSteamAudit_nJbZOl 隔离工程中执行。使用独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CACHE_HOME、XDG_CONFIG_HOME。
+没有读写玩家存档。未打包、未安装手机、未推送。固定步长不能用于判断真机帧率与温升。
+
+复测
+复制 splatblade_godot 到新的临时目录，先将副本 project.godot 的应用名换成唯一的 SplatSteamAudit_ 前缀。设置上述临时目录，4.8 引擎对副本执行 --headless --import。
+设置 HUD_TOUCH=1 PARTY_TOUCH=1 DEPTHS_TOUCH=1，各场独立指定 ROUTE_SHOTS。战技专项自行启用模拟触控。保留脚本的应用名检查。
+使用 --path <副本> --rendering-method mobile --rendering-driver metal --resolution <尺寸> --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<名称>_verify.tscn。
+
+本轮主要修正
+弧光链曾复用奥义图标，三人护盾数字遮挡人物。新图标和集中提示已在两种宽度重查。护盾圆筒按真实高度采样，移除连锁双重闪电。
+第一版霜缚箭在冰湖高地暴击叠加碎冰打出 69，击杀了用来观察禁移的 56 HP 冰灵。改为保留冰面、降低直伤，重测 43，冰灵存活且未行动移位。仍可在射程内攻击。
+第一版裂谷预报右侧文字截断，重排后检查分行和实际字宽。转职树推广到露娜后，原有龙契回复说明丢失，party_verify 首次失败。恢复说明并核对 40 HP、1 SP 和两轮龙威。
+
+验证边界
+战技树入口为旅团菜单里的战技页。石桥后免费切换已入队成员，默认分支可用。艾什沿用 sword_path，其他四人选职后保存 battle_path。探索强化由永久事件推导。
+spell_paths 预设矿井事件，模拟缺字段档和未知值，城镇点按转职、回退和读回，分段直载双笼。预置巴尔多 25 HP。雷印消耗用额外的普攻调用单测，未按正常轮序补出这一刀。
+front_paths 预置招募和探索进度，城镇转职读档后两次直载冰湖。第一次测穿云矢和裂甲锤，莱拉追加一击。第二次测禁移、嘲讽与自护，待机后执行真实敌方回合。对首领控制免疫与倒下守卫回退另做规则检查。
+spell_encounters 分别加载凯恩、冰湖、古龙的开局，点按移动和战技，选中赤鬃断线后再用米娅释放龙契。聚焦预报与结算。剧情用按键推进。菜单的航灯信标档与战斗中的龙契档分开设置。
+晚期修正涉及裂谷战技页和龙契等级测试设置，已重跑两种宽度的 party 和 spell_encounters 以及 hud、depths。以下按每个场景和尺寸只计最后一次通过结果。
+未连续通关、未穷举职业组合与转场、失败重试、独立试炼、旧版真实设备存档、首领全阶段及手机性能。SSAO 和体积雾仍有移动渲染兼容提示。
+
+最终摘录
+
+front_paths  1560x720
+FRONT_AIM snipe at=(673.8904, 338.4265) hp=HP  56 → 0     伤害 92 effect=远射 +16 · 高地 +20% · 暴击 · 碎冰 +10 expected=92
+FRONT_HIT snipe damage=56 sp=2
+FRONT_AIM breach at=(771.8146, 382.2721) hp=HP  56 → 31     伤害 25 effect=破甲 +8×2 expected=25
+FRONT_HIT breach damage=25 sp=2
+FRONT_AIM bind at=(673.8904, 338.4265) hp=HP  56 → 13     伤害 43 effect=禁移 1 轮 · 高地 +20% · 暴击 expected=43
+FRONT_HIT bind damage=43 sp=2
+FRONT_AIM rally at=(769.0782, 382.6554) hp=HP  56 → 34     伤害 22 effect=嘲讽 护14 expected=22
+FRONT_HIT rally damage=22 sp=2
+FRONT_AI locked=(3, 2) challenger=(5, 3) guard_hit=1 archer_hit=0
+FRONT_DONE checks=194 failures=0
+
+front_paths  1280x720
+FRONT_DONE checks=194 failures=0
+
+spell_paths  1560x720
+SPELL_AIM chain at=(673.6058, 347.9736) cell=(3, 2) preview=预计伤害 −24   连锁 3 人 links=3
+SPELL_HIT chain delta=-24 expected=-24 cost=2 others=["guard_1", "guard_3"]
+SPELL_AIM ward at=(1032.005, 420.3242) cell=(7, 4) preview=预计恢复 +16   护3人 −14 links=3
+SPELL_HIT ward delta=16 expected=16 cost=2 others=["ash", "mia"]
+SPELL_AIM brand at=(673.6058, 347.9736) cell=(3, 2) preview=预计伤害 −28   下击 +16 links=1
+SPELL_HIT brand delta=-28 expected=-28 cost=2 others=[]
+SPELL_AIM rescue at=(1032.017, 420.3281) cell=(7, 4) preview=预计恢复 +52   急救 links=1
+SPELL_HIT rescue delta=52 expected=52 cost=2 others=[]
+SPELL_DONE checks=186 failures=0
+
+spell_paths  1280x720
+SPELL_DONE checks=186 failures=0
+
+spell_encounters  1560x720
+SPELL_CROSS furnace pos=(671.5104, 319.6482) preview=HP  54 / 54 预计伤害 −21 【仰攻-15%】  连锁 3 人 expected=21 links=3
+SPELL_SETTLED furnace damage=21 secondary=["royal_shield", "royal_archer"] cost=2 next=mia
+SPELL_CROSS lake pos=(671.9908, 342.5268) preview=HP  56 → 21     伤害 35 连锁 3 人 · 碎冰 +10 expected=35 links=3
+SPELL_SETTLED lake damage=35 secondary=["warden", "wraith_3"] cost=2 next=mia
+SPELL_CROSS rift pos=(637.9672, 286.5367) preview=晶卫·赤鬃   ·   62 → 24   −38   断线·攻−6   下击 +16 expected=38 links=1
+SPELL_SETTLED rift damage=38 secondary=[] cost=2 next=mia
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+spell_encounters  1280x720
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+sword_paths  1560x720
+SWORD_ACTION gale range=3 hp_gain=0 damage=24 expected=24 cost=2 cell=(4, 3)
+SWORD_ACTION ember range=1 hp_gain=16 damage=24 expected=24 cost=2 cell=(4, 3)
+SWORD_DONE checks=87 failures=0
+
+party  1560x720
+PARTY_DONE checks=312 failures=0
+
+party  1280x720
+PARTY_DONE checks=312 failures=0
+
+hud  1560x720
+HUD_DONE checks=152 failures=0
+
+depths  1560x720
+DEPTHS_DONE checks=67 failures=0
+
+11 场合计 1822 项，含重复宽度、布局、保存截图及状态断言。最终日志未见脚本错误、引擎 ERROR 或 ObjectDB 残留。

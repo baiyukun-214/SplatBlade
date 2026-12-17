@@ -1,0 +1,117 @@
+2026-12-16   M2–M4   双岛合印、海岸回信与一级龙契
+隔离 Godot 4.8.stable.official.6b1d9928d 开发副本，Apple M3，Mobile / Metal，1.45 倍横屏模拟触控。独立 SplatSteamAudit_ 应用和临时 HOME、CFFIXED_USER_HOME、XDG 路径。未部署手机。
+运行 res://tools/rift_islands_verify.tscn，--rendering-method mobile --rendering-driver metal --fixed-fps 30 --audio-driver Dummy。ROUTE_SHOTS 指向副本外的分场目录，PACT_CLIP=1 输出逐帧图。长屏 1560×720 先西后东、举火，16∶9 1280×720 先东后西、守灯并开启低闪光。专项会在独立副本写档，请保留应用名前缀检查。另跑 spell_encounters_verify、party_verify、hud_verify 三场长屏回归。PARTY_TOUCH=1，HUD_TOUCH=1。
+最终五场 814 项通过，计入存图和重复检查。两条新路线各 141 项，其中 83 项是存图。每条路线另有 19 次点按和 16 次摇杆分段到达检查。无 ERROR、FAIL、M1_CLIP、ObjectDB 报警。有 SSAO 与体积雾的渲染器兼容提示。本批没有运行之前偶发残留的 rift_flare_verify，不能据此关闭该问题。
+
+从已击败古龙、已选结局的五人预设进度出发，一级龙契。先在内存核对战前护盾提示、仅有旧采集标志时西岛通电。回祭坛后写手动档，摇杆经星盘到两岛，再回中央。检查单岛指向另一岸、拿到星陨铁和晶鳞。敲错音，退出再开，西东西合印。星盘额外发放两枚晶鳞。原路走回选定岛，逐句查看回信。灯数按每句第 24 帧采样。切至标题点继续，读取海岸自动档，验证主角站位、已停泊的船、机关不重复互动和材料数量。全程手动档 SHA-256 未变。基线直接在原场景调用 load_game 会绕过切换时的位置恢复，本次改用标题继续，未改存档协议。
+随后关闭自动存档，直接载入巡游魔物遭遇。预置五人各损失 43 生命，用触屏点龙契。验证 2 SP 消耗、回 1 SP、全队两轮龙威、每战一次、下位行动者、演出节点和镜头锁清理。举火一级伤害 58，各回 25。守灯一级伤害 46，各回 40。重新预置回信前状态，在第一句点击跳过，检查控制权和船只停泊。分段验证没有覆盖从片头一路走到回信、独立试炼全流程、iPhone 后台恢复、真机温升或帧率。
+图集 mobile-rift-islands.jpg、mobile-rift-beacons.jpg 的调整前画面来自同一长屏预设改前采集。回信改过机位。mobile-rift-pact.mp4 每条路线用标题静帧和 summon_01 至 summon_56 连续 56 帧，15 fps 半速，末帧停留 5 帧。无插帧。
+
+以下为最终运行摘录。
+
+rift_islands-wide
+M1_PASS walk (0.0, 0.0, 1.2) end (0.02847, 0.083998, 1.12438)
+M1_PASS walk (-5.7, 0.0, 1.2) end (-5.706804, 0.0, 1.20009)
+M1_PASS walk (-11.0, 0.0, 1.2) end (-10.93963, 0.0, 1.20009)
+M1_PASS walk (-14.9, 0.0, 0.08) end (-14.88606, 0.0, 0.083938)
+M1_PASS walk (-11.0, 0.0, 1.2) end (-11.06502, 0.0, 1.18133)
+M1_PASS walk (-5.7, 0.0, 1.2) end (-5.70648, 0.0, 1.199976)
+M1_PASS walk (0.0, 0.0, 1.2) end (-0.096434, 0.083998, 1.199976)
+ISLAND_ACTIVATE west 向东拨动冰晶仪
+ROUTE_FRAME single.png 471
+M1_PASS walk (5.7, 0.0, 1.2) end (5.639344, 0.0, 1.199976)
+M1_PASS walk (11.0, 0.0, 1.2) end (10.9979, 0.0, 1.199976)
+M1_PASS walk (14.6, 0.0, -0.62) end (14.54622, 0.0, -0.592827)
+M1_PASS walk (11.0, 0.0, 1.2) end (10.99833, 0.0, 1.200836)
+M1_PASS walk (5.7, 0.0, 1.2) end (5.765499, 0.0, 1.200836)
+M1_PASS walk (0.0, 0.0, 1.2) end (0.02972, 0.083998, 1.200836)
+ISLAND_ACTIVATE east 回到中央星盘，奏出三响
+ROUTE_FRAME aligned.png 966
+ISLAND_ALIGNED flare 回西岛，点燃海岸的引航火
+M1_PASS walk (-5.7, 0.0, 1.2) end (-5.704537, 0.0, 1.071141)
+M1_PASS walk (-11.0, 0.0, 1.2) end (-10.93584, 0.0, 1.198405)
+M1_PASS walk (-14.9, 0.0, 0.08) end (-14.88301, 0.0, 0.084798)
+ROUTE_FRAME reply_0.png 1161
+ISLAND_CUE 0 lights=0 watch=true x=-9.25
+ROUTE_FRAME reply_1.png 1193
+ISLAND_CUE 1 lights=1 watch=false x=-6.73006820678711
+ROUTE_FRAME reply_2.png 1225
+ISLAND_CUE 2 lights=6 watch=false x=-5.1399998664856
+ROUTE_FRAME reply_3.png 1257
+ISLAND_CUE 3 lights=6 watch=false x=-5.1399998664856
+ROUTE_FRAME resume.png 1423
+ISLAND_RESUME flare (-14.88301, 0.0, 0.084798) loaded=(-14.88301, 0.0, 0.084798) 可回红铁镇找巴尔多打听灰烬港老锁匠，或再战古龙
+ROUTE_FRAME cut.png 1557
+ROUTE_FRAME summon_01.png 1575
+ROUTE_FRAME summon_56.png 1630
+ISLAND_PACT ash 64/82
+ISLAND_PACT lyra 56/74
+ISLAND_PACT mia 66/84
+ISLAND_PACT baldo 118/136
+ISLAND_PACT luna 66/84
+ISLAND_PACT mob_1 0/52
+ISLAND_PACT mob_2 0/50
+ISLAND_PACT mob_3 14/72
+ROUTE_FRAME after.png 1672
+ISLAND_BUFF 2 sp=4 to 3 next=lyra
+ISLAND_SKIP flare landed=true input=true
+ISLANDS_DONE checks=141 taps=19 failures=0
+
+rift_islands-short
+M1_PASS walk (0.0, 0.0, 1.2) end (0.02847, 0.083998, 1.12438)
+M1_PASS walk (5.7, 0.0, 1.2) end (5.638009, 0.0, 1.199175)
+M1_PASS walk (11.0, 0.0, 1.2) end (10.99657, 0.0, 1.199175)
+M1_PASS walk (14.6, 0.0, -0.62) end (14.54549, 0.0, -0.592469)
+M1_PASS walk (11.0, 0.0, 1.2) end (10.99759, 0.0, 1.201207)
+M1_PASS walk (5.7, 0.0, 1.2) end (5.764765, 0.0, 1.200071)
+M1_PASS walk (0.0, 0.0, 1.2) end (0.028986, 0.083998, 1.200071)
+ISLAND_ACTIVATE east 向西启动星铁绞轮
+ROUTE_FRAME single.png 470
+M1_PASS walk (-5.7, 0.0, 1.2) end (-5.706793, 0.0, 1.200071)
+M1_PASS walk (-11.0, 0.0, 1.2) end (-10.93962, 0.0, 1.200071)
+M1_PASS walk (-14.9, 0.0, 0.08) end (-14.88604, 0.0, 0.083941)
+M1_PASS walk (-11.0, 0.0, 1.2) end (-11.06501, 0.0, 1.181333)
+M1_PASS walk (-5.7, 0.0, 1.2) end (-5.706469, 0.0, 1.199978)
+M1_PASS walk (0.0, 0.0, 1.2) end (-0.096423, 0.083998, 1.199978)
+ISLAND_ACTIVATE west 回到中央星盘，奏出三响
+ROUTE_FRAME aligned.png 965
+ISLAND_ALIGNED lantern 回东岛，把灯借给迷航的渡船
+M1_PASS walk (5.7, 0.0, 1.2) end (5.637852, 0.0, 1.328857)
+M1_PASS walk (11.0, 0.0, 1.2) end (10.99487, 0.0, 1.200157)
+M1_PASS walk (14.6, 0.0, -0.62) end (14.54373, 0.0, -0.591584)
+ROUTE_FRAME reply_0.png 1160
+ISLAND_CUE 0 lights=0 watch=false x=9.25
+ROUTE_FRAME reply_1.png 1192
+ISLAND_CUE 1 lights=4 watch=false x=6.73006820678711
+ROUTE_FRAME reply_2.png 1224
+ISLAND_CUE 2 lights=6 watch=false x=5.1399998664856
+ROUTE_FRAME reply_3.png 1256
+ISLAND_CUE 3 lights=6 watch=false x=5.1399998664856
+ROUTE_FRAME resume.png 1422
+ISLAND_RESUME lantern (14.54373, 0.0, -0.591584) loaded=(14.54373, 0.0, -0.591584) 可回红铁镇找巴尔多打听灰烬港老锁匠，或再战古龙
+ROUTE_FRAME cut.png 1556
+ROUTE_FRAME summon_01.png 1574
+ROUTE_FRAME summon_56.png 1629
+ISLAND_PACT ash 79/82
+ISLAND_PACT lyra 71/74
+ISLAND_PACT mia 81/84
+ISLAND_PACT baldo 133/136
+ISLAND_PACT luna 81/84
+ISLAND_PACT mob_1 6/52
+ISLAND_PACT mob_2 4/50
+ISLAND_PACT mob_3 26/72
+ROUTE_FRAME after.png 1671
+ISLAND_BUFF 2 sp=4 to 3 next=lyra
+ISLAND_SKIP lantern landed=true input=true
+ISLANDS_DONE checks=141 taps=19 failures=0
+
+spell_encounters-isles
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
+
+party-isles
+ROUTE_FRAME skills.png 341
+PARTY_DONE checks=314 failures=0
+
+hud-isles
+HUD_DONE checks=152 failures=0

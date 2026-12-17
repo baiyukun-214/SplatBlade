@@ -1,0 +1,179 @@
+2026-12-16 · 冰湖两个入口、自然战败、重新挑战和撤回
+Godot 4.8 stable 6b1d9928d · Apple M3 · 隔离开发工程 Mobile / Metal · 1.45 倍模拟触控
+复测同 mobile-ice-passage.txt，另设 ICE_REVISIT=1。5 场共 542 项脚本检查，含存图和与前次重复的检查。最后通过批次未见 ERROR、FAIL、M1_CLIP、ObjectDB 残留，有 SSAO 和体积雾提示。
+ice_retreat_verify 复用 ice_passage_verify 的村口初始状态与两次模拟前章奖励。早期测试漏设巴尔多入队而中断，已改共用队伍初始化。仅统计修正后最后一轮。
+长屏不点灯、不调音，直接上湖。短屏先听冰台、护送老人、开漂流箱、客座露娜选贯日箭。两线均只按待机，让敌军及冰潮持续行动。各有两次第八回合自然战败，未修改单位血量、胜负或回合数。
+第一次点撤回，核对相应场景、落点、控制和自动档。重新走到入口再战败，点重新挑战回到第一回合，检查所有单位存活。主动撤回时先点继续战斗，核对露娜与 SP 不变。再次点撤回并确认。检查未多发星币、未提前入队露娜、手动档哈希不变。
+works_retry 仍为注入战败复测红铁镇。hud 五个战场点格与手势。ice_passage-last 是航图线浮梯返村、打赢守望者、取信与战中快照回放。
+待复核选目标中取消撤回、候船点之外的不同队伍装备、真机手指遮挡和系统前后台。未安装、打包或推送。
+
+ice_retreat-town  1560×720
+M1_PASS walk (11.5, 0.0, 2.32) end (11.52438, 0.0, 2.242749)
+M1_PASS walk (11.5, 0.0, -6.67) end (11.50014, 0.0, -6.636322)
+ROUTE_FRAME direct.png 255
+ICE_LOSS 8 返回冰湖渡口 1220
+ROUTE_FRAME defeat.png 2187
+ICE_LANDING (11.5, 0.0, -6.65) res://scenes/world/act2_frostlake_village.tscn
+ROUTE_FRAME back.png 2233
+ROUTE_FRAME direct.png 2257
+ICE_LOSS 8 返回冰湖渡口 1220
+ROUTE_FRAME defeat.png 4189
+ROUTE_FRAME confirm.png 4242
+ROUTE_FRAME continue.png 4253
+ICE_LANDING (11.5, 0.0, -6.65) res://scenes/world/act2_frostlake_village.tscn
+ROUTE_FRAME back.png 4311
+ICE_RETREAT_DONE checks=32 taps=92 failures=0
+
+ice_retreat-short  1280×720
+M1_PASS walk (6.45, 0.0, 2.34) end (6.369584, 0.0, 2.296938)
+M1_PASS walk (6.45, 0.0, -2.37) end (6.448894, 0.0, -2.306557)
+M1_PASS walk (6.45, 0.0, 0.86) end (6.451569, 0.0, 0.788819)
+M1_PASS walk (11.41, 0.0, 0.86) end (11.30672, 0.0, 0.858498)
+M1_PASS walk (11.41, 0.0, -1.33) end (11.40521, 0.0, -1.22869)
+M1_PASS walk (-7.72, 0.0, 0.52) end (-7.700254, 1.0, 0.51083)
+ROUTE_FRAME lamp.png 443
+M1_PASS walk (1.03, 0.0, 0.46) end (0.927256, 0.25, 0.460597)
+ROUTE_FRAME high.png 522
+ROUTE_FRAME drain.png 543
+ROUTE_FRAME low.png 595
+M1_PASS walk (1.03, 0.0, -5.85) end (1.00321, -0.349998, -5.777652)
+M1_PASS walk (-0.16, 0.0, -7.48) end (-0.104697, -0.35, -7.399066)
+ROUTE_FRAME cave.png 680
+ROUTE_FRAME choice.png 705
+M1_PASS walk (-3.2, 0.0, -7.11) end (-3.186666, -0.35, -7.111247)
+M1_PASS walk (-3.2, 0.0, -5.72) end (-3.199461, -0.35, -5.776197)
+M1_PASS walk (1.03, 0.0, -5.72) end (1.027144, -0.35, -5.720028)
+M1_PASS walk (1.03, 0.0, 0.52) end (1.02999, 0.25, 0.518683)
+M1_PASS walk (7.6, 0.0, 0.52) end (7.52017, 0.449999, 0.519933)
+ROUTE_FRAME drift.png 1021
+M1_PASS walk (9.6, 0.0, 0.52) end (9.609671, 0.45, 0.519933)
+ROUTE_FRAME east.png 1072
+M1_PASS walk (9.65, 0.0, -0.91) end (9.647306, 0.45, -0.814647)
+M1_PASS walk (9.65, 0.0, 0.46) end (9.649859, 0.45, 0.394728)
+M1_PASS walk (12.02, 0.0, 0.43) end (11.99057, 0.45, 0.429563)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01844, 0.45, -0.905257)
+ROUTE_FRAME guest.png 1252
+ROUTE_FRAME prep.png 1273
+ICE_PASSAGE_CHOICE escort 冰渔预报 · 第二潮沿右起第 2 列 gold=1380
+ICE_LOSS 8 退回候船点 1380
+ROUTE_FRAME defeat.png 3412
+ICE_LANDING (9.8, 0.45, 0.4) res://scenes/world/act2_frostlake_underbridge.tscn
+ROUTE_FRAME back.png 3458
+M1_PASS walk (12.02, 0.0, 0.43) end (12.01512, 0.45, 0.422855)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01969, 0.45, -0.912248)
+ICE_LOSS 8 退回候船点 1380
+ROUTE_FRAME defeat.png 5670
+ROUTE_FRAME confirm.png 5723
+ROUTE_FRAME continue.png 5734
+ICE_LANDING (9.8, 0.45, 0.4) res://scenes/world/act2_frostlake_underbridge.tscn
+ROUTE_FRAME back.png 5792
+ICE_RETREAT_DONE checks=102 taps=119 failures=0
+
+works_retry-lake  1560×720
+ROUTE_FRAME retry_act1_mine_rescue.png 303
+RETRY_OK act1_mine_rescue from_office=false
+ROUTE_FRAME retry_act1_colossus_bounty.png 415
+RETRY_OK act1_colossus_bounty from_office=false
+ROUTE_FRAME retry_act1_furnace_boss.png 642
+RETRY_OK act1_furnace_boss from_office=false
+ROUTE_FRAME retry_act1_furnace_boss.png 869
+RETRY_OK act1_furnace_boss from_office=true
+RETRY_DONE checks=86 failures=0
+
+hud-lake  1560×720
+ROUTE_FRAME bridge.png 269
+ROUTE_FRAME intel.png 290
+ROUTE_FRAME confirm.png 394
+ROUTE_FRAME impact.png 486
+ROUTE_FRAME spent.png 547
+ROUTE_FRAME enemy.png 588
+ROUTE_FRAME mine.png 791
+ROUTE_FRAME furnace.png 1060
+ROUTE_FRAME lake.png 1293
+ROUTE_FRAME warden.png 1308
+ROUTE_FRAME rift.png 1607
+ROUTE_FRAME sentinel.png 1625
+ROUTE_FRAME chime.png 1668
+ROUTE_FRAME pact.png 1719
+HUD_DONE checks=152 failures=0
+
+ice_passage-last  1560×720
+M1_PASS walk (6.45, 0.0, 2.34) end (6.369584, 0.0, 2.296938)
+M1_PASS walk (6.45, 0.0, -2.37) end (6.448894, 0.0, -2.306557)
+M1_PASS walk (6.45, 0.0, 0.86) end (6.451569, 0.0, 0.788819)
+M1_PASS walk (11.41, 0.0, 0.86) end (11.30672, 0.0, 0.858498)
+M1_PASS walk (11.41, 0.0, -1.33) end (11.40521, 0.0, -1.22869)
+M1_PASS walk (-7.72, 0.0, 0.52) end (-7.700254, 1.0, 0.51083)
+ROUTE_FRAME lamp.png 443
+M1_PASS walk (1.03, 0.0, 0.46) end (0.927256, 0.25, 0.460597)
+ROUTE_FRAME high.png 522
+ROUTE_FRAME drain.png 543
+ROUTE_FRAME low.png 595
+M1_PASS walk (1.03, 0.0, -5.85) end (1.00321, -0.349998, -5.777652)
+M1_PASS walk (-0.16, 0.0, -7.48) end (-0.104697, -0.35, -7.399066)
+ROUTE_FRAME cave.png 680
+ROUTE_FRAME choice.png 705
+M1_PASS walk (4.99, 0.0, -7.52) end (5.000979, -0.35, -7.520273)
+M1_PASS walk (4.99, 0.0, -8.69) end (4.99081, -0.35, -8.603872)
+ROUTE_FRAME spine.png 872
+M1_PASS walk (9.87, 0.0, -8.69) end (9.845684, 0.119876, -8.689542)
+ROUTE_FRAME bell.png 946
+M1_PASS walk (4.88, 0.0, -8.69) end (4.864315, -0.349993, -8.689542)
+M1_PASS walk (4.88, 0.0, -5.72) end (4.879994, -0.35, -5.719937)
+M1_PASS walk (1.03, 0.0, -5.72) end (1.030216, -0.35, -5.719937)
+M1_PASS walk (1.03, 0.0, 0.52) end (1.030216, 0.25, 0.518776)
+M1_PASS walk (7.6, 0.0, 0.52) end (7.520395, 0.449999, 0.519937)
+ROUTE_FRAME drift.png 1189
+M1_PASS walk (9.6, 0.0, 0.52) end (9.609896, 0.45, 0.519937)
+ROUTE_FRAME east.png 1240
+M1_PASS walk (12.02, 0.0, 0.43) end (11.94925, 0.45, 0.43264)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01603, 0.45, -0.9008)
+ROUTE_FRAME guest.png 1356
+ROUTE_FRAME prep.png 1377
+ICE_PASSAGE_CHOICE treasure 航图拓片 · 两只冰灵脚下有裂痕，普攻追击 +8 gold=1440
+M1_PASS walk (12.02, 0.0, 0.49) end (12.01984, 0.45, 0.434305)
+M1_PASS walk (11.18, 0.0, 1.19) end (11.2143, 0.45, 1.15914)
+ROUTE_FRAME ladder.png 1433
+ROUTE_FRAME lowered.png 1470
+ICE_PIER (11.4, 0.0, -1.36) [11.3999996185303, 0.0, -1.36000001430511]
+ROUTE_FRAME pier.png 1520
+M1_PASS walk (11.28, 0.0, -3.6) end (11.27818, 0.0, -3.571892)
+ICE_TORIN 盯住脚下有裂痕的冰灵，普攻能震碎薄冰。
+ROUTE_FRAME torin.png 1569
+M1_PASS walk (11.39, 0.0, -1.32) end (11.38804, 0.0, -1.359375)
+ROUTE_FRAME return_east.png 1646
+M1_PASS walk (12.02, 0.0, 0.43) end (12.0151, 0.45, 0.425353)
+M1_PASS walk (12.02, 0.0, -0.98) end (12.01971, 0.45, -0.90975)
+ICE_REVISIT 2 -> 3 pierce 航图拓片 · 两只冰灵脚下有裂痕，普攻追击 +8
+ROUTE_FRAME ice.png 1885
+ROUTE_FRAME ice.png 1947
+ICE_ACTION 1 luna key=2
+ICE_PASSAGE_CHAIN (3, 2) hp_before=56 spent=true
+ROUTE_FRAME chain.png 1982
+ICE_ACTION 1 ash key=3
+ICE_ACTION 1 baldo key=4
+ICE_ACTION 1 lyra key=4
+ICE_ACTION 1 mia key=4
+ICE_ACTION 2 luna key=5
+ICE_PASSAGE_WAVE [(6, 0), (6, 1), (6, 2), (6, 3), (6, 4), (6, 5)]
+ROUTE_FRAME second.png 2559
+ICE_ACTION 2 ash key=5
+ICE_ACTION 2 baldo key=5
+ICE_ACTION 2 lyra key=5
+ICE_ACTION 2 mia key=4
+ICE_ACTION 3 luna key=4
+ICE_ACTION 3 ash key=4
+ICE_ACTION 3 baldo key=4
+ICE_ACTION 3 lyra key=4
+ICE_ACTION 3 mia key=4
+ICE_ACTION 4 luna key=5
+ROUTE_FRAME ice_won.png 3135
+M1_PASS walk (6.45, 0.0, 2.32) end (6.369525, 0.0, 2.292551)
+M1_PASS walk (6.45, 0.0, -2.36) end (6.449148, 0.0, -2.310939)
+ROUTE_FRAME note.png 3593
+ICE_PASSAGE_NOTE 这排针脚和旧钟上的裂纹一样。第一次停炉那晚，祖母把一张航图缝进了调音谱。
+ICE_PASSAGE_RESUME (4.99081, -0.35, -8.603872) treasure
+M1_PASS walk (9.87, 0.0, -8.69) end (9.844999, 0.119875, -8.722186)
+ICE_PASSAGE_RESUME (9.8, 0.45, 0.4) treasure pierce
+M1_PASS walk (7.6, 0.0, 0.52) end (7.588772, 0.45, 0.533228)
+ICE_PASSAGE_DONE checks=170 taps=95 failures=0

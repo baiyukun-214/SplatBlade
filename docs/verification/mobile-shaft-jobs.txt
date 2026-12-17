@@ -1,0 +1,56 @@
+2026-12-16 · 三号井回访委托与场景细节 · upgrade/godot-4.8 · 01c590c 上的移动开发工作区
+Godot 4.8 stable 6b1d9928d · Apple M3 · Forward Mobile / Metal · 1.45 倍横屏模拟触控
+全部在 SplatSteamAudit_nJbZOl 隔离工程中执行。使用独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CACHE_HOME、XDG_CONFIG_HOME。
+没有读写玩家存档。未打包、未安装手机、未推送。固定步长不能用于判断真机帧率与温升。
+
+复测
+复制 splatblade_godot 到新的临时目录，先将副本 project.godot 的应用名换成唯一的 SplatSteamAudit_ 前缀。设置上述临时目录，4.8 引擎对副本执行 --headless --import。
+设置 HUD_TOUCH=1 PARTY_TOUCH=1 DEPTHS_TOUCH=1 LAMP_TOUCH=1，各场独立指定 ROUTE_SHOTS。战技专项自行启用模拟触控。保留脚本的应用名检查。
+使用 --path <副本> --rendering-method mobile --rendering-driver metal --resolution <尺寸> --fixed-fps 30 --audio-driver Dummy --quit-after 36000 res://tools/<名称>_verify.tscn。
+
+流程与边界
+shaft_jobs_verify 预置序章结束，从红铁镇走到交班所，验证双笼救援前两张新委托锁定。预置救援完成与队友入队后连续操作。
+接修轨 → 泵房接应 → 护送并修两段轨 → 升降机回镇 → 步行到交班所 → 接采运 → 交货 → 回镇 → 再接采运 → 交货。
+宽屏先交两份再交一份，窄屏先一份再两份。检查本趟标志、读档、强化保留、奖励及防重。测试在进程内读档，未测彻底退出与重开。
+摇杆与互动、卡片和转场使用模拟触控。涨潮拒采调用 _do_job 逻辑检查。既有委托、双笼战和凯恩战不属于此连续路线。
+首轮实走发现熔河中央矿石挡住直行路径，移开后复跑两种宽度。回镇恢复在升降塔旁。矿车轮轴和车侧巡逻员间距另测。
+六场共 716 项，包含重复检查。无 ERROR、FAIL 或 ObjectDB 残留报告。各场均提示 Mobile 不支持 SSAO 和体积雾。
+图集见 ../visuals/mobile-guild-jobs.jpg、mobile-tide-job.jpg、mobile-shaft-fixtures.jpg。
+
+最终批次摘录
+
+shaft_jobs_verify  1560×720
+JOBS_BOARD (6.583245, 0.0, -1.584898) true true
+JOBS_RAIL crew=(-2.74, 0.82, 6.1) gold=180 iron=2
+JOBS_RETURN rail=true landing=(4.38, 0.0, -1.93)
+JOBS_BOARD (6.556916, 0.0, -1.519697) true true
+JOBS_TIDE double=true gold=140 iron=4 run=3
+JOBS_RETURN rail=false landing=(4.38, 0.0, -1.93)
+JOBS_BOARD (6.556916, 0.0, -1.519697) true true
+JOBS_TIDE double=false gold=140 iron=2 run=4
+JOBS_DONE checks=142 failures=0
+
+shaft_jobs_verify  1280×720
+JOBS_BOARD (6.583245, 0.0, -1.584898) true true
+JOBS_RAIL crew=(-2.74, 0.82, 6.1) gold=180 iron=2
+JOBS_RETURN rail=true landing=(4.38, 0.0, -1.93)
+JOBS_BOARD (6.556916, 0.0, -1.519697) true true
+JOBS_TIDE double=false gold=140 iron=2 run=3
+JOBS_RETURN rail=false landing=(4.38, 0.0, -1.93)
+JOBS_BOARD (6.556916, 0.0, -1.519697) true true
+JOBS_TIDE double=true gold=140 iron=4 run=4
+JOBS_DONE checks=142 failures=0
+
+mobile_walk_verify  1560×720
+M1_PASS wagon rolled
+M1_PASS patrol beside wagon
+M1_DONE checks=85 failures=0
+
+branch_walk_verify  1560×720
+BRANCH_DONE checks=86 failures=0
+
+depths_verify  1560×720
+DEPTHS_DONE checks=67 failures=0
+
+front_paths_verify  1560×720
+FRONT_DONE checks=194 failures=0

@@ -1,0 +1,155 @@
+2026-12-16 · 手机横屏、三号井与双笼首回合 · 01c590c 基础上的工作区
+隔离工程 SplatSteamAudit_nJbZOl，独立 HOME / CFFIXED_USER_HOME / XDG。仅隔离副本读写测试档。未安装手机、构建试玩包或推送。
+系统默认引擎 4.7.2 的初步试跑已中止并排除。以下均使用 /Applications/Godot 4.8.app/Contents/MacOS/Godot。
+开发工程 --rendering-method mobile --rendering-driver metal --fixed-fps 30 --audio-driver Dummy
+除最后一场为 1280x720，另四场均为 1560x720。均启用 1.45 倍模拟触控。每场单独指定 ROUTE_SHOTS 输出目录。
+专项入口为 res://tools/<名称>_verify.tscn。depths、hud、party 各用同名大写前缀的 _TOUCH=1，mobile_walk 内部直接启用触控。
+先复制 Godot 4.8 工程、改副本应用名、隔离 HOME 等目录、导入资源，再在副本依次运行下方场景。切勿用玩家存档测试。
+五场共 912 项脚本检查通过，包含截图保存、布局几何和两次不同宽度的菜单检查。0 ERROR，0 ObjectDB 残留。其他场景仍有 SSAO 与体积雾提示。
+mobile_walk 按区域直载，井内连续摇杆移动，真实触控事件点交互、战前卡和目标格，回车推进对白。首回合检查读取隔离战前存档。
+两路分开验证。南路线后清除排水状态模拟另一种选择，北路线后设置救援完成标志检查回访。没有借此断言已完整通关。
+depths 通过传送接近机关、按键和触控验证双路切换与取消、战前安全区、门前整备、旧档等。未验证双路切换后直接打完战役。
+未覆盖新剧情的 0/1/2 笼结算到凯恩、失败重试全程、真机读字和触控手感、帧率与温升。
+图集见 ../visuals/mobile-m2-mine.jpg、mobile-m2-party.jpg、mobile-m3-rescue.jpg。三号井的改前图取自前一轮移动端 4.8 同一隔离副本。
+
+[mobile_walk · 1560x720]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+M1_SCREEN [P: (0.0, 0.0), S: (1613.793, 744.8276)] scale=1.45000004768372
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+M1_PASS tavern solid prop + free entrance
+M1_PASS smithy solid prop + free entrance
+M1_PASS workshop solid prop + free entrance
+M1_PASS miner_hall solid prop + free entrance
+M1_PASS guild_hall solid prop + free entrance
+M1_PASS quarter stick speed 1.15
+M1_PASS stopped at sandbox (-0.004278, 0.0, 0.768902)
+M1_PASS walk (2.7, 0.0, 0.768902) end (2.7139, 0.0, 0.768902)
+M1_PASS walk (2.7, 0.0, -1.94) end (2.699953, 0.0, -1.94924)
+M1_PASS walk (0.0, 0.0, -1.94) end (-0.018209, 0.0, -1.939937)
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+M1_PASS compact field menu
+M1_PASS drawer and zoom open with touch
+M1_PASS drawer closed
+M1_PASS tap accepted once
+M1_PASS drag out and back, pinch either release order suppressed
+M1_PASS next tap recovered
+M1_PASS walk (4.38, 0.0, 2.0) end (4.35174, 0.0, 2.089494)
+M1_PASS walk (4.38, 0.0, -1.93) end (4.379827, 0.0, -1.885919)
+M1_PASS fork clue and copper pipe copper_pipe
+M1_PASS reply knock 1
+M1_PASS reply knock 2
+M1_PASS reply knock 3
+M1_PASS reply done
+M1_PASS wall faded behind lift
+M1_PASS wall restored
+M1_PASS walk (11.4, 0.0, 0.0) end (11.48783, 0.85, -0.020606)
+M1_PASS walk (11.4, 0.0, 7.48) end (11.39595, 0.0, 7.474874)
+M1_PASS walk (7.4, 0.0, 7.48) end (7.420464, 0.0, 7.47997)
+M1_PASS walk to valve
+M1_PASS pump drained
+M1_PASS walk (-3.4, 0.0, 7.23) end (-3.341784, 0.0, 7.231339)
+M1_PASS walk (-3.4, 0.0, 0.0) end (-3.400112, 0.85, -0.013008)
+M1_PASS walk (-5.25, 0.0, 0.0) end (-5.238113, 0.85, -0.000084)
+M1_PASS south path to twin cages
+M1_PASS single path south
+M1_PASS south isolated pre-battle save
+M1_PASS south dialogue
+M1_PASS south move (6, 5) -> (4, 5)
+M1_PASS south tap (786.6008, 490.8253) landed (4, 5) crews 1
+M1_PASS walk (11.4, 0.0, 0.0) end (11.48772, 0.85, 0.009453)
+M1_PASS no repeated knocks
+M1_PASS walk (11.4, 0.0, -6.14) end (11.39896, 1.65, -6.10288)
+M1_PASS walk (8.25, 0.0, -6.14) end (8.303797, 1.65, -6.139367)
+M1_PASS north cart in reach
+M1_PASS cart vacated track
+M1_PASS walk (2.2, 0.0, -6.14) end (2.190817, 1.65, -6.139367)
+M1_PASS walk (2.4, 0.0, -10.3) end (2.39675, 1.65, -10.23543)
+M1_PASS next interaction tom_mark
+M1_PASS multiple targets show switch
+M1_PASS switch target without triggering action
+M1_PASS walk (2.2, 0.0, -6.14) end (2.199948, 1.65, -6.138901)
+M1_PASS walk (-3.4, 0.0, -6.13) end (-3.410091, 1.65, -6.129967)
+M1_PASS walk (-3.4, 0.0, 0.0) end (-3.40003, 0.85, -0.016991)
+M1_PASS walk (-5.25, 0.0, 0.0) end (-5.237993, 0.85, -0.00011)
+M1_PASS north path to twin cages
+M1_PASS single path north
+M1_PASS north isolated pre-battle save
+M1_PASS north dialogue
+M1_PASS north move (6, 1) -> (5, 1)
+M1_PASS north tap (820.6586, 310.3027) landed (5, 1) crews 1
+M1_PASS local objective 北栈桥深处还有一架近道爬梯
+M1_PASS empty shafts after rescue
+M1_PASS party stayed on walkable floor
+M1_DONE checks=81 failures=0
+
+[depths · 1560x720]
+ROUTE_FRAME 01_entry_fork.png 41
+ROUTE_FRAME 02_north_vent.png 179
+ROUTE_FRAME 03_pump_flooded.png 193
+ROUTE_FRAME 04_pump_drained.png 257
+ROUTE_FRAME 05_bridge_lowered.png 373
+ROUTE_FRAME 06_cage_prep_card.png 419
+ROUTE_FRAME 07_lift_choice.png 496
+ROUTE_FRAME 08_shift_office.png 586
+ROUTE_FRAME 09_checkpoint_menu.png 642
+ROUTE_FRAME 10_iron_forge.png 661
+ROUTE_FRAME 12_caldera_colossus.png 738
+ROUTE_FRAME 11_kain_prep_card.png 774
+DEPTHS_DONE checks=67 failures=0
+
+[hud · 1560x720]
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+SENTINEL_SELECTION drake_1 state=2 rect=[P: (420.7254, 22.0), S: (44.3575, 66.97112)]
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0
+
+[party · 1560x720]
+PARTY_VIEW ash res://assets/portraits/portrait_ash.png [P: (545.5517, 402.4821), S: (979.173, 140.1679)]
+PARTY_VIEW mia res://assets/portraits/portrait_mia_smile.png [P: (545.5517, 402.4821), S: (979.173, 140.1679)]
+PARTY_VIEW luna res://assets/portraits/portrait_luna.png [P: (545.5517, 402.4821), S: (979.173, 140.1679)]
+PARTY_LAYOUT equip page=[P: (85.0, 0.0), S: (1463.753, 690.8276)] header=[P: (97.01439, 7.008396), S: (157.1883, 87.10435)]
+PARTY_LAYOUT equip page=[P: (85.0, 0.0), S: (1463.753, 690.8276)] header=[P: (97.01439, 7.008396), S: (157.1883, 87.10435)]
+PARTY_DONE checks=306 failures=0
+
+[party · 1280x720]
+PARTY_VIEW ash res://assets/portraits/portrait_ash.png [P: (454.4426, 402.4821), S: (779.9343, 140.1679)]
+PARTY_VIEW mia res://assets/portraits/portrait_mia_smile.png [P: (454.4426, 402.4821), S: (779.9343, 140.1679)]
+PARTY_VIEW luna res://assets/portraits/portrait_luna.png [P: (454.4426, 402.4821), S: (779.9343, 140.1679)]
+PARTY_LAYOUT equip page=[P: (85.0, 0.0), S: (1173.406, 690.8276)] header=[P: (97.01439, 7.008396), S: (125.1499, 87.10435)]
+PARTY_LAYOUT equip page=[P: (85.0, 0.0), S: (1173.406, 690.8276)] header=[P: (97.01439, 7.008396), S: (125.1499, 87.10435)]
+PARTY_DONE checks=306 failures=0
+
+追加批次 · 同一隔离副本与 4.8 环境，1560×720，1.45 倍模拟触控与键盘混合，ROUTE_SHOTS 分组输出。
+res://tools/crew_route_verify.tscn 从观察台起测。依次设置只排水、两路可用、只推车的起始条件。模拟触控开战，战斗通过键盘指令与选格完成。
+三次均从实际胜利结算、战后对白进入红铁镇，走至西炉领取归班牌。检查隔离存档中第一笼、支援次数和饰品唯一性。
+接着直载交班所，在闸门处打开确认卡，进入凯恩战验证支援次数，有支援时点一次回流阀，核对炉栅冷却和剩余次数。
+该组未走回升降机，未打完凯恩或覆盖全部重试分支。复跑 depths 67 项通过，其计数替换前一批同名专项。两场无 ERROR 与 ObjectDB 残留。
+对应 ../visuals/mobile-m3-crew.jpg。下方 WORKS_END 的 calls 指本战消耗的熔炉支援，crews 才是提前升笼数。
+
+CREW_START 1 entry=south
+WORKS_END boss=false won=true calls=0 actions=12 crews=1
+CREW_HOME 1 first=south 「敲第三下的是你吧？南笼先到。我守一道阀，另一班还在包扎。」
+ROUTE_WALK move_up (0.000031, 0.0, -0.073334)
+ROUTE_WALK move_left (-6.366638, 0.0, -0.073334)
+SHIFT_ROUTE face=haven hp=162 atk=25
+CREW_KAIN 1 remaining=0 cooled=true
+CREW_START 2 entry=north
+WORKS_END boss=false won=true calls=0 actions=5 crews=2
+CREW_HOME 2 first=north 「敲第三下的是你吧？北笼先到。两道阀都有人守了，等你招呼。」
+ROUTE_WALK move_up (0.000031, 0.0, -0.073334)
+ROUTE_WALK move_left (-6.366638, 0.0, -0.073334)
+SHIFT_ROUTE face=haven hp=162 atk=25
+CREW_KAIN 2 remaining=1 cooled=true
+CREW_START 0 entry=north
+WORKS_END boss=false won=true calls=0 actions=10 crews=0
+CREW_HOME 0 first= 「老巴把我们一个个背了上来。炉边没人接班，你们小心。牌上九个印，一个没少。」
+ROUTE_WALK move_up (0.000031, 0.0, -0.073334)
+ROUTE_WALK move_left (-6.366638, 0.0, -0.073334)
+SHIFT_ROUTE face=haven hp=162 atk=25
+CREW_KAIN 0 remaining=0 cooled=false
+CREW_DONE checks=125 failures=0
+DEPTHS_DONE checks=67 failures=0

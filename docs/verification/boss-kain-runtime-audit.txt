@@ -1,0 +1,22 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Metal 4.0 - Forward Mobile - Using Device #0: Apple - Apple M3 (Apple9)
+WARNING: Screen-space ambient occlusion (SSAO) is only available when using the Forward+ or Compatibility renderers.
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+KAIN_START view=(1560, 720) sheet=<null> mode=0
+KAIN_FRAME 0 res://assets/sprites/boss_kain_combat_idle.png/1/4 movie=false band=false flip=false stopped=false
+KAIN_FRAME 1 res://assets/sprites/boss_kain_combat_idle.png/2/4 movie=false band=false flip=false stopped=false
+KAIN_FRAME 6 res://assets/sprites/boss_kain_combat_idle.png/3/4 movie=false band=false flip=false stopped=false
+KAIN_FRAME 12 res://assets/sprites/boss_kain_combat_idle.png/0/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 18 res://assets/sprites/boss_kain_combat_idle.png/1/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 24 res://assets/sprites/boss_kain_combat_idle.png/2/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 26 res://assets/sprites/boss_kain_combat_idle.png/2/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 30 res://assets/sprites/boss_kain_combat_idle.png/3/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 35 res://assets/sprites/boss_kain_combat_idle.png/0/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 41 res://assets/sprites/boss_kain_combat_idle.png/1/4 movie=false band=true flip=false stopped=false
+KAIN_FRAME 46 res://assets/sprites/boss_kain_attack.png/0/6 movie=false band=false flip=false stopped=false
+KAIN_FRAME 53 res://assets/sprites/boss_kain_attack.png/3/6 movie=false band=false flip=false stopped=true
+KAIN_FRAME 57 res://assets/sprites/boss_kain_attack.png/3/6 movie=false band=false flip=false stopped=false
+KAIN_FRAME 68 res://assets/sprites/boss_kain_combat_idle.png/0/4 movie=false band=false flip=false stopped=false
+KAIN_FRAME 69 res://assets/sprites/boss_kain_combat_idle.png/2/4 movie=false band=false flip=false stopped=false
+KAIN_FRAME 75 res://assets/sprites/boss_kain_combat_idle.png/3/4 movie=false band=false flip=false stopped=false
+KAIN_END frames=80 failures=0

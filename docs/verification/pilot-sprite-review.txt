@@ -1,0 +1,28 @@
+2026-12-16 | SplatSteamAudit_All10 | 1560x720 | Mobile / Metal + Headless | act2_frostlake_battle & skill_forms_verify & tide_verify
+Godot Engine v4.8.stable.official.6b1d9928d (Apple M3)
+
+1. 寒渊守望者正式切换新版 128x128 像素精灵（保留 3D 回退开关）
+- splatblade_godot/scripts/FrostWarden.gd: 默认 use_pixel_sprite=true（设置 SPLAT_WARDEN_SPRITE=0 可切回原有 3D 模型方案）。
+- splatblade_godot/scripts/FrostlakeTacticsManager.gd: _release_tide 结束后若守望者存活自动恢复 play_idle()。
+- splatblade_godot/tools/bridge_route.gd: 兼容新版像素精灵可见性与原有 3D 节点校验。
+- 实测（无任何环境变量覆盖）: DEFAULT_WARDEN sprite_vis=true sprite_mode=true tex=boss_frost_warden_combat_idle.png；tide_verify 60/60 通过（harbor / echo / plain / 碎冰打断全绿）。
+
+2. 全员 5 人 10 套转职动作全部升级新版 1x 像素风格
+- 脚本: tools/sprite_forge_work/build_lyra_pilots_and_ash_ult.py + tools/sprite_forge_work/build_all_job_actions.py
+- 10 套新版转职精灵（均 6 帧互异、48 色、二值 Alpha [0,255]、base_height=80、脚底严格锁定、分支第 2/3 帧剪影差 581~1625 > 480）：
+  - ash: hero_ash_job_gale.png (912x96, 152x96), hero_ash_job_ember.png (912x96, 152x96) + 专属奥义 hero_ash_ultimate.png (912x96, 152x96)
+  - baldo: hero_baldo_job_breach.png (816x108, 136x108), hero_baldo_job_rally.png (816x108, 136x108)
+  - lyra: hero_lyra_job_chain.png (1200x112, 200x112), hero_lyra_job_brand.png (720x120, 120x120)
+  - mia: hero_mia_job_rescue.png (816x108, 136x108), hero_mia_job_ward.png (816x108, 136x108)
+  - luna: hero_luna_job_snipe.png (1224x100, 204x100), hero_luna_job_bind.png (960x100, 160x100) + 可灵受击 hero_luna_hurt.png (520x84, 130x84, 4f)
+- 单测适配: tools/test_job_actions.py 同步升级至新版 80x80 脚底/扩格/48色/二值Alpha/剪影校验；splatblade_godot/tools/JobActionProbe.gd 兼容 sprite_sheets.json。
+
+3. 实机图集与全量回归结果
+- 实机总览长图: docs/visuals/all10-job-actions-render.jpg, docs/visuals/warden-3d-vs-sprite.jpg, docs/visuals/lyra-ash-pilots-render.jpg
+- python3 -B -m unittest tools.test_job_actions: Ran 10 tests ... OK
+- python3 -B -m unittest tools.test_demo_assets: Ran 8 tests ... OK
+- skill_forms_verify.tscn (Mobile/Metal 1560x720): FORMS_DONE checks=980 failures=0 (0 残留)
+- tide_verify.tscn (--headless --fixed-fps 30): TIDE_DONE 60 failures=0 (0 残留)
+- poses_verify.tscn (--headless --fixed-fps 20): POSES_DONE checks=82 failures=0 (0 残留)
+- hud_verify.tscn (--headless --fixed-fps 60): HUD_DONE checks=113 failures=0 (0 残留)
+- valhara_verify.tscn (--headless --fixed-fps 30): VALHARA_DONE checks=200 failures=0 (0 残留)

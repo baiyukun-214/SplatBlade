@@ -1,0 +1,172 @@
+2026-12-16 · 裂谷悬钟底层、守钟人残页与鸣星破息
+Godot 4.8 stable 6b1d9928d · Apple M3 · 隔离开发工程 Mobile / Metal · 1.45 倍模拟触控
+工程副本名 SplatSteamAudit_nJbZOl，独立临时 HOME、CFFIXED_USER_HOME、XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME。未安装、未打包、未推送。
+复测用 --rendering-method mobile --rendering-driver metal --fixed-fps 30 --audio-driver Dummy，按下列画幅依次加载 res://tools/<下划线名称>_verify.tscn，ROUTE_SHOTS 指定各自目录。DEPTHS_TOUCH=1 HUD_TOUCH=1 PARTY_TOUCH=1 LAMP_TOUCH=1。仅 direct 场设 RIFT_DIRECT=1。
+六场共 547 项脚本检查，含存图及与前次重复的检查。最后通过批次未见 ERROR、FAIL、M1_CLIP 或 ObjectDB 残留，有 SSAO 和体积雾兼容提示。固定步长不能说明手机帧率。
+
+rift_gallery 在上层预置五人队伍，存一份隔离手动档，模拟摇杆与点按到古龙第一轮莱拉接手。三条路线均复核手动档 SHA-256 不变，未修改龙血量、金星格、响数或胜负。
+direct 无赠礼，不下检修廊，选举火。无残页引导，金星格从零到一响，仍有红格，无破息光环。
+wide 预置铜铃。走北道，转东绞轮、开秘室箱、两读残页、南栈桥返程，回梯口后再次下层。中途入石壁取消试炼，采矿，观察钟摆和风带提前转向。西台重试，直达东台得晶鳞一次，立即再穿不重复发放。检查自动档与开箱状态，再从南栈桥返回上层。守灯，点击金星格，撤销再走到同一格，鸣星从二到三响。危险格和晶卫连线清空。
+short 预置铜铃，直接过风桥，取箱、两读残页、南栈桥返程，守灯。脚本在内存启用低闪光，核对特效材质参数与破息。两种比例均监控队友可站点、风向条与奖励的相交、首轮引导清除和演出节点释放。
+depths_ext 在可站位置做定点专项，有直接放置和方法调用。hud 复查五战场，spell_encounters 复查技能、断线和龙契。后两者含按键或预设战况。
+早期未通过的两轮分别发现采矿提示首帧挡风向和光轨脚本类型推断失败，已修并重跑。图集前图取 depths_ext-dock，后图取 depths_ext-gale，均为开发工程同机位。录像取三场触发后的连续 26 帧，30 步按 15 帧播放，附定格和局部放大。
+待复验首轮后续到结局、无铜铃时残页提示、打击晶卫补第三响、回访读档、不同相机角度的遮挡、真机的帧耗及后台恢复。
+
+rift_gallery-direct  1560×720
+RIFT_START direct=true north=true quiet=false party=5 view=(1613.793, 744.8276)
+M1_PASS walk (0.0, 0.0, 2.32) end (-0.026431, 0.083621, 2.367223)
+M1_PASS walk (0.0, 0.0, -5.28) end (-0.000111, 0.524986, -5.254507)
+ROUTE_FRAME hint.png 425
+ROUTE_FRAME ready.png 473
+ROUTE_FRAME fx_00.png 476
+ROUTE_FRAME fx_25.png 501
+RIFT_BREAK first bell station=(6, 1) knocks=1 next=lyra
+RIFT_GALLERY_DONE checks=41 taps=18 failures=0
+
+rift_gallery-wide  1560×720
+RIFT_START direct=false north=true quiet=false party=5 view=(1613.793, 744.8276)
+M1_PASS walk (0.0, 0.0, 2.32) end (-0.026431, 0.083621, 2.367223)
+M1_PASS walk (6.51, 0.0, 2.32) end (6.463568, 0.0, 2.320312)
+ROUTE_FRAME west.png 202
+M1_PASS walk (-7.1, 0.0, 0.0) end (-7.192251, 0.85, -0.00273)
+ROUTE_FRAME fork.png 246
+M1_PASS walk (-7.1, 0.0, -5.82) end (-7.101324, 0.85, -5.737785)
+M1_PASS walk (-1.76, 0.0, -5.82) end (-1.743385, 0.679837, -5.820252)
+ROUTE_FRAME north.png 461
+M1_PASS walk (5.13, 0.0, -5.82) end (5.123993, 0.45, -5.820252)
+M1_PASS walk (5.13, 0.0, -2.39) end (5.129857, 0.45, -2.473407)
+M1_PASS walk (7.15, 0.0, -2.39) end (7.091965, 0.45, -2.3924)
+M1_PASS walk (7.15, 0.0, -0.26) end (7.148814, 0.45, -0.303661)
+ROUTE_FRAME winch.png 613
+M1_PASS walk (9.56, 0.0, -0.24) end (9.488986, 0.45, -0.241875)
+M1_PASS walk (9.56, 0.0, -5.97) end (9.560074, 0.65, -5.977216)
+M1_PASS walk (8.81, 0.0, -6.05) end (8.856934, 0.65, -6.045445)
+M1_PASS walk (9.8, 0.0, -7.48) end (9.797551, 0.65, -7.476272)
+ROUTE_FRAME chamber.png 802
+ROUTE_FRAME folio.png 816
+M1_PASS walk (9.8, 0.0, 2.04) end (9.799968, 0.45, 2.031509)
+M1_PASS walk (7.28, 0.0, 2.14) end (7.33555, 0.45, 2.137611)
+M1_PASS walk (7.28, 0.0, 3.48) end (7.280349, 0.45, 3.471583)
+M1_PASS walk (0.5, 0.0, 3.48) end (0.538703, 0.58835, 3.479944)
+ROUTE_FRAME south.png 1057
+M1_PASS walk (-7.15, 0.0, 3.48) end (-7.083076, 0.85, 3.479944)
+M1_PASS walk (-7.15, 0.0, 0.61) end (-7.149383, 0.85, 0.636805)
+M1_PASS walk (-11.55, 0.0, 0.61) end (-11.502, 0.85, 0.610294)
+M1_PASS walk (-6.72, 0.0, 0.0) end (-6.813793, 0.85, -0.006414)
+M1_PASS walk (-0.23, 0.0, 0.0) end (-0.323614, 0.3, -0.000126)
+M1_PASS walk (-0.23, 0.0, -1.98) end (-0.230864, 0.3, -1.961712)
+ROUTE_FRAME shelter.png 1456
+M1_PASS walk (-0.23, 0.0, 0.0) end (-0.230004, 0.3, 0.002066)
+ROUTE_FRAME wind.png 1482
+M1_PASS walk (-6.82, 0.0, 0.0) end (-6.786448, 0.85, 0.000902)
+ROUTE_FRAME lead.png 1717
+ROUTE_FRAME warn.png 1745
+M1_PASS walk (6.54, 0.0, -0.03) end (6.493304, 0.449947, -0.029892)
+ROUTE_FRAME trial.png 1987
+M1_PASS walk (-6.75, 0.0, 0.0) end (-6.660715, 0.849976, -0.000199)
+M1_PASS walk (6.54, 0.0, -0.03) end (6.493304, 0.449947, -0.029892)
+M1_PASS walk (6.41, 0.0, 2.08) end (6.410873, 0.45, 2.057992)
+M1_PASS walk (7.28, 0.0, 2.14) end (7.239371, 0.45, 2.136166)
+M1_PASS walk (7.28, 0.0, 3.48) end (7.279717, 0.45, 3.470666)
+M1_PASS walk (0.5, 0.0, 3.48) end (0.538074, 0.588375, 3.479947)
+ROUTE_FRAME south.png 2411
+M1_PASS walk (-7.15, 0.0, 3.48) end (-7.083705, 0.85, 3.479947)
+M1_PASS walk (-7.15, 0.0, 0.61) end (-7.149387, 0.85, 0.636793)
+M1_PASS walk (-11.55, 0.0, 0.61) end (-11.502, 0.85, 0.610295)
+M1_PASS walk (0.0, 0.0, 2.28) end (-0.015912, 0.083981, 2.290676)
+M1_PASS walk (0.0, 0.0, -5.28) end (-0.00016, 0.524983, -5.205349)
+ROUTE_FRAME hint.png 3018
+ROUTE_FRAME ready.png 3066
+ROUTE_FRAME fx_00.png 3132
+ROUTE_FRAME fx_25.png 3157
+RIFT_BREAK first bell station=(6, 1) knocks=3 next=lyra
+RIFT_GALLERY_DONE checks=125 taps=33 failures=0
+
+rift_gallery-short  1280×720
+RIFT_START direct=false north=false quiet=true party=5 view=(1324.138, 744.8276)
+M1_PASS walk (0.0, 0.0, 2.32) end (-0.026431, 0.083621, 2.367223)
+M1_PASS walk (6.51, 0.0, 2.32) end (6.463568, 0.0, 2.320312)
+ROUTE_FRAME west.png 202
+M1_PASS walk (-7.1, 0.0, 0.0) end (-7.192251, 0.85, -0.00273)
+ROUTE_FRAME fork.png 246
+M1_PASS walk (6.54, 0.0, -0.03) end (6.464707, 0.44994, -0.029851)
+ROUTE_FRAME winch.png 589
+M1_PASS walk (9.56, 0.0, -0.24) end (9.552974, 0.45, -0.239524)
+M1_PASS walk (9.56, 0.0, -5.97) end (9.56002, 0.65, -5.975302)
+M1_PASS walk (8.81, 0.0, -6.05) end (8.857053, 0.65, -6.045313)
+M1_PASS walk (9.8, 0.0, -7.48) end (9.79752, 0.65, -7.476233)
+ROUTE_FRAME chamber.png 784
+ROUTE_FRAME folio.png 798
+M1_PASS walk (9.8, 0.0, 2.04) end (9.799937, 0.45, 2.031548)
+M1_PASS walk (7.28, 0.0, 2.14) end (7.335498, 0.45, 2.137613)
+M1_PASS walk (7.28, 0.0, 3.48) end (7.280348, 0.45, 3.471585)
+M1_PASS walk (0.5, 0.0, 3.48) end (0.538702, 0.58835, 3.479945)
+ROUTE_FRAME south.png 1039
+M1_PASS walk (-7.15, 0.0, 3.48) end (-7.083077, 0.85, 3.479945)
+M1_PASS walk (-7.15, 0.0, 0.61) end (-7.149384, 0.85, 0.636807)
+M1_PASS walk (-11.55, 0.0, 0.61) end (-11.502, 0.85, 0.610292)
+M1_PASS walk (0.0, 0.0, 2.28) end (-0.015912, 0.083981, 2.290676)
+M1_PASS walk (0.0, 0.0, -5.28) end (-0.00016, 0.524983, -5.205349)
+ROUTE_FRAME hint.png 1646
+ROUTE_FRAME ready.png 1694
+ROUTE_FRAME fx_00.png 1697
+ROUTE_FRAME fx_25.png 1722
+RIFT_BREAK first bell station=(6, 1) knocks=3 next=lyra
+RIFT_GALLERY_DONE checks=83 taps=28 failures=0
+
+depths_ext-gale  1560×720
+ROUTE_FRAME 01_frost_beacon_road.png 88
+ROUTE_FRAME 02_frost_ice_cavern.png 221
+ROUTE_FRAME 03_frost_choice_modal.png 251
+ROUTE_FRAME 04_frost_sanctuary_craft.png 309
+ROUTE_FRAME 05_rift_west_deck.png 435
+ROUTE_FRAME 06_rift_shelter_gale.png 531
+ROUTE_FRAME 07_rift_winch_catwalk.png 617
+ROUTE_FRAME 08_rift_secret_note.png 677
+DEPTHS_EXT_DONE checks=80 failures=0
+
+hud-gale  1560×720
+WORLD_INPUT bridge from=(8, 2) target=(5, 2) after=(5, 2)
+ROUTE_FRAME bridge.png 269
+ROUTE_FRAME intel.png 290
+ROUTE_FRAME confirm.png 394
+ROUTE_FRAME impact.png 486
+ROUTE_FRAME spent.png 547
+ROUTE_FRAME enemy.png 588
+ROUTE_FRAME mine.png 791
+WORLD_INPUT mine from=(7, 3) target=(5, 2) after=(5, 2)
+ROUTE_FRAME furnace.png 1060
+WORLD_INPUT furnace from=(8, 2) target=(5, 3) after=(5, 3)
+ROUTE_FRAME lake.png 1293
+ROUTE_FRAME warden.png 1308
+WORLD_INPUT ice from=(9, 4) target=(5, 4) after=(5, 4)
+ROUTE_FRAME rift.png 1607
+ROUTE_FRAME sentinel.png 1625
+ROUTE_FRAME chime.png 1668
+ROUTE_FRAME pact.png 1719
+WORLD_INPUT rift from=(9, 1) target=(7, 1) after=(7, 1)
+HUD_DONE checks=152 failures=0
+
+spell_encounters-gale  1560×720
+SPELL_CROSS furnace pos=(671.5104, 319.6482) preview=HP  54 / 54 预计伤害 −21 【仰攻-15%】  连锁 3 人 expected=21 links=3
+ROUTE_FRAME furnace_aim.png 363
+ROUTE_FRAME furnace_14.png 377
+ROUTE_FRAME furnace_18.png 381
+SPELL_SETTLED furnace damage=21 secondary=["royal_shield", "royal_archer"] cost=2 next=mia
+ROUTE_FRAME furnace_after.png 418
+SPELL_CROSS lake pos=(671.9908, 342.5268) preview=HP  56 → 21     伤害 35 连锁 3 人 · 碎冰 +10 expected=35 links=3
+ROUTE_FRAME lake_aim.png 768
+ROUTE_FRAME lake_14.png 782
+ROUTE_FRAME lake_18.png 786
+SPELL_SETTLED lake damage=35 secondary=["warden", "wraith_3"] cost=2 next=mia
+ROUTE_FRAME lake_after.png 823
+SPELL_CROSS rift pos=(637.9672, 286.5367) preview=晶卫·赤鬃   ·   62 → 24   −38   断线·攻−6   下击 +16 expected=38 links=1
+ROUTE_FRAME rift_aim.png 1191
+ROUTE_FRAME rift_14.png 1205
+ROUTE_FRAME rift_18.png 1209
+SPELL_SETTLED rift damage=38 secondary=[] cost=2 next=mia
+ROUTE_FRAME rift_after.png 1233
+ROUTE_FRAME rift_pact.png 1233
+ROUTE_FRAME rift_breath.png 1283
+SPELL_PACT buff=2 spent=true sp=3 next=baldo
+SPELL_ENCOUNTERS_DONE checks=66 failures=0
