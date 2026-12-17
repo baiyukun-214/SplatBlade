@@ -100,6 +100,23 @@
 
 ## 后续交接
 
+- **2026-12-17 · 3× 复古《永无之尽》像素管线实装 + 新版 26 岁巴尔多换装 + 城镇 NPC 抠图清洗（开发工程隔离实机验收通过）**
+  - **已完成部分**：
+    1. **全场景《永无之尽》像素化渲染管线实装（已按实拍精调至 1.5× 黄金默认）**：新增双层轻量着色器 [pixel_world_outline.gdshader](../splatblade_godot/shaders/pixel_world_outline.gdshader)（3D 纯 Alpha 1px 智能深度轮廓与凸棱微高光，零 `screen_tex` 拷贝、不遮挡炉火/粒子）与 [pixel_world_post2d.gdshader](../splatblade_godot/shaders/pixel_world_post2d.gdshader)（`CanvasLayer(0)` 像素栅格与通透夜蓝暖金剧场色调，HUD 保持 100% 锐利）；注册全局 Autoload [PixelWorldStyle.gd](../splatblade_godot/scripts/PixelWorldStyle.gd)（自动跳过标题页/片头 CG，接管所有 3D 场景，按 `F9` 或 `GameState.pixel_world_mode` 在 `细腻像素 1.5×（默认 540p 基准）/ 复古像素 2×（405p 基准）/ 经典高清` 间持久化切换；见清晰度对照 [pixel_clarity_2x_vs_1_5x.jpg](visuals/pixel_clarity_2x_vs_1_5x.jpg)）；调顺 [act1_red_iron_town.tscn](../splatblade_godot/scenes/world/act1_red_iron_town.tscn) 剧场光照（`FillLight 0.96→0.52`、`dof_blur_amount 0.068→0.020`）。
+    2. **新版 26 岁「熔火盾卫 巴尔多」探索精灵与半身立绘正式换装**：基于定妆样稿 [baldo_redesign_concept.jpg](visuals/baldo_redesign_concept.jpg) 与同框定妆实测 [baldo_redesign_party_lineup_v2.png](visuals/baldo_redesign_party_lineup_v2.png)，替换 [hero_baldo.png](../splatblade_godot/assets/sprites/hero_baldo.png)（`80×80`、42 色洁净商业像素、二值 Alpha、脚底 4px 锁定）与 `512×512` 发丝级抠像立绘（`portrait_baldo.png` / `_determined` / `_smile`）。
+    3. **14 张城镇 NPC 精灵抠图杂边清洗**：对 `npc_mechanic / wagner / gareth / martha / lorin / merchant / townswoman / guard / mercenary / atie`（含 4 套 `*_walk.png`）统一执行二值 Alpha 去毛边、孤立噪点剔除与 44 色无抖动像素色板收束。
+  - **实际测试环境与证据**：macOS M3 / Godot 4.8 stable / Mobile Metal / `1440×810` / 隔离开发工程 `SplatSteamAudit_PixelV1` + 独立用户目录，跑通实机验收 `PIXEL_LIVE_VERIFY checks=12 failures=0`（0 报错、0 ObjectDB 残留），实拍成果见 [2×2 实机总图](visuals/pixel_style_live_showcase.jpg)、[新版巴尔多对话实机](visuals/baldo_dialogue_live_3x.png)、[边境石桥 3× 复古像素实机](visuals/border_bridge_live_3x.png)；`python3 -B -m unittest tools.test_demo_assets tools.test_job_actions` 10/10 全绿。
+  - **未完成部分与下一步**：
+    - 巴尔多战斗 6 帧动作与两套转职精灵仍保留旧图以维持 10/10 动作单测通过，待下一轮按新版 26 岁形象统一重绘；
+    - 3D 场景内的 `Label3D` 标注在 3× 像素栅格下会随之粗颗粒化，后续可考虑转为屏幕空间微标签保持清秀可读；
+    - 尚未在 iPhone 真机实测、未导出试玩包、未提交/未推送 Git。
+
+- **2026-12-17 · 50 小时史诗剧情总规划、36 位魔幻 Boss 与第一批次文本接入（已落盘）**　按用户最新指示完成全作 50 小时体量剧情体系拓展与逐章排期，并将第一批次（Ch.00–Ch.04）纯文本焕新接入开发工程：
+  - **已完成文档**：四重世界观反转与八大休闲生态总纲 [STORY_BIBLE.md](STORY_BIBLE.md)、六龙碎身护领龙 24 碎寻宝图鉴 [DRAGON_SHARDS_ATLAS.md](DRAGON_SHARDS_ATLAS.md)、全 26 章剧情/地图/战棋/副本/玩法逐章接入蓝图 [CHAPTER_PRODUCTION_PLAN.md](CHAPTER_PRODUCTION_PLAN.md)、12 主角定妆（含 26 岁英武疤面新版巴尔多设计样稿 [baldo_redesign_concept.jpg](visuals/baldo_redesign_concept.jpg)）与五大宿敌中盘名场面 [CHARACTER_BIBLE.md](CHARACTER_BIBLE.md)、36 位独立剧情魔幻 Boss 与敌人复用表 [ENEMY_ROSTER.md](ENEMY_ROSTER.md)、第一批次修订剧本 [STORY_BATCH1_REWRITE.md](STORY_BATCH1_REWRITE.md)、三幕样章剧本（[灰烬港](STORY_ACT2_ASH_HARBOR_PILOT.md) / [沉没旧王城](STORY_ACT3_SUNKEN_CAPITAL.md) / [七龙归位与后日谈](STORY_ACT5_FINALE.md)）及场景视觉升级心法 [SCENE_CRAFT_GUIDE.md](SCENE_CRAFT_GUIDE.md)。
+  - **已接入工程文本**：同步刷新 11 个剧情 JSON 与 6 个关联 GDScript（`PartyJournal.gd`、`GameState.gd`、`TenthLamp.gd`、`TownNpcController.gd`、`FrostlakeNpcController.gd`、`TownInteriorController.gd`）实现巴尔多全量年轻化（旧称呼清零）；`act1_boss_victory.json` 接入 Ch.02 卢西安×塞蕾娜王都密室切镜；`wilderness_dragon_victory*.json` 接入六龙碎身寻碎大钩子；预置 Ch.03 梅尔与「霜铃白鹿」Story DSL JSON（`act1_ch03_waystation_*.json`）。
+  - **验证环境与证据**：macOS 本地 Python 3 校验全部 39 个 `data/story/*.json` 语法合法、全工程巴尔多旧老龄称呼 0 残留、`python3 -B -m unittest tools.test_demo_assets` 8/8 通过。未启动 Godot 跑实机验证，未替换巴尔多新立绘/像素小人，未提交或推送 Git。
+  - **下一步**：先从头启动门面场景视觉打磨（按 [SCENE_CRAFT_GUIDE.md](SCENE_CRAFT_GUIDE.md) 建立首张标杆场景的布光/景深/配色范式），再结合逐章接入蓝图从第一批次（含新版巴尔多立绘/小人与 Ch.03 残星驿站）稳步推进。
+
 - **2026-12-17 · 三线集成收尾，优化暂停**　已整合移动端地图、战技、触控和菜单，Sprite Forge 人物与敌人、五人奥义、凯恩及连续片头 CG，ZCode 四批道具与环境特效。红铁镇六件 GLB 和四张图集已接入，清井前后矿车互斥，水面降至 0.44 米，调整工具架、铁锭、煤堆占地和回声亮条。以[集成实拍](visuals/forge-integrated.jpg)和[复测记录](verification/forge-integrated.txt)为准，下面的“未接入”仅描述历史阶段。Mac Godot 4.8 隔离开发工程，待 iPhone 实测、完整流程与性能复核。未打包或发布。Sprite Forge 的独立工具仓库、原始运行缓存与备份保留本地，项目包含导出脚本、制作帧、元数据和游戏成品。
 
 - **2026-12-17 · 红铁镇第四批独立模型通过，建议摆位需调整**　ZCode 交付[矿车、煤堆、铁锭与工具架](task-red-iron-yard-props.md)。Codex 复跑 [346/346 检查](verification/red-iron-yard-props.md)，在 [Godot 4.8 隔离开发副本](visuals/red-iron-yard-props-godot.jpg)试摆并手动切换两种车况。工具架陷入楼梯，煤堆、铁锭占用可走位置，回声亮条与轮面对穿。正式接入时重排炉侧、补阻挡、设置车况互斥并调整亮条终点。未改主工程，未跑完整剧情和 iPhone 实测，长期目标保持暂停。
