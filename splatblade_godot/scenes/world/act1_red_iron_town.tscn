@@ -16,7 +16,7 @@ dof_blur_far_transition = 14.0
 dof_blur_near_enabled = true
 dof_blur_near_distance = 4.2
 dof_blur_near_transition = 2.5
-dof_blur_amount = 0.068
+dof_blur_amount = 0.020
 
 [sub_resource type="ShaderMaterial" id="Mat_contact_shadow"]
 render_priority = 1
@@ -90,8 +90,8 @@ environment = ExtResource("1_env")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.809017, 0.257668, -0.528298, 0, 0.898794, 0.438371, 0.587785, -0.35465, 0.72714, -14, 14, 16)
-light_color = Color(1.0, 0.84, 0.70, 1)
-light_energy = 1.13
+light_color = Color(1.0, 0.82, 0.62, 1)
+light_energy = 1.06
 shadow_enabled = true
 shadow_bias = 0.035
 shadow_normal_bias = 1.1
@@ -100,8 +100,8 @@ directional_shadow_max_distance = 96.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, 12, 10, -10)
-light_color = Color(0.48, 0.65, 0.91, 1)
-light_energy = 0.96
+light_color = Color(0.42, 0.56, 0.88, 1)
+light_energy = 0.52
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]

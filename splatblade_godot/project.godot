@@ -28,6 +28,7 @@ BgmManager="*res://scripts/BgmManager.gd"
 MobileTouchOverlay="*res://scripts/MobileTouchOverlay.gd"
 SceneTransition="*res://scripts/SceneTransition.gd"
 PipelineGuard="*res://scripts/PipelineGuard.gd"
+PixelWorldStyle="*res://scripts/PixelWorldStyle.gd"
 
 [display]
 

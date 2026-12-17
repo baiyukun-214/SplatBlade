@@ -112,7 +112,7 @@ const ITEM_CATALOG: Dictionary = {
 		"desc": "击败星蚀熔岩巨像后留下的赤金火核，内部翻涌着永不熄灭的熔岩星火。哪怕裹上三层防火兽皮，依然能隔着背包暖热半个营地。",
 		"banter_speaker": "baldo",
 		"banter_name": "巴尔多",
-		"banter_quote": "哈哈哈！这成色老头子我二十年没见过了！拿来打把大剑，劈开矿脉石壁跟切黄油似的！",
+		"banter_quote": "这成色自从接过师父的锤子起我就没见过！拿来锻大剑，劈开矿脉石壁跟切黄油似的！",
 		"usage_short": "交班所或背包锻造【熔核抗蚀护符】，或出售换取 120 星币",
 		"obtain_short": "三号井·熔核深窟击败【星蚀熔岩巨像】",
 	},
@@ -157,7 +157,7 @@ const ITEM_CATALOG: Dictionary = {
 		"desc": "趁锻造间隙用大熔炉余温炙烤的带骨厚切肉排，外皮焦糖般油亮，撒满红铁镇辛香草。切开瞬间肉汁四溢，香味能飘过整条铁匠街。",
 		"banter_speaker": "mia",
 		"banter_name": "米娅",
-		"banter_quote": "巴尔多大叔说这是用锻刀余温烤出来的……虽然听起来很危险，但真的香到犯规了！",
+		"banter_quote": "巴尔多哥说这是用熔火锤余温烤出来的……虽然听起来很危险，但真的香到犯规了！",
 		"usage_short": "全队状态拉满并获得 +80 旅团经验",
 		"obtain_short": "红铁镇酒馆招牌菜 · 巴尔多铁匠铺秘赠",
 	},
@@ -199,12 +199,12 @@ const ITEM_CATALOG: Dictionary = {
 		"icon": "res://assets/icons/ach_perfect_forge.webp",
 		"pixel_icon": "res://assets/icons/bag_red_iron_map.png",
 		"sell_price": 0,
-		"desc": "老铁匠巴尔多亲手绘制并系上红绳蜡封的羊皮舆图，不仅标清了红铁镇四大街区与可入建筑，还在酒馆角落偷偷画了一只比熔炉还大的烤肉记号。",
+		"desc": "熔火盾卫巴尔多亲手绘制并系上红绳蜡封的羊皮舆图，不仅标清了红铁镇四大街区与可入建筑，还在酒馆角落偷偷画了一只比熔炉还大的烤肉记号。",
 		"banter_speaker": "baldo",
 		"banter_name": "巴尔多",
-		"banter_quote": "别嫌老头子字迹歪扭，这图连矿道里哪块砖会塌都画明白了——按图走，保准不迷路！",
+		"banter_quote": "别嫌字迹糙，这图连矿道里哪块砖会塌我都标明白了——按图走，保准不迷路。",
 		"usage_short": "解锁红铁镇街区地标与快速传送坐标（永久珍品）",
-		"obtain_short": "抵达红铁镇后由老铁匠巴尔多赠予",
+		"obtain_short": "抵达红铁镇后由熔火盾卫巴尔多赠予",
 	},
 }
 
@@ -274,7 +274,7 @@ const EQUIPMENT_CATALOG: Dictionary = {
 		"name": "红铁战锤", "slot": "weapon", "rarity": "rare",
 		"atk": 9, "hp": 16, "def": 2, "spd": -1, "crit": 3,
 		"icon": "res://assets/icons/bram_warhammer.webp",
-		"desc": "老铁匠巴尔多亲手打造的锻造重锤，兼具破甲与护身之能。",
+		"desc": "熔火盾卫巴尔多亲手锻造的赤红符文重锤，锤芯蓄着红铁炉火，兼具破甲与护身之能。",
 	},
 	"wpn_frost_bow": {
 		"name": "霜林苍弓", "slot": "weapon", "rarity": "epic",
@@ -388,7 +388,9 @@ var _toast_tween: Tween
 # Device preference. Loading a different campaign must not undo it.
 const EFFECTS_PATH := "user://combat_display.cfg"
 enum CutinMode { FULL, BRIEF, OFF }
+enum PixelWorldMode { PIXEL_1_5X, PIXEL_2X, OFF }
 var cutin_mode: int = CutinMode.FULL
+var pixel_world_mode: int = PixelWorldMode.PIXEL_1_5X
 var low_flash := false
 
 func read_low_flash() -> bool:
@@ -418,6 +420,31 @@ func set_cutin_mode(value: int) -> bool:
 	cutin_mode = value
 	return true
 
+func read_pixel_world_mode() -> int:
+	var prefs := ConfigFile.new()
+	if FileAccess.file_exists(EFFECTS_PATH) and prefs.load(EFFECTS_PATH) == OK:
+		var value: Variant = prefs.get_value("display", "pixel_world_mode", PixelWorldMode.PIXEL_1_5X)
+		if value is int and value in PixelWorldMode.values():
+			return value
+	return PixelWorldMode.PIXEL_1_5X
+
+func set_pixel_world_mode(value: int) -> bool:
+	if value not in PixelWorldMode.values() or not _save_display_option("pixel_world_mode", value):
+		return false
+	pixel_world_mode = value
+	return true
+
+func cycle_pixel_world_mode() -> int:
+	var next_mode: int = (pixel_world_mode + 1) % PixelWorldMode.size()
+	set_pixel_world_mode(next_mode)
+	return pixel_world_mode
+
+func pixel_world_mode_label() -> String:
+	match pixel_world_mode:
+		PixelWorldMode.PIXEL_2X: return "复古像素 2×"
+		PixelWorldMode.PIXEL_1_5X: return "细腻像素 1.5×"
+		_: return "经典高清"
+
 func set_low_flash(value: bool) -> bool:
 	if not _save_display_option("low_flash", value):
 		return false
@@ -428,6 +455,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	low_flash = read_low_flash()
 	cutin_mode = read_cutin_mode()
+	pixel_world_mode = read_pixel_world_mode()
 	reset_new_game(false)
 	_build_autosave_toast()
 
