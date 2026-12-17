@@ -12,6 +12,7 @@ varying vec3 v_mv_y;
 varying vec3 v_mv_z;
 // Flat region ID prevents cross-triangle UV.x interpolation between material families!
 varying flat int v_region;
+varying float sail_u;
 
 float hash21(vec2 p) {
 	vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -19,38 +20,24 @@ float hash21(vec2 p) {
 	return fract((a.x + a.y) * a.z);
 }
 
-vec2 hash22(vec2 p) {
-	vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	a += dot(a, a.yzx + 33.33);
-	return fract((a.xx + a.yz) * a.zy);
-}
-
-float sd_segment(vec2 p, vec2 a, vec2 b) {
-	vec2 pa = p - a;
-	vec2 ba = b - a;
-	float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
-	return length(pa - ba * h);
-}
-
-// Fully smooth, alias-free overlapping arched dragon scales (no hard step() dots!)
-vec3 dragon_scale_2d(vec2 uv) {
-	vec2 p = uv;
+// Stagger the curved seam across adjacent rows. There is no horizontal
+// boundary at fract(y) = 0: both sides use the same nearest arch.
+vec3 dragon_scale_2d(vec2 p) {
+	p.y += 0.12*sin(p.x*1.37);
 	float row = floor(p.y);
-	p.x += mod(row, 2.0) * 0.5;
-	vec2 f = fract(p) - vec2(0.5, 0.0);
-	float d1 = length(vec2(f.x * 1.12, max(0.0, f.y - 0.16)));
-	float groove1 = smoothstep(0.40, 0.54, d1) * (1.0 - smoothstep(0.76, 0.94, f.y));
-
-	vec2 p2 = vec2(uv.x + mod(row + 1.0, 2.0) * 0.5, uv.y);
-	vec2 f2 = vec2(fract(p2.x) - 0.5, fract(p2.y) + 0.84);
-	float d2 = length(vec2(f2.x * 1.12, max(0.0, f2.y - 0.16)));
-	float groove2 = smoothstep(0.40, 0.54, d2) * smoothstep(0.68, 0.88, fract(p2.y));
-
-	float groove = clamp(max(groove1, groove2), 0.0, 1.0);
-	// Smooth sinusoidal cushion slope inside each scale
-	float gx = -sin(f.x * 3.14159) * (1.0 - groove) * 0.55;
-	float gy = -sin((f.y - 0.48) * 3.14159) * (1.0 - groove) * 0.45;
-	return vec3(1.0 - groove * 0.42, gx, gy);
+	float x = fract(p.x+mod(row,2.0)*0.5)-0.5;
+	float y = fract(p.y);
+	float x1 = fract(x)-0.5;
+	float arch = 0.62 - 1.48*x*x;
+	float next = 0.62 - 1.48*x1*x1;
+	float d0 = y-arch;
+	float d1 = y-next;
+	float d = abs(d0) < (1.0-abs(d1)) ? d0 : d1-sign(d1);
+	float slope = abs(d0) < (1.0-abs(d1)) ? x : x1;
+	float occlusion = 1.0-smoothstep(0.008,0.145,abs(d));
+	float lip = 1.0-smoothstep(0.0,0.14,abs(d+0.13));
+	float bevel = lip*0.34-occlusion*0.28;
+	return vec3(0.9-0.34*occlusion+0.1*lip,2.7*slope*bevel,bevel);
 }
 
 float star_sparks(vec2 p, float radius) {
@@ -64,41 +51,6 @@ float star_sparks(vec2 p, float radius) {
 	return step(0.72, seed) * twinkle * (glow + (1.0 - smoothstep(0.0, sz, d)) * radius / sz);
 }
 
-vec2 constellation_layer(vec2 p) {
-	vec2 g = floor(p);
-	vec2 f = fract(p);
-	float stars = 0.0;
-	float lines = 0.0;
-	vec2 c_node = hash22(g) * 0.66 + 0.17;
-	float c_has = step(0.45, hash21(g + 7.1));
-	if (c_has > 0.5) {
-		float d = length(f - c_node);
-		stars += exp(-d * 14.0) * 0.55 + (1.0 - smoothstep(0.015, 0.055, d));
-		vec2 q = abs(f - c_node);
-		float cross_star = exp(-q.x * 38.0) * exp(-q.y * 8.0) + exp(-q.y * 38.0) * exp(-q.x * 8.0);
-		stars += cross_star * 0.45 * step(0.72, hash21(g + 19.3));
-	}
-	for (int ox = -1; ox <= 1; ox++) {
-		for (int oy = -1; oy <= 1; oy++) {
-			if (ox == 0 && oy == 0) continue;
-			vec2 nb = g + vec2(float(ox), float(oy));
-			if (hash21(nb + 7.1) <= 0.45) continue;
-			vec2 n_pos = vec2(float(ox), float(oy)) + hash22(nb) * 0.66 + 0.17;
-			float nd = length(f - n_pos);
-			stars += exp(-nd * 16.0) * 0.30;
-			if (c_has > 0.5) {
-				float dist_pair = length(n_pos - c_node);
-				if (dist_pair < 1.28) {
-					float seg = sd_segment(f, c_node, n_pos);
-					float lw = max(0.014, length(fwidth(p)) * 0.85);
-					lines = max(lines, (1.0 - smoothstep(0.004, lw, seg)) * (1.0 - dist_pair / 1.35));
-				}
-			}
-		}
-	}
-	return vec2(stars, lines);
-}
-
 void vertex() {
 	v_local_pos = VERTEX;
 	v_local_nrm = normalize(NORMAL);
@@ -106,8 +58,11 @@ void vertex() {
 	v_mv_y = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	v_mv_z = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 	v_region = int(round(UV.x * 16.0));
-	// Gentle wing-membrane aerodynamic ripple along free trailing edge
-	VERTEX.z += UV.y * (0.075 + 0.075 * charge) * sin(3.4 * TIME + 3.6 * abs(VERTEX.x) - 2.3 * VERTEX.y);
+	// UV.x is quantised by the mesh importer. Reconstruct the sail's coordinates
+	// in the vertex stage, with zero flutter at the wrist and each finger.
+	sail_u = clamp((UV.x*16.0 - 10.0)*1.25+0.5,0.0,1.0);
+	float open = v_region == 10 ? sin(PI*sail_u)*UV.y : UV.y;
+	VERTEX.z += open * (0.07 + 0.045 * charge) * sin(3.4 * TIME + 3.6 * abs(VERTEX.x) - 2.3 * VERTEX.y);
 }
 
 void fragment() {
@@ -128,36 +83,32 @@ void fragment() {
 	vec3 emit = vec3(0.0);
 
 	if (region == 10) {
-		// === OPENING CG PEARLESCENT PRISMATIC STARLIGHT WING MEMBRANE ===
-		vec2 p = vec2(abs(v_local_pos.x), v_local_pos.y) + vec2(0.06, 0.12) * v_local_pos.z;
-		float wave = sin(p.y * 3.2 + p.x * 2.5 + sin(p.y * 1.7 - p.x * 2.8) + TIME * 0.34);
-		float veil = pow(0.5 + 0.5 * wave, 2.2) * (0.48 + 0.52 * (0.5 + 0.5 * sin(p.y * 2.1 - 0.55 * TIME)));
-		float dust = star_sparks(p * vec2(4.4, 4.6), 0.105) + 0.45 * star_sparks(p * 10.2, 0.085);
-		vec2 constell = constellation_layer(p * 1.65);
-		float rim = pow(1.0 - clamp(dot(n_view, VIEW), 0.0, 1.0), 2.2);
-
-		// Opalescent mother-of-pearl prism shimmer over translucent midnight-silver blue (cg_myth_dragons match!)
-		float phase = p.x * 1.45 - p.y * 1.25 + TIME * 0.30 + rim * 2.4;
-		vec3 opalescent = 0.5 + 0.5 * cos(phase + vec3(0.2, 2.0, 3.8));
-		vec3 prism = mix(vec3(0.28, 0.66, 0.90), opalescent * vec3(0.78, 0.72, 1.0), 0.56);
-
-		base = mix(vec3(0.14, 0.24, 0.42), vec3(0.46, 0.64, 0.82), UV.y * 0.72 + veil * 0.25);
-		vec3 cool_light = mix(vec3(0.06, 0.14, 0.28), vec3(0.24, 0.40, 0.58), UV.y)
-			+ prism * (0.26 * veil + 0.20 * UV.y + 0.34 * rim)
-			+ vec3(0.78, 0.94, 1.08) * (dust * 0.85 + constell.x * 0.55)
-			+ vec3(0.60, 0.84, 0.98) * constell.y * 0.42;
-
-		// Phase 2 (fury): eclipse rose-gold & solar-prism aurora wings
-		vec3 blaze = mix(vec3(0.20, 0.08, 0.15), vec3(0.56, 0.24, 0.20), UV.y)
-			+ vec3(0.84, 0.32, 0.16) * veil * 0.52
-			+ vec3(1.50, 0.88, 0.38) * (dust + constell.x * 0.55)
-			+ vec3(1.15, 0.62, 0.24) * constell.y * 0.45
-			+ vec3(0.88, 0.38, 0.20) * rim * 0.62;
-
-		float pulse = smoothstep(0.25, 0.75, fract(length(p) * 0.42 - 0.40 * TIME));
-		emit = mix(cool_light, blaze, fury) * (0.54 + charge * 0.55 + 0.12 * pulse);
-		METALLIC = 0.12;
-		ROUGHNESS = 0.34;
+		// Iridescence follows the webbing. The dark folds and rose band sit
+		// on the material as it moves, without an animated screen-space overlay.
+		float reach = UV.y;
+		float arch = max(sin(PI*sail_u),0.0);
+		float edge = smoothstep(0.0,0.24,arch);
+		float light = smoothstep(0.06,0.97,reach) * (0.44+0.56*arch);
+		float rib = (1.0-smoothstep(0.015,0.055,abs(arch-0.28))) * reach;
+		float flow = 0.5+0.5*sin(sail_u*11.0 + reach*4.6 + 0.64*sin(5.2*reach));
+		float film = smoothstep(0.25,0.93,flow) * light;
+		vec3 dusk = mix(vec3(0.035,0.061,0.131),vec3(0.145,0.035,0.065),fury);
+		vec3 ice = mix(vec3(0.49,0.81,0.86),vec3(1.0,0.51,0.38),fury);
+		vec3 blush = mix(vec3(0.79,0.55,0.67),vec3(0.61,0.20,0.32),fury);
+		vec3 prism = mix(ice,blush,film);
+		vec3 cloth = mix(dusk,prism,light * (0.51 + 0.49*edge));
+		cloth = mix(dusk,cloth,0.48+edge*0.52);
+		float threads = cos(71.0*sail_u+reach*5.1);
+		float aa = 1.0-smoothstep(0.008,0.026,fwidth(sail_u));
+		cloth *= 1.0 + (0.045*threads*aa + 0.15*rib)*light;
+		vec2 p = vec2(abs(v_local_pos.x),v_local_pos.y)+v_local_pos.z*0.13;
+		float dust = star_sparks(p*4.2,0.092);
+		float surge = smoothstep(0.64,0.95,0.5+0.5*cos(8.0*reach-3.2*TIME));
+		base = cloth * 0.52;
+		emit = cloth * (0.17+0.13*charge) + prism*(0.13*charge*surge*light)
+			+ vec3(0.72,0.88,0.96)*dust*(0.35+0.43*charge)*edge;
+		METALLIC = 0.035;
+		ROUGHNESS = 0.66;
 	} else if (region >= 6 && region <= 9) {
 		// === WARM PEARLESCENT IVORY-CHAMPAGNE HORNS & VENTRAL SCUTES ===
 		float ring_etch = 0.5 + 0.5 * sin((v_local_pos.y + v_local_pos.z) * 26.0);
@@ -168,9 +119,9 @@ void fragment() {
 		float rim = pow(1.0 - clamp(dot(n_view, VIEW), 0.0, 1.0), 2.8);
 
 		bool is_ivory = (region == 9);
-		METALLIC = is_ivory ? 0.18 : 0.32;
-		ROUGHNESS = is_ivory ? 0.36 : 0.34;
-		base *= (0.94 + 0.06 * ring_etch);
+		METALLIC = is_ivory ? 0.08 : 0.16;
+		ROUGHNESS = is_ivory ? 0.47 : 0.54;
+		base *= vec3(0.83,0.81,0.76) * (0.86 + 0.14 * ring_etch);
 		base = mix(base, base * vec3(1.04, 0.86, 0.72), fury * 0.65);
 		vec3 edge_glow = mix(vec3(0.16, 0.26, 0.38), vec3(0.55, 0.24, 0.08), fury);
 		emit = base * 0.03 + edge_glow * rim * (0.36 + charge * 0.38);
@@ -178,7 +129,7 @@ void fragment() {
 		// === LUMINOUS STARLIGHT AMBER-GOLD DRAGON EYE ===
 		METALLIC = 0.0;
 		ROUGHNESS = 0.12;
-		emit = mix(vec3(2.15, 1.18, 0.18), vec3(2.9, 0.45, 0.06), fury) * (1.0 + charge * 0.45);
+		emit = mix(vec3(1.18, 0.77, 0.19), vec3(1.72, 0.29, 0.035), fury) * (1.0 + charge * 0.45);
 	} else if (region == 14 || region == 15) {
 		// === PURE STARLIGHT CHEST CORE (15) & BREATH / WING RIM GLOW (14) ===
 		METALLIC = 0.04;
@@ -204,12 +155,12 @@ void fragment() {
 		emit = vec3(0.0);
 	} else {
 		// === STARLIGHT SILVER-WHITE MYTH DRAGON SCALES (ALIAS-FREE SMOOTH BUMP!) ===
-		float freq = 9.5;
-		float aa = 1.0 - smoothstep(0.08, 0.34, length(fwidth(v_local_pos * freq)));
+		float freq = 7.1;
+		float aa = 1.0 - smoothstep(0.14, 0.52, length(fwidth(v_local_pos * freq)));
 		vec3 s_xy = dragon_scale_2d(v_local_pos.xy * freq);
 		vec3 s_zy = dragon_scale_2d(v_local_pos.zy * freq);
 		vec3 s_xz = dragon_scale_2d(v_local_pos.xz * freq);
-		float scale_ao = mix(0.88, s_xy.x * blend.z + s_zy.x * blend.x + s_xz.x * blend.y, aa);
+		float scale_ao = clamp(mix(0.88, s_xy.x * blend.z + s_zy.x * blend.x + s_xz.x * blend.y, aa),0.0,1.0);
 
 		vec3 bump_l = vec3(
 			s_xy.y * blend.z + s_xz.y * blend.y,
@@ -221,13 +172,18 @@ void fragment() {
 		float rim = pow(1.0 - clamp(dot(n_view, VIEW), 0.0, 1.0), 2.6);
 
 		bool is_frost = (region == 4 || region == 5);
-		METALLIC = is_frost ? 0.36 : 0.26;
-		ROUGHNESS = is_frost ? 0.32 : (0.40 + (1.0 - scale_ao) * 0.22);
+		METALLIC = is_frost ? 0.24 : 0.09;
+		ROUGHNESS = is_frost ? 0.42 : (0.57 + (1.0 - scale_ao) * 0.19);
 
 		// Sculpted cool steel-blue shading in scale seams & crevices for rich 3D volume
 		vec3 phase_base = mix(base, base * vec3(0.92, 0.74, 0.72), fury * 0.75);
 		vec3 seam_tint = mix(vec3(0.56, 0.70, 0.88), vec3(1.0), scale_ao);
-		base = phase_base * seam_tint;
+		// Keep undersides blue-black. The relief should be readable without
+		// relying on screen-space occlusion on mobile.
+		float sky = smoothstep(-0.38,0.83,ln.y);
+		float enamel = mix(0.79,1.0,sky);
+		float carved = mix(0.79,1.0,smoothstep(0.55,0.98,scale_ao));
+		base = phase_base * seam_tint * enamel * carved * (is_frost ? 0.94 : 0.85);
 
 		// Subtle moonlit silver iridescence; organic warm rose-gold veins only in phase 2
 		float irid = 0.5 + 0.5 * cos(v_local_pos.y * 4.8 + v_local_pos.x * 3.2 + v_local_pos.z * 3.8);
@@ -235,12 +191,16 @@ void fragment() {
 		float vein_wave = sin(v_local_pos.y * 2.2 + sin(v_local_pos.z * 2.8 - v_local_pos.x * 2.4) * 1.3 - TIME * 1.2);
 		float vein_mask = smoothstep(0.70, 0.96, 0.5 + 0.5 * vein_wave);
 		vec3 groove_ember = vec3(1.05, 0.30, 0.08) * pow(1.0 - scale_ao, 1.3) * vein_mask * fury * 0.50;
-		emit = base * 0.025 + sheen * (0.06 + rim * (0.34 + charge * 0.36)) * (1.0 - fury * 0.55) + groove_ember;
+		emit = base * 0.025 + sheen * (0.012 + rim * (0.16 + charge * 0.20)) * (1.0 - fury * 0.55) + groove_ember;
 	}
 
 	NORMAL = n_view;
 	ALBEDO = base;
 	float global_rim = pow(1.0 - clamp(dot(n_view, VIEW), 0.0, 1.0), 3.0);
 	vec3 aura_rim = mix(vec3(0.22, 0.44, 0.68), vec3(0.80, 0.28, 0.10), fury);
-	EMISSION = emit + aura_rim * global_rim * (0.12 + charge * 0.38) + vec3(0.94, 0.42, 0.23) * wound;
+	// Keep the wing membrane, scale shading and dark sockets legible under
+	// multiple hits. Concentrate the warm reaction along grazing edges.
+	float hit_edge = (region == 11 ? 0.0 : 0.06 + 0.57 * global_rim);
+	EMISSION = emit + aura_rim * global_rim * (0.042 + charge * 0.12)
+		+ vec3(0.94, 0.42, 0.23) * wound * hit_edge;
 }

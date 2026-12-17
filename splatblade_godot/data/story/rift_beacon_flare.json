@@ -10,12 +10,14 @@
       "speaker": "艾什",
       "portrait": "ash",
       "side": "right",
+      "fx": "harbor_sail",
       "text": "看礁石边那两条船。他们也在等。把绞轮转到尽头，我来举火。"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
+      "fx": "harbor_land",
       "text": "哨塔的火灭了……岸上倒是一家接一家地点起了灯。"
     },
     {

@@ -1,0 +1,193 @@
+{
+  "caster_fps": 6.5,
+  "sprite_sheets_entries": {
+    "hero_lyra_ultimate": {
+      "frames": 6,
+      "cell": [
+        108,
+        84
+      ],
+      "base_height": 80
+    },
+    "hero_mia_ultimate": {
+      "frames": 6,
+      "cell": [
+        100,
+        80
+      ],
+      "base_height": 80
+    }
+  },
+  "details": {
+    "hero_lyra_ultimate": {
+      "name": "hero_lyra_ultimate",
+      "frames": 6,
+      "cell": [
+        108,
+        84
+      ],
+      "base_height": 80,
+      "foot_anchor": [
+        59,
+        80
+      ],
+      "combat_idle_f0_foot_x_in_cell": 59.0,
+      "f5_vs_combat_idle_f0_delta_px": 0.5,
+      "color_count": 47,
+      "alphas": [
+        0,
+        255
+      ],
+      "margins": [
+        {
+          "frame": 0,
+          "left": 24,
+          "top": 4,
+          "right": 24,
+          "bottom": 4
+        },
+        {
+          "frame": 1,
+          "left": 22,
+          "top": 4,
+          "right": 20,
+          "bottom": 4
+        },
+        {
+          "frame": 2,
+          "left": 28,
+          "top": 23,
+          "right": 8,
+          "bottom": 4
+        },
+        {
+          "frame": 3,
+          "left": 28,
+          "top": 18,
+          "right": 7,
+          "bottom": 4
+        },
+        {
+          "frame": 4,
+          "left": 15,
+          "top": 14,
+          "right": 27,
+          "bottom": 4
+        },
+        {
+          "frame": 5,
+          "left": 24,
+          "top": 7,
+          "right": 22,
+          "bottom": 4
+        }
+      ],
+      "source_file": "tools/sprite_forge_work/ultimate_return_casters/sources/hero_lyra_ultimate_src_3x2.png",
+      "first_visible_release_frame": 2,
+      "holdable_release_frames": [
+        2,
+        3
+      ],
+      "caster_fps": 6.5,
+      "timings": {
+        "bridge": {
+          "pre_cutin_frame": 1,
+          "manual_release_frame": 2,
+          "manual_release_sec": 0.15
+        },
+        "elevation_6_5_fps": {
+          "fps": 6.5,
+          "release_sec": 0.45,
+          "first_lightning_sec": 0.65
+        }
+      },
+      "cutin_video": "splatblade_godot/assets/videos/ultimate/lyra.ogv",
+      "recovery_reference": "splatblade_godot/assets/sprites/hero_lyra_combat_idle.png"
+    },
+    "hero_mia_ultimate": {
+      "name": "hero_mia_ultimate",
+      "frames": 6,
+      "cell": [
+        100,
+        80
+      ],
+      "base_height": 80,
+      "foot_anchor": [
+        44,
+        76
+      ],
+      "combat_idle_f0_foot_x_in_cell": 44.5,
+      "f5_vs_combat_idle_f0_delta_px": 0.0,
+      "color_count": 45,
+      "alphas": [
+        0,
+        255
+      ],
+      "margins": [
+        {
+          "frame": 0,
+          "left": 26,
+          "top": 12,
+          "right": 35,
+          "bottom": 4
+        },
+        {
+          "frame": 1,
+          "left": 22,
+          "top": 12,
+          "right": 27,
+          "bottom": 4
+        },
+        {
+          "frame": 2,
+          "left": 18,
+          "top": 12,
+          "right": 21,
+          "bottom": 4
+        },
+        {
+          "frame": 3,
+          "left": 18,
+          "top": 11,
+          "right": 23,
+          "bottom": 4
+        },
+        {
+          "frame": 4,
+          "left": 20,
+          "top": 12,
+          "right": 26,
+          "bottom": 4
+        },
+        {
+          "frame": 5,
+          "left": 24,
+          "top": 12,
+          "right": 25,
+          "bottom": 4
+        }
+      ],
+      "source_file": "tools/sprite_forge_work/ultimate_return_casters/sources/hero_mia_ultimate_src_3x2.png",
+      "first_visible_release_frame": 2,
+      "holdable_release_frames": [
+        2,
+        3
+      ],
+      "caster_fps": 6.5,
+      "timings": {
+        "bridge": {
+          "pre_cutin_frame": 1,
+          "manual_release_frame": 2,
+          "manual_release_sec": 0.2
+        },
+        "elevation_6_5_fps": {
+          "fps": 6.5,
+          "effect_cue_sec": 0.48,
+          "first_heal_sec": 0.66
+        }
+      },
+      "cutin_video": "splatblade_godot/assets/videos/ultimate/mia.ogv",
+      "recovery_reference": "splatblade_godot/assets/sprites/hero_mia_combat_idle.png"
+    }
+  }
+}

@@ -10,12 +10,14 @@
       "speaker": "艾什",
       "portrait": "ash",
       "side": "right",
+      "fx": "harbor_sail",
       "text": "前面是暗礁。把灯借我一下。你数三声，我把影子投到水面上。"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "left",
+      "fx": "harbor_land",
       "text": "一、二……第三下是船上敲的！艾什，他们靠岸了。"
     },
     {

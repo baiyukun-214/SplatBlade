@@ -1,6 +1,6 @@
 [gd_scene load_steps=16 format=3]
 
-[ext_resource type="Environment" path="res://scenes/world/env_dusk_bridge.tres" id="1_env"]
+[ext_resource type="Environment" path="res://scenes/world/env_red_shaft.tres" id="1_env"]
 [ext_resource type="Script" path="res://scripts/Hd2dCameraRig.gd" id="2_cam"]
 [ext_resource type="Script" path="res://scripts/Hd2dHeroController.gd" id="3_hero"]
 [ext_resource type="Script" path="res://scripts/RedIronDepthsBuilder.gd" id="4_builder"]
@@ -26,12 +26,12 @@ dof_blur_amount = 0.085
 [sub_resource type="ShaderMaterial" id="Mat_shadow"]
 render_priority = 0
 shader = ExtResource("12_sh_shad")
-shader_parameter/shadow_color = Color(0.02, 0.03, 0.06, 0.62)
-shader_parameter/softness = 0.42
+shader_parameter/shadow_color = Color(0.012, 0.014, 0.035, 0.85)
+shader_parameter/foot_contact = 1.0
 
 [sub_resource type="PlaneMesh" id="Mesh_shadow"]
 material = SubResource("Mat_shadow")
-size = Vector2(0.88, 0.64)
+size = Vector2(1.37, 1.14)
 
 [node name="Act1RedIronDepths" type="Node3D"]
 
@@ -41,7 +41,7 @@ environment = ExtResource("1_env")
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 14, 18, 12)
 light_color = Color(0.82, 0.88, 1.0, 1)
-light_energy = 0.92
+light_energy = 0.73
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.1
@@ -51,15 +51,15 @@ directional_shadow_max_distance = 58.0
 [node name="FillLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, -12, 11, -10)
 light_color = Color(0.95, 0.62, 0.42, 1)
-light_energy = 0.42
+light_energy = 0.28
 shadow_enabled = false
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam")
 target_path = NodePath("../Party/HeroAsh")
-explore_distance = 13.6
-explore_pitch_deg = 32.0
-explore_look_height = 0.95
+explore_distance = 15.1
+explore_pitch_deg = 37.0
+explore_look_height = 0.70
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 attributes = SubResource("CamAttr_depths")
@@ -89,7 +89,7 @@ texture_filter = 0
 texture = ExtResource("7_ash")
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroAsh"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.096, 0)
 cast_shadow = 0
 mesh = SubResource("Mesh_shadow")
 
@@ -105,7 +105,7 @@ texture_filter = 0
 texture = ExtResource("8_lyra")
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLyra"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.096, 0)
 cast_shadow = 0
 mesh = SubResource("Mesh_shadow")
 
@@ -121,7 +121,7 @@ texture_filter = 0
 texture = ExtResource("9_mia")
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroMia"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.096, 0)
 cast_shadow = 0
 mesh = SubResource("Mesh_shadow")
 
@@ -138,7 +138,7 @@ texture_filter = 0
 texture = ExtResource("10_baldo")
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroBaldo"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.096, 0)
 cast_shadow = 0
 mesh = SubResource("Mesh_shadow")
 
@@ -155,7 +155,7 @@ texture_filter = 0
 texture = ExtResource("11_luna")
 
 [node name="ContactShadow" type="MeshInstance3D" parent="Party/HeroLuna"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.096, 0)
 cast_shadow = 0
 mesh = SubResource("Mesh_shadow")
 

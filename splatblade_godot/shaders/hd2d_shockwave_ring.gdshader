@@ -20,9 +20,11 @@ void vertex() {
 
 void fragment() {
 	float d = length(ring_uv - vec2(0.5)) * 2.0;
-	float x = (d - ring_pos) / max(ring_width, 0.001);
-	float ring = exp(-x * x) * ring_gain;
+	// Keep the outer halo inside the mesh, including on the widest frame.
+	float x = (d - 0.89 * ring_pos) / max(ring_width, 0.001);
+	float rim = exp(-x * x * 10.0);
+	float ring = (0.62 * rim + 0.33 * exp(-x*x)) * ring_gain;
 	float fill = (1.0 - smoothstep(0.0, max(ring_pos, 0.001), d)) * fill_gain;
 	ALBEDO = ring_color * clamp(ring + fill, 0.0, 1.6) * fade;
-	ALPHA = 1.0;
+	ALPHA = 1.0 - smoothstep(0.91, 0.995, d);
 }

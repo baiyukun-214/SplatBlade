@@ -5,6 +5,14 @@
       "text": "红铁镇的熔炉从不歇火。今晚，炉子还烧着，运矿的铁轨上却一辆车也没动。"
     }
   ],
+  "bridge_reply_lines": {
+    "lamp": [
+      {"speaker": "米娅", "portrait": "mia", "side": "left", "text": "七颗灯钉都亮了。那条小船跟着灯光出了雾，一直把我们送到镇口。"}
+    ],
+    "bell": [
+      {"speaker": "莱拉", "portrait": "lyra", "side": "right", "text": "钟响的时候，船夫把最后一船人带进了涵洞。米娅，你救了他们。"}
+    ]
+  },
   "dialogue": [
     {
       "speaker": "艾什",

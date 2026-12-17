@@ -13,6 +13,7 @@ uniform float hit_flash = 0.0;
 // Tactics: the unit already acted this phase and is greyed out on the board.
 uniform float spent_dim = 0.0;
 // Opt-in presentation for the stepped mine. All other scenes use the defaults.
+uniform bool shaft_light = false;
 uniform float mine_light = 0.0;
 uniform float ledge_clearance = 0.0;
 uniform float cinder_fade = 0.0;
@@ -92,6 +93,16 @@ void fragment() {
 		float front = local_v * 0.68 + noise * 0.32 - cinder_fade;
 		if (front <= 0.0) { discard; }
 		cinders = vec3(2.2, 0.66, 0.1) * (1.0 - smoothstep(0.0, 0.085, front));
+	}
+	if (shaft_light) {
+		// Cool overhead shaft light, reflected copper at the boots. Keep the
+		// original sprite's dark ink intact rather than outlining every pixel.
+		float lit = smoothstep(0.018,0.2,tex_luma);
+		float crown = 1.0 - smoothstep(0.14,0.64,local_v);
+		rim_em *= 0.25 + 0.75 * lit;
+		rim_em += vec3(0.17,0.36,0.48) * crown * edge_mask * lit;
+		final_albedo *= mix(vec3(0.90,0.73,0.67),vec3(0.87,1.01,1.13),1.0 - smoothstep(0.52,0.98,local_v));
+		final_albedo *= 1.0 - 0.27 * smoothstep(0.7,0.94,local_v);
 	}
 	ALBEDO = final_albedo;
 	ROUGHNESS = 0.76;

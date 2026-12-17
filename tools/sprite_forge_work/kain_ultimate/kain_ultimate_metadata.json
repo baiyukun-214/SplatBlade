@@ -1,0 +1,224 @@
+{
+  "asset": "boss_kain_ultimate.png",
+  "boss": "王庭猎星队长 · 凯恩 (Captain Kain)",
+  "skill": "猎星断罪斩",
+  "sheet_size": [
+    2816,
+    256
+  ],
+  "cell_width": 352,
+  "cell_height": 256,
+  "frames": 8,
+  "base_height": 256,
+  "reference_idle_bottom_pad_px": 8,
+  "facing": "right",
+  "flip_notes": "Default sprites face right matching boss_kain.png / boss_kain_combat_idle.png / boss_kain_attack.png. Engine flips horizontally (flip_h = true) when facing left.",
+  "sprite_sheets_json_entry": {
+    "boss_kain_ultimate": {
+      "frames": 8,
+      "base_height": 256
+    }
+  },
+  "timeline_mapping_godot": {
+    "pre_cutin_charge_s": 0.42,
+    "cutin_duration_s": 1.16,
+    "dash_window_s": 0.22,
+    "hit_time_s": 0.22,
+    "hitstop_s": 0.133,
+    "return_window_s": 0.34,
+    "startup_frames": [
+      0,
+      1
+    ],
+    "dash_frames": [
+      2,
+      3
+    ],
+    "hit_frame": 4,
+    "hitstop_hold_frame": 4,
+    "recovery_frames": [
+      5,
+      6,
+      7
+    ],
+    "total_action_duration_s": 0.693
+  },
+  "frame_details": [
+    {
+      "frame": 0,
+      "name": "cg_handoff",
+      "role": "startup",
+      "duration_s": 0.055,
+      "foot_anchor": [
+        155.0,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        46,
+        79,
+        280,
+        247
+      ],
+      "content_size": [
+        235,
+        169
+      ],
+      "lowest_pixel_y": 247
+    },
+    {
+      "frame": 1,
+      "name": "charge_release",
+      "role": "startup",
+      "duration_s": 0.055,
+      "foot_anchor": [
+        155.0,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        59,
+        94,
+        289,
+        247
+      ],
+      "content_size": [
+        231,
+        154
+      ],
+      "lowest_pixel_y": 247
+    },
+    {
+      "frame": 2,
+      "name": "dash_launch",
+      "role": "dash",
+      "duration_s": 0.055,
+      "foot_anchor": [
+        155.0,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        63,
+        98,
+        303,
+        248
+      ],
+      "content_size": [
+        241,
+        151
+      ],
+      "lowest_pixel_y": 248
+    },
+    {
+      "frame": 3,
+      "name": "high_speed_dash",
+      "role": "dash",
+      "duration_s": 0.055,
+      "foot_anchor": [
+        155.0,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        60,
+        89,
+        296,
+        247
+      ],
+      "content_size": [
+        237,
+        159
+      ],
+      "lowest_pixel_y": 247
+    },
+    {
+      "frame": 4,
+      "name": "ultimate_hit",
+      "role": "hit_hold",
+      "duration_s": 0.133,
+      "foot_anchor": [
+        154.5,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        42,
+        58,
+        318,
+        248
+      ],
+      "content_size": [
+        277,
+        191
+      ],
+      "lowest_pixel_y": 248
+    },
+    {
+      "frame": 5,
+      "name": "burst_follow",
+      "role": "recovery",
+      "duration_s": 0.115,
+      "foot_anchor": [
+        143.5,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        30,
+        67,
+        348,
+        248
+      ],
+      "content_size": [
+        319,
+        182
+      ],
+      "lowest_pixel_y": 248
+    },
+    {
+      "frame": 6,
+      "name": "recovery_guard",
+      "role": "recovery",
+      "duration_s": 0.115,
+      "foot_anchor": [
+        154.5,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        32,
+        52,
+        225,
+        248
+      ],
+      "content_size": [
+        194,
+        197
+      ],
+      "lowest_pixel_y": 248
+    },
+    {
+      "frame": 7,
+      "name": "return_idle",
+      "role": "recovery",
+      "duration_s": 0.11,
+      "foot_anchor": [
+        154.5,
+        247
+      ],
+      "boot_bottom_pad_px": 8,
+      "content_bbox": [
+        67,
+        56,
+        296,
+        248
+      ],
+      "content_size": [
+        230,
+        193
+      ],
+      "lowest_pixel_y": 248
+    }
+  ]
+}

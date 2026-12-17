@@ -7,12 +7,15 @@ burnished gold ventral plates & pauldrons, starlight chest core, constellation w
 Units are metres, +Y up, +Z towards the altar steps. Geometry is authored in rest
 pose and rebased at each joint pivot on export. Keeps the exact 19-part hierarchy
 expected by AstralDragon3D.gd and valhara_verify.gd.
-UV.x encodes the material channel (tone / 16.0); UV.y encodes wing membrane
-free-edge weight (and subtle radial falloff on chest/crest accents).
+UV.x stores the material ID rounded to sixteenths. For the sail the fractional
+part within this channel measures distance between fingers. UV.y is wrist to tip.
 """
 from math import sin, cos, pi, tau, sqrt
 from pathlib import Path
-from faceted_glb import Joint as BasePart, add, sub, scale, lerp, dot, norm, cross, write_glb
+if __package__:
+    from .faceted_glb import Joint as BasePart, add, sub, scale, lerp, dot, norm, cross, write_glb
+else:
+    from faceted_glb import Joint as BasePart, add, sub, scale, lerp, dot, norm, cross, write_glb
 
 # 16 material channels aligned with the opening myth dragons CG (starlight silver-white
 # scales, cool moonlit ice-blue shadows, pearl-ivory ventral plates, prismatic wings):
@@ -39,15 +42,15 @@ from faceted_glb import Joint as BasePart, add, sub, scale, lerp, dot, norm, cro
 ) = range(16)
 
 COLORS = [
-    '3c4f6b',  # 0 OBSIDIAN     -> deep moonlit steel-blue shadow
-    '32435c',  # 1 UNDER_DARK   -> cool slate underside
-    '647d9e',  # 2 SCALE_DARK   -> cool moonlit blue-silver shadow scales
-    '9db4ce',  # 3 SCALE_MID    -> starlight silver-white primary scales (CG main!)
-    'c6d6e8',  # 4 SILVER_SCALE -> bright pearl-silver highlights
-    'e4eef8',  # 5 SILVER_FROST -> luminous frosted white crests
-    '8f8b80',  # 6 BRONZE       -> muted antique platinum-champagne horn roots
-    'd8d5c5',  # 7 GOLD         -> warm pearlescent ivory ventral scutes & horns
-    'e6e2cf',  # 8 GOLD_BRIGHT  -> pale champagne-ivory accent trim
+    '17243c',  # 0 OBSIDIAN     -> deep moonlit steel-blue shadow
+    '1c2536',  # 1 UNDER_DARK   -> cool slate underside
+    '405570',  # 2 SCALE_DARK   -> cool moonlit blue-silver shadow scales
+    '738fa8',  # 3 SCALE_MID    -> starlight silver-white primary scales (CG main!)
+    'adc2ce',  # 4 SILVER_SCALE -> bright pearl-silver highlights
+    'dae8ee',  # 5 SILVER_FROST -> luminous frosted white crests
+    '584d52',  # 6 BRONZE       -> muted antique platinum-champagne horn roots
+    'c7ae89',  # 7 GOLD         -> warm pearlescent ivory ventral scutes & horns
+    'e6d5b7',  # 8 GOLD_BRIGHT  -> pale champagne-ivory accent trim
     'f2f0e6',  # 9 IVORY_GOLD   -> glacial warm ivory horn tips, claws & fangs
     '7fa6cf',  # 10 WING_MEMB   -> iridescent silver-blue wing membrane base
     '0d1322',  # 11 PUPIL
@@ -129,6 +132,17 @@ def _cubic(p0, p1, p2, p3, t):
 
 class SculptJoint(BasePart):
     """Extends faceted_glb.Joint with smooth-shaded organic lofts, horns, scutes, and membranes."""
+
+    def finalize(self, smooth_deg=54.0):
+        # add_smooth_mesh already builds indexed normals. The base-class
+        # implementation would replace them with the empty faceted stream.
+        if self._raw_tris:
+            raise ValueError(f"{self.name} mixes smooth and faceted streams")
+        n = len(self.positions)
+        if not n or not self.indices or not (n == len(self.colors) == len(self.normals) == len(self.uv)):
+            raise ValueError(f"Incomplete vertex attributes for {self.name}")
+        if len(self.indices) % 3 or min(self.indices) < 0 or max(self.indices) >= n:
+            raise ValueError(f"Bad triangle indices for {self.name}")
 
     def add_smooth_mesh(self, positions, colors_rgb, uvs, tris):
         """Append a triangle mesh with area-weighted smooth vertex normals."""
@@ -282,7 +296,7 @@ class SculptJoint(BasePart):
 
         def horn_color(theta, u, _ch):
             # Subtle ridge darkening in grooves for crisp sculpted rings
-            groove = 0.87 + 0.13 * (0.5 + 0.5 * sin(u * rings * tau))
+            groove = 1.0 - (0.44 if rings >= 6 else 0.12) * (0.5 - 0.5 * sin(u * rings * tau)) ** 2
             flute = 0.95 + 0.05 * cos(theta * 4.0)
             if u < 0.25:
                 base = _lerp_rgb(c_root, c_body, u / 0.25)
@@ -360,7 +374,7 @@ class SculptJoint(BasePart):
         total_f = rows * cols_n
         for r in range(rows):
             v = r / float(rows - 1)
-            shade = 0.84 + 0.18 * (1.0 - abs(v - 0.35))
+            shade = (0.45, 0.91, 1.0, 0.67)[r]  # cast shadow under each overlapping scute
             rgb = (base_rgb[0] * shade, base_rgb[1] * shade, base_rgb[2] * shade)
             for _c in range(cols_n):
                 v_colors.append(rgb)
@@ -563,7 +577,10 @@ for radius, tone, z, depth in [
             a = tau * k / 16.0
             r = radius * (0.34 if k % 2 else (0.72 if k % 4 else 1.0))
             return (cos(a) * r, 0.08 + sin(a) * r, z)
-        body.tri((0.0, 0.08, z + depth), star_pt(i), star_pt(i + 1), tone)
+        # Keep separate vertices on each facet to preserve the cut of the gem.
+        body.add_smooth_mesh([(0.0, 0.08, z + depth), star_pt(i), star_pt(i + 1)],
+                             [_linear(COLORS[tone])] * 3, [(tone / 16.0, 0.0)] * 3,
+                             [(0, 1, 2)])
 body.smooth_sphere((0.0, 0.08, 1.02), (0.095, 0.095, 0.065), STAR_CORE, segs=12, rings=8)
 
 # Back dorsal ridge spines along torso
@@ -584,11 +601,11 @@ neck = Joint('Throat', (0.0, 0.30, 0.30), body)
 # Mythic S-curve neck rising proudly and arcing forward to the skull
 neck_pts = [
     (0.0, 0.14, 0.38),
-    (0.0, 0.46, 0.56),
-    (0.0, 0.86, 0.45),
-    (0.0, 1.24, 0.40),
-    (0.0, 1.54, 0.58),
-    (0.0, 1.69, 0.84),
+    (0.0, 0.46, 0.51),
+    (0.0, 0.82, 0.56),
+    (0.0, 1.16, 0.76),
+    (0.0, 1.43, 1.04),
+    (0.0, 1.57, 1.39),
 ]
 neck_radii = [
     (0.46, 0.44),
@@ -664,16 +681,15 @@ for j in range(7):
     p = neck_curve[idx]
     r_mid = _sample_scalar(neck_radii, u)[0]
     root_p = add(p, (0.0, 0.02, -r_mid * 0.82))
-    length = 0.34 + 0.10 * sin(u * pi)
+    length = 0.39 + 0.10 * sin(u * pi)
     neck.smooth_spike(
         [
             root_p,
             add(root_p, (0.0, length * 0.25, -length * 0.58)),
             add(root_p, (0.0, length * 0.52, -length * 1.18)),
         ],
-        0.072 - 0.015 * abs(u - 0.5),
-        tone_base=SCALE_MID if j % 2 == 0 else BRONZE,
-        tone_tip=GOLD if j % 2 else SILVER_FROST,
+        0.107 - 0.021 * abs(u - 0.5),
+        tone_base=SCALE_DARK, tone_tip=SILVER_FROST,
     )
 
 # ==============================================================================
@@ -693,10 +709,10 @@ skull_pts = [
 ]
 skull_radii = [
     (0.22, 0.21),
-    (0.36, 0.32),
-    (0.35, 0.28),
-    (0.23, 0.18),
-    (0.18, 0.14),
+    (0.39, 0.32),
+    (0.37, 0.28),
+    (0.27, 0.18),
+    (0.19, 0.14),
     (0.14, 0.115),
     (0.065, 0.055),
 ]
@@ -818,7 +834,20 @@ for s in (-1, 1):
     def h(x, y, z):
         return (s * x, y, z)
 
-    # --- Deep hooded reptilian eye socket & fierce narrowed amber-gold eye ---
+    # Deep, angled orbital mask tapers toward the beak. The lower rim
+    # separates the eye from the cheek armour at tactical camera scale.
+    head.smooth_loft(
+        [h(0.31,1.86,0.75), h(0.365,1.86,1.04), h(0.325,1.81,1.21),
+         h(0.244,1.755,1.40), h(0.151,1.685,1.65)],
+        [(0.036,0.075),(0.049,0.116),(0.053,0.090),(0.031,0.043),(0.014,0.019)],
+        OBSIDIAN, sides=10, subdivide=2,
+    )
+    for k in range(3):
+        root = h(0.345-0.018*k,1.78+0.075*k,1.002-0.047*k)
+        head.smooth_spike(
+            [root,add(root,h(0.09,0.037,-0.22)),add(root,h(0.18,0.10+0.025*k,-0.58))],
+            0.115, tone_base=SCALE_DARK, tone_tip=SILVER_SCALE, sides=8,
+        )
     # Heavy sculpted overhanging brow ridge (raised slightly so fiery golden eye gleams clearly)
     head.smooth_loft(
         [h(0.36, 2.015, 0.78), h(0.355, 1.965, 1.06), h(0.285, 1.90, 1.28), h(0.18, 1.805, 1.44)],
@@ -832,16 +861,16 @@ for s in (-1, 1):
             0.034 - 0.005 * k, tone_base=BRONZE, tone_tip=GOLD_BRIGHT, sides=7,
         )
     # Dark orbital recess
-    head.smooth_sphere(h(0.315, 1.835, 1.155), (0.072, 0.062, 0.112), PUPIL, segs=12, rings=8)
+    head.smooth_sphere(h(0.336, 1.833, 1.135), (0.081, 0.079, 0.136), PUPIL, segs=12, rings=8)
     # Fierce almond-shaped incandescent golden eye (crisp & visible at both close-up and tactics range)
     head.smooth_loft(
-        [h(0.372, 1.862, 1.055), h(0.370, 1.835, 1.178), h(0.282, 1.795, 1.300)],
+        [h(0.408, 1.878, 1.012), h(0.395, 1.835, 1.157), h(0.292, 1.786, 1.320)],
         [(0.015, 0.022), (0.046, 0.056), (0.012, 0.018)],
         EYE_GLOW, sides=12, subdivide=2,
     )
     # Vertical dark slit pupil + bright fiery center gleam
-    head.smooth_sphere(h(0.402, 1.836, 1.186), (0.013, 0.042, 0.018), PUPIL, segs=8, rings=6)
-    head.smooth_sphere(h(0.408, 1.844, 1.202), (0.009, 0.013, 0.011), STAR_CORE, segs=8, rings=6)
+    head.smooth_sphere(h(0.443, 1.836, 1.150), (0.014, 0.048, 0.019), PUPIL, segs=8, rings=6)
+    head.smooth_sphere(h(0.454, 1.853, 1.169), (0.009, 0.013, 0.011), STAR_CORE, segs=8, rings=6)
 
     # Lower cheekbone ridge framing the eye cleanly
     head.smooth_loft(
@@ -890,25 +919,25 @@ for s in (-1, 1):
     head.smooth_horn(
         [
             h(0.20, 1.98, 0.86),
-            h(0.37, 2.15, 0.46),
-            h(0.56, 2.34, 0.08),
-            h(0.68, 2.64, -0.18),
-            h(0.62, 2.94, -0.20),
+            h(0.32, 2.12, 0.49),
+            h(0.47, 2.26, 0.04),
+            h(0.59, 2.43, -0.39),
+            h(0.63, 2.69, -0.69),
         ],
-        base_r=0.162, tip_r=0.005, sides=16, rings=11, ridge_amp=0.130,
-        root_tone=BRONZE, body_tone=GOLD, tip_tone=IVORY_GOLD, subdivide=4,
+        base_r=0.165, tip_r=0.005, sides=13, rings=7, ridge_amp=0.165,
+        root_tone=BRONZE, body_tone=GOLD, tip_tone=IVORY_GOLD, subdivide=7,
     )
     # Secondary temple crown horn: sweeps cleanly below & behind primary horn with upward tip
     head.smooth_horn(
         [
             h(0.29, 1.82, 0.80),
-            h(0.49, 1.92, 0.40),
-            h(0.74, 2.02, 0.00),
-            h(0.88, 2.24, -0.24),
-            h(0.86, 2.42, -0.30),
+            h(0.48, 1.92, 0.40),
+            h(0.68, 1.99, -0.02),
+            h(0.84, 2.08, -0.34),
+            h(0.96, 2.23, -0.58),
         ],
-        base_r=0.114, tip_r=0.005, sides=14, rings=9, ridge_amp=0.115,
-        root_tone=BRONZE, body_tone=GOLD, tip_tone=IVORY_GOLD, subdivide=4,
+        base_r=0.122, tip_r=0.005, sides=10, rings=6, ridge_amp=0.115,
+        root_tone=BRONZE, body_tone=GOLD, tip_tone=IVORY_GOLD, subdivide=7,
     )
 
 # ==============================================================================
@@ -952,9 +981,9 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
     for hind in (False, True):
         root = v(0.38, -0.36, -0.82) if hind else v(0.56, 0.04, 0.44)
         limb = Joint(('Hock' if hind else 'Arm') + suffix, root, body)
-        elbow = v(0.84, -0.88, -0.52) if hind else v(0.98, -0.38, 0.34)
-        wrist = v(0.76, -1.42, -1.04) if hind else v(1.10, -0.78, 0.98)
-        hand = v(0.94, -1.76, -0.74) if hind else v(1.18, -0.96, 1.24)
+        elbow = v(0.84, -0.88, -0.52) if hind else v(0.85, -0.43, 0.32)
+        wrist = v(0.76, -1.42, -1.04) if hind else v(0.91, -0.70, 1.06)
+        hand = v(0.94, -1.76, -0.74) if hind else v(0.96, -0.86, 1.32)
 
         limb.smooth_loft(
             [root, lerp(root, elbow, 0.48), elbow, lerp(elbow, wrist, 0.48), wrist, hand],
@@ -1000,8 +1029,8 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
 
     # --- SparL / SparR: Grand wing humerus & forearm (swept mythic silver dragon arch) ---
     shoulder = v(0.44, 0.34, -0.16)
-    elbow = v(1.30, 0.74, -0.58)
-    wrist = v(2.08, 2.08, -0.22)
+    elbow = v(1.43, 0.83, -0.50)
+    wrist = v(1.94, 2.24, -0.17)
     spar = Joint('Spar' + suffix, shoulder, body)
 
     spar.smooth_loft(
@@ -1044,16 +1073,16 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
 
     # 6 sweeping wing-finger digits matching the wide dramatic span of the opening myth dragons
     tips = [
-        v(5.05,  2.76, -1.16),
-        v(4.86,  0.96, -1.42),
-        v(4.10, -0.34, -1.78),
-        v(3.00, -1.04, -1.84),
+        v(4.84,  3.70, -1.46),
+        v(5.12,  1.39, -1.55),
+        v(4.42, -0.20, -1.84),
+        v(3.05, -0.98, -1.95),
         v(1.98, -0.68, -1.52),
         v(0.64, -0.06, -0.74),
     ]
     mids = [
-        v(3.78, 3.06, -0.54),
-        v(4.32, 1.98, -0.66),
+        v(3.84, 3.00, -0.56),
+        v(4.24, 2.42, -0.82),
         v(3.90, 1.20, -0.96),
         v(3.02, 0.66, -0.98),
         v(2.04, 0.58, -0.90),
@@ -1066,9 +1095,9 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
     for j in range(len(tips)):
         # Smooth, tapered starlight silver wing phalanges
         pts_j = [ray(j, i / 12.0) for i in range(13)]
-        r_start = 0.142 if j == 0 else 0.100
+        r_start = 0.124 if j == 0 else 0.092
         radii_j = [r_start * (1.0 - 0.76 * (i / 12.0)) for i in range(13)]
-        fan.smooth_loft(pts_j, radii_j, SCALE_MID, sides=10)
+        fan.smooth_loft(pts_j, radii_j, SCALE_DARK, sides=10)
 
         # Delicate bright frosted-silver ridge highlight along each wing finger
         ridge_pts = [add(ray(j, i / 12.0), (0.0, 0.015, 0.088 - 0.065 * i / 12.0)) for i in range(13)]
@@ -1081,7 +1110,7 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
 
         # Delicate dorsal barbs along primary leading wing bone
         if j == 0:
-            for n_sp in range(4):
+            for n_sp in range(2):
                 t_sp = 0.16 + n_sp * 0.18
                 a_sp = ray(0, t_sp)
                 fan.smooth_horn(
@@ -1115,20 +1144,20 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
             w = sin(u * pi)
             p = lerp(ray(j, t), ray(j + 1, t), u)
             # Graceful catenary scallop inward along trailing edge
-            bend = scale(norm(sub(wrist, p)), 0.44 * (t ** 3.6) * w)
-            billow = (0.0, 0.0, -0.18 * w * sin(t * pi))
-            return add(p, add(bend, billow)), w * t
+            bend = scale(norm(sub(wrist, p)), (0.51 if j < 3 else 0.34) * (t ** 4.2) * w)
+            billow = (0.0, 0.0, -0.23 * w * sin(t * pi))
+            return add(p, add(bend, billow))
 
         for ti in range(NT + 1):
             t = ti / float(NT)
             for ui in range(NU + 1):
                 u = ui / float(NU)
-                pos, weight = sail_pt(u, t)
+                pos = sail_pt(u, t)
                 m_verts.append(pos)
                 # Subtle luminosity gradient towards trailing membrane edge
                 edge_tint = (t ** 2.2) * 0.22
                 m_cols.append(_lerp_rgb(c_mem, c_edge, edge_tint))
-                m_uvs.append((WING_MEMB / 16.0, weight))
+                m_uvs.append(((WING_MEMB + (u - 0.5) * 0.80) / 16.0, t))
 
         stride = NU + 1
         for ti in range(NT):
@@ -1148,7 +1177,8 @@ for side, suffix in ((-1, 'L'), (1, 'R')):
 
         # Delicate starlight trailing rim cord along wing edge
         edge_pts = [m_verts[NT * stride + ui] for ui in range(NU + 1)]
-        fan.smooth_loft(edge_pts, [0.017] * (NU + 1), STAR_VEIN, sides=6)
+        fan.smooth_loft(edge_pts, [0.021] * (NU + 1), SILVER_FROST, sides=6,
+                        uv_y_fn=lambda theta, u: sin(pi * u))
 
 # ==============================================================================
 # 6. TAIL (3 SEAMLESS ARTICULATED SEGMENTS + MYTHIC BLADE TAIL FIN)
@@ -1211,8 +1241,15 @@ base.smooth_horn(
 )
 
 
+# Forward neck carriage in the prologue. Geometry is already relative
+# to each joint, so this offset leaves the mouth socket and jaw axis intact.
+for part in joints:
+    if part.name in ("Crown", "Jaw", "BarbelL", "BarbelR", "FrillL", "FrillR"):
+        part.pivot = add(part.pivot, (0.0, -0.12, 0.54))
+
+
 def export(target):
-    write_glb(target, joints, "SplatBlade Valhara Refined")
+    write_glb(target, joints, "SplatBlade Valhara")
 
 
 if __name__ == '__main__':

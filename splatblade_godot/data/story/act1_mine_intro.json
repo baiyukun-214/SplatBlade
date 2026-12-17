@@ -1,31 +1,57 @@
 {
   "chronicle": [
     {
-      "chapter_tag": "第一幕 · 红铁下层矿道",
-      "text": "升降机沉入井底，头顶的天光只剩一线。\n绞轮刚停，高台后面又响起三声轻敲。"
+      "chapter_tag": "第一幕 · 双笼观察台",
+      "text": "北笼猛地一沉。绞轮上，半截手套卡进了齿缝。\n南笼有人伸出胳膊，拼命往上指。"
     }
   ],
+  "pipe_reply": [
+    {
+      "speaker": "米娅", "portrait": "mia", "side": "left",
+      "text": "是刚才喊着要喝汤的那个人！他用汤勺指着北笼的绳子。", "emotion": "determined"
+    }
+  ],
+  "fitter_lines": [
+    {
+      "speaker": "老铁匠 巴尔多", "portrait": "baldo", "side": "left",
+      "text": "瞧那排青灯！刚才水里救起来的小子，把南边的便桥搭好了。", "emotion": "determined"
+    }
+  ],
+  "rescue_entries": {
+    "dark": [
+      {
+        "speaker": "艾什", "portrait": "ash", "side": "right",
+        "text": "灯一灭，巡逻就往回跑了。趁现在，我从检修梁下去踩北盘！", "emotion": "determined"
+      }
+    ],
+    "north": [
+      {
+        "speaker": "艾什", "portrait": "ash", "side": "right",
+        "text": "巡逻还在卸矿台。我从栈桥上跳下去，脚边就是北笼的盘！", "emotion": "determined"
+      }
+    ],
+    "south": [
+      {
+        "speaker": "艾什", "portrait": "ash", "side": "right",
+        "text": "水退了！南笼底下有条旧轨，我能顺着它踩上金盘。", "emotion": "determined"
+      }
+    ],
+    "center": [
+      {
+        "speaker": "艾什", "portrait": "ash", "side": "right",
+        "text": "两只笼子都卡住了。巴尔多，哪座绞轮还转得动？", "emotion": "determined"
+      }
+    ]
+  },
   "dialogue": [
     {
-      "speaker": "老铁匠 巴尔多",
-      "portrait": "baldo",
-      "side": "left",
-      "text": "西边两只吊笼里还有人。看地上的金盘，刻一道的是北笼，两道的是南笼。",
-      "sfx": "rail_signal",
-      "emotion": "determined"
+      "speaker": "老铁匠 巴尔多", "portrait": "baldo", "side": "left",
+      "text": "金盘上一道刻痕管北笼，两道管南笼。站稳了再松手，我来顶住！",
+      "sfx": "rail_signal", "emotion": "determined"
     },
     {
-      "speaker": "莱拉",
-      "portrait": "lyra",
-      "side": "right",
-      "text": "在盘上站稳，绞轮就能把人送上去。两笼都升起来，咱们击退监矿官就撤。",
-      "emotion": "determined"
-    },
-    {
-      "speaker": "米娅",
-      "portrait": "mia",
-      "side": "left",
-      "text": "也能先清掉守军。可要是早点救出他们，待会儿就有人帮我们开熔炉的回流阀了。",
+      "speaker": "莱拉", "portrait": "lyra", "side": "right",
+      "text": "两笼都升上去，就把监矿官赶下台。先上去的人，去帮我们开熔炉的回流阀！",
       "emotion": "determined"
     }
   ]

@@ -1,0 +1,266 @@
+{
+  "boss_frost_warden_walk": {
+    "frames": 6,
+    "cell": [
+      168,
+      128
+    ],
+    "base_height": 128
+  },
+  "boss_frost_warden_attack": {
+    "frames": 6,
+    "cell": [
+      200,
+      160
+    ],
+    "base_height": 128
+  },
+  "boss_frost_warden_hurt": {
+    "frames": 4,
+    "cell": [
+      164,
+      128
+    ],
+    "base_height": 128
+  },
+  "enemy_aurora_mage_cast": {
+    "frames": 6,
+    "cell": [
+      108,
+      108
+    ],
+    "base_height": 80
+  },
+  "enemy_frost_scout_attack": {
+    "frames": 6,
+    "cell": [
+      108,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_ash_walk": {
+    "frames": 6,
+    "cell": [
+      90,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_ash_attack": {
+    "frames": 6,
+    "cell": [
+      116,
+      86
+    ],
+    "base_height": 80
+  },
+  "hero_ash_recoil": {
+    "frames": 5,
+    "cell": [
+      102,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_walk": {
+    "frames": 6,
+    "cell": [
+      80,
+      84
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_run": {
+    "frames": 6,
+    "cell": [
+      80,
+      94
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_cast": {
+    "frames": 6,
+    "cell": [
+      80,
+      108
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_recoil": {
+    "frames": 5,
+    "cell": [
+      80,
+      88
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_run": {
+    "frames": 6,
+    "cell": [
+      84,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_attack": {
+    "frames": 6,
+    "cell": [
+      94,
+      90
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_recoil": {
+    "frames": 5,
+    "cell": [
+      96,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_luna_attack": {
+    "frames": 6,
+    "cell": [
+      114,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_luna_hurt": {
+    "frames": 4,
+    "cell": [
+      130,
+      84
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_job_chain": {
+    "frames": 6,
+    "cell": [
+      200,
+      112
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_job_brand": {
+    "frames": 6,
+    "cell": [
+      120,
+      120
+    ],
+    "base_height": 80
+  },
+  "hero_ash_ultimate": {
+    "frames": 6,
+    "cell": [
+      152,
+      96
+    ],
+    "base_height": 80
+  },
+  "hero_ash_job_gale": {
+    "frames": 6,
+    "cell": [
+      152,
+      96
+    ],
+    "base_height": 80
+  },
+  "hero_ash_job_ember": {
+    "frames": 6,
+    "cell": [
+      152,
+      96
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_job_breach": {
+    "frames": 6,
+    "cell": [
+      136,
+      108
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_job_rally": {
+    "frames": 6,
+    "cell": [
+      136,
+      108
+    ],
+    "base_height": 80
+  },
+  "hero_mia_job_rescue": {
+    "frames": 6,
+    "cell": [
+      136,
+      108
+    ],
+    "base_height": 80
+  },
+  "hero_mia_job_ward": {
+    "frames": 6,
+    "cell": [
+      136,
+      108
+    ],
+    "base_height": 80
+  },
+  "hero_luna_job_snipe": {
+    "frames": 6,
+    "cell": [
+      204,
+      100
+    ],
+    "base_height": 80
+  },
+  "hero_luna_job_bind": {
+    "frames": 6,
+    "cell": [
+      160,
+      100
+    ],
+    "base_height": 80
+  },
+  "hero_lyra_ultimate": {
+    "frames": 6,
+    "cell": [
+      108,
+      84
+    ],
+    "base_height": 80
+  },
+  "hero_mia_ultimate": {
+    "frames": 6,
+    "cell": [
+      100,
+      80
+    ],
+    "base_height": 80
+  },
+  "hero_luna_ultimate": {
+    "frames": 6,
+    "cell": [
+      100,
+      84
+    ],
+    "base_height": 80
+  },
+  "hero_baldo_ultimate": {
+    "frames": 6,
+    "cell": [
+      100,
+      80
+    ],
+    "base_height": 80
+  },
+  "boss_kain_ultimate": {
+    "frames": 8,
+    "cell": [
+      368,
+      256
+    ],
+    "base_height": 256
+  }
+}

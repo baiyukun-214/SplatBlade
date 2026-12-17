@@ -1,0 +1,163 @@
+{
+  "preview_fps": 14,
+  "sprite_sheets_entries": {
+    "hero_luna_ultimate": {
+      "frames": 6,
+      "cell": [
+        100,
+        84
+      ],
+      "base_height": 80
+    },
+    "hero_baldo_ultimate": {
+      "frames": 6,
+      "cell": [
+        100,
+        80
+      ],
+      "base_height": 80
+    }
+  },
+  "details": {
+    "hero_luna_ultimate": {
+      "name": "hero_luna_ultimate",
+      "frames": 6,
+      "cell": [
+        100,
+        84
+      ],
+      "base_height": 80,
+      "foot_anchor": [
+        50,
+        80
+      ],
+      "color_count": 46,
+      "alphas": [
+        0,
+        255
+      ],
+      "margins": [
+        {
+          "frame": 0,
+          "left": 16,
+          "top": 6,
+          "right": 18,
+          "bottom": 4
+        },
+        {
+          "frame": 1,
+          "left": 16,
+          "top": 6,
+          "right": 20,
+          "bottom": 4
+        },
+        {
+          "frame": 2,
+          "left": 16,
+          "top": 8,
+          "right": 14,
+          "bottom": 4
+        },
+        {
+          "frame": 3,
+          "left": 16,
+          "top": 7,
+          "right": 19,
+          "bottom": 4
+        },
+        {
+          "frame": 4,
+          "left": 18,
+          "top": 14,
+          "right": 18,
+          "bottom": 4
+        },
+        {
+          "frame": 5,
+          "left": 18,
+          "top": 12,
+          "right": 21,
+          "bottom": 4
+        }
+      ],
+      "source_file": "tools/sprite_forge_work/ultimate_return/sources/hero_luna_ultimate_src_3x2.png",
+      "release_frame": 2,
+      "release_window_frames": [
+        2,
+        3
+      ],
+      "battle_trigger_sec": 0.19,
+      "cutin_video": "splatblade_godot/assets/videos/ultimate/luna.ogv"
+    },
+    "hero_baldo_ultimate": {
+      "name": "hero_baldo_ultimate",
+      "frames": 6,
+      "cell": [
+        100,
+        80
+      ],
+      "base_height": 80,
+      "foot_anchor": [
+        50,
+        76
+      ],
+      "color_count": 48,
+      "alphas": [
+        0,
+        255
+      ],
+      "margins": [
+        {
+          "frame": 0,
+          "left": 21,
+          "top": 17,
+          "right": 16,
+          "bottom": 4
+        },
+        {
+          "frame": 1,
+          "left": 29,
+          "top": 19,
+          "right": 13,
+          "bottom": 4
+        },
+        {
+          "frame": 2,
+          "left": 29,
+          "top": 23,
+          "right": 14,
+          "bottom": 4
+        },
+        {
+          "frame": 3,
+          "left": 29,
+          "top": 25,
+          "right": 17,
+          "bottom": 4
+        },
+        {
+          "frame": 4,
+          "left": 29,
+          "top": 17,
+          "right": 18,
+          "bottom": 4
+        },
+        {
+          "frame": 5,
+          "left": 22,
+          "top": 13,
+          "right": 18,
+          "bottom": 4
+        }
+      ],
+      "source_file": "tools/sprite_forge_work/ultimate_return/sources/hero_baldo_ultimate_src_3x2.png",
+      "release_frame": 3,
+      "release_window_frames": [
+        2,
+        3
+      ],
+      "battle_trigger_sec": 0.28,
+      "cutin_video": "splatblade_godot/assets/videos/ultimate/baldo.ogv"
+    }
+  }
+}

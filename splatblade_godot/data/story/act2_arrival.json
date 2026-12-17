@@ -6,7 +6,7 @@
       "cam": "pan_right_zoom",
       "sfx": "chime",
       "tint": "cyan",
-      "text": "翻过红铁山口，旅团赶上了最后一班渡船。\n可到了岸边，他们才发现，船早就冻在了湖里。"
+      "text": "翻过红铁山口时，末班船的钟刚敲过。\n码头上空无一人。渡船离岸才半丈，便冻在了湖里。"
     }
   ],
   "dialogue": [
@@ -42,5 +42,27 @@
       "fx": "ranger",
       "emotion": "determined"
     }
-  ]
+  ],
+  "shift_lines": {
+    "rel_shift_haven": [
+      {
+        "speaker": "米娅",
+        "portrait": "mia",
+        "side": "left",
+        "text": "归班牌上九盏灯，怎么多了一点亮？……在冰底下。老巴，借我敲三下。",
+        "fx": "moor",
+        "emotion": "surprised"
+      }
+    ],
+    "rel_shift_ember": [
+      {
+        "speaker": "米娅",
+        "portrait": "mia",
+        "side": "left",
+        "text": "牌子还烫着，贴上去，冰就薄了一层。你看，底下有人在敲，三下，停一停，又是三下。",
+        "fx": "moor",
+        "emotion": "surprised"
+      }
+    ]
+  }
 }

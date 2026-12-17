@@ -9,13 +9,13 @@
       "side": "right",
       "shake": 12.0,
       "sfx": "boom",
-      "text": "咳啊——！！手臂……完全震麻了……连碎星剑都脱手了么……"
+      "text": "一、二……米娅过桥了。莱拉，别回头，快走！"
     },
     {
       "speaker": "米娅",
       "portrait": "mia",
       "side": "right",
-      "text": "艾什！我过来了……你快把手给我！"
+      "text": "你又把自己漏了！说好三个人，手给我！"
     },
     {
       "speaker": "莱拉",
@@ -29,7 +29,7 @@
       "side": "left",
       "flash": "crimson",
       "sfx": "slash",
-      "text": "胜负已分，叛徒艾什。就让我亲手斩断你的妄念——再把「活体星钥」带回晨星祭坛！"
+      "text": "艾什，别逼我再数一次。松手。"
     }
   ],
   "epilogue_chronicle": [

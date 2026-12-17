@@ -1,15 +1,99 @@
-// Bake contact-first, one-shot animations from the same PixelFX painter used by the web game.
-// Run from any directory with Node 22+ and the project's dev dependencies installed.
-import { mkdir } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+// Bake contact-first, one-shot animations with PixelFX (https://github.com/patch-gg/pixelfx, MIT).
+// Usage: node tools/bake-godot-pixelfx.mjs [--out <dir>]
+// Run from any directory with Node 22+ and the project's dev dependencies installed. Strips go to
+// artifacts/pixelfx-preview/ under the repository root unless --out says so; the copies in
+// splatblade_godot/assets/vfx/ are references to compare against and are never written.
+// PixelFX is not vendored: its source is read from $PIXELFX_ROOT, or from refs/pixelfx beside the
+// repository root when that is unset.
+import { randomBytes } from 'node:crypto';
+import { mkdir, open, realpath, rename, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
-import { TAU, Rng, clearFrame, composite, createFrame, createFx, painterFor, ramp, sparkle } from '../src/vendor/pixelfx/core/index.js';
-import * as swordSlash from '../src/vendor/pixelfx/fx/melee/sword-slash.js';
-import { crackle, stroke, zigzag } from '../src/vendor/pixelfx/fx/lightning/_lib.js';
-import { brokenRing, spikes, star } from '../src/vendor/pixelfx/fx/impacts/_lib.js';
-import { ember } from '../src/vendor/pixelfx/fx/fire/_lib.js';
 
-const directory = new URL('../splatblade_godot/assets/vfx/', import.meta.url);
+const USAGE = `usage: node tools/bake-godot-pixelfx.mjs [--out <dir>]
+  --out <dir>   directory for the vfx_*.png strips; default artifacts/pixelfx-preview/ under the repository root
+  PIXELFX_ROOT  root of a PixelFX checkout; default refs/pixelfx under the repository root`;
+const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const isFile = (file) => stat(file).then((s) => s.isFile(), () => false);
+const isInside = (parent, child) => child === parent || child.startsWith(parent + path.sep);
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function parseArgs(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+  let out;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--out' || arg.startsWith('--out=')) {
+      out = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : argv[++i];
+      if (!out) fail('--out needs a directory\n' + USAGE);
+    } else fail('unexpected argument ' + arg + '\n' + USAGE);
+  }
+  return { out };
+}
+
+// The real absolute path of pathname, also when it or a parent does not exist yet.
+async function realPath(pathname) {
+  try {
+    return await realpath(pathname);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return path.join(await realPath(path.dirname(pathname)), path.basename(pathname));
+  }
+}
+
+// $PIXELFX_ROOT wins; otherwise refs/pixelfx beside the repository root, next to this script's directory.
+async function locatePixelfxRoot(fromEnv) {
+  const root = fromEnv || path.join(repoRoot, 'refs', 'pixelfx');
+  const entry = path.join(root, 'src', 'core', 'index.js');
+  if (await isFile(entry)) return realpath(root);
+  const fix = fromEnv
+    ? 'Set PIXELFX_ROOT to the root directory of a PixelFX checkout, or unset it to use ' + path.join(repoRoot, 'refs', 'pixelfx') + '.'
+    : 'Clone PixelFX there (git clone https://github.com/patch-gg/pixelfx.git ' + root + '), or set PIXELFX_ROOT to the root of another checkout.';
+  fail((fromEnv ? 'PIXELFX_ROOT is not a PixelFX checkout' : 'PixelFX source not found') + ': ' + entry + ' does not exist.\n' + fix);
+}
+
+// The strips never go into the game project: its atlases are the reference copies.
+async function resolveOutDir(out) {
+  const dir = await realPath(out ? path.resolve(out) : path.join(repoRoot, 'artifacts', 'pixelfx-preview'));
+  const game = await realPath(path.join(repoRoot, 'splatblade_godot'));
+  if (isInside(game, dir))
+    fail('Refusing to write into the game project: ' + dir + ' is inside ' + game + '.\nThe atlases there are the reference copies: bake to another directory with --out and compare.');
+  return dir;
+}
+
+async function loadPixelfx(root) {
+  const load = (file) => import(pathToFileURL(path.join(root, 'src', file)).href);
+  try {
+    return [
+      await load('core/index.js'),
+      await load('fx/melee/sword-slash.js'),
+      await load('fx/lightning/_lib.js'),
+      await load('fx/impacts/_lib.js'),
+      await load('fx/fire/_lib.js'),
+    ];
+  } catch (e) {
+    fail('Could not load PixelFX from ' + root + ': ' + (e.message || e));
+  }
+}
+
+if (Number(process.versions.node.split('.')[0]) < 22) fail('This script needs Node 22 or newer; this is ' + process.version + '.');
+const { out } = parseArgs(process.argv.slice(2));
+const pixelfxRoot = await locatePixelfxRoot(process.env.PIXELFX_ROOT);
+const directory = await resolveOutDir(out);
+const [core, swordSlash, lightning, impacts, fire] = await loadPixelfx(pixelfxRoot);
+const { TAU, Rng, clearFrame, composite, createFrame, createFx, painterFor, ramp, sparkle } = core;
+const { crackle, stroke, zigzag } = lightning;
+const { brokenRing, spikes, star } = impacts;
+const { ember } = fire;
+
 const size = 128;
 const silver = ['#435077', '#698aab', '#a3bfca', '#d5d6b5', '#fff1bb', '#fff8df', '#ffffff'];
 const gold = ['#733148', '#b44936', '#eb6a24', '#ffae38', '#ffda57', '#fff4a6', '#fffdec'];
@@ -140,6 +224,23 @@ function hitImpact() {
   };
 }
 
+// Land data at file without ever writing through what is there: the strip is encoded into a fresh file beside
+// it and renamed over the entry, so a symlink or hard link at file is replaced and whatever it leads to stays
+// as it was. An attempt that fails leaves no temporary file behind.
+async function replace(file, data) {
+  const temp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + randomBytes(6).toString('hex') + '.tmp');
+  const handle = await open(temp, 'wx');
+  try {
+    await handle.writeFile(data);
+    await handle.close();
+    await rename(temp, file);
+  } catch (e) {
+    await handle.close().catch(() => {});
+    await rm(temp, { force: true });
+    throw e;
+  }
+}
+
 async function bake(name, count, makeDraw) {
   const frame = createFrame(size, size);
   const draw = makeDraw();
@@ -165,14 +266,19 @@ async function bake(name, count, makeDraw) {
     }
     if (!visible) throw new Error(name + ' has an empty frame at ' + i);
   }
-  const path = fileURLToPath(new URL('vfx_' + name + '.png', directory));
-  const info = await sharp(atlas, {raw: {width, height: size, channels: 4}}).png().toFile(path);
+  const { data: png, info } = await sharp(atlas, {raw: {width, height: size, channels: 4}}).png().toBuffer({ resolveWithObject: true });
+  await replace(path.join(directory, 'vfx_' + name + '.png'), png);
   console.log(name, count + ' × 128×128,', info.size + ' bytes');
 }
 
-await mkdir(directory, { recursive: true });
-await bake('basic_slash', 8, basicSlash);
-await bake('shatter_slash', 10, shatterSlash);
-await bake('azure_thunder', 9, azureThunder);
-await bake('starlight_heal', 10, starlightHeal);
-await bake('hit_impact', 7, hitImpact);
+try {
+  await mkdir(directory, { recursive: true });
+  await bake('basic_slash', 8, basicSlash);
+  await bake('shatter_slash', 10, shatterSlash);
+  await bake('azure_thunder', 9, azureThunder);
+  await bake('starlight_heal', 10, starlightHeal);
+  await bake('hit_impact', 7, hitImpact);
+  console.log('strips written to', directory);
+} catch (e) {
+  fail(e.message || String(e));
+}

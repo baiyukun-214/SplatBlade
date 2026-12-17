@@ -38,5 +38,25 @@
       "emotion": "determined",
       "text": "看见裂痕就交给我。补一记普通攻击，冰层会再塌一次。"
     }
-  ]
+  ],
+  "ice_passage": {
+    "escort": [
+      {
+        "speaker": "苍风游侠 露娜",
+        "portrait": "luna",
+        "side": "right",
+        "fx": "watch",
+        "text": "看那根红缆！老人把它拴在了右边数第二列。第二道潮会跟着缆绳走，咱们先往西撤。"
+      }
+    ],
+    "rubbing": [
+      {
+        "speaker": "苍风游侠 露娜",
+        "portrait": "luna",
+        "side": "right",
+        "fx": "watch",
+        "text": "拓片上的两道裂缝……就在那两只冰灵脚下！先用普通攻击试试，别急着耗力气。"
+      }
+    ]
+  }
 }

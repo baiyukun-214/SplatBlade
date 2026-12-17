@@ -20,5 +20,34 @@
       "fx": "watch",
       "text": "我还以为我扔的那些小船都沉了。白羽，下次我们一起去裂谷，把船还给它。"
     }
-  ]
+  ],
+  "ice_passage": {
+    "escort": [
+      {
+        "speaker": "苍风游侠 露娜",
+        "portrait": "luna",
+        "side": "right",
+        "fx": "post",
+        "text": "是老人拴缆绳的结。祖母第一次停炉那晚，也是这么把渡船系在冰面上的。"
+      }
+    ],
+    "rubbing": [
+      {
+        "speaker": "苍风游侠 露娜",
+        "portrait": "luna",
+        "side": "right",
+        "fx": "post",
+        "text": "这排针脚和旧钟上的裂纹一样。第一次停炉那晚，祖母把一张航图缝进了调音谱。"
+      }
+    ],
+    "treasure": [
+      {
+        "speaker": "苍风游侠 露娜",
+        "portrait": "luna",
+        "side": "right",
+        "fx": "post",
+        "text": "船棺里的航图缺了一角。白羽，你从哪儿捡来的？……是祖母的针脚。"
+      }
+    ]
+  }
 }
