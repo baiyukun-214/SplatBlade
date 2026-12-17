@@ -1,6 +1,7 @@
 extends ElevationTacticsManager
 class_name FrostlakeTacticsManager
 
+const Passage := preload("res://scripts/IcePassage.gd")
 const Arena := preload("res://scripts/FrostlakeBattleBuilder.gd")
 const FrostVfx := preload("res://scripts/FrostlakeCombatVfx.gd")
 const VILLAGE := "res://scenes/world/act2_frostlake_village.tscn"
@@ -46,7 +47,7 @@ func _ready() -> void:
 	_forecast_dmg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_forecast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color("0b1b2bf5"),Color("7abaCE")))
 	_retreat.name = "ReturnToPier"
-	_retreat.text = "撤回渡口"
+	_retreat.text = "撤回候船点" if not GameState.battle_return_scene.is_empty() else "撤回渡口"
 	_retreat.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_retreat.offset_left = -165-MobileTouchOverlay._pad_right
 	_retreat.offset_right = -MobileTouchOverlay._pad_right
@@ -57,7 +58,7 @@ func _ready() -> void:
 	_retreat.add_theme_color_override("font_color", Color("eedfbd"))
 	_retreat.add_theme_stylebox_override("normal", _make_panel_style(Color("142234ee"),Color("b19b73")))
 	_retreat.add_theme_stylebox_override("hover", _make_panel_style(Color("2c445e"),Color("fee5b4")))
-	_retreat.pressed.connect(_back_to_pier)
+	_retreat.pressed.connect(_confirm_retreat)
 	_hud_root.add_child(_retreat)
 	add_child(_tide)
 	_hud_root.add_child(_tide_panel)
@@ -101,6 +102,9 @@ func _start_encounter() -> void:
 	_warden=_units.back()
 	_keeper.attach(_warden)
 	_tide.install(_warden.node)
+	if Passage.read_chart():
+		for cell: Vector2i in Passage.FRACTURES:
+			_frost.fracture(cell)
 	if SceneTransition.is_battle_retry():
 		_hud_root.show()
 		_prime_tide()
@@ -148,7 +152,21 @@ func _set_commands_enabled(enabled: bool) -> void:
 	super._set_commands_enabled(enabled)
 	_retreat.visible = enabled
 
+func _confirm_retreat() -> void:
+	if state not in [BattleState.PLAYER_MOVE,BattleState.PLAYER_COMMAND,BattleState.PLAYER_TARGET]:return
+	var prior := state
+	state = BattleState.INACTIVE
+	_hud_root.hide()
+	var choice := preload("res://scripts/WorksRetry.gd").new()
+	_ui_layer.add_child(choice)
+	choice.stayed.connect(func():
+		state = prior
+		_hud_root.show()
+	)
+	choice.present("",_round_num,"保留探索收获与战技。再次上湖要从第一回合开始。",true,true)
+
 func _back_to_pier() -> void:
+	GameState.clear_battle_return()
 	_release_hitstop()
 	SceneTransition.change_scene(VILLAGE,"返回冰湖渡口")
 
@@ -163,7 +181,8 @@ func _knockback_plan(from: Vector2i, cell: Vector2i) -> Dictionary:
 		plan.tag = "冰面滑坠" if plan.damage > SLIDE_DAMAGE else "滑行"
 	return plan
 
-func _shatters(attacker: Dictionary, target: Dictionary, special: bool) -> bool:
+func _shatters(attacker: Dictionary, target: Dictionary, special: bool, ultimate := false) -> bool:
+	if not ultimate and attacker.get("spell") in ["bind","rime"]: return false
 	return special and attacker.id in ["lyra","luna"] and Arena.is_ice_cell(target.cell)
 
 func _clear_hp_bar_previews() -> void:
@@ -214,10 +233,16 @@ func _update_forecast_card(cell: Vector2i) -> void:
 		return
 	_clear_hp_bar_previews()
 	var ultimate := _active_skill_mode == "ultimate"
-	var power: int = _ash_power if ultimate else (_active_unit.skill_pow if skill else _active_unit.atk_dmg)
+	var power: int = _ash_power if ultimate else (Spells.power(_active_unit,target) if skill else _active_unit.atk_dmg)
 	var damage := _compute_elevation_damage(_active_unit, target, power)
 	var height := Arena.get_cell_elevation(cell)
 	var parts := PackedStringArray()
+	if skill and _active_unit.has("spell"):
+		var plan := Spells.plan(_active_unit,target,_units,null,_get_effective_range(_active_unit,_active_unit.skill_range))
+		_spell_view.aim(_active_unit,plan)
+		parts.append(Spells.summary(_active_unit,plan))
+	if skill and not Paths.forecast(_active_unit).is_empty():
+		parts.append(Paths.forecast(_active_unit))
 	if damage != power: parts.append("高地 +20%" if damage > power else "仰攻 −15%")
 	if not ultimate:
 		damage = Focus.direct(_active_unit, target, damage)
@@ -257,7 +282,7 @@ func _update_forecast_card(cell: Vector2i) -> void:
 	_forecast_hp_bar.max_value = target.max_hp
 	_forecast_hp_bar.value = remaining
 	_forecast_hp_lbl.text = "HP  %d → %d     伤害 %d" % [target.hp,remaining,damage]
-	_forecast_dmg_lbl.text = "  ·  ".join(parts) if not parts.is_empty() else (_active_unit.skill_name.get_slice("(",0) if skill else "普通攻击")
+	_forecast_dmg_lbl.text = " · ".join(parts) if not parts.is_empty() else (_active_unit.skill_name.get_slice("(",0) if skill else "普通攻击")
 	_forecast_dmg_lbl.add_theme_color_override("font_color",Color("90e9fb"))
 
 func _draw_route() -> void:
@@ -287,7 +312,7 @@ func _apply_damage_and_knockback(attacker: Dictionary, target: Dictionary, direc
 		_frost.rupture(target.cell)
 		_sfx.play_crystal_crack()
 		_spawn_floating_text(target.node.global_position+Vector3.UP*2.32,"冰裂追击 +8",FrameArt.GOLD)
-	var breaks:=_shatters(attacker,target,is_heavy)
+	var breaks:=_shatters(attacker,target,is_heavy,ultimate)
 	if target.id=="warden":
 		_keeper.hit(breaks and not _tide.cells.is_empty())
 	if breaks:
@@ -302,17 +327,18 @@ func _apply_damage_and_knockback(attacker: Dictionary, target: Dictionary, direc
 			_sfx.play_crystal_shatter()
 	super._apply_damage_and_knockback(attacker,target,direction,dmg,knockback,is_heavy,ultimate)
 
-func _show_damage(pos: Vector3, dmg: int, is_heavy: bool, attacker: Dictionary, target: Dictionary) -> void:
-	if _shatters(attacker,target,is_heavy):
+func _show_damage(pos: Vector3, dmg: int, is_heavy: bool, attacker: Dictionary, target: Dictionary, ultimate := false) -> void:
+	if _shatters(attacker,target,is_heavy,ultimate):
 		_spawn_floating_text(pos, "碎冰 −%d" % dmg, Color("a3ffff"))
 	else:
-		super._show_damage(pos,dmg,is_heavy,attacker,target)
+		super._show_damage(pos,dmg,is_heavy,attacker,target,ultimate)
 
 func _encounter_ultimate(caster: Dictionary) -> void:
 	var origin: Vector3 = caster.node.global_position
 	var animator: TacticsSpriteAnimator = caster.animator
-	animator.play_action_auto(Vector3.LEFT,false,TacticsSpriteAnimator.ACTION_FPS)
+	animator.wind_up_ultimate(Vector3.LEFT, false, 0.19)
 	await get_tree().create_timer(.19).timeout
+	animator.release_ultimate(0.08)
 	_sfx.play_mine_release(true,false)
 	_frost.launch(origin)
 	await get_tree().create_timer(.18).timeout
@@ -365,6 +391,7 @@ func _finish_frostlake_victory() -> void:
 	var levels := {}
 	for id: String in GameState.party:
 		levels[id] = GameState.party[id].level
+	GameState.clear_battle_return()
 	GameState.current_scene = VILLAGE
 	if not GameState.flags.get("act2_frostlake_cleared",false):
 		GameState.flags["lake_first_tone"]=GameState.flags.get("lake_tone","")
@@ -401,6 +428,10 @@ func _paint_tide() -> void:
 		title="回潮   ·   红格 −20 HP" if _tide.tone=="echo" else "沉桥引灯   ·   红格 −20 HP"
 		line="金格避险   ·   守望者同时损失 28 HP" if _tide.tone=="echo" else "留在金格免疫冰潮，可用碎冰打断"
 		color=FrameArt.GOLD
+	if _tide.number==1 and Passage.choice()=="escort":
+		line = Passage.FISHER
+	elif _tide.number==1 and Passage.read_chart() and not _frost.faults.is_empty():
+		line = "拓片 · 普攻金色裂痕追击 +8"
 	FrameArt.plate(_tide_panel,Rect2(Vector2.ZERO,_tide_panel.size),Color("0c1b2df5"),color,14.)
 	FrameArt.star(_tide_panel,Vector2(34,35),14.,color)
 	FrameArt.caption(_tide_panel,title,Rect2(60,8,385,52),27,color,HORIZONTAL_ALIGNMENT_LEFT)
@@ -485,4 +516,6 @@ func _release_tide(closeup:=false) -> void:
 		_frost.shatter(_warden.node.global_position)
 		_apply_damage_and_knockback(_warden,_warden,Vector3.LEFT,Tide.REFLECT,false,false,false)
 	await get_tree().create_timer(.61).timeout
+	if _warden.alive and _warden.get("animator") != null:
+		_warden.animator.play_idle()
 	_tide.clear()

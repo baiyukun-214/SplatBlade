@@ -93,6 +93,9 @@ func _ready() -> void:
 	if _hero != null and GameState.interior_id != "":
 		_hero.travel_to_landmark(GameState.town_return_pos)
 		GameState.interior_id = ""
+	elif _hero and GameState.returning_by_lift:
+		_hero.travel_to_landmark(RedIronTownBuilder.LIFT_LANDING)
+	GameState.returning_by_lift = false
 	_spawn_town_npcs()
 	_spawn_lively_citizens()
 	_spawn_quest_pickups()
@@ -147,6 +150,16 @@ func _spawn_lively_citizens() -> void:
 		["mech_1", "锻造学徒", "npc_mechanic", Vector3(-8.4, 0.0, -1.6), Vector3(-8.4, 0.0, -1.6), 0.0, ["巴尔多师傅的锤法太猛了！", "星铁得趁热淬火才行。"]],
 		["mech_2", "蒸汽技师", "npc_mechanic", Vector3(21.8, 0.0, -1.3), Vector3(21.8, 0.0, -1.3), 0.0, ["加雷斯的阀门又漏气了……", "压力表读数正常！"]],
 	]
+	if GameState.flags.get("mine_cleared", false) and not GameState.trial_session:
+		# Move the west forge apprentice to the cart so there is just one copy.
+		var station := RedIronTownBuilder.ORE_CART + Vector3(-1.21, 0, -0.04)
+		for d: Array in defs:
+			if d[0] == "mech_1":
+				d[1] = "归班的矿工"
+				d[3] = station
+				d[4] = station
+				d[6] = ["归班牌还热着。", "九个人，全到了。"]
+		_hero.block_floor(station, Vector2(0.6, 0.48))
 	for d: Array in defs:
 		_add_citizen(str(d[0]), str(d[1]), str(d[2]), d[3] as Vector3, d[4] as Vector3, float(d[5]), d[6] as Array)
 
@@ -1073,7 +1086,7 @@ func _process(delta: float) -> void:
 			_nearest_npc = {}
 			_nearest_door = {}
 			_near_bounty_board = false
-			_field.offer("矿工的归班牌  ·  领取" if GameState.shift_tag()=="" else "归班牌  ·  翻面")
+			_field.offer("找矿工领归班牌" if GameState.shift_tag()=="" else "归班牌  ·  翻面")
 			return
 
 	# Priority 3: Bounty Board (Plaza)
@@ -1307,7 +1320,10 @@ func _open_shift_tag() -> void:
 	_set_talking(true)
 	_hero.input_enabled = false
 	_field.prompt.hide()
-	_frame_machine(RedIronTownBuilder.ORE_CART+Vector3(0,.41,.26),-18.,17.,3.86,33.)
+	_frame_machine(RedIronTownBuilder.ORE_CART+Vector3(-0.48,0.21,0.12),-6.,12.,5.38,33.)
+	var worker := get_node_or_null("Citizen_mech_1") as Node3D
+	if worker:
+		worker.show()
 	var panel := preload("res://scripts/ShiftTagPanel.gd").new()
 	_ui_layer.add_child(panel)
 	_sfx.play_ui_confirm()
@@ -1361,21 +1377,32 @@ func _open_lift_destination_choice() -> void:
 	modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	modal.draw.connect(func() -> void: modal.draw_rect(Rect2(Vector2.ZERO, modal.size), Color("050c17c4")))
 	var box := Control.new()
-	box.size = Vector2(760.0, 412.0)
+	box.size = Vector2(922, 482)
+	var cleared := bool(GameState.flags.get("act1_boss_cleared", false))
 	box.draw.connect(func() -> void:
 		Art.plate(box, Rect2(Vector2.ZERO, box.size), Color("0c1c2afc"), Art.GOLD, 22.0)
-		Art.compass(box, Vector2(62, 64), 30.0, Art.BRASS)
-		Art.star(box, Vector2(62, 64), 17.0, Art.GOLD)
-		Art.caption(box, "三号井升降机", Rect2(104, 24, 520, 48), 32, Art.IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-		Art.caption(box, "已修复矿车近道 · 每次下井刷新当趟矿脉", Rect2(104, 72, 600, 32), 19, Art.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
-		Art.wash(box, Rect2(36, 114, 688, 2), Art.BRASS, Color("be975b20"))
+		Art.compass(box, Vector2(70, 63), 31.0, Art.BRASS)
+		Art.star(box, Vector2(70, 63), 17.0, Art.GOLD)
+		Art.caption(box, "三号井升降机", Rect2(126, 25, 364, 72), 36, Art.IVORY, HORIZONTAL_ALIGNMENT_LEFT)
+		Art.caption(box, "每次下井刷新矿脉", Rect2(534, 30, 338, 63), 24, Art.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+		Art.wash(box, Rect2(42, 112, 838, 2), Art.BRASS, Color("be975b20"))
 	)
 	modal.add_child(box)
-	var b_shift := Art.button(box, Rect2(44, 134, 672, 68), "直达 · 红铁交班所（熔炉核心 / 熔核深窟前室）", 23)
+	var b_shift := Art.button(box, Rect2(40, 134, 406, 194), "", 26)
 	b_shift.name = "LiftShiftOffice"
-	var b_fork := Art.button(box, Rect2(44, 216, 672, 68), "前往 · 三号井老岔口（新开一趟采集与探索）", 23)
+	b_shift.draw.connect(func() -> void:
+		Art.caption(b_shift, "直达  /  交班所", Rect2(8, 23, 390, 52), 35, Art.GOLD)
+		Art.caption(b_shift, "存档 · 回复 · 调整战技", Rect2(8, 82, 390, 44), 25, Art.IVORY)
+		Art.caption(b_shift, "通往熔核深窟" if cleared else "整备后迎战凯恩", Rect2(8, 129, 390, 40), 25, Color("ffb474"))
+	)
+	var b_fork := Art.button(box, Rect2(476, 134, 406, 194), "", 26)
 	b_fork.name = "LiftOldFork"
-	var b_back := Art.button(box, Rect2(246, 316, 268, 60), "返回广场", 22)
+	b_fork.draw.connect(func() -> void:
+		Art.caption(b_fork, "探索  /  老岔口", Rect2(8, 23, 390, 52), 35, Art.MINT)
+		Art.caption(b_fork, "北栈桥 · 南泵房", Rect2(8, 82, 390, 44), 25, Art.IVORY)
+		Art.caption(b_fork, "采矿与搜寻补给", Rect2(8, 129, 390, 40), 25, Art.MUTED)
+	)
+	var b_back := Art.button(box, Rect2(300, 358, 322, 88), "返回广场", 27)
 	b_back.name = "LiftCancel"
 	var close_modal := func() -> void:
 		if is_instance_valid(modal):
@@ -1404,16 +1431,22 @@ func _open_lift_destination_choice() -> void:
 			close_modal.call()
 	)
 	var relayout := func() -> void:
-		var k := minf(1.0, minf((modal.size.x - 48.0) / box.size.x, (modal.size.y - 44.0) / box.size.y))
-		box.scale = Vector2.ONE * maxf(0.1, k)
-		box.position = ((modal.size - box.size * k) * 0.5).round()
+		var safe := Rect2(Vector2.ZERO, modal.size)
+		if MobileTouchOverlay.mobile_active:
+			safe.position.x += MobileTouchOverlay._pad_left
+			safe.size -= Vector2(MobileTouchOverlay._pad_left + MobileTouchOverlay._pad_right, MobileTouchOverlay._pad_bottom)
+		var k := clampf(minf((safe.size.x - 40.0) / box.size.x, (safe.size.y - 28.0) / box.size.y), 0.1, 1.15)
+		box.scale = Vector2.ONE * k
+		box.position = (safe.position + (safe.size - box.size * k) * 0.5).round()
 	modal.resized.connect(relayout)
 	_ui_layer.add_child(modal)
 	GameState.register_exploration_modal(modal)
+	modal.add_to_group("exploration_modal")
 	relayout.call()
 	b_shift.grab_focus()
 
 func _launch_bounty_battle(battle_id: String) -> void:
+	if not Board.BILLS.has(battle_id) or not Board.available(battle_id):return
 	_close_bounty_board()
 	_sfx.play_ui_confirm()
 	if _hero != null:
@@ -1434,6 +1467,9 @@ func _launch_bounty_battle(battle_id: String) -> void:
 		else:
 			entry = "lift"
 			title = "三号井  ·  深入矿脉"
+	elif battle_id in Board.Jobs.JOBS or battle_id==Board.Train.ID:
+		entry = "shift_office"
+		title = "交班所 · "+str(Board.BILLS[battle_id].title)
 	GameState.begin_depths_run(entry, battle_id, true)
 	SceneTransition.change_scene("res://scenes/world/act1_red_iron_depths.tscn", title)
 
@@ -1588,7 +1624,7 @@ func _play_rail_echo() -> void:
 		_rail_echo.add_child(reflection)
 	# The three sound transients in SfxManager.play_rail_signal are 400 ms apart.
 	var echo := _rail_echo.create_tween().set_loops(3)
-	echo.tween_property(_rail_echo, "position:x", -5.56, 0.40).from(-3.26)
+	echo.tween_property(_rail_echo, "position:x", -5.14, 0.40).from(-3.26)
 	echo.parallel().tween_property(glint, "albedo_color:a", 0.96, 0.06).from(0.0)
 	echo.parallel().tween_property(glint, "albedo_color:a", 0.0, 0.26).set_delay(0.13).from(0.96)
 

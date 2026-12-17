@@ -23,9 +23,12 @@ func _ready() -> void:
 	if not MobileTouchOverlay.mobile_active: choices[0].grab_focus()
 
 func _layout() -> void:
-	var k:=minf(1.,minf((size.x-98.)/plate.size.x,size.y/822.))
+	var left := maxf(24.,MobileTouchOverlay._pad_left)
+	var right := maxf(24.,MobileTouchOverlay._pad_right)
+	var usable := size.x-left-right
+	var k:=minf(1.,minf(usable/plate.size.x,size.y/822.))
 	plate.scale=Vector2.ONE*k
-	plate.position=Vector2((size.x-plate.size.x*k)*.5,size.y-plate.size.y*k-maxf(36.,MobileTouchOverlay._pad_bottom))
+	plate.position=Vector2(left+(usable-plate.size.x*k)*.5,size.y-plate.size.y*k-maxf(36.,MobileTouchOverlay._pad_bottom))
 
 func _draw() -> void:
 	Art.wash(self,Rect2(0,size.y*.48,size.x,size.y*.52),Color("04112600"),Color("04111ad9"),true)
@@ -41,7 +44,16 @@ func _option(b: Button,i: int) -> void:
 	var tint:=Art.GOLD if i==0 else Art.MINT
 	var key:=Vector2(57,57)
 	Art.compass(b,key,32.,Color(tint,.64))
-	if MobileTouchOverlay.mobile_active: Art.star(b,key,17.,tint)
+	if MobileTouchOverlay.mobile_active:
+		if i==0:
+			b.draw_arc(key+Vector2.UP*10,8,PI,TAU,12,tint,3.,true)
+			b.draw_rect(Rect2(key-Vector2(10,10),Vector2(20,21)),tint,false,3.)
+			Art.star(b,key,7.,tint)
+			b.draw_line(key+Vector2(-12,15),key+Vector2(12,15),tint,3.)
+		else:
+			b.draw_circle(key+Vector2.DOWN*12,4.,tint)
+			b.draw_arc(key+Vector2.UP*3,10.,PI,TAU,12,tint,3.,true)
+			b.draw_polyline(PackedVector2Array([key+Vector2(-10,-4),key+Vector2(-14,9),key+Vector2(14,9),key+Vector2(10,-4)]),tint,3.,true)
 	else: Art.caption(b,str(i+1),Rect2(36,36,42,42),27,tint)
 	Art.caption(b,"亮灯    ·    照出西边的渡口" if i==0 else "鸣钟    ·    让船夫撤离" ,Rect2(111,11,393,45),28,tint,HORIZONTAL_ALIGNMENT_LEFT)
 	Art.caption(b,"米娅每次移动多走 1 格" if i==0 else "莱拉的苍雷术射程增加 1 格",Rect2(112,55,390,44),24,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)

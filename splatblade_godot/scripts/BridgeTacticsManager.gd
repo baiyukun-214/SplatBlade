@@ -1,6 +1,10 @@
 extends Node3D
 class_name BridgeTacticsManager
 
+const SwordVfx := preload("res://scripts/SwordVfx.gd")
+const Spells := preload("res://scripts/SpellCombat.gd")
+var _spell_view := preload("res://scripts/SpellPreview.gd").new()
+const Paths := preload("res://scripts/SwordPaths.gd")
 const Focus := preload("res://scripts/CombatFocus.gd")
 
 const HITSTOP_SECONDS: float = 0.065
@@ -15,7 +19,6 @@ const ORIGIN_X: float = -7.425
 const ORIGIN_Z: float = -2.025
 const ESCAPE_CELL := Vector2i(3, 3)
 const GUARD_INSPECT_RADIUS := 1.95
-const GRID_TAP_SLOP := 28.0
 const TOUCH_SNAP_RADIUS_PX := 76.0
 const FAST_FORWARD_SCALE: float = 1.7
 const FORECAST_HALF_WIDTH := 255.0
@@ -93,8 +96,6 @@ var _move_path: MeshInstance3D
 var _move_path_cell := Vector2i(-1, -1)
 var _move_parents: Dictionary[Vector2i, Vector2i] = {}
 var _grid_touch_index := -1
-var _grid_touch_start := Vector2.ZERO
-var _grid_touch_dragged := false
 var _mat_tile_destination: ShaderMaterial
 var _reachable_cells: Array[Vector2i] = []
 var _targetable_cells: Array[Vector2i] = []
@@ -208,6 +209,7 @@ const BridgeHeader := preload("res://scripts/BridgeTurnHeader.gd")
 var _turn_header: BridgeHeader
 var _tutorial_panel: PanelContainer
 var _tutorial_lbl: Label
+var _escort_guide := preload("res://scripts/BridgeEscortGuide.gd").new()
 
 const BridgeDock := preload("res://scripts/BridgeBattleDock.gd")
 var _dock: BridgeDock
@@ -255,6 +257,7 @@ func _ready() -> void:
 	add_child(_sfx)
 	_vfx = Hd2dCombatVfx.new()
 	add_child(_vfx)
+	add_child(_spell_view)
 	_popup = CombatPopup.new()
 	add_child(_popup)
 
@@ -344,8 +347,8 @@ func _build_3d_grid() -> void:
 	_escape_label = Label3D.new()
 	_escape_label.text = "撤离"
 	_escape_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_escape_label.font_size = 24
-	_escape_label.outline_size = 6
+	_escape_label.font_size = 43
+	_escape_label.outline_size = 9
 	_escape_label.modulate = Color(0.62, 1.0, 0.80)
 	if font_resource != null:
 		_escape_label.font = font_resource
@@ -476,6 +479,8 @@ func _build_tactics_ui() -> void:
 	bot_vig.stretch_mode = TextureRect.STRETCH_SCALE
 	bot_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(bot_vig)
+	_escort_guide.battle = self
+	_hud_root.add_child(_escort_guide)
 
 	_turn_header = BridgeHeader.new()
 	_turn_header.name = "BridgeTurnHeader"
@@ -925,7 +930,7 @@ func _process(delta: float) -> void:
 			var aura_s: float = 0.96 + boss_pulse * 0.09
 			_kain_aura_ring.scale = Vector3(aura_s, 1.0, aura_s)
 
-	if (state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_TARGET) and not _ash_result_active:
+	if not MobileTouchOverlay.mobile_active and (state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_TARGET) and not _ash_result_active:
 		_update_mouse_hover(get_viewport().get_mouse_position())
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -973,19 +978,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			if event.pressed:
 				_touch_input = true
-				if _grid_touch_index != -1 and _grid_touch_index != event.index:
-					_grid_touch_dragged = true
-				else:
-					_grid_touch_index = event.index
-					_grid_touch_start = event.position
-					_grid_touch_dragged = false
+				_grid_touch_index = event.index
 			elif event.index == _grid_touch_index:
 				_grid_touch_index = -1
-				if not event.canceled and not _grid_touch_dragged and event.position.distance_to(_grid_touch_start) <= GRID_TAP_SLOP:
+				if MobileTouchOverlay.is_grid_tap(event):
 					_pick_grid_position(event.position)
-		elif event is InputEventScreenDrag:
-			if event.index == _grid_touch_index and event.position.distance_to(_grid_touch_start) > GRID_TAP_SLOP:
-				_grid_touch_dragged = true
 		elif event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -1061,6 +1058,7 @@ func start_bridge_ambush() -> void:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 
 	_deploy_bridge_units()
+	await _ash_ultimate.play_intro()
 
 	if _story_mgr != null and FileAccess.file_exists("res://data/story/prologue_ambush.json"):
 		_story_mgr.start_story("res://data/story/prologue_ambush.json")
@@ -1151,6 +1149,8 @@ func _add_unit(id: String, uname: String, role: String, team: String, node: Node
 		"ult_quote": ult_quote,
 		"alive": true,
 	})
+	Paths.prepare(_units.back())
+	preload("res://scripts/SkillPaths.gd").prepare(_units.back())
 	Focus.prepare(_units.back())
 
 func _spawn_enemy(id: String, uname: String, role_name: String, cell: Vector2i, hp: int, dmg: int, move_r: int = 3, atk_r: int = 1, sprite_stem: String = "enemy_raider", sk_name: String = "暗矛突刺", sk_r: int = 1, sk_pow: int = 18, ult_name: String = "", ult_quote: String = "") -> void:
@@ -1328,8 +1328,9 @@ func _begin_player_phase() -> void:
 		match GameState.flags.get("bridge_reply",""):
 			"lamp": heading="渡口亮灯    ·    米娅移动 +1"
 			"bell": heading="河谷鸣钟    ·    苍雷术射程 +1"
-	_show_banner(heading,1.26 if _round_num==1 else .85)
 	_select_next_ready_hero()
+	if state == BattleState.PLAYER_COMMAND:
+		_show_banner(heading,1.26 if _round_num==1 else .85, false, true)
 
 func _select_next_ready_hero() -> void:
 	if _check_battle_end():
@@ -1341,10 +1342,14 @@ func _select_next_ready_hero() -> void:
 	_begin_enemy_phase()
 
 func _activate_unit(unit: Dictionary) -> void:
+	if MobileTouchOverlay.mobile_active:
+		_banner_panel.hide()
 	_active_unit = unit
-	unit["sp"] = mini(int(unit["max_sp"]), int(unit["sp"]) + 1)
 	if not _origin_cells.has(unit["id"]):
+		unit["sp"] = mini(int(unit["max_sp"]), int(unit["sp"]) + 1)
 		_origin_cells[unit["id"]] = unit["cell"]
+	if int(unit["sp"]) >= 3:
+		_ash_ultimate.prepare(str(unit["id"]))
 	_pending_action = {}
 	_forecast_panel.visible = false
 	_forecast_confirm.visible = false
@@ -1366,10 +1371,11 @@ func _activate_unit(unit: Dictionary) -> void:
 	_turn_header.announce(str(unit["name"]), "我方阶段" if is_hero else "敌方阶段")
 
 	# Pop-in pulse on the bottom-left Active Unit Card
-	_left_panel.scale = Vector2(0.95, 0.95)
+	var fitted_scale := _dock.commands.scale
+	_left_panel.scale = fitted_scale * 0.95
 	_left_panel.modulate = Color(1.18, 1.12, 0.96, 1.0)
 	var card_tw: Tween = create_tween().set_parallel(true)
-	card_tw.tween_property(_left_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	card_tw.tween_property(_left_panel, "scale", fitted_scale, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	card_tw.tween_property(_left_panel, "modulate", Color.WHITE, 0.28)
 
 	_update_tutorial_hint()
@@ -1438,7 +1444,10 @@ func _has_unit_moved(unit: Dictionary) -> bool:
 	return _origin_cells.get(unit["id"], unit["cell"]) != unit["cell"]
 
 func _can_undo() -> bool:
-	return state == BattleState.PLAYER_COMMAND and not _ash_result_active and _has_unit_moved(_active_unit)
+	if state!=BattleState.PLAYER_COMMAND or _ash_result_active or not _has_unit_moved(_active_unit):
+		return false
+	# Another unspent ally may have stepped into the origin after a switch.
+	return _get_unit_at(_origin_cells[_active_unit.id]).is_empty()
 
 func _set_unit_spent(unit: Dictionary, spent: bool) -> void:
 	var node: Node3D = unit.get("node", null) as Node3D
@@ -1458,6 +1467,15 @@ func _cell_distance(a: Vector2i, b: Vector2i) -> int:
 
 func _update_tutorial_hint() -> void:
 	var uid: String = str(_active_unit.get("id", ""))
+	if MobileTouchOverlay.mobile_active:
+		_tutorial_panel.position = Vector2(MobileTouchOverlay._pad_left,119)
+		if not _player_phase:
+			_tutorial_lbl.text = "敌方依次行动。点加速可快进，拖动可旋转镜头。"
+		elif _breach_open:
+			_tutorial_lbl.text = "只有米娅能从绿格撤离。点她切换，走不到就分两回合。"
+		else:
+			_tutorial_lbl.text = "青格移动，出手前可撤销。点敌人看预报，再点一次确认。击退重卫打开缺口。"
+		return
 	if str(_active_unit.get("team", "")) == "enemy":
 		_tutorial_lbl.text = "◆ 敌方阶段：敌军依次行动。点【加速】可快进，Q/E 或右键拖拽旋转视角"
 	elif _tutorial_step == 1:
@@ -1526,7 +1544,7 @@ func _set_commands_enabled(enabled: bool) -> void:
 	var is_hero: bool = (str(_active_unit.get("team", "")) == "player")
 	_btn_skill.disabled = (not enabled) or sp_val < 2
 	_btn_wait.disabled = not enabled
-	_btn_undo.disabled = not _can_undo()
+	_sync_cancel_button()
 	_btn_ult.disabled = (not enabled) or (not is_hero) or sp_val < 3
 	if state != BattleState.PLAYER_TARGET:
 		_update_cmd_highlight("")
@@ -1568,6 +1586,9 @@ func _on_cmd_wait() -> void:
 	_finish_unit_action()
 
 func _on_cmd_undo() -> void:
+	if state==BattleState.PLAYER_TARGET or has_pending_action():
+		_cancel_grid_selection()
+		return
 	if not _can_undo():
 		return
 	var unit: Dictionary = _active_unit
@@ -1604,6 +1625,7 @@ func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 	_turn_header.dismiss_announcement()
 	_turn_header.intel.close()
 	_active_skill_mode = mode_name
+	_sync_cancel_button()
 	_update_cmd_highlight(mode_name)
 	_targetable_cells.clear()
 	_clear_tile_highlights()
@@ -1761,6 +1783,7 @@ func _set_tile_mat(c: Vector2i, mat: Material) -> void:
 		mi.material_override = _mat_tile_heal if c == ESCAPE_CELL and _breach_open else mat
 
 func _clear_tile_highlights() -> void:
+	_spell_view.clear()
 	_grid_touch_index = -1
 	_clear_move_path()
 	for x: int in range(GRID_W):
@@ -1948,14 +1971,19 @@ func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 		return
 	var use_sk: bool = (mode == "skill")
 	var is_heal: bool = use_sk and bool(_active_unit["is_heal"])
-	var pow_val: int = int(_active_unit["skill_pow"]) if use_sk else int(_active_unit["atk_dmg"])
+	var spell_note := ""
+	if use_sk and _active_unit.has("spell"):
+		var plan := Spells.plan(_active_unit,target,_units)
+		_spell_view.aim(_active_unit,plan)
+		spell_note = Spells.summary(_active_unit,plan)
+	var pow_val: int = Spells.power(_active_unit,target) if use_sk else int(_active_unit["atk_dmg"])
 	if is_heal and not is_enemy:
 		var healed_hp: int = mini(max_hp, cur_hp + pow_val)
 		var actual_heal: int = maxi(0, healed_hp - cur_hp)
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(healed_hp)
 		_forecast_dmg_lbl.text = "预计恢复 +" + str(actual_heal)
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.64, 1.0))
-		_forecast_sub_lbl.text = "命中 100%"
+		_forecast_sub_lbl.text = spell_note if not spell_note.is_empty() else "命中 100%"
 	elif not is_heal and is_enemy:
 		pow_val = Focus.direct(_active_unit, target, pow_val)
 		var remain: int = maxi(target.get("locked_min_hp", 0), cur_hp - pow_val)
@@ -1965,12 +1993,14 @@ func _update_forecast_card(cell: Vector2i, mode: String = "") -> void:
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + " → " + str(remain)
 		_forecast_dmg_lbl.text = ("暴击伤害 " if Focus.ready(_active_unit) else "预计伤害 ") + str(cur_hp - remain)
 		_forecast_dmg_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38, 1.0))
-		_forecast_sub_lbl.text = "命中 100%"
+		_forecast_sub_lbl.text = spell_note if not spell_note.is_empty() else "命中 100%"
+		if use_sk and not Paths.forecast(_active_unit).is_empty():
+			_forecast_sub_lbl.text = Paths.forecast(_active_unit)
 		if remain == 0:
 			_forecast_badge_lbl.text = "可击杀!"
 			_forecast_badge_panel.visible = true
 		elif use_sk and bool(_active_unit["knockback"]):
-			_forecast_badge_lbl.text = "击退 1格"
+			_forecast_badge_lbl.text = "无法击退" if _push_destination(_active_unit.cell,target)==target.cell else "击退 1格"
 			_forecast_badge_panel.visible = true
 	else:
 		_forecast_hp_lbl.text = "HP " + str(cur_hp) + "/" + str(max_hp)
@@ -2073,11 +2103,19 @@ func _stage_action(mode: String, target: Dictionary, strike_cell: Vector2i) -> v
 	_update_forecast_card(target["cell"], mode)
 	_forecast_confirm.text = "释放奥义" if mode == "ultimate" else ("确认治疗" if mode == "skill" and bool(_active_unit["is_heal"]) else ("释放技能" if mode == "skill" else "确认攻击"))
 	_forecast_confirm.visible = true
+	_sync_cancel_button()
 	_forecast_panel.offset_left = -(FORECAST_HALF_WIDTH + FORECAST_CONFIRM_WIDTH * 0.5)
 	_forecast_panel.offset_right = FORECAST_HALF_WIDTH + FORECAST_CONFIRM_WIDTH * 0.5
 
 func has_pending_action() -> bool:
 	return not _pending_action.is_empty()
+
+func _sync_cancel_button() -> void:
+	var cancel := state==BattleState.PLAYER_TARGET or has_pending_action()
+	_dock.cancel_target = cancel
+	_btn_undo.disabled = not cancel and not _can_undo()
+	_btn_undo.modulate = Color("a3aec4ec") if _btn_undo.disabled else Color.WHITE
+	_btn_undo.queue_redraw()
 
 func _commit_pending_action() -> void:
 	if _pending_action.is_empty():
@@ -2196,7 +2234,7 @@ func _exit_ultimate_stage() -> void:
 	tween.tween_property(_ult_stage_dim, "color:a", 0.0, 0.23)
 
 func _flash_screen(col: Color, duration: float = 0.36) -> void:
-	if _boss_flash_rect == null:
+	if _boss_flash_rect == null or GameState.low_flash:
 		return
 	_boss_flash_rect.color = col
 	var ftw: Tween = create_tween()
@@ -2206,7 +2244,8 @@ func _play_ultimate_cutin(caster: Dictionary) -> void:
 	var uid := str(caster["id"])
 	var expression := "_angry" if uid == "kain" else "_determined"
 	var portrait := _portraits.get(uid + expression, _portraits.get(uid)) as Texture2D
-	_sfx.play_ultimate_cutin()
+	if GameState.cutin_mode != GameState.CutinMode.OFF:
+		_sfx.play_ultimate_cutin()
 	await _ash_ultimate.play_cutin(caster, portrait)
 	create_tween().tween_property(_ult_stage_dim, "color:a", 0.0, 0.22)
 
@@ -2234,6 +2273,7 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 		charge_primary = Color(0.46, 1.0, 0.74)
 		charge_accent = Color(1.0, 0.94, 0.60)
 
+	add_to_group("battle_camera_locked")
 	_enter_ultimate_stage(stage_tint)
 	_sfx.play_ult_charge()
 	_vfx.play_ult_charge_aura(origin, charge_primary, charge_accent, 0.72, true)
@@ -2241,7 +2281,7 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 	if not primary_target.is_empty():
 		facing = origin.direction_to((primary_target["node"] as Node3D).global_position)
 	if animator != null:
-		animator.play_action(facing, uid != "ash", uid == "ash")
+		animator.play_action(facing, uid != "ash", true)
 
 	var rest_y := sprite_node.position.y if sprite_node != null else 0.0
 	var bar := caster.get("hp_bar") as Hd2dOverheadHpBar
@@ -2386,6 +2426,9 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 		land_tw.tween_property(actor, "global_position", origin, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		if sprite_node != null:
 			land_tw.tween_property(sprite_node, "position:y", rest_y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if animator != null:
+			land_tw.parallel().tween_callback(animator.set_action_frame.bind(4))
+			land_tw.parallel().tween_callback(animator.set_action_frame.bind(5)).set_delay(0.14)
 		await land_tw.finished
 
 	elif uid == "mia":
@@ -2435,6 +2478,9 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 			desc_tw.tween_property(sprite_node, "position:y", rest_y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		else:
 			desc_tw.tween_interval(0.28)
+		if animator != null:
+			desc_tw.parallel().tween_callback(animator.set_action_frame.bind(4))
+			desc_tw.parallel().tween_callback(animator.set_action_frame.bind(5)).set_delay(0.14)
 		await desc_tw.finished
 
 	if bar != null:
@@ -2446,8 +2492,16 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 		animator.play_idle()
 	if _camera_rig != null:
 		_camera_rig.clear_action_focus()
+	remove_from_group("battle_camera_locked")
 	if uid != "ash":
 		_exit_ultimate_stage()
+
+func _push_destination(origin: Vector2i, target: Dictionary) -> Vector2i:
+	var cell: Vector2i = target.cell
+	var dest := cell + (cell-origin).sign()
+	if target.id=="kain" or dest==ESCAPE_CELL or not _is_in_bounds(dest) or not _get_unit_at(dest).is_empty():
+		return cell
+	return dest
 
 func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vector3, power: int, from_ultimate: bool, knockback: bool, use_skill: bool) -> int:
 	var victim: Node3D = target["node"]
@@ -2461,6 +2515,7 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		var amount := Focus.direct(attacker, target, power)
 		blocked = maxi(0, power - amount)
 		power = amount
+		Focus.consume_direct(target)
 		critical = Focus.connect_hit(attacker)
 		if critical:
 			_sfx.play_crystal_crack()
@@ -2504,10 +2559,9 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		else:
 			defeat.tween_property(victim, "scale", Vector3.ONE * 0.01, 0.22)
 			defeat.tween_callback(victim.hide)
-	elif knockback and uid != "kain":
-		var offset: Vector2i = target["cell"] - attacker["cell"]
-		var dest: Vector2i = target["cell"] + offset.sign()
-		if _is_in_bounds(dest) and dest != ESCAPE_CELL and _get_unit_at(dest).is_empty():
+	elif knockback:
+		var dest := _push_destination(attacker.cell,target)
+		if dest != old_cell:
 			target["cell"] = dest
 			var push: Tween = create_tween()
 			push.tween_property(victim, "global_position", _grid_to_world(dest), 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
@@ -2517,7 +2571,10 @@ func _apply_unit_damage(attacker: Dictionary, target: Dictionary, direction: Vec
 		_escape_label.visible = true
 		_set_tile_mat(ESCAPE_CELL, _mat_tile_heal)
 		_refresh_turn_bar()
-		if from_ultimate and attacker["id"] == "ash":
+		if MobileTouchOverlay.mobile_active:
+			# Keep the breach notice on the landing, clear of the moving guard.
+			_escape_label.text = "撤离"
+		elif from_ultimate and attacker["id"] == "ash":
 			var notice := _escape_label.create_tween()
 			notice.tween_interval(0.92)
 			notice.tween_callback(_escape_label.set_text.bind("缺口已打开"))
@@ -2543,6 +2600,8 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	var animator: TacticsSpriteAnimator = caster["animator"]
 	var sprite_node: Sprite3D = actor.get_node_or_null("Sprite3D") as Sprite3D
 
+	_ash_ultimate.prepare("kain")
+	add_to_group("battle_camera_locked")
 	# Beat 1: Crimson Eclipse charge in the tactical view
 	_enter_ultimate_stage(Color(0.08, 0.01, 0.03))
 	_sfx.play_ult_charge()
@@ -2562,34 +2621,43 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 			heroes.append(u)
 			avg_pos += (u["node"] as Node3D).global_position
 	if heroes.is_empty():
+		remove_from_group("battle_camera_locked")
 		_exit_ultimate_stage()
 		return
 	avg_pos /= float(heroes.size())
+	var shown_bars: Array[Hd2dOverheadHpBar] = []
+	for unit: Dictionary in _units:
+		var bar := unit.get("hp_bar") as Hd2dOverheadHpBar
+		if bar != null and bar.is_visible_in_tree():
+			shown_bars.append(bar)
+			bar.hide()
 	var charge_dir: Vector3 = origin.direction_to(avg_pos)
 	if _camera_rig != null:
 		_camera_rig.focus_cinematic_action(avg_pos + Vector3.UP * 0.90, 20.0, 22.0, 0.56, 33.0, 3.4)
 
 	var dash_pos: Vector3 = avg_pos - charge_dir * 1.35
-	if animator != null:
-		animator.play_action(charge_dir, false)
+	var dedicated := animator != null and animator.play_action(charge_dir, false, true) == 8
 	_sfx.play_blade_flurry()
-	var dash_tw: Tween = create_tween()
-	dash_tw.tween_property(actor, "global_position", dash_pos, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-	for g_idx: int in range(4):
-		var gtw: Tween = create_tween()
-		gtw.tween_interval(float(g_idx) * 0.045)
-		gtw.tween_callback(func() -> void: _vfx.spawn_afterimage(sprite_node, actor.global_position, Color(1.0, 0.24, 0.30), 0.38))
+	var dash_tw := create_tween().set_parallel()
+	dash_tw.tween_property(actor, "global_position", dash_pos, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if dedicated:
+		for index in range(1,4):
+			dash_tw.tween_callback(animator.set_action_frame.bind(index)).set_delay(index * 0.055)
+	# Space the echoes along the acceleration curve, away from the standing start.
+	for delay in ([0.15] if GameState.low_flash else [0.075,0.125,0.166,0.197]):
+		dash_tw.tween_callback(func() -> void:
+			_vfx.spawn_afterimage(sprite_node, actor.global_position, Color("ee4966"), 0.23)
+		).set_delay(delay)
 	await dash_tw.finished
-
 	if animator != null:
-		animator.set_action_frame(3)
+		animator.set_action_frame(4 if dedicated else 3)
 	_sfx.play_slash()
 	_sfx.play_boom()
 
-	_flash_screen(Color(0.95, 0.14, 0.20, 0.40), 0.56)
+	_flash_screen(Color(0.81, 0.12, 0.18, 0.095), 0.20)
 	if _camera_rig != null:
-		_camera_rig.punch_fov(-6.0, 0.42)
-		_camera_rig.shake(0.88, 0.62)
+		_camera_rig.punch_fov(-2.6, 0.26)
+		_camera_rig.shake(0.24, 0.26)
 
 	for h: Dictionary in heroes:
 		var hnode: Node3D = h["node"] as Node3D
@@ -2607,9 +2675,17 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	await get_tree().create_timer(ULT_HITSTOP_SECONDS * 1.4, true, false, true).timeout
 	_release_hitstop()
 
-	var back_tw: Tween = create_tween()
+	var back_tw := create_tween().set_parallel()
+	if dedicated:
+		animator.set_action_frame(5)
+		back_tw.tween_callback(animator.set_action_frame.bind(6)).set_delay(0.115)
+		back_tw.tween_callback(animator.set_action_frame.bind(7)).set_delay(0.230)
 	back_tw.tween_property(actor, "global_position", origin, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await back_tw.finished
+	for bar in shown_bars:
+		if bar.get_parent().visible:
+			bar.show()
+	remove_from_group("battle_camera_locked")
 	if animator != null:
 		animator.play_idle()
 	if _camera_rig != null:
@@ -2617,6 +2693,9 @@ func _execute_kain_ultimate(caster: Dictionary, scripted_finish: bool) -> void:
 	_exit_ultimate_stage()
 
 func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) -> void:
+	var spell_targets: Array[Dictionary] = []
+	if use_skill and attacker.has("spell"):
+		spell_targets = Spells.plan(attacker,target,_units)
 	var actor: Node3D = attacker["node"]
 	var victim: Node3D = target["node"]
 	var origin: Vector3 = actor.global_position
@@ -2624,11 +2703,12 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	var uid := str(attacker["id"])
 	var caster := uid in ["lyra", "mia"]
 	var animator: TacticsSpriteAnimator = attacker["animator"]
-	var sheet_frames: int = animator.play_action(direction, caster) if animator != null else 0
+	var sheet_frames: int = animator.play_strike(direction, caster, use_skill) if animator != null else 0
+	var job_skill := use_skill and animator != null and animator.has_job_action()
 	var sprite := actor.get_node_or_null("Sprite3D") as Sprite3D
 	var rest_y := sprite.position.y if sprite != null else 0.0
 	var frames: int = sheet_frames if sheet_frames > 1 else 6
-	var contact: int = mini(2 if caster else CONTACT_FRAME, frames - 1)
+	var contact: int = mini(2 if caster and not job_skill else CONTACT_FRAME, frames - 1)
 	var frame_time: float = 1.0 / (TacticsSpriteAnimator.CAST_FPS if caster else TacticsSpriteAnimator.ACTION_FPS)
 	var windup_time: float = contact * frame_time
 	if uid == "ash":
@@ -2646,6 +2726,12 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 			_camera_rig.focus_cinematic_action(focus + Vector3.UP * 0.85, sk_yaw, 24.0, 0.78 if caster else 0.66, 36.0, 2.4)
 
 	var windup: Tween = create_tween().set_parallel(true)
+	if not spell_targets.is_empty():
+		Spells.Vfx.prime(_vfx,attacker.spell,origin,spell_targets,windup_time)
+	elif use_skill and uid=="lyra" and not attacker.has("spell"):
+		Spells.Vfx.draw_thunder(_vfx,origin,victim.global_position,windup_time)
+	elif use_skill and uid=="ash" and not attacker.has("sword_path"):
+		SwordVfx.draw_star(_vfx,origin,direction,windup_time)
 	var charge: OmniLight3D
 	if caster:
 		charge = OmniLight3D.new()
@@ -2666,7 +2752,7 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		var reach := 0.48 if uid == "ash" and use_skill else 0.34
 		windup.tween_property(actor, "global_position", origin + direction * reach, windup_time * 0.35).from(ready_pos).set_delay(windup_time * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if sheet_frames > 1:
-		if uid == "ash":
+		if uid == "ash" and not job_skill:
 			animator.set_action_frame(1)
 			windup.tween_callback(animator.set_action_frame.bind(0)).set_delay(windup_time * 0.25)
 			windup.tween_callback(animator.set_action_frame.bind(2)).set_delay(windup_time * 0.74)
@@ -2681,16 +2767,27 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		release.tween_property(charge, "light_energy", 0.0, 0.17)
 		release.tween_callback(charge.queue_free)
 	var heal: bool = use_skill and bool(attacker["is_heal"])
-	var power: int = int(attacker["skill_pow"]) if use_skill else int(attacker["atk_dmg"])
+	var power: int = Spells.power(attacker,target) if use_skill else int(attacker["atk_dmg"])
 	if heal:
 		_sfx.play_heal()
-		_vfx.play_starlight_heal(victim.global_position)
+		if spell_targets.is_empty():
+			_vfx.play_starlight_heal(victim.global_position)
+		else:
+			Spells.Vfx.cast(_vfx,attacker.spell,origin,victim.global_position)
+			await Spells.apply(self,attacker,spell_targets)
 		var hp_before := int(target["hp"])
 		target["hp"] = mini(int(target["max_hp"]), hp_before + power)
 		_update_hp_bar(target)
 		_spawn_floating_text(victim.global_position + Vector3.UP * 1.65, "+" + str(int(target["hp"]) - hp_before), Color(0.45, 1.0, 0.66))
 	else:
+		if use_skill and attacker.has("sword_path"):
+			await SwordVfx.cast(_vfx,attacker.get("spell",attacker.sword_path),actor.global_position,victim.global_position)
 		_apply_strike(attacker, target, origin, direction, use_skill, power)
+		if not spell_targets.is_empty():
+			await Spells.apply(self,attacker,spell_targets)
+		if use_skill and attacker.has("restore"):
+			Paths.on_hit(self,attacker)
+			_refresh_unit_card()
 		if use_skill and _camera_rig != null:
 			_camera_rig.punch_fov(-3.0, 0.24)
 		_prior_time_scale = Engine.time_scale
@@ -2712,6 +2809,10 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	if use_skill and _camera_rig != null:
 		_camera_rig.clear_action_focus()
 
+func _spell_echo(actor: Dictionary, foe: Dictionary, damage: int) -> void:
+	var origin: Vector3 = actor.node.global_position
+	_apply_unit_damage(actor,foe,origin.direction_to(foe.node.global_position),damage,true,false,true)
+
 func _apply_strike(attacker: Dictionary, target: Dictionary, origin: Vector3, direction: Vector3, use_skill: bool, power: int) -> void:
 	var victim: Node3D = target["node"]
 	var hit_pos: Vector3 = victim.global_position
@@ -2719,7 +2820,8 @@ func _apply_strike(attacker: Dictionary, target: Dictionary, origin: Vector3, di
 	var shake: float = 0.16
 	if use_skill and uid == "lyra":
 		_sfx.play_thunder()
-		_vfx.play_azure_thunder(origin, hit_pos)
+		if attacker.has("spell"): Spells.Vfx.cast(_vfx,attacker.spell,origin,hit_pos)
+		else: _vfx.play_azure_thunder(origin, hit_pos)
 		shake = 0.38
 	elif uid == "lyra":
 		_sfx.play_mine_release(false, false)
@@ -2732,11 +2834,12 @@ func _apply_strike(attacker: Dictionary, target: Dictionary, origin: Vector3, di
 	else:
 		_sfx.play_slash()
 		if use_skill and uid == "ash":
-			_vfx.play_shatter_slash(hit_pos)
+			if not attacker.has("sword_path"): SwordVfx.shatter(_vfx,hit_pos,direction)
 			shake = 0.32
 		else:
 			_vfx.play_basic_slash(hit_pos)
-	_vfx.play_hit_impact(hit_pos)
+	if not use_skill or uid not in ["ash","lyra"]:
+		_vfx.play_hit_impact(hit_pos)
 	_flash_hit(victim, direction)
 	if _camera_rig != null:
 		_camera_rig.shake(shake, 0.24)
@@ -2915,7 +3018,7 @@ func _complete_bridge_escort() -> void:
 	_apply_time_scale()
 	_sfx.play_victory()
 	_show_banner("护送成功 · 米娅已穿过缺口", 1.4)
-	# Take one more step off the tactical board into the open lane on the west side.
+	# Stop at the head of the stairs. The next tile west can still hold a guard.
 	_active_unit = {}
 	for unit: Dictionary in _units:
 		if unit["id"] == "mia":
@@ -2925,7 +3028,7 @@ func _complete_bridge_escort() -> void:
 	var mia_animator: TacticsSpriteAnimator = _active_unit.get("animator") as TacticsSpriteAnimator
 	if mia_animator != null:
 		mia_animator.play_walk(Vector3.LEFT)
-	retreat.tween_property(_hero_mia, "global_position", mia_pos + Vector3(-CELL_SIZE * 1.5, 0.0, CELL_SIZE * 0.45), 0.65)
+	retreat.tween_property(_hero_mia, "global_position", mia_pos + Vector3.LEFT * .38, .22)
 	await retreat.finished
 	if mia_animator != null:
 		mia_animator.play_idle()
@@ -2964,11 +3067,11 @@ func _check_battle_end() -> bool:
 	# Dramatic defeat & white/crimson flash before mysterious rescue sequence
 	_sfx.play_boom()
 	if _camera_rig != null:
-		_camera_rig.shake(0.70, 0.50)
-	if _boss_flash_rect != null:
-		_boss_flash_rect.color = Color(1.0, 0.96, 0.92, 0.85)
+		_camera_rig.shake(0.19, 0.28)
+	if _boss_flash_rect != null and not GameState.low_flash:
+		_boss_flash_rect.color = Color(1.0, 0.84, 0.76, 0.18)
 		var ftw: Tween = create_tween()
-		ftw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.tween_property(_boss_flash_rect, "color:a", 0.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_show_banner("◆  剑 折 石 桥  ·  绝 境 降 临  ◆", 1.75)
 	_finish_battle_deferred(true)
 	return true
@@ -3026,7 +3129,6 @@ func _finish_battle_deferred(trigger_aftermath: bool) -> void:
 		GameState.flags["prologue_won"] = true
 		GameState.current_scene="res://scenes/world/act1_red_iron_town.tscn"
 		GameState.restore_full_party_status("逃离石桥·重整")
-		GameState.save_game()
 		_transition_to_red_iron_town()
 		return
 	state = BattleState.INACTIVE
@@ -3065,6 +3167,7 @@ func _sync_overhead_bars_state() -> void:
 			hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
 
 func _clear_hp_bar_previews() -> void:
+	_spell_view.clear()
 	for u: Dictionary in _units:
 		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
 		if hb != null:
@@ -3108,11 +3211,17 @@ func _flash_hit(node: Node3D, hit_dir: Vector3 = Vector3.RIGHT) -> void:
 	stagger.tween_property(sprite, "position", rest + local_dir * 0.16, 0.045)
 	stagger.tween_property(sprite, "position", rest, 0.11)
 
-func _show_banner(txt: String, duration: float, skill: bool = false) -> void:
+func _show_banner(txt: String, duration: float, skill: bool = false, phase_start: bool = false) -> void:
 	_turn_header.dismiss_announcement()
 	if _banner_tween != null:
 		_banner_tween.kill()
-	if skill:
+	if (phase_start or skill) and MobileTouchOverlay.mobile_active:
+		_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_banner_panel.offset_left = -268
+		_banner_panel.offset_right = 268
+		_banner_panel.offset_top = 100 if _turn_header.visible else 22
+		_banner_panel.offset_bottom = _banner_panel.offset_top + 58
+	elif skill:
 		_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_banner_panel.offset_left = -260
 		_banner_panel.offset_right = 260

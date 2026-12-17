@@ -231,7 +231,7 @@ func spawn_afterimage(sprite_node: Sprite3D, world_pos: Vector3, tint: Color, du
 	ghost.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	ghost.shaded = false
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ghost.modulate = Color(tint.r, tint.g, tint.b, 0.78)
+	ghost.modulate = Color(tint.r, tint.g, tint.b, 0.19 if GameState.low_flash else 0.47)
 	add_child(ghost)
 	ghost.global_position = world_pos + Vector3(0.0, sprite_node.position.y, 0.0)
 	var tw: Tween = ghost.create_tween().set_parallel(true)
@@ -260,22 +260,24 @@ func play_azure_thunder(caster_pos: Vector3, target_pos: Vector3) -> void:
 	_ensure_procedural_textures()
 	var azure: Color = Color(0.40, 0.86, 1.0)
 	var strike: Vector3 = target_pos + Vector3.UP * 0.12
-	# 1. One bolt from the sky: white-hot core, blue halo, branches and a re-strike flicker.
-	_spawn_3d_lightning_bolt(target_pos + Vector3(0.5, 9.6, -0.5), strike, azure, 0.15, 0.40)
+	# Keep the bright core narrower than the victim. Two fine branches
+	# split from the same point above the head and meet the floor beside it.
+	var fork := target_pos + Vector3.UP*2.68
+	_spawn_3d_lightning_bolt(target_pos + Vector3(1.1, 9.6, -.32),fork,Color("9588ff"),.078,.32,false)
+	_spawn_3d_lightning_bolt(fork,strike,azure,.076,.37)
+	var side := caster_pos.direction_to(target_pos).cross(Vector3.UP).normalized()
+	for sign_x: float in [-1.,1.]:
+		_spawn_3d_lightning_bolt(fork,strike+side*.38+Vector3.RIGHT*(sign_x*.87),Color("968bff"),.025,.25,false)
 	# 2. Current crawling away from the impact point.
 	for i: int in 3:
 		var azimuth: float = randf_range(0.0, TAU)
 		var reach: float = randf_range(0.9, 1.5)
 		_spawn_3d_lightning_bolt(strike, strike + Vector3(cos(azimuth) * reach, 0.05, sin(azimuth) * reach), Color(0.62, 0.93, 1.0), 0.036, 0.26, false)
 	# 3. Shock ring, fissure and sparks.
-	_spawn_3d_shockwave_ring(target_pos, Color(0.46, 0.90, 1.0), 0.30, 2.55, 0.38)
-	_spawn_ground_crack(target_pos, Color(0.45, 0.86, 1.0), 2.75, 2.6)
-	_spawn_debris(target_pos, Color(0.32, 0.36, 0.48), Color(0.62, 0.93, 1.0), 26)
-	# 4. The sky lights up first, the impact answers, and the whole scene takes a breath of light.
-	_flash(target_pos + Vector3(0.5, 4.4, -0.5), Color("#9fd8ff"), 0.9, 6.0)
-	_flash(caster_pos, Color("#78c8ff"), 1.2, 2.4)
-	_flash(target_pos, Color("#c9ecff"), 2.4, 3.2)
-	_screen_flash(Color(0.62, 0.84, 1.0), 0.08, 0.24)
+	_spawn_3d_shockwave_ring(target_pos, Color(0.36, 0.66, 1.0), .30, 1.84, .38)
+	_spawn_ground_crack(target_pos, Color(0.45, 0.86, 1.0), 2.26, .91)
+	_spawn_debris(target_pos, Color(0.32, 0.36, 0.48), Color(0.62, 0.93, 1.0), 14)
+	_flash(caster_pos, Color("#78c8ff"), .82, 2.4)
 
 func play_starlight_heal(target_pos: Vector3) -> void:
 	_ensure_procedural_textures()
@@ -433,16 +435,26 @@ func play_ultimate_baldo(target_pos: Vector3) -> void:
 	_flash(target_pos, Color("#ff6b24"), 4.5, 5.0)
 
 func play_boss_cleave(target_pos: Vector3) -> void:
-	_ensure_procedural_textures()
-	# Giant intersecting 3D Crimson-Violet X-Slash + shockwave ring
-	_spawn_3d_slash_arc(target_pos + Vector3.UP * 1.10, Color(0.96, 0.18, 0.28), Color(1.0, 0.72, 0.78), 4.2, Vector3(15.0, 10.0, -36.0), 0.34)
-	_spawn_3d_slash_arc(target_pos + Vector3.UP * 1.10, Color(0.76, 0.16, 0.94), Color(1.0, 0.68, 0.96), 3.9, Vector3(-16.0, -12.0, 38.0), 0.38)
-	_spawn_3d_shockwave_ring(target_pos, Color(1.0, 0.24, 0.34), 0.40, 3.8, 0.46, 0.20)
-	_spawn_3d_light_pillar(target_pos, Color(0.92, 0.18, 0.34), 0.82, 5.8, 0.52)
-	_play_strip(SHATTER_SLASH, target_pos + Vector3.UP * 1.05, 4.6)
-	_spawn_ground_crack(target_pos, Color(0.90, 0.20, 0.42), 3.6, 3.2)
-	_spawn_debris(target_pos, Color(0.28, 0.22, 0.38), Color(1.0, 0.34, 0.46), 32)
-	_flash(target_pos, Color("#ff3858"), 12.0, 8.5)
+	# A short double cut on the contact plane. Leave the victim and damage readable.
+	var stroke := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(3.8, 2.85)
+	stroke.mesh = quad
+	stroke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://shaders/kain_judgment.gdshader")
+	ink.render_priority = 4
+	ink.set_shader_parameter("strength", 0.53 if GameState.low_flash else 0.9)
+	stroke.material_override = ink
+	add_child(stroke)
+	stroke.global_position = target_pos + Vector3.UP * 0.91
+	var tw := stroke.create_tween()
+	tw.tween_method(func(t: float) -> void: ink.set_shader_parameter("phase",t), 0.0, 1.0, 0.37)
+	tw.tween_callback(stroke.queue_free)
+	_spawn_3d_shockwave_ring(target_pos, Color("e13351"), 0.34, 1.72, 0.32)
+	_spawn_ground_crack(target_pos, Color("be283f"), 1.85, 1.1)
+	_spawn_debris(target_pos, Color("482335"), Color("ff9060"), 12)
+	_flash(target_pos, Color("ff3858"), 3.2, 3.5)
 
 func play_frost_arrow(caster_pos: Vector3, target_pos: Vector3) -> void:
 	_ensure_procedural_textures()
@@ -462,7 +474,7 @@ func play_star_breath(mouth: Vector3, feet: Vector3, intense := false) -> void:
 	_spawn_debris(feet,tint,Color("fff6c8"),12)
 	_flash(mouth,tint,2.25,2.2)
 
-func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3], hit: Callable) -> void:
+func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], ally_positions: Array[Vector3], hit: Callable, beacon := "") -> void:
 	_ensure_procedural_textures()
 	var dragon: AstralDragon3D = AstralDragon3D.new()
 	dragon.dragon_scale = .84
@@ -470,7 +482,7 @@ func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], al
 	dragon.hover_height = 0.0
 	add_child(dragon)
 	var sky_start: Vector3 = center_pos + Vector3(-5.0, 12.5, -7.5)
-	var sky_hover: Vector3 = center_pos + Vector3(.6, 3.5, -2.1)
+	var sky_hover: Vector3 = center_pos + Vector3(.6, 2.68, -.96)
 	var sky_exit: Vector3 = center_pos + Vector3(6.0, 13.5, -8.5)
 	dragon.global_position = sky_start
 	dragon.play_roar(1.3)
@@ -481,12 +493,25 @@ func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], al
 	dtw.tween_property(dragon, "global_position", sky_exit, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	dtw.tween_callback(dragon.queue_free)
 
+	const Crossing := preload("res://scripts/RiftPactVfx.gd")
+	var crossing: Crossing
+	if beacon in ["flare","lantern"]:
+		crossing=Crossing.new()
+		add_child(crossing)
+		crossing.play(dragon,enemy_positions,ally_positions,beacon=="flare")
 	for i: int in range(enemy_positions.size()):
 		var pos: Vector3 = enemy_positions[i]
 		var tw: Tween = create_tween()
 		tw.tween_interval(0.46 + float(i) * 0.10)
 		tw.tween_callback(func() -> void:
 			hit.call(i)
+			if crossing:
+				crossing.impact(i)
+				var tint:=Color("ff872e") if beacon=="flare" else Color("63f3ee")
+				_spawn_3d_shockwave_ring(pos,tint,.24,2.21,.37)
+				_spawn_debris(pos,Color("3b3852"),tint,7 if GameState.low_flash else 17)
+				_flash(pos,tint,4.,4.1)
+				return
 			_spawn_3d_lightning_bolt(dragon.mouth_position(), pos + Vector3.UP * 0.15, Color(0.45, 0.92, 1.0), 0.18, 0.40)
 			_spawn_3d_shockwave_ring(pos, Color(0.46, 0.92, 1.0), 0.40, 3.6, 0.45, 0.18)
 			_play_strip(AZURE_THUNDER, pos + Vector3.UP * 0.15, 4.8, GROUND_OFFSET_PX)
@@ -500,6 +525,10 @@ func play_dragon_summon(center_pos: Vector3, enemy_positions: Array[Vector3], al
 		var atw: Tween = create_tween()
 		atw.tween_interval(0.46)
 		atw.tween_callback(func() -> void:
+			if crossing:
+				if beacon=="flare": _spawn_3d_rune_circle(apos,Color("ffc671"),1.86,.72,70.)
+				else: _flash(apos,Color("69eace"),2.8,2.74)
+				return
 			_spawn_3d_rune_circle(apos, Color(1.0, 0.88, 0.44), 2.4, 1.0, 140.0)
 			_play_strip(STARLIGHT_HEAL, apos + Vector3.UP * 0.12, 3.8, GROUND_OFFSET_PX)
 			_flash(apos, Color("#ffe070"), 7.0, 5.5)
@@ -692,6 +721,15 @@ func _spawn_3d_lightning_bolt(sky_pos: Vector3, ground_pos: Vector3, col: Color,
 	var root: Node3D = Node3D.new()
 	add_child(root)
 	var shown: MeshInstance3D = _bolt_instance(sky_pos, ground_pos, half_width, col, seed_value)
+	if GameState.low_flash:
+		# Keep the target and the path. No second shape, flicker gap or pulse light.
+		root.name = "SteadyBolt"
+		root.add_child(shown)
+		var steady := root.create_tween()
+		steady.tween_property(shown.material_override,"shader_parameter/energy",.52,duration*.20).from(.08)
+		steady.tween_property(shown.material_override,"shader_parameter/energy",0.,duration*.80)
+		steady.tween_callback(root.queue_free)
+		return
 	var restrike: MeshInstance3D = _bolt_instance(sky_pos, ground_pos, half_width * 0.86, col, seed_value + 7919)
 	restrike.visible = false
 	var mat: ShaderMaterial = shown.material_override as ShaderMaterial
@@ -838,6 +876,7 @@ func _append_ribbon(positions: PackedVector3Array, tangents: PackedVector3Array,
 ## A breath of light over the whole view, as when lightning fills the sky. peak is the additive
 ## alpha at its brightest.
 func _screen_flash(tint: Color, peak: float, duration: float) -> void:
+	if GameState.low_flash:return
 	if _screen_flash_rect == null:
 		var layer := CanvasLayer.new()
 		layer.name = "VfxScreenFlash"
@@ -927,11 +966,12 @@ func _spawn_ground_crack(feet: Vector3, glow_col: Color, size_m: float, hold_sec
 	tw.tween_callback(crack.queue_free)
 
 func _spawn_debris(feet: Vector3, rock_col: Color, spark_col: Color, count: int) -> void:
+	_ensure_procedural_textures()
 	for is_spark: bool in [false, true]:
 		var p: GPUParticles3D = GPUParticles3D.new()
 		p.one_shot = true
 		p.explosiveness = 0.95
-		p.amount = count
+		p.amount = maxi(1,count/2) if GameState.low_flash else count
 		p.lifetime = 0.56 if is_spark else 0.68
 
 		var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
@@ -952,6 +992,7 @@ func _spawn_debris(feet: Vector3, rock_col: Color, spark_col: Color, count: int)
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mat.albedo_color = spark_col if is_spark else rock_col
 		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		if is_spark:
 			mat.albedo_texture = _spark_tex
 			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -997,6 +1038,7 @@ func _play_strip(sheet: Texture2D, anchor_pos: Vector3, width_m: float, y_offset
 	animation.tween_callback(sprite.queue_free)
 
 func _flash(feet: Vector3, tint: Color, energy: float, radius: float) -> void:
+	if GameState.low_flash:return
 	var light: OmniLight3D = OmniLight3D.new()
 	light.light_color = tint
 	light.light_energy = energy

@@ -148,7 +148,7 @@ func _ready() -> void:
 	_heavens()
 	paving.shader = preload("res://shaders/rift_causeway.gdshader")
 	paving.set_shader_parameter("bed",preload("res://assets/textures/rift_breccia.png"))
-	paving.set_shader_parameter("tint",Color("667081"))
+	paving.set_shader_parameter("tint",Color("586577"))
 	_stonework.append(paving)
 	# Separate foundations leave the sky visible through the negative space.
 	_block(Vector3(0,-.38,2.42),Vector3(6.,.76,13.56),paving)
@@ -160,7 +160,7 @@ func _ready() -> void:
 		var x := side*12.52
 		var z := -1. if side<0 else -.54
 		var floor_mat := paving.duplicate() as ShaderMaterial
-		floor_mat.set_shader_parameter("tint",Color("94624a") if side<0 else Color("457984"))
+		floor_mat.set_shader_parameter("tint",Color("875e48") if side<0 else Color("396576"))
 		_stonework.append(floor_mat)
 		_viaduct(side)
 		_block(Vector3(x,-.51,z+.31),Vector3(9.58,1.02,8.56-2.*z),floor_mat)

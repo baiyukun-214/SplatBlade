@@ -3,6 +3,7 @@ class_name FurnaceBossManager
 
 ## The mine and the furnace share a scheduler. Only the arena, hazards, Kain's
 ## two phases and the hand-off to Frostlake are specific to this encounter.
+const ForgeAtlas := preload("res://scripts/ForgeAtlas.gd")
 const Regalia := preload("res://scripts/KainRegalia.gd")
 const Plate := preload("res://scripts/FurnaceBossPlate.gd")
 const Arena := preload("res://scripts/RedIronFurnaceBossBuilder.gd")
@@ -57,7 +58,8 @@ func _tactical_hint() -> String:
 	return super._tactical_hint() + "\n炉栅  ·  行动开始或被击退至此时损失 10 HP\n红色刻印  ·  凯恩下次行动时引爆。移出，或让艾什、巴尔多击退凯恩断招。"
 
 func _start_encounter() -> void:
-	GameState.current_scene = "res://scenes/world/act1_furnace_boss.tscn"
+	# Direct arena launches have no return gate. Preserve the town fallback.
+	GameState.current_scene = GameState.battle_return_scene if not GameState.battle_return_scene.is_empty() else "res://scenes/world/act1_red_iron_town.tscn"
 	BgmManager.play_track("boss")
 	_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 	# 4-Hero Party (East side, entering Furnace Core)
@@ -169,48 +171,12 @@ func _apply_damage_and_knockback(attacker: Dictionary, target: Dictionary, direc
 		_spawn_floating_text(Arena.grid_to_world(target.cell)+Vector3.UP*2.35,"破印",Color("9cffe1"))
 
 func _spray(point:Vector3) -> void:
-	var steam:=GPUParticles3D.new()
-	var mat:=ParticleProcessMaterial.new()
-	mat.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	mat.emission_box_extents=Vector3(.54,.01,.56)
-	mat.direction=Vector3.UP
-	mat.spread=16.
-	mat.gravity=Vector3(.4,1.7,0)
-	mat.initial_velocity_min=.75
-	mat.initial_velocity_max=1.34
-	mat.scale_min=.18
-	mat.scale_max=.43
-	var gradient:=Gradient.new()
-	gradient.colors=PackedColorArray([Color("92f3ff9d"),Color("89c3dd00")])
-	var fade:=GradientTexture1D.new()
-	fade.gradient=gradient
-	mat.color_ramp=fade
-	var haze:=StandardMaterial3D.new()
-	haze.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	haze.vertex_color_use_as_albedo=true
-	haze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	haze.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
-	haze.billboard_keep_scale=true
-	var opacity:=Gradient.new()
-	opacity.colors=PackedColorArray([Color.WHITE,Color.TRANSPARENT])
-	var puff:=GradientTexture2D.new()
-	puff.fill=GradientTexture2D.FILL_RADIAL
-	puff.fill_from=Vector2(.5,.5)
-	puff.fill_to=Vector2(.5,1.)
-	puff.gradient=opacity
-	haze.albedo_texture=puff
-	var quad:=QuadMesh.new()
-	quad.material=haze
-	steam.draw_pass_1=quad
-	steam.process_material=mat
-	steam.position=point+Vector3.UP*.09
-	steam.one_shot=true
-	steam.lifetime=.84
-	steam.amount=32
-	steam.explosiveness=.54
-	steam.finished.connect(steam.queue_free)
-	add_child(steam)
-	steam.restart()
+	# Frame anchor (32, 48) is the grate centre. Keep depth testing on.
+	var steam := ForgeAtlas.attach(self, "CoolingSteam", preload("res://assets/effects/red_iron/grate_steam.png"),
+		Vector2i(5, 2), point + Vector3.UP * 0.09, 0.032, false)
+	steam.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	steam.offset = Vector2(0, 16)
+	steam.modulate.a = 0.60
 
 func _hazard_damage(cell: Vector2i) -> int:
 	return LAVA_BURN_DAMAGE if (not _cooled and Arena.is_lava_cell(cell)) or cell in _extra_lava_cells else 0
@@ -229,7 +195,7 @@ func _process(delta: float) -> void:
 	if state != BattleState.PLAYER_TARGET or _cross_center == NO_TARGET: return
 	# A touch selects immediately. Show the landing as soon as the command is
 	# armed so a finger does not need to hover or tap twice to read the plan.
-	if _active_skill_mode not in ["skill","ultimate"] or not _active_unit.knockback or _boss.cell not in _targetable_cells: return
+	if _active_skill_mode not in ["skill","ultimate"] or (_active_skill_mode=="skill" and not _active_unit.knockback) or _boss.cell not in _targetable_cells: return
 	var power: int = _ash_power if _active_skill_mode=="ultimate" else _active_unit.skill_pow
 	if _boss.hp <= _compute_elevation_damage(_active_unit,_boss,power): return
 	var camera := get_viewport().get_camera_3d()
@@ -313,7 +279,7 @@ func _forecast_counter(cell: Vector2i) -> void:
 	var direct := _compute_elevation_damage(_active_unit, _boss, base)
 	var critical := not ult and Focus.ready(_active_unit)
 	if not ult: direct = Focus.direct(_active_unit, _boss, direct)
-	var plan := _knockback_plan(_active_unit.cell,cell) if (skill or ult) and _active_unit.knockback else {}
+	var plan := _knockback_plan(_active_unit.cell,cell) if ult or (skill and _active_unit.knockback) else {}
 	var extra: int = plan.get("damage",0) if _boss.hp > direct else 0
 	var result := "未击退 · 刻印保留"
 	var tint := Color("ffb88c")
@@ -323,9 +289,11 @@ func _forecast_counter(cell: Vector2i) -> void:
 	elif not plan.is_empty():
 		result = "击退一格 · 打断十字斩"
 		tint = Color("9cffe1")
-	elif (skill or ult) and _active_unit.knockback:
+	elif ult or (skill and _active_unit.knockback):
 		result = "落点受阻 · 无法打断"
 	var note := " + %s −%d" % [plan.tag,extra] if extra > 0 else (" · 周围溅射" if ult else "")
+	if skill and not Paths.forecast(_active_unit).is_empty():
+		note += "  "+Paths.forecast(_active_unit)
 	_forecast_dmg_lbl.text = "%s −%d%s\n%s" % ["暴击" if critical else "伤害",direct,note,result]
 	_forecast_dmg_lbl.add_theme_color_override("font_color",tint)
 	_boss.hp_bar.set_preview_hp(maxi(0,_boss.hp-direct-extra),_boss.max_hp)
@@ -572,6 +540,9 @@ func _finish_boss_victory() -> void:
 	var levels := {}
 	for id: String in GameState.party:
 		levels[id] = GameState.party[id].level
+	# Rewards immediately autosave. Commit the destination before the result ribbon.
+	GameState.clear_battle_return()
+	GameState.current_scene = "res://scenes/world/act2_frostlake_village.tscn"
 	GameState.grant_battle_rewards(420,600,true)
 	_terrain.shut_down()
 	_story_shot("kain","")
@@ -585,6 +556,4 @@ func _finish_boss_victory() -> void:
 	await result.finished
 	await _story("victory")
 	_camera_rig.clear_action_focus()
-	GameState.current_scene = "res://scenes/world/act2_frostlake_village.tscn"
-	GameState.save_game()
 	SceneTransition.change_scene(GameState.current_scene,"前往霜冻之湖")

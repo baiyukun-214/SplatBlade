@@ -8,7 +8,11 @@ const TAGS := ["bag","party","equip","routes"]
 const ORE := preload("res://assets/icons/bag_star_iron.png")
 var roster := Button.new()
 var mission := Button.new()
+var guide := Button.new()
+signal guide_requested
 var drawer := Control.new()
+var menu_key := Button.new()
+var menu_open := false
 var chart := Button.new()
 var folded := false
 var expanded := false
@@ -35,13 +39,26 @@ func _ready() -> void:
 	roster.pressed.connect(func(): destination.emit("party"))
 	_button(self,mission,_draw_mission)
 	mission.pressed.connect(toggle_orders)
+	_button(self,guide,_draw_guide)
+	guide.name = "ShowTrail"
+	guide.pressed.connect(func(): guide_requested.emit())
+	guide.hide()
+	_button(self, menu_key, _draw_menu_key)
+	menu_key.pressed.connect(func():
+		menu_open = not menu_open
+		_layout()
+		menu_key.queue_redraw()
+	)
 	drawer.mouse_filter=MOUSE_FILTER_IGNORE
 	drawer.size=Vector2(514.,82.)
 	add_child(drawer)
 	for i in TAGS.size():
 		var b := Button.new()
 		_button(drawer,b,_draw_menu.bind(b,i))
-		b.pressed.connect(func(): destination.emit(TAGS[i]))
+		b.pressed.connect(func():
+			close_drawer()
+			destination.emit(TAGS[i])
+		)
 		b.size=Vector2(123,82)
 		b.position.x=130.*i
 		b.tooltip_text=TITLES[i]+"    "+KEYS[i]
@@ -67,6 +84,30 @@ func safe_area(left: float,right: float,bottom: float) -> void:
 	_bottom=bottom
 	_layout()
 
+func close_drawer() -> void:
+	if menu_open:
+		menu_open = false
+		_layout()
+		menu_key.queue_redraw()
+
+func _draw_guide() -> void:
+	Art.plate(guide,Rect2(Vector2.ZERO,guide.size),Color("183641f5"),Art.MINT,15)
+	Art.compass(guide,Vector2(48,33),22,Art.MINT)
+	Art.star(guide,Vector2(48,33),14,Art.GOLD)
+	Art.caption(guide,"指路",Rect2(0,55,96,35),25,Art.IVORY)
+
+func _draw_menu_key() -> void:
+	var rect := Rect2(Vector2.ZERO, menu_key.size)
+	Art.plate(menu_key, rect, Color("254d62ef") if menu_open else Color("0c1c29ea"), Art.BRASS, 16)
+	var c := rect.get_center()
+	if menu_open:
+		for side in [-1, 1]:
+			var arm := Vector2(17, 17 * side)
+			menu_key.draw_line(c - arm, c + arm, Art.GOLD, 4)
+	else:
+		for y in [-14, 0, 14]:
+			menu_key.draw_rect(Rect2(c + Vector2(-23, y - 2), Vector2(46, 4)), Art.GOLD)
+
 func _layout() -> void:
 	var touch := MobileTouchOverlay.mobile_active
 	roster.position=Vector2(_left,23)
@@ -78,10 +119,23 @@ func _layout() -> void:
 	var mission_w := maxf(514., drawer_w) if touch else 514.
 	mission.size=Vector2(287,76) if folded else Vector2(mission_w,118 if touch else 115)
 	mission.position=Vector2(size.x-_right-mission.size.x,23)
-	# Never hide the 4 menu buttons on mobile when the mission box is folded
-	drawer.visible=(not folded) or touch
+	menu_key.visible = touch
+	if touch:
+		roster.size = Vector2(270, 102)
+		menu_key.size = Vector2(96, 96)
+		menu_key.position = Vector2(size.x - _right - 96, 23)
+		mission.size = Vector2(280 if folded else minf(620, size.x - _left - _right - 430), 96)
+		mission.position = Vector2(menu_key.position.x - 14 - mission.size.x, 23)
+	guide.size = Vector2(96,96)
+	guide.position = mission.position - Vector2(108,0)
+	if touch and guide.visible and guide.position.x < roster.position.x + roster.size.x + 8:
+		var cut := roster.position.x + roster.size.x + 8 - guide.position.x
+		guide.position.x += cut
+		mission.position.x += cut
+		mission.size.x -= cut
+	drawer.visible = menu_open if touch else not folded
 	drawer.size=Vector2(drawer_w, btn_h)
-	var drawer_y := (108. if folded else 152.) if touch else 149.
+	var drawer_y := 132. if touch else 149.
 	drawer.position=Vector2(size.x-_right-drawer_w, drawer_y)
 	for i in drawer.get_child_count():
 		var b := drawer.get_child(i) as Button
@@ -105,6 +159,11 @@ func toggle_orders() -> void:
 func refresh() -> void:
 	var scene := get_tree().current_scene
 	if not scene: return
+	var navigator := scene.get_node_or_null("RedIronDepthsController")
+	var can_guide := MobileTouchOverlay.mobile_active and navigator != null
+	if guide.visible != can_guide:
+		guide.visible = can_guide
+		_layout()
 	var members: Array[String]=[]
 	for id: String in _portraits:
 		if GameState.party.get(id,{}).get("recruited",false): members.append(id)
@@ -122,7 +181,7 @@ func refresh() -> void:
 		if hero: _player=hero.global_position
 		chart.queue_redraw()
 	_region=GameState.get_scene_label(scene.scene_file_path).replace("·野外","")
-	_objective=GameState.get_active_objective()
+	_objective=navigator.route_hint().text if can_guide else GameState.get_active_objective()
 	if _indoor:
 		_region=Lamp.ROOMS.get(GameState.interior_id,"余烬灯笼旅店")
 		_objective=Lamp.objective(GameState.interior_id)
@@ -130,6 +189,22 @@ func refresh() -> void:
 	mission.queue_redraw()
 
 func _draw_roster() -> void:
+	if MobileTouchOverlay.mobile_active:
+		# One portrait and one health pip per recruited companion.
+		var r := Rect2(Vector2.ZERO, roster.size)
+		Art.plate(roster, r, Color("0b1c29e5"), Art.BRASS, 16)
+		roster.draw_texture_rect(_portraits.ash, Rect2(12, 10, 82, 82), false)
+		Art.caption(roster, "旅团   %d人" % _heroes.size(), Rect2(105, 13, 150, 43), 28, Art.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		var dx := 144.0 / maxi(_heroes.size(), 1)
+		for i in _heroes.size():
+			var id := _heroes[i]
+			var maximum := GameState.get_hero_max_hp(id)
+			var pct := clampf(float(GameState.party[id].get("cur_hp", maximum)) / maxf(1, maximum), 0, 1)
+			var bar := Rect2(106 + i * dx, 65, dx - 5, 11)
+			roster.draw_rect(bar, Color("3e5060"))
+			bar.size.x *= pct
+			roster.draw_rect(bar, Art.MINT if pct > 0.34 else Color("ff825c"))
+		return
 	var r:=Rect2(Vector2.ZERO,roster.size)
 	Art.plate(roster,r,Color("0c1c29e8"),Art.GOLD if roster.is_hovered() else FILIGREE)
 	for i in _heroes.size():
@@ -157,6 +232,18 @@ func _draw_roster() -> void:
 	Art.caption(roster,"星铁 ×%d"%GameState.get_item_count("star_iron"),Rect2(cx+52,102,100,41),21,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _draw_mission() -> void:
+	if MobileTouchOverlay.mobile_active:
+		var rect := Rect2(Vector2.ZERO, mission.size)
+		Art.plate(mission, rect, Color("0b1c29e5"), Art.BRASS, 16)
+		Art.star(mission, Vector2(30, 48), 13, Art.GOLD)
+		var width := rect.size.x - 94
+		Art.caption(mission, _region, Rect2(56, 8, width, 80 if folded else 34), 25, Art.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		if not folded:
+			Art.caption(mission, _objective, Rect2(56, 43, width, 45), 29, Art.IVORY, HORIZONTAL_ALIGNMENT_LEFT)
+		var center := Vector2(rect.end.x - 26, 48)
+		var offset := 5 if folded else -5
+		mission.draw_polyline(PackedVector2Array([center + Vector2(-9,-offset),center + Vector2(0,offset),center + Vector2(9,-offset)]), Art.GOLD, 3.0)
+		return
 	var r:=Rect2(Vector2.ZERO,mission.size)
 	Art.plate(mission,r,Color("0c1c29ed"),Art.GOLD if mission.is_hovered() else FILIGREE)
 	var y:=38. if folded else 33.

@@ -48,8 +48,8 @@ var _touch_points: Dictionary = {}
 var _touch_orbit_start := Vector2.ZERO
 var _touch_orbit_armed := false
 var _pinch_last_dist := 0.0
-const TOUCH_ORBIT_DEADZONE := 18.0
 const MOBILE_EXPLORE_DIST_MULT := 0.80
+var _town_walk := false
 const MOBILE_TACTICS_DIST_MULT := 0.84
 
 # Tactics active-unit soft focus, Action zoom, Cinematic combat framing & screen shake
@@ -69,6 +69,7 @@ var _shake_time := 0.0
 var _shake_strength := 0.0
 
 func _ready() -> void:
+	_town_walk = get_parent().has_node("TownEnvironment")
 	if target_path != NodePath():
 		_target = get_node_or_null(target_path)
 	if camera != null:
@@ -134,6 +135,7 @@ func set_tactics_focus(world_pos: Vector3) -> void:
 	_zoom_scale = minf(1.35, base_z + 0.08)
 
 func shake(strength: float = 0.24, duration: float = 0.24) -> void:
+	if GameState.low_flash:return
 	_shake_strength = maxf(_shake_strength, strength)
 	_shake_time = maxf(_shake_time, duration)
 
@@ -150,6 +152,7 @@ func focus_cinematic_action(world_pos: Vector3, yaw_offset_deg: float = 0.0, pit
 	_action_speed_mult = speed_mult
 
 func punch_fov(delta_fov: float = -4.5, duration: float = 0.28) -> void:
+	if GameState.low_flash:return
 	if _fov_punch_tween != null:
 		_fov_punch_tween.kill()
 	_fov_punch = delta_fov
@@ -174,8 +177,18 @@ func step_zoom(delta_scale: float) -> void:
 func reset_zoom() -> void:
 	_target_zoom_scale = 1.0
 
+# Release can land on a button, in which case _unhandled_input never gets it.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed:
+		_touch_points.erase(event.index)
+		if _touch_points.size() < 2:
+			_pinch_last_dist = 0.0
+			_touch_orbit_armed = false
+			if not _touch_points.is_empty():
+				_touch_orbit_start = _touch_points.values()[0] as Vector2
+
 func _unhandled_input(event: InputEvent) -> void:
-	if mode == Mode.TITLE or _cinematic_override or _dialogue_focus or GameState.exploration_blocked():
+	if mode == Mode.TITLE or _cinematic_override or _dialogue_focus or is_in_group("battle_camera_locked") or GameState.exploration_blocked():
 		_dragging_orbit = false
 		_touch_points.clear()
 		_touch_orbit_armed = false
@@ -210,18 +223,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					var pts := _touch_points.values()
 					_pinch_last_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
 					_touch_orbit_armed = false
-		else:
-			_touch_points.erase(st.index)
-			if _touch_points.size() < 2:
-				_pinch_last_dist = 0.0
-			if _touch_points.is_empty():
-				_touch_orbit_armed = false
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
 		var touch_ui: Node = get_node_or_null("/root/MobileTouchOverlay")
 		var joy_idx: int = int(touch_ui.get("joystick_touch_idx")) if touch_ui != null else -1
 		if sd.index == joy_idx:
 			_touch_points.erase(sd.index)
+			return
+		if not _touch_points.has(sd.index):
 			return
 		_touch_points[sd.index] = sd.position
 		if _touch_points.size() >= 2:
@@ -233,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pinch_last_dist = cur_dist
 		elif sd.position.x > get_viewport().get_visible_rect().size.x * 0.35 or mode == Mode.TACTICS:
 			# Require clear drag beyond tap deadzone so tapping tiles never twists the camera
-			if not _touch_orbit_armed and sd.position.distance_to(_touch_orbit_start) >= TOUCH_ORBIT_DEADZONE:
+			if not _touch_orbit_armed and sd.position.distance_to(_touch_orbit_start) >= MobileTouchOverlay.DRAG_THRESHOLD:
 				_touch_orbit_armed = true
 			if _touch_orbit_armed:
 				_target_yaw_deg -= sd.relative.x * 0.22
@@ -292,6 +301,9 @@ func _process(delta: float) -> void:
 		var mobile_dist_mult := 1.0
 		if MobileTouchOverlay.mobile_active and not cutaway_room and not _action_focus_active:
 			mobile_dist_mult = MOBILE_TACTICS_DIST_MULT if mode == Mode.TACTICS else MOBILE_EXPLORE_DIST_MULT
+			if mode == Mode.EXPLORE and _town_walk:
+				# Keep boots above the action row, including at the closest zoom.
+				focus_center.y = anchor.y + lerpf(0.86, 1.22, clampf((_zoom_scale - 0.60) / 0.40, 0, 1))
 		var base_dist: float = (tactics_distance if mode == Mode.TACTICS else explore_distance) * _zoom_scale * mobile_dist_mult
 		if mode == Mode.TACTICS and not _action_focus_active and tactics_orbit_margin > 0.0:
 			var along := absf(sin(deg_to_rad(_yaw_deg)))

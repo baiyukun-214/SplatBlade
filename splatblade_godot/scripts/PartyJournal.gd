@@ -91,6 +91,12 @@ static func entries(hero: String) -> Array[Dictionary]:
 		var reply := str(f.get("bridge_reply", ""))
 		if BRIDGE.has(reply) and BRIDGE[reply].has(hero):
 			notes.append(_note("石桥 · 鸣钟" if reply == "bell" else "石桥 · 举灯", BRIDGE[reply][hero], "smile" if reply == "lamp" else "sad"))
+		if hero == "lyra" and GameState.depths_state.get("roster_read", false):
+			notes.append(_note("检修梁 · 第十栏", "每次换班，九个人挨个按手印。第十栏的纸都磨透了，他们还把那盏歪灯描了一遍。墨是今天的。","sad"))
+		if hero == "ash" and GameState.depths_state.get("fitter_safe", false):
+			notes.append(_note("泵房 · 不肯松手", "我以为他在水里攥着什么宝贝。拉上来一看，半把扳手。他说剩下半把在徒弟兜里，两半合起来，才好跟师傅交差。","smile"))
+		if hero == "mia" and GameState.depths_state.get("pipe_answered", false):
+			notes.append(_note("三号井 · 趁汤还热", "艾什敲到第二下，管子那头就静了。我以为绳子断了。第三下才落，那边抢着喊，汤先别凉。原来他们都屏着气在数。", "smile"))
 		if f.get("mine_cleared", false) and MINE.has(hero):
 			var title := "矿井 · 收工"
 			if f.has("mine_early_crews"):
@@ -122,6 +128,8 @@ static func entries(hero: String) -> Array[Dictionary]:
 		elif frost_choice == "treasure" and hero in ["ash", "luna"]:
 			notes.append(_note("沉桥下层 · 冰洞旧藏",
 				"旧船棺里封着渡口前辈留下的霜晶与星铁。托林后来循着航灯把迷路冰渔接回了岸，大家总算都平安。" if hero == "ash" else "冰洞深处藏着旧日守湖人的补给箱。霜晶核冷得刺骨，打成护符却正好替同伴挡住冰潮。", "determined"))
+		if hero in ["ash","luna"] and preload("res://scripts/IcePassage.gd").read_chart():
+			notes.append(_note("沉桥下层 · 旧钟拓片","航图的东边多了一列针脚。白羽带我们走过那道冰脊，旧钟上的两道裂纹，正好落在守湖人的脚边。","determined"))
 		if f.get("act2_frostlake_cleared", false):
 			var tone := str(f.get("lake_first_tone", ""))
 			notes.append(_note({"harbor":"冰湖 · 归巢", "echo":"冰湖 · 回潮"}.get(tone, "冰湖 · 破冰"), ICE[hero], "smile"))

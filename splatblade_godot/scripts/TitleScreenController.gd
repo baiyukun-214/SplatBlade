@@ -57,6 +57,8 @@ var _menu_items: Array[Dictionary] = []
 var _selected_idx: int = 0
 var _has_save: bool = false
 var _replay_btn: Button
+var _effects_btn: Button
+var _cutin_btn: Button
 
 const COL_NORMAL := Color(0.95, 0.92, 0.84, 0.94)
 const COL_DISABLED := Color(0.62, 0.60, 0.58, 0.42)
@@ -294,6 +296,44 @@ func _setup_replay_button() -> void:
 	_replay_btn.add_theme_stylebox_override("pressed", st_h)
 	_replay_btn.pressed.connect(_start_prologue_replay)
 	_ui_layer.add_child(_replay_btn)
+	_cutin_btn = _replay_btn.duplicate(0) as Button
+	_cutin_btn.name = "UltimateCutinBtn"
+	_ui_layer.add_child(_cutin_btn)
+	_cutin_btn.offset_left = 248.0
+	_cutin_btn.offset_right = 444.0
+	_cutin_btn.pressed.connect(_cycle_cutin)
+	_refresh_cutin()
+	if MobileTouchOverlay.mobile_active:
+		_effects_btn = _replay_btn.duplicate(0) as Button
+		_effects_btn.name = "LowFlashBtn"
+		_ui_layer.add_child(_effects_btn)
+		_effects_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_effects_btn.pressed.connect(_toggle_effects)
+		_refresh_effects()
+		_cutin_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+
+func _cycle_cutin() -> void:
+	if _transitioning:
+		return
+	if GameState.set_cutin_mode((GameState.cutin_mode + 1) % GameState.CutinMode.size()):
+		_refresh_cutin()
+	else:
+		_cutin_btn.text = "保存失败 · 重试"
+
+func _refresh_cutin() -> void:
+	_cutin_btn.text = "奥义  ·  " + ["完整", "精简", "关闭"][GameState.cutin_mode]
+	_cutin_btn.add_theme_color_override("font_color", COL_SELECTED)
+
+func _toggle_effects() -> void:
+	if _transitioning:return
+	if GameState.set_low_flash(not GameState.low_flash):
+		_refresh_effects()
+	else:
+		_effects_btn.text = "保存失败 · 重试"
+
+func _refresh_effects() -> void:
+	_effects_btn.text = "低闪光  ·  开" if GameState.low_flash else "低闪光  ·  关"
+	_effects_btn.add_theme_color_override("font_color",Color("8aebe3") if GameState.low_flash else COL_SELECTED)
 
 func _setup_footer_labels() -> void:
 	# 玩家可见标题页不展示版本号 / 开发脚注
@@ -301,8 +341,8 @@ func _setup_footer_labels() -> void:
 	_footer_left.text = ""
 	if font_resource != null:
 		_footer_right.add_theme_font_override("font", font_resource)
-	if _is_mobile:
-		_footer_right.text = "轻触按钮开始或继续旅途"
+	if _effects_btn:
+		_footer_right.hide()
 	else:
 		_footer_right.text = "↑↓ 选择   ·   Enter 确认   ·   R 回看序章   ·   F9 静音"
 
@@ -324,10 +364,38 @@ func _play_intro_sequence() -> void:
 	tw.tween_property(_save_hint_lbl, "modulate:a", 0.94 if _has_save else 0.62, 0.34).set_delay(0.16)
 	if _replay_btn != null:
 		tw.tween_property(_replay_btn, "modulate:a", 1.0, 0.34).set_delay(0.18)
+	tw.tween_property(_cutin_btn, "modulate:a", 1.0, 0.34).from(0.0).set_delay(0.18)
+	if _effects_btn:
+		tw.tween_property(_effects_btn, "modulate:a", 1.0, 0.34).from(0.).set_delay(.18)
 
 func _update_pivots() -> void:
 	if not _transitioning:
 		_stage_pivot.pivot_offset = size * 0.5
+	if not _effects_btn:return
+	var bottom := MobileTouchOverlay._pad_bottom
+	for btn: Button in [_replay_btn,_effects_btn]:
+		btn.offset_top = -bottom-76.
+		btn.offset_bottom = -bottom
+		btn.add_theme_font_size_override("font_size",26)
+	_replay_btn.offset_left = MobileTouchOverlay._pad_left
+	_replay_btn.offset_right = _replay_btn.offset_left+220.
+	_effects_btn.offset_right = -MobileTouchOverlay._pad_right
+	_effects_btn.offset_left = _effects_btn.offset_right-220.
+	_cutin_btn.offset_left = _effects_btn.offset_left
+	_cutin_btn.offset_right = _effects_btn.offset_right
+	_cutin_btn.offset_bottom = _effects_btn.offset_top - 10.0
+	_cutin_btn.offset_top = _cutin_btn.offset_bottom - 76.0
+	_cutin_btn.add_theme_font_size_override("font_size", 26)
+	_save_hint_lbl.offset_bottom = size.y-bottom-12.
+	_save_hint_lbl.offset_top = _save_hint_lbl.offset_bottom-48.
+	_save_hint_lbl.offset_left = -276.
+	_save_hint_lbl.offset_right = 276.
+	_save_hint_lbl.add_theme_font_size_override("font_size",25)
+	_menu_box.add_theme_constant_override("separation",12)
+	_menu_box.offset_bottom = _save_hint_lbl.offset_top-12.
+	_menu_box.offset_top = _menu_box.offset_bottom - (86.*_menu_items.size()-12.)
+	_menu_mist.offset_top = _menu_box.offset_top-30.
+	_menu_mist.offset_bottom = size.y-bottom
 
 func _process(delta: float) -> void:
 	_time += delta

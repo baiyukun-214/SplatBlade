@@ -24,8 +24,18 @@ static func direct(unit: Dictionary, target: Dictionary, power: int) -> int:
 		return power
 	var mitigated: int = maxi(1, power - int(target.get("armor", 0)))
 	if ready(unit):
-		return maxi(1, roundi(mitigated * 1.35))
-	return mitigated
+		mitigated = maxi(1, roundi(mitigated * 1.35))
+	# Direct-hit effects are flat and never multiplied by crit or high ground.
+	return maxi(1,mitigated + int(target.get("breach_bonus",0)) + int(target.get("thunder_mark",0)) - int(target.get("star_ward",0)))
+
+static func consume_direct(target: Dictionary) -> void:
+	target.erase("thunder_mark")
+	target.erase("star_ward")
+	if target.has("breach_hits"):
+		target.breach_hits -= 1
+		if target.breach_hits<=0:
+			target.erase("breach_hits")
+			target.erase("breach_bonus")
 
 static func connect_hit(unit: Dictionary) -> bool:
 	if not unit.has("focus"): return false

@@ -17,6 +17,7 @@ var commands := Control.new()
 var result_slot := Control.new()
 var buttons: Dictionary = {}
 var explicit_commands := false
+var cancel_target := false
 var _images: Dictionary = {}
 var _unit: Dictionary
 var _face: Texture2D
@@ -104,8 +105,8 @@ func _paint(btn: Button, key: String, hotkey: String) -> void:
 			title="待机"
 			detail="结束行动"
 		"undo":
-			title="撤销"
-			detail="撤回移动"
+			title="取消" if cancel_target else "撤销"
+			detail="退出选择" if cancel_target else "撤回移动"
 		"fast":
 			title="加速"
 			detail="敌方 ×1.7" if _fast else "敌方 ×1"
@@ -189,7 +190,7 @@ func show_unit(unit: Dictionary, portraits: Dictionary, icons: Dictionary, skill
 	_crop = Header.CROPS.get(id if hero else stem,Rect2())
 	actor_card.tooltip_text = "%s · %s  移动 %d  射程 %d  攻击 %d" % [unit.name,unit.role,unit.move,unit.atk_range,unit.atk_dmg]
 	actor_card.queue_redraw()
-	_images.skill = _piece(Rect2(679,440,83,70)) if id=="ash" else icons.get(id+"_skill")
+	_images.skill = unit.get("path_icon", _piece(Rect2(679,440,83,70)) if id=="ash" else icons.get(id+"_skill"))
 	_images.ultimate = icons.get(id+"_ult")
 	buttons.skill.tooltip_text = "%s · 2 SP"%unit.skill_name
 	buttons.ultimate.tooltip_text = "%s · 3 SP"%ult_name

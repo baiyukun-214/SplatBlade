@@ -463,7 +463,7 @@ func _populate_room_contents(room_id: String) -> void:
 func _build_tavern_interior(root: Node3D) -> void:
 	# Long Oak Bar Counter (West side) + multi-shelf Back Liquor Cabinet
 	_add_box(Vector3(3.2, 0.96, 0.85), Vector3(-4.2, 0.48, -2.2), _mat_wood_warm, root)
-	_add_box(Vector3(3.32, 0.09, 0.96), Vector3(-4.2, 0.98, -2.2), _mat_wood_dark, root)
+	_solid_box(Vector3(3.32, 0.09, 0.96), Vector3(-4.2, 0.98, -2.2), _mat_wood_dark, root)
 	_add_box(Vector3(2.8, 2.05, 0.34), Vector3(-4.35, 1.02, -3.95), _mat_wood_dark, root)
 	for sy: float in [0.92, 1.48]:
 		_add_box(Vector3(2.65, 0.06, 0.42), Vector3(-4.35, sy, -3.86), _mat_wood_warm, root)
@@ -525,7 +525,7 @@ func _build_smithy_interior(root: Node3D) -> void:
 	var trough: Node3D = Node3D.new()
 	trough.position = Vector3(-2.15, 0.0, -2.25)
 	root.add_child(trough)
-	_add_box(Vector3(1.18, 0.14, 0.78), Vector3(0.0, 0.07, 0.0), _mat_stone, trough)
+	_solid_box(Vector3(1.18, 0.14, 0.78), Vector3(0.0, 0.07, 0.0), _mat_stone, trough)
 	_add_box(Vector3(1.18, 0.44, 0.12), Vector3(0.0, 0.36, -0.33), _mat_stone, trough)
 	_add_box(Vector3(1.18, 0.44, 0.12), Vector3(0.0, 0.36, 0.33), _mat_stone, trough)
 	_add_box(Vector3(0.12, 0.44, 0.54), Vector3(-0.53, 0.36, 0.0), _mat_stone, trough)
@@ -546,7 +546,7 @@ func _build_smithy_interior(root: Node3D) -> void:
 	# 2 Steel Weapon Racks along walls + Heavy Oak Forging Workbench
 	_add_weapon_rack(Vector3(-4.8, 0.0, -3.5), 0.0, root)
 	_add_weapon_rack(Vector3(4.6, 0.0, -3.5), 0.0, root)
-	_add_box(Vector3(2.4, 0.86, 0.95), Vector3(-4.5, 0.43, -1.2), _mat_wood_warm, root)
+	_solid_box(Vector3(2.4, 0.86, 0.95), Vector3(-4.5, 0.43, -1.2), _mat_wood_warm, root)
 	_add_box(Vector3(0.55, 0.04, 0.42), Vector3(-4.4, 0.88, -1.2), _mat_parchment, root)
 
 	_spawn_model("medieval/barrels.glb", Vector3(5.4, 0.0, -1.8), 18.0, Vector3(1.3, 1.3, 1.3), root)
@@ -573,10 +573,10 @@ func _build_workshop_interior(root: Node3D) -> void:
 	boiler.mesh = bcm
 	boiler.position = Vector3(0.0, 0.98, -3.2)
 	root.add_child(boiler)
-	_add_box(Vector3(1.8, 0.24, 1.6), Vector3(0.0, 0.12, -3.2), _mat_iron, root)
+	_solid_box(Vector3(1.8, 0.24, 1.6), Vector3(0.0, 0.12, -3.2), _mat_iron, root)
 	# The copper return pipes and steam are batched by RedIronRooms.
 	# Drafting Table & Brass Conduits
-	_add_box(Vector3(2.5, 0.88, 1.05), Vector3(-4.2, 0.44, -2.0), _mat_wood_warm, root)
+	_solid_box(Vector3(2.5, 0.88, 1.05), Vector3(-4.2, 0.44, -2.0), _mat_wood_warm, root)
 	_add_box(Vector3(1.4, 0.04, 0.72), Vector3(-4.2, 0.90, -2.0), _mat_parchment, root)
 	_add_box(Vector3(9.6, 0.14, 0.14), Vector3(0.0, 2.45, -4.05), _mat_brass, root)
 
@@ -594,7 +594,7 @@ func _build_workshop_interior(root: Node3D) -> void:
 
 func _build_guild_hall_interior(root: Node3D) -> void:
 	# Central Tactical War Table with Miniature Red Iron Mine Relief Map
-	_add_box(Vector3(3.2, 0.86, 1.75), Vector3(0.0, 0.43, -0.4), _mat_wood_dark, root)
+	_solid_box(Vector3(3.2, 0.86, 1.75), Vector3(0.0, 0.43, -0.4), _mat_wood_dark, root)
 	_add_box(Vector3(2.85, 0.05, 1.45), Vector3(0.0, 0.88, -0.4), _mat_parchment, root)
 	# Tall Oak Bookshelves & Weapon Racks
 	_add_box(Vector3(1.85, 2.35, 0.52), Vector3(-5.2, 1.18, -3.7), _mat_wood_dark, root)
@@ -613,8 +613,8 @@ func _build_guild_hall_interior(root: Node3D) -> void:
 
 func _build_miner_hall_interior(root: Node3D) -> void:
 	# Miner Supply Table + Glowing Star-Iron & Violet Star-Eclipse Ore Crates
-	_add_box(Vector3(2.8, 0.84, 1.05), Vector3(-3.4, 0.42, -1.6), _mat_wood_warm, root)
-	_add_box(Vector3(0.95, 0.62, 0.78), Vector3(3.6, 0.31, -2.4), _mat_wood_dark, root)
+	_solid_box(Vector3(2.8, 0.84, 1.05), Vector3(-3.4, 0.42, -1.6), _mat_wood_warm, root)
+	_solid_box(Vector3(0.95, 0.62, 0.78), Vector3(3.6, 0.31, -2.4), _mat_wood_dark, root)
 	# Dining / Rest Bench & Crates
 	_add_dining_table(Vector3(3.2, 0.0, 1.2), root)
 	_spawn_model("medieval/barrels.glb", Vector3(-5.6, 0.0, 1.4), 12.0, Vector3(1.25, 1.25, 1.25), root)
@@ -635,13 +635,13 @@ func _add_dining_table(pos: Vector3, parent: Node3D) -> void:
 	var t: Node3D = Node3D.new()
 	t.position = pos
 	parent.add_child(t)
-	_add_box(Vector3(1.85, 0.10, 1.05), Vector3(0.0, 0.76, 0.0), _mat_wood_warm, t)
+	_solid_box(Vector3(1.85, 0.10, 1.05), Vector3(0.0, 0.76, 0.0), _mat_wood_warm, t)
 	for lx: float in [-0.78, 0.78]:
 		for lz: float in [-0.40, 0.40]:
 			_add_box(Vector3(0.10, 0.74, 0.10), Vector3(lx, 0.37, lz), _mat_wood_dark, t)
 	# Two stools
 	for sx: float in [-0.48, 0.48]:
-		_add_box(Vector3(0.38, 0.44, 0.38), Vector3(sx, 0.22, 0.78), _mat_wood_dark, t)
+		_solid_box(Vector3(0.38, 0.44, 0.38), Vector3(sx, 0.22, 0.78), _mat_wood_dark, t)
 	# Warm table candle
 	_add_box(Vector3(0.10, 0.22, 0.10), Vector3(0.0, 0.90, 0.0), _mat_parchment, t)
 	_add_box(Vector3(0.08, 0.10, 0.08), Vector3(0.0, 1.04, 0.0), _mat_ember, t)
@@ -655,6 +655,7 @@ func _add_dining_table(pos: Vector3, parent: Node3D) -> void:
 	_flicker_base_energies.append(1.6)
 
 func _add_weapon_rack(pos: Vector3, rot_y: float, parent: Node3D) -> void:
+	_block_prop(pos, Vector2(0.50, 1.95) if absf(rot_y) == 90.0 else Vector2(1.95, 0.50))
 	var r: Node3D = Node3D.new()
 	r.position = pos
 	r.rotation_degrees.y = rot_y
@@ -670,6 +671,7 @@ func _add_weapon_rack(pos: Vector3, rot_y: float, parent: Node3D) -> void:
 		_add_box(Vector3(0.06, 1.25, 0.025), Vector3(-0.32 + float(i) * 0.32, 0.72, 0.08), steel_mat, r)
 
 func _add_indoor_npc(uname: String, pos: Vector3, sprite_path: String, parent: Node3D) -> void:
+	_block_prop(pos, Vector2(0.38, 0.34))
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	parent.add_child(root)
@@ -707,6 +709,14 @@ func _add_indoor_npc(uname: String, pos: Vector3, sprite_path: String, parent: N
 			sp.material_override = mat
 	root.add_child(sp)
 	_indoor_npcs.append({"name": uname, "sprite": sp, "phase": randf() * 6.0})
+
+func _block_prop(center: Vector3, size: Vector2) -> void:
+	if _hero != null:
+		_hero.block_floor(center, size)
+
+func _solid_box(sz: Vector3, pos: Vector3, mat: Material, parent: Node3D) -> void:
+	var part := _add_box(sz, pos, mat, parent)
+	_block_prop(part.global_position, Vector2(sz.x, sz.z))
 
 func _add_box(sz: Vector3, pos: Vector3, mat: Material, parent: Node3D) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
@@ -851,6 +861,7 @@ func _add_oak_tankard(pos: Vector3, parent: Node3D) -> void:
 	mug.add_child(foam)
 
 func _build_sculpted_anvil(pos: Vector3, parent: Node3D) -> void:
+	_block_prop(pos, Vector2(1.05, 0.60))
 	var root: Node3D = Node3D.new()
 	root.position = pos
 	parent.add_child(root)
@@ -919,6 +930,7 @@ func _add_lore_spot(title: String, prompt: String, pos: Vector3, body: String, p
 	_interactables.append({"kind": "lore", "title": title, "prompt": prompt, "pos": pos, "body": body})
 
 func _add_indoor_chest(cid: String, title: String, pos: Vector3, reward_g: int, reward_e: int, parent: Node3D) -> void:
+	_block_prop(pos, Vector2(0.62, 0.42))
 	var opened: bool = bool(GameState.flags.get(cid, false))
 	var root: Node3D = Node3D.new()
 	root.position = pos
@@ -1157,6 +1169,15 @@ func _spawn_model(rel_path: String, pos: Vector3, rot_deg_y: float, sc: Vector3,
 	inst.scale = sc
 	_apply_hd2d_nearest(inst)
 	parent.add_child(inst)
+	# Only floor props block walking. Ignore hanging decorations and distant trim.
+	if pos.y < 0.1:
+		var bounds := AABB()
+		for part: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+			var box := part.global_transform * part.get_aabb()
+			if box.position.y < 1.0 and box.end.y > 0.12:
+				bounds = bounds.merge(box) if bounds.has_volume() else box
+		if bounds.has_volume():
+			_block_prop(bounds.get_center(), Vector2(bounds.size.x, bounds.size.z))
 
 func _apply_hd2d_nearest(node: Node) -> void:
 	if node is MeshInstance3D:

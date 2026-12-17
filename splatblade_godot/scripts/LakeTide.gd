@@ -1,5 +1,6 @@
 extends Node3D
 ## Reserve complete rows/columns when the tell appears. Movement never retargets it.
+const Passage := preload("res://scripts/IcePassage.gd")
 const Arena:=preload("res://scripts/FrostlakeBattleBuilder.gd")
 const Film:=preload("res://shaders/lake_tide.gdshader")
 const Owl:=preload("res://scripts/SnowOwl.gd")
@@ -87,6 +88,9 @@ func plan(units:Array) -> void:
 		if u.team=="player" and u.alive:
 			scores[u.cell.y if number%2==1 else u.cell.x]+=1
 	var index:=scores.find(scores.max())
+	# The mooring line guides the second surge away from the densest group.
+	if number==2 and Passage.choice()=="escort":
+		index = Passage.TIDE_COLUMN
 	var count:=Arena.GRID_W if number%2==1 else Arena.GRID_H
 	for j in count:
 		cells.append(Vector2i(j,index) if number%2==1 else Vector2i(index,j))

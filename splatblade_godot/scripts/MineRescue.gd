@@ -19,14 +19,46 @@ var _frames: Array[Node3D]=[]
 var _signals: Array[Node3D]=[]
 var _ticks := 0.
 var freed := 0
+var first_lift := ""
+# Exploration shares the battle hoists, without plates or battle input.
+var lookout := false
+var evacuated := false
+const LOOKOUT_POSITIONS := [Vector3(-7.8, 1.16, -2.22), Vector3(-7.8, 0.16, 2.04)]
 
 func _ready() -> void:
 	_iron.metallic=.49
 	_copper.metallic=.4
 	for i in 2:
 		_mine_car(i)
-		_plate(i)
+		if lookout:
+			_frames[i].rotation.y = 0.62
+			if evacuated:
+				_cages[i].hide()
+				_lamps[i].visible = false
+				_ropes[i].scale.y = 0.14
+		else:
+			_plate(i)
 		_flush(self)
+
+	if not lookout and GameState.ensure_depths_state().fitter_safe:
+		_build_footbridge()
+
+func _build_footbridge() -> void:
+	# The repaired access runs along the outer lip. Its landing is next to plate II.
+	var span := _part(Grid.grid_to_world(Vector2i(5,5)),self)
+	span.name = "FitterBridge"
+	for i in 19:
+		var x := 0.26*i
+		_block(Vector3(x,-0.04,1.05),Vector3(0.248,0.14,0.88),timber)
+		if i%3 == 0:
+			_disc(Vector3(x,0.05,1.35),0.052,0.04,opal,6)
+	for z in [0.73,1.41]:
+		_block(Vector3(2.3,-0.19,z),Vector3(5.16,0.23,0.14),metal)
+	for x in [0.,2.34,4.62]:
+		var base := Vector3(x,-1.21,1.40)
+		_beam(base,base+Vector3.UP*1.7,0.12,bronze)
+		_lantern(base+Vector3.UP*1.84,0.66,opal)
+	_flush(span)
 
 func _part(at: Vector3,parent: Node3D) -> Node3D:
 	var item := Node3D.new()
@@ -35,7 +67,7 @@ func _part(at: Vector3,parent: Node3D) -> Node3D:
 	return item
 
 func _mine_car(i: int) -> void:
-	var frame := _part(POSITIONS[i],self)
+	var frame := _part(LOOKOUT_POSITIONS[i] if lookout else POSITIONS[i], self)
 	_frames.append(frame)
 	frame.name="NorthHoist" if i==0 else "SouthHoist"
 	# Twin guide posts, pulley, and counterweight cables.
@@ -133,6 +165,8 @@ func available(cell: Vector2i) -> int:
 
 func launch(i:int) -> void:
 	if freed & (1<<i): return
+	if freed == 0:
+		first_lift = "north" if i == 0 else "south"
 	freed|=1<<i
 	_signals[i].hide()
 	_switches[i].hide()
@@ -155,6 +189,16 @@ func count() -> int:
 func _process(delta:float) -> void:
 	_ticks+=delta
 	var cam:=get_viewport().get_camera_3d()
+	if lookout:
+		for i in _frames.size():
+			_frames[i].visible = not cam or cam.global_basis.z.x > -0.68
+			if evacuated:
+				continue
+			var travel := sin(_ticks * 1.8 + i * PI) * 0.055
+			_cages[i].position.y = travel
+			_ropes[i].scale.y = 1.0 - travel / 1.36
+			_wheels[i].rotation.z = -travel / 0.43
+		return
 	for i in _signals.size():
 		var t:=_ticks*3.9+i
 		_signals[i].scale=Vector3.ONE*(.97+sin(t)*.07)

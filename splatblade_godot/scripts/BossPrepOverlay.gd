@@ -9,7 +9,6 @@ class_name BossPrepOverlay
 ## - Esc, right-click, and touch back leave cleanly without spending supports or locking choices
 
 signal battle_confirmed
-signal prep_requested
 signal closed
 
 const Art := preload("res://scripts/ExpeditionArt.gd")
@@ -35,7 +34,17 @@ var _armed := false
 var _open_guard_left := 0.0
 var _require_key_release := false
 var _fade: Tween
+var _entry := ""
+var _ranger_guest := false
+var _routes: Array[Button] = []
+const ROUTES := ["north", "south"]
+const ENTRY_HELP := {
+	"north": "北栈桥 · 巡逻已离开。艾什从高台出发，走一格就能升北笼。",
+	"south": "南泵房 · 旧轨已露出。艾什从南侧出发，走两格就能升南笼。",
+	"center": "中路入场 · 推车引开巡逻或开启水阀，可以从侧翼接近金盘。"
+}
 
+var btn_skills: Button
 var btn_prep: Button
 var btn_cancel: Button
 var btn_enter: Button
@@ -44,6 +53,11 @@ var btn_force_enter: Button
 func _ready() -> void:
 	name = "BossPrepOverlay"
 	hide()
+	# The card already has a dedicated save line. Keep the mobile autosave
+	# toast off the portrait when returning from the skill tree.
+	visibility_changed.connect(func() -> void:
+		if MobileTouchOverlay.mobile_active: GameState.route_save_notice(is_visible_in_tree())
+	)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	_card.size = CARD_SIZE
@@ -60,23 +74,33 @@ func _ready() -> void:
 	_error_lbl = _make_label(Rect2(402, 456, 738, 34), 21, Color("ff9782"), false)
 	_error_lbl.hide()
 
-	btn_prep = _make_btn(Rect2(400, 506, 224, 72), "返回整备", false)
+	btn_prep = _make_btn(Rect2(400, 498, 144, 88), "装备", false)
 	btn_prep.name = "PrepButton"
-	btn_prep.pressed.connect(_on_prep_pressed)
+	btn_prep.pressed.connect(_edit_loadout.bind("equip"))
 
-	btn_cancel = _make_btn(Rect2(640, 506, 224, 72), "继续探索", false)
+	btn_skills = _make_btn(Rect2(556, 498, 152, 88), "战技树", false)
+	btn_skills.name = "SkillTreeButton"
+	btn_skills.pressed.connect(_edit_loadout.bind("skills"))
+
+	btn_cancel = _make_btn(Rect2(720, 498, 166, 88), "继续探索", false)
 	btn_cancel.name = "ExploreButton"
 	btn_cancel.pressed.connect(_on_cancel_pressed)
 
-	btn_enter = _make_btn(Rect2(880, 506, 260, 72), "进入战斗", true)
+	btn_enter = _make_btn(Rect2(898, 498, 242, 88), "进入战斗", true)
 	btn_enter.name = "EnterBattleButton"
 	btn_enter.pressed.connect(_on_enter_pressed)
 
-	btn_force_enter = _make_btn(Rect2(640, 506, 224, 72), "不存档继续", false)
+	btn_force_enter = _make_btn(Rect2(720, 498, 166, 88), "不存档继续", false)
 	btn_force_enter.name = "UnsavedProceedButton"
 	btn_force_enter.hide()
 	btn_force_enter.pressed.connect(_on_force_enter_pressed)
 
+	for i in 2:
+		var choice := _make_btn(Rect2(40, 382 + 100*i, 316, 90), "", false)
+		choice.name = "Approach_" + ROUTES[i]
+		choice.pressed.connect(_choose_route.bind(ROUTES[i]))
+		choice.hide()
+		_routes.append(choice)
 	resized.connect(_layout)
 	_layout()
 	GameState.register_exploration_modal(self)
@@ -128,6 +152,30 @@ func _style(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
 	st.shadow_offset = Vector2(0, 2)
 	return st
 
+func _choose_route(route: String) -> void:
+	_entry = route
+	_support_lbl.text = ENTRY_HELP[route]
+	var available := GameState.rescue_entries()
+	var st := GameState.depths_state
+	if route == "north" and st.lights_cut:
+		_support_lbl.text = "北栈桥 · 巡照灯已熄。艾什从高台出发，走一格就能升北笼。"
+	if st.fitter_safe:
+		_support_lbl.text = "南侧便桥已架好 · 艾什从桥头出发，一格升南笼。" if route == "south" else "艾什走一格升北笼。维修工架起便桥，巴尔多走一格升南笼。"
+	for i in 2:
+		var button := _routes[i]
+		var path: String = ROUTES[i]
+		var label := "北栈桥" if i == 0 else "南泵房"
+		button.visible = true
+		button.disabled = not available.has(path)
+		if button.disabled:
+			button.text = "推车或断灯" if i == 0 else "南路需排水"
+		else:
+			button.text = ("已选  " if route == path else "改走  ") + label
+		var active := path == route
+		button.add_theme_color_override("font_color", Art.GOLD if active else Art.IVORY)
+		button.add_theme_color_override("font_disabled_color", Color("abbaC8"))
+		button.add_theme_stylebox_override("normal", _style(Color("533b21") if active else Color("14283b"), Art.GOLD if active else Color("668399"), 2))
+
 func open(config: Dictionary) -> void:
 	_title_lbl.text = str(config.get("title", "前方高危遭遇"))
 	_sub_lbl.text = str(config.get("subtitle", "战前整备与确认"))
@@ -140,6 +188,12 @@ func open(config: Dictionary) -> void:
 	var p_path := str(config.get("portrait", ""))
 	_portrait_tex = load(p_path) as Texture2D if (p_path != "" and ResourceLoader.exists(p_path)) else null
 
+	_ranger_guest = config.get("ranger",false)
+	_entry = ""
+	for button in _routes:
+		button.hide()
+	if config.get("rescue", false):
+		_choose_route(GameState.rescue_entry())
 	_refresh_party_and_save_status()
 	_save_failed = false
 	_error_lbl.hide()
@@ -159,7 +213,7 @@ func open(config: Dictionary) -> void:
 		_fade.kill()
 	_fade = create_tween()
 	_fade.tween_property(self, "modulate:a", 1.0, 0.16).from(0.0)
-	# Always default focus onto the SAFE "返回整备" option
+	# Always default focus onto the SAFE "装备" option
 	btn_prep.grab_focus()
 
 func _refresh_party_and_save_status() -> void:
@@ -167,7 +221,10 @@ func _refresh_party_and_save_status() -> void:
 	var total_power := 0
 	var injured := 0
 	for id: String in ["ash", "lyra", "mia", "baldo", "luna"]:
-		if not bool(GameState.party.get(id, {}).get("recruited", false)):
+		if not _entry.is_empty():
+			if id == "luna":
+				continue
+		elif not (_ranger_guest and id=="luna") and not bool(GameState.party.get(id, {}).get("recruited", false)):
 			continue
 		recruited += 1
 		total_power += GameState.get_hero_power(id)
@@ -215,11 +272,18 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
-func _on_prep_pressed() -> void:
+func _edit_loadout(tab: String) -> void:
 	if not visible:
 		return
 	hide()
-	prep_requested.emit()
+	PartyMenuOverlay.open_from_prep(tab)
+	await PartyMenuOverlay.menu_closed
+	_refresh_party_and_save_status()
+	_armed = false
+	_open_guard_left = 0.22
+	show()
+	_layout()
+	(btn_skills if tab == "skills" else btn_prep).grab_focus()
 
 func _on_cancel_pressed() -> void:
 	if not visible:
@@ -230,8 +294,13 @@ func _on_cancel_pressed() -> void:
 func _on_enter_pressed() -> void:
 	if not visible or not _armed:
 		return
+	var previous := str(GameState.depths_state.get("rescue_entry", ""))
+	if not _entry.is_empty():
+		GameState.depths_state.rescue_entry = _entry
 	var saved_ok := GameState.save_pre_battle_snapshot(_save_reason)
 	if not saved_ok:
+		if not _entry.is_empty():
+			GameState.depths_state.rescue_entry = previous
 		_save_failed = true
 		_error_lbl.text = "⚠ 战前存档写入失败（旧档已保留）。可重试存档，或明确选择不存档继续。"
 		_error_lbl.show()
@@ -246,6 +315,8 @@ func _on_enter_pressed() -> void:
 func _on_force_enter_pressed() -> void:
 	if not visible or not _armed or not _save_failed:
 		return
+	if not _entry.is_empty():
+		GameState.depths_state.rescue_entry = _entry
 	hide()
 	battle_confirmed.emit()
 
@@ -273,9 +344,10 @@ func _draw_card() -> void:
 	if _portrait_tex != null:
 		var tw := float(_portrait_tex.get_width())
 		var th := float(_portrait_tex.get_height())
-		var sc := minf((left_rect.size.x - 24.0) / maxf(1.0, tw), (left_rect.size.y - 84.0) / maxf(1.0, th))
+		var art_bottom := left_rect.end.y if _entry.is_empty() else 382.0
+		var sc := minf((left_rect.size.x - 24.0) / maxf(1.0, tw), (art_bottom - 108.0) / maxf(1.0, th))
 		var ds := Vector2(tw * sc, th * sc)
-		var dp := Vector2(left_rect.position.x + (left_rect.size.x - ds.x) * 0.5, left_rect.end.y - ds.y - 16.0)
+		var dp := Vector2(left_rect.position.x + (left_rect.size.x - ds.x) * 0.5, art_bottom - ds.y - 16.0)
 		_card.draw_texture_rect(_portrait_tex, Rect2(dp, ds), false)
 	_card.draw_rect(left_rect, Color(_accent, 0.78), false, 2.0)
 	_card.draw_rect(left_rect.grow(-5.0), Color(_accent, 0.28), false, 1.0)

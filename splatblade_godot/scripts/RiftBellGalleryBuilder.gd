@@ -19,13 +19,38 @@ const CATWALK_BYPASS := Rect2(-8.0, 2.6, 16.4, 1.8)      # x: -8.0..8.4, z: 2.6.
 const CHAMBER_RAMP := Rect2(8.2, -4.6, 3.2, 1.6)         # x: 8.2..11.4, z: -4.6..-3.0 (y=0.45->0.65)
 const SECRET_CHAMBER := Rect2(6.8, -10.2, 6.2, 5.6)      # x: 6.8..13.0, z: -10.2..-4.6 (y=0.65)
 
+# North maintenance walk. Its east elbow ends on the winch deck,
+# with an air gap to both the locked chamber and the main bridge.
+const NORTH_IN := Rect2(-8.2, -4.8, 2.2, 2.2)
+const NORTH_SPAN := Rect2(-8.2, -7.0, 14.4, 2.2)
+const NORTH_OUT := Rect2(4.0, -4.8, 2.2, 2.95)
+const OBSTACLES := [
+	Rect2(-13.6, -.24, .62, 1.28), Rect2(-9.68, -1.98, 1.36, 1.16),
+	Rect2(-.76, -3.5, 1.12, 1.06), Rect2(1.52, -3.5, .3, 1.98),
+	Rect2(6.75, .25, 1.3, 1.28), Rect2(10.84, .1, 1.12, 1.0),
+	Rect2(11.72, -3., 1.08, 1.27), Rect2(7.23, -6.68, 1.14, .96),
+	Rect2(8.9, -9.04, 1.8, 1.21),
+]
 var _catwalk_node: Node3D
 var _chamber_door: Node3D
 var _winch_wheel: Node3D
 var _bells: Array[Node3D] = []
 var _wind_ribbons: Array[MeshInstance3D] = []
 var _wind_phase_mode: String = "calm" # "calm" | "warn" | "gale"
-var _gallery_time: float = 0.0
+var _rig := Node3D.new()
+var _swing := 0.
+var _amplitude := .045
+var _wind_mat := ShaderMaterial.new()
+var _oak := _surface("wood_plank", "654332", .7)
+var _copper := _surface("stone_wall", "b78056", .62)
+var _patina := _surface("stone_wall", "42837e", .66)
+var _honey := _glow("ffbe68", .48)
+
+static func on_north_walk(p: Vector2) -> bool:
+	return NORTH_IN.has_point(p) or NORTH_SPAN.has_point(p) or NORTH_OUT.has_point(p)
+
+static func _span_y(x: float) -> float:
+	return lerpf(.85, .45, clampf((x + 6.) / 10., 0., 1.))
 
 static func is_catwalk_linked() -> bool:
 	return bool(GameState.ensure_depths_state().get("rift_catwalk_linked", false))
@@ -35,41 +60,29 @@ static func is_in_wind_corridor(pos: Vector3) -> bool:
 	return WIND_CORRIDOR.has_point(p) or WEST_RAMP.has_point(p) or EAST_RAMP.has_point(p)
 
 static func is_in_shelter(pos: Vector3) -> bool:
-	var p := Vector2(pos.x, pos.z)
-	return SHELTER_ALCOVE.has_point(p) or CATWALK_BYPASS.has_point(p) or WEST_DECK.has_point(p) or EAST_WINCH.has_point(p) or SECRET_CHAMBER.has_point(p)
+	return not is_in_wind_corridor(pos) and is_walkable(pos)
 
 static func is_walkable(pos: Vector3) -> bool:
 	var p := Vector2(pos.x, pos.z)
-	if WEST_DECK.has_point(p) or WEST_RAMP.has_point(p) or WIND_CORRIDOR.has_point(p):
+	for obstacle: Rect2 in OBSTACLES:
+		if obstacle.has_point(p):
+			return false
+	if WEST_DECK.has_point(p) or is_in_wind_corridor(pos) or on_north_walk(p):
 		return true
-	if SHELTER_ALCOVE.has_point(p) or EAST_RAMP.has_point(p) or EAST_WINCH.has_point(p):
+	if SHELTER_ALCOVE.has_point(p) or EAST_WINCH.has_point(p):
 		return true
-	if is_catwalk_linked():
-		if CATWALK_BYPASS.has_point(p) or CHAMBER_RAMP.has_point(p) or SECRET_CHAMBER.has_point(p):
-			return true
-	return false
+	return (CATWALK_BYPASS.has_point(p) or CHAMBER_RAMP.has_point(p) or SECRET_CHAMBER.has_point(p)) and is_catwalk_linked()
 
 static func get_ground_y(pos: Vector3) -> float:
 	var p := Vector2(pos.x, pos.z)
-	if WEST_DECK.has_point(p):
-		return 0.85
-	if WEST_RAMP.has_point(p):
-		var t := clampf((pos.x - (-6.0)) / 2.0, 0.0, 1.0)
-		return lerpf(0.85, 0.30, t)
-	if CATWALK_BYPASS.has_point(p):
-		var t := clampf((pos.x - (-8.0)) / 16.4, 0.0, 1.0)
-		return lerpf(0.85, 0.45, t)
-	if EAST_RAMP.has_point(p):
-		var t := clampf((pos.x - 4.8) / 1.4, 0.0, 1.0)
-		return lerpf(0.30, 0.45, t)
-	if EAST_WINCH.has_point(p):
-		return 0.45
-	if CHAMBER_RAMP.has_point(p):
-		var t := clampf(((-3.0) - pos.z) / 1.6, 0.0, 1.0)
-		return lerpf(0.45, 0.65, t)
-	if SECRET_CHAMBER.has_point(p):
-		return 0.65
-	return 0.30
+	if WEST_DECK.has_point(p): return .85
+	if WEST_RAMP.has_point(p): return lerpf(.85, .30, (pos.x+6.) / 2.)
+	if EAST_RAMP.has_point(p): return lerpf(.30, .45, (pos.x-4.8) / 1.4)
+	if EAST_WINCH.has_point(p): return .45
+	if on_north_walk(p) or CATWALK_BYPASS.has_point(p): return _span_y(pos.x)
+	if CHAMBER_RAMP.has_point(p): return lerpf(.45, .65, (-3.-pos.z) / 1.6)
+	if SECRET_CHAMBER.has_point(p): return .65
+	return .30
 
 static func safe_landing(pos: Vector3) -> Vector3:
 	if is_walkable(pos):
@@ -80,8 +93,18 @@ static func safe_landing(pos: Vector3) -> Vector3:
 
 func _ready() -> void:
 	_heavens()
+	paving.shader = preload("res://shaders/rift_scree.gdshader")
+	paving.set_shader_parameter("grit", preload("res://assets/textures/stone_wall_albedo.png"))
+	var env := (get_parent().get_node("WorldEnvironment") as WorldEnvironment).environment
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 17.
+	env.fog_depth_end = 55.
+	env.fog_density = .78
+	env.fog_light_color = Color("60859d")
 	_meridian(Vector3(0.5, 2.2, -23.5), 14.5)
 	_build_gallery_masonry()
+	_build_north_walk()
 	_build_hanging_bells()
 	_build_windbreak_shelter()
 	_build_winch_and_dynamic_catwalk()
@@ -94,7 +117,7 @@ func _build_gallery_masonry() -> void:
 	# 1. West Bell Ladder Deck (x: -13.6..-6.0, y=0.85)
 	_block(Vector3(-9.8, 0.10, 0.0), Vector3(8.0, 1.5, 5.5), slate)
 	_block(Vector3(-9.8, 0.82, 0.0), Vector3(7.9, 0.08, 5.4), paving)
-	_rim(Vector3(-9.8, 0.90, -2.75), 7.6, true)
+	_rim(Vector3(-11.1, .90, -2.75), 4.9, true)
 	# Underside floating cliff taper beneath West Deck
 	for i in 5:
 		_rock(Vector3(-12.8 + i * 1.5, -1.3, -0.4 + (i % 2) * 0.8), Vector3(1.15, -_rng.randf_range(2.2, 3.6), 1.25))
@@ -107,7 +130,15 @@ func _build_gallery_masonry() -> void:
 		var rx := lerpf(lx, lx - 0.55, t)
 		var ry := lerpf(1.1, 4.2, t)
 		_beam(Vector3(rx, ry, -0.02), Vector3(rx, ry, 0.82), 0.055, gold)
-	_lantern(Vector3(-12.6, 2.15, -1.9), 1.0, amber)
+	# The return ladder catches a broken landing above the deck.
+	_block(Vector3(-14.31,4.42,.4),Vector3(1.26,.24,1.8),_oak)
+	for side: float in [-.57,.57]:
+		_beam(Vector3(-13.53,.5,.4+side),Vector3(-14.53,4.42,.4+side),.18,_oak)
+		for h: float in [1.11,2.44,3.71]:
+			_block(Vector3(-13.43-.24*h,h,.4+side),Vector3(.23,.12,.22),_patina)
+		_beam(Vector3(-14.71,4.38,.4+side),Vector3(-15.6,11.,.4+side),.075,metal)
+	_rock(Vector3(-14.46,4.35,.38),Vector3(.54,-.62,.79))
+	_bulb(Vector3(-11.64,2.02,-1.75),Color("ffae66"),1.63,4.15)
 
 	# 2. West Ramp (x: -6.0..-4.0, y: 0.85 -> 0.30)
 	for i in 4:
@@ -115,7 +146,7 @@ func _build_gallery_masonry() -> void:
 		var rx := lerpf(-5.8, -4.15, t)
 		var ry := lerpf(0.82, 0.32, t)
 		_block(Vector3(rx, ry - 0.48, 0.0), Vector3(0.68, 0.96, 3.3), slate)
-		_block(Vector3(rx, ry - 0.01, 0.0), Vector3(0.66, 0.07, 3.2), marble)
+		_block(Vector3(rx, ry - 0.01, 0.0), Vector3(0.66, 0.07, 3.2), paving)
 
 	# 3. Central Gale Corridor (x: -4.0..4.8, y=0.30) — slender suspended stone truss
 	_block(Vector3(0.4, -0.22, 0.0), Vector3(9.2, 1.04, 3.35), slate)
@@ -133,7 +164,7 @@ func _build_gallery_masonry() -> void:
 		var rx := lerpf(5.0, 6.05, t)
 		var ry := lerpf(0.32, 0.44, t)
 		_block(Vector3(rx, ry - 0.45, 0.0), Vector3(0.64, 0.90, 3.3), slate)
-		_block(Vector3(rx, ry - 0.01, 0.0), Vector3(0.62, 0.07, 3.2), marble)
+		_block(Vector3(rx, ry - 0.01, 0.0), Vector3(0.62, 0.07, 3.2), paving)
 
 	# 5. East Winch Platform (x: 6.2..12.8, y=0.45)
 	_block(Vector3(9.5, -0.30, -0.1), Vector3(7.0, 1.5, 6.1), slate)
@@ -141,123 +172,172 @@ func _build_gallery_masonry() -> void:
 	for i in 4:
 		_rock(Vector3(7.0 + i * 1.7, -1.65, -0.2), Vector3(1.2, -_rng.randf_range(2.2, 3.8), 1.3))
 	_pillar(Vector3(12.5, 0.45, -2.5), 0.42, 3.8, false)
-	_pillar(Vector3(6.6, 0.45, -2.6), 0.38, 3.2, true)
-	_lantern(Vector3(7.2, 1.78, -2.2), 0.95, opal)
-	_lantern(Vector3(11.8, 1.78, -2.2), 0.95, amber)
+	# Shattered corbels, stacked courses and an inlaid path on the leeward edge.
+	for edge: Vector4 in [Vector4(-13.65,-6.,2.71,.85), Vector4(-4.,4.8,1.64,.3), Vector4(6.2,12.8,2.87,.45)]:
+		var n := roundi(edge.y - edge.x)
+		var step := (edge.y - edge.x) / n
+		for i in n:
+			var p := Vector3(edge.x + (i+.5)*step, edge.w, edge.z)
+			_block(p + Vector3(0,-.17,.01),Vector3(step-.018,.31,_rng.randf_range(.22,.36)), slate if i%3 else dark)
+			_block(p + Vector3(0,-.38,.04),Vector3(step,.067,.22), _patina)
+			_rock(p + Vector3(0,-.47,-.33), Vector3(.63,-_rng.randf_range(.78,2.32),.58))
+			if i%3==1:
+				_block(p+Vector3(0,-.27,.11),Vector3(.19,.54,.17),_copper)
+				_block(p+Vector3(0,-.17,.21),Vector3.ONE*.084,gold)
+	for x: float in [-10.85, .15, 9.42]:
+		var q := Vector3(x, get_ground_y(Vector3(x,0,0))+.025, 0)
+		for r: float in [.86,1.0]:
+			_arc(q,r,.035,bronze,0.,TAU,true,32)
+		for k in 8:
+			var arm := Vector3.RIGHT.rotated(Vector3.UP,k*PI/4.)
+			for side: float in [-.13,.13]:
+				_beam(q+arm*.21+arm.rotated(Vector3.UP, PI/2.)*side,q+arm*(.52 if k%2 else .83),.044,_honey if k==0 else _copper)
+	for x: float in [-3.55,-2.36,2.6,3.79]:
+		for z: float in [-1.23,1.23]:
+			for side: float in [-.18,.18]:
+				_beam(Vector3(x-.13,.332,z+side),Vector3(x+.15,.332,z),.053,_honey)
+
+func _build_north_walk() -> void:
+	_planks(NORTH_IN)
+	_planks(NORTH_SPAN)
+	_planks(NORTH_OUT)
+	for x: float in [-8.32, -5.87, 3.88, 6.32]:
+		var finish := -2.65 if x < 0 else -3.12
+		_rope(Vector3(x,_span_y(x),-4.71),Vector3(x,_span_y(x),finish),true)
+	for i in 6:
+		var x := -8.22 + i*2.41
+		_rope(Vector3(x,_span_y(x),-7.09),Vector3(x+2.41,_span_y(x+2.41),-7.09),i%2==0)
+		var p := Vector3(x, _span_y(x), -5.9)
+		_block(p+Vector3.DOWN*.29,Vector3(.2,.23,2.7),_oak)
+		_beam(p+Vector3(0,-1.24,0),p+Vector3(0,-.3,1.08),.15,timber)
+		_disc(p+Vector3.DOWN*.81,.21,1.32,metal,8)
+		_disc(p+Vector3.DOWN*1.5,.28,.13,_patina,8)
+	for x: float in [-7.24,5.11]:
+		_bulb(Vector3(x,1.73,-4.77),Color("ffb260"),1.8,3.48)
+
+func _planks(walk: Rect2, origin := Vector3.ZERO) -> void:
+	var across := walk.size.x > walk.size.y
+	var span := walk.size.x if across else walk.size.y
+	var width := walk.size.y if across else walk.size.x
+	var n := ceili(span/.37)
+	for i in n:
+		var t := (i+.5)/n
+		var at := walk.position + walk.size * (Vector2(t,.5) if across else Vector2(.5,t))
+		var p := Vector3(at.x, _span_y(at.x), at.y) - origin
+		var length := width+_rng.randf_range(.03,.18)
+		var size := Vector3(span/n-.012,.156,length)
+		if not across: size = Vector3(size.z,size.y,size.x)
+		_block(p+Vector3.DOWN*.079,size,timber if i%4 else _oak)
+		for edge: float in [-1.,1.]:
+			var q := p + (Vector3.BACK if across else Vector3.RIGHT)*edge*(width/2.-.19)
+			_disc(q,.039,.023,bronze,6)
+			_block(q+Vector3.DOWN*.23, Vector3(span/n,.18,.15) if across else Vector3(.15,.18,span/n),metal)
+
+func _rope(a: Vector3, b: Vector3, lit: bool) -> void:
+	for p: Vector3 in [a,b]:
+		_block(p+Vector3.UP*.14,Vector3(.154,1.12,.154),_oak)
+		_block(p+Vector3.UP*.59,Vector3(.18,.103,.18),_copper)
+	_swag(a+Vector3.UP*.54,b+Vector3.UP*.54,.16,bronze,.043)
+	if lit: _lantern(a+Vector3.UP*.91,.86,amber)
 
 func _build_hanging_bells() -> void:
-	# Three giant underside bronze bells aligned from west deck into the gale corridor
-	var bell_xs := [-10.4, -7.2, -3.2]
-	for i in bell_xs.size():
-		var bx := float(bell_xs[i])
-		var top_y := 3.95 if i < 2 else 3.45
+	_flush(self)
+	_rig.name = "Belfry"
+	add_child(_rig)
+	for bx: float in [-10.73,-5.37,-3.07]:
+		var top := Vector3(bx, 3.92 if bx < -6. else 3.28, -2.98)
+		_block(top+Vector3.DOWN*1.99,Vector3(.33,4.02,.37),_oak)
+		_block(top+Vector3.BACK*.57,Vector3(.32,.24,1.68),timber)
+		_beam(top+Vector3.DOWN*.84,top+Vector3.BACK*.75,.18,_copper)
+		_beam(Vector3(bx,-.58,-1.21),top+Vector3.DOWN*3.83,.29,metal)
+		_block(top+Vector3.BACK*1.28,Vector3(.37,.32,.16),_patina)
+		for dy: float in [-.21,-.86,-2.5]:
+			_block(top+Vector3.UP*dy,Vector3(.4,.105,.42),_copper)
 		var pivot := Node3D.new()
-		pivot.name = "HangingBell_%d" % i
-		pivot.position = Vector3(bx, top_y, -2.45)
-		add_child(pivot)
-		# Support bracket arm from north edge
-		_block(Vector3(bx, top_y * 0.5 + 0.35, -2.75), Vector3(0.32, top_y - 0.4, 0.32), dark)
-		_beam(Vector3(bx, top_y, -2.75), Vector3(bx, top_y, -2.35), 0.14, bronze)
-
-		var body := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.24
-		cyl.bottom_radius = 0.46
-		cyl.height = 0.78
-		cyl.radial_segments = 12
-		cyl.material = bronze
-		body.mesh = cyl
-		body.position = Vector3(0.0, -0.58, 0.0)
-		pivot.add_child(body)
-
-		var rim := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.38
-		torus.outer_radius = 0.48
-		torus.material = gold
-		rim.mesh = torus
-		rim.position = Vector3(0.0, -0.94, 0.0)
-		pivot.add_child(rim)
-
-		var clapper := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 0.11
-		sph.height = 0.22
-		sph.material = opal
-		clapper.mesh = sph
-		clapper.position = Vector3(0.0, -1.04, 0.0)
-		pivot.add_child(clapper)
-
+		pivot.position = top + Vector3.BACK*1.12
+		pivot.name = "HangingBell_%d" % _bells.size()
+		_rig.add_child(pivot)
 		_bells.append(pivot)
+	_swag(Vector3(-5.37,3.21,-2.98),Vector3(-3.07,3.21,-2.98),.26,bronze,.047)
+	_flush(_rig)
+	# Crown, waist, flared lip, engraved studs and a luminous clapper.
+	_arc(Vector3(0,-.23,0),.153,.067,bronze,0.,TAU,false,12)
+	_disc(Vector3(0,-.49,0),.38,.27,_patina,16,.45)
+	_disc(Vector3(0,-.82,0),.43,.5,_copper,16,.86)
+	_disc(Vector3(0,-1.16,0),.57,.21,_patina,16,.74)
+	for band: Vector2 in [Vector2(-.59,.39),Vector2(-.68,.395),Vector2(-1.01,.441),Vector2(-1.26,.59)]:
+		_disc(Vector3.UP*band.x,band.y,.054,bronze,16)
+	for i in 12:
+		var p := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)*.404 + Vector3.DOWN*.846
+		_add(gold,Transform3D(Basis(Vector3.BACK,.785).scaled_local(Vector3(.098,.098,.077)),p))
+	_disc(Vector3.DOWN*1.39,.055,.28,metal,8)
+	_disc(Vector3.DOWN*1.53,.115,.17,_honey,8,.72)
+	_flush(_bells[0])
+	for i in [1,2]:
+		for part: MultiMeshInstance3D in _bells[0].get_children():
+			var copy := MultiMeshInstance3D.new()
+			copy.multimesh = part.multimesh
+			_bells[i].add_child(copy)
+
+func cutaway_for(hero: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_rig.visible = not (hero.z < -3.4 and hero.x < 6.2 and cam.global_basis.z.z > .35)
+
+func fit_shards(base: Node3D) -> void:
+	for i in 9:
+		var arm := Vector3.RIGHT.rotated(Vector3.UP, TAU*i/9.)
+		_rock(arm*.33,Vector3(.186,_rng.randf_range(.1,.31),.17))
+		if i%2==0:
+			_disc(arm*.27+Vector3.UP*.21,.134,.41,_patina,5,.06)
+	_flush(base)
 
 func _build_windbreak_shelter() -> void:
 	# North alcove (x: -2.0..1.8, z: -3.5..-1.6, y=0.30) shielded by curved bronze & marble wind baffle
 	_block(Vector3(-0.1, -0.22, -2.6), Vector3(4.2, 1.04, 2.2), slate)
-	_block(Vector3(-0.1, 0.27, -2.6), Vector3(4.1, 0.07, 2.1), marble)
+	_block(Vector3(-0.1, 0.27, -2.6), Vector3(4.1, 0.07, 2.1), paving)
 	# East-facing thick windbreak bastion that physically blocks east->west gales!
 	_block(Vector3(1.95, 1.42, -2.55), Vector3(0.45, 2.25, 2.15), dark)
 	_block(Vector3(1.95, 1.42, -2.55), Vector3(0.52, 0.18, 2.22), bronze)
-	# North back wall of shelter
-	_block(Vector3(-0.1, 1.42, -3.65), Vector3(4.4, 2.25, 0.36), slate)
-	_block(Vector3(-0.1, 2.58, -3.62), Vector3(4.6, 0.16, 0.44), bronze)
-	_lantern(Vector3(-0.1, 2.1, -3.25), 0.92, amber)
+	for i in 5:
+		var y := .43 + .242*i
+		_block(Vector3(-.14,y,-3.66),Vector3(4.23,.229,.43),slate if i%2 else dark)
+	_block(Vector3(-.14,1.56,-3.66),Vector3(4.41,.109,.49),_patina)
+	_lantern(Vector3(-1.55,1.81,-3.66),.9,amber)
+	_bulb(Vector3(-1.43,1.83,-3.06),Color("ffc082"),1.42,3.46)
 
 func _build_winch_and_dynamic_catwalk() -> void:
 	# Winch pedestal at East Platform (7.4, 0.45, 0.8)
 	var wp := Vector3(7.4, 0.45, 0.8)
-	_block(wp + Vector3.UP * 0.44, Vector3(0.84, 0.88, 0.64), dark)
-	_block(wp + Vector3.UP * 0.90, Vector3(0.92, 0.10, 0.72), bronze)
+	_block(wp + Vector3.UP * 0.44, Vector3(0.84, 0.88, 0.64), _oak)
+	_block(wp + Vector3.UP * 0.90, Vector3(0.92, 0.10, 0.72), _patina)
 	_winch_wheel = Node3D.new()
 	_winch_wheel.position = wp + Vector3(0.0, 0.68, 0.40)
 	add_child(_winch_wheel)
-	var torus_m := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.30
-	tm.outer_radius = 0.38
-	tm.material = gold
-	torus_m.mesh = tm
-	torus_m.rotation.x = PI * 0.5
-	_winch_wheel.add_child(torus_m)
-	for i in 4:
-		var spoke := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.70, 0.065, 0.065)
-		bm.material = bronze
-		spoke.mesh = bm
-		spoke.rotation.z = float(i) * PI * 0.25
-		_winch_wheel.add_child(spoke)
+	for side: float in [-1.,1.]:
+		var p := wp+Vector3(side*.41,0.,0.)
+		_block(p+Vector3.UP*.5,Vector3(.13,1.,.72),_copper)
+		_beam(p+Vector3(0,.04,.54),p+Vector3(0,.76,.24),.12,metal)
+	_flush(self)
+	_arc(Vector3.ZERO,.426,.086,bronze,0.,TAU,false,16)
+	_arc(Vector3.BACK*.025,.36,.061,_patina,0.,TAU,false,16)
+	for i in 8:
+		var v := Vector3.RIGHT.rotated(Vector3.BACK, i*PI*.25)
+		_beam(Vector3.ZERO,v*.55,.068,_copper)
+		_block(v*.426+Vector3.BACK*.055,Vector3.ONE*.082,gold)
+	_block(Vector3.BACK*.054,Vector3(.18,.18,.17),_honey)
+	_flush(_winch_wheel)
 
-	# Permanent South Windbreak Catwalk (slides smoothly into place along X, never rises vertically!)
 	_catwalk_node = Node3D.new()
 	_catwalk_node.name = "WindbreakCatwalk"
-	_catwalk_node.position = Vector3(0.2, 0.0, 3.5)
+	var origin := Vector3(.2,0.,3.5)
+	_catwalk_node.position = origin
 	add_child(_catwalk_node)
-	for i in 12:
-		var t := (float(i) + 0.5) / 12.0
-		var sx := lerpf(-7.8, 8.2, t) - 0.2
-		var sy := lerpf(0.82, 0.42, t)
-		var plank := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(1.32, 0.16, 1.78)
-		pm.material = slate if i % 2 == 0 else marble
-		plank.mesh = pm
-		plank.position = Vector3(sx, sy - 0.04, 0.0)
-		_catwalk_node.add_child(plank)
-		var trim_s := MeshInstance3D.new()
-		var tsm := BoxMesh.new()
-		tsm.size = Vector3(1.34, 0.10, 0.12)
-		tsm.material = bronze
-		trim_s.mesh = tsm
-		trim_s.position = Vector3(sx, sy + 0.01, 0.86)
-		_catwalk_node.add_child(trim_s)
-		# Low north wind-baffle curb only (south side stays open for clear camera view)
-		var baffle := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.32, 0.46, 0.14)
-		bm.material = bronze
-		baffle.mesh = bm
-		baffle.position = Vector3(sx, sy + 0.22, -0.84)
-		_catwalk_node.add_child(baffle)
+	_planks(CATWALK_BYPASS, origin)
+	for i in 5:
+		var x := -6.+i*2.4
+		_rope(Vector3(x,_span_y(x),2.54)-origin,Vector3(x+2.4,_span_y(x+2.4),2.54)-origin,i%2==0)
+	_flush(_catwalk_node)
 
 func _build_secret_chamber() -> void:
 	# Entry ramp from East Winch to Northeast Chamber (z: -3.0 -> -4.6, y: 0.45 -> 0.65)
@@ -266,7 +346,7 @@ func _build_secret_chamber() -> void:
 		var rz := lerpf(-3.2, -4.4, t)
 		var ry := lerpf(0.47, 0.63, t)
 		_block(Vector3(9.8, ry - 0.45, rz), Vector3(3.4, 0.90, 0.65), slate)
-		_block(Vector3(9.8, ry - 0.01, rz), Vector3(3.2, 0.07, 0.62), marble)
+		_block(Vector3(9.8, ry - 0.01, rz), Vector3(3.2, 0.07, 0.62), paving)
 
 	# Sliding bronze door at z = -3.15 (slides horizontally east when unlocked)
 	_chamber_door = Node3D.new()
@@ -289,7 +369,7 @@ func _build_secret_chamber() -> void:
 
 	# Secret Bellkeeper Chamber (x: 6.8..13.0, z: -10.2..-4.6, y=0.65)
 	_block(Vector3(9.9, -0.10, -7.4), Vector3(6.6, 1.5, 6.0), slate)
-	_block(Vector3(9.9, 0.62, -7.4), Vector3(6.5, 0.08, 5.9), marble)
+	_block(Vector3(9.9, 0.62, -7.4), Vector3(6.5, 0.08, 5.9), paving)
 	# North & East / West enclosing stonework (open south side toward camera)
 	_block(Vector3(9.9, 2.15, -10.45), Vector3(6.8, 3.1, 0.42), slate)
 	_block(Vector3(9.9, 3.72, -10.42), Vector3(7.0, 0.18, 0.50), bronze)
@@ -298,37 +378,47 @@ func _build_secret_chamber() -> void:
 	# Bellkeeper desk / lectern at (9.8, 0.65, -8.4)
 	_block(Vector3(9.8, 1.12, -8.4), Vector3(1.35, 0.94, 0.78), dark)
 	_block(Vector3(9.8, 1.62, -8.4), Vector3(1.46, 0.10, 0.88), bronze)
-	_lantern(Vector3(8.7, 2.05, -8.4), 0.92, amber)
-	_lantern(Vector3(10.9, 2.05, -8.4), 0.92, opal)
+	for side: float in [-1.,1.]:
+		var p := Vector3(9.8+side*1.19,.65,-8.4)
+		_disc(p+Vector3.UP*.54,.14,1.08,_copper,8,.56)
+		_disc(p+Vector3.UP*.1,.27,.22,dark,8)
+		_lantern(p+Vector3.UP*1.31,.92,amber)
+		_pennant(Vector3(9.8+side*2.,3.55,-10.18),.94,2.31,"23636a")
+	_bulb(Vector3(9.8,2.43,-8.16),Color("ffb96a"),3.2,4.81)
+	_arc(Vector3(9.8,2.33,-10.18),1.02,.067,_copper)
+	_arc(Vector3(9.8,2.33,-10.17),.82,.027,_honey)
+	for i in 12:
+		var arm := Vector3.RIGHT.rotated(Vector3.BACK,i*PI/6.)
+		var p := Vector3(9.8,2.33,-10.13)
+		_beam(p+arm*.69,p+arm*.94,.06,gold)
+	_flush(self)
+	# A sliding door needs a visible catch on its eastern end.
+	for x: float in [-1.42,-.78,0.,.78,1.42]:
+		_block(Vector3(x,0,.16),Vector3(.072,2.14,.073),_copper)
+	_arc(Vector3(0.,0.,.22),.71,.083,_patina)
+	_arc(Vector3(0.,0.,.25),.57,.023,_honey)
+	_flush(_chamber_door)
 
 func _build_wind_ribbons() -> void:
-	# Subtle translucent glowing wind streaks moving east->west across the gale corridor
-	for i in 5:
+	_wind_mat.shader = preload("res://shaders/rift_wind.gdshader")
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(1.89,.45)
+	mesh.material = _wind_mat
+	for i in 9:
 		var r := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.85, 0.055, 0.055)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.55, 0.92, 1.0, 0.45)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.emission_enabled = true
-		mat.emission = Color("6ae8ff")
-		mat.emission_energy_multiplier = 0.55
-		bm.material = mat
-		r.mesh = bm
-		r.position = Vector3(-3.0 + float(i) * 1.9, 0.95 + float(i % 3) * 0.42, -1.0 + float(i % 4) * 0.62)
+		r.mesh = mesh
+		r.position = Vector3(-5.+fmod(i*3.57,10.),.77+(i%3)*.44,-1.27+(i%4)*.77)
 		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(r)
 		_wind_ribbons.append(r)
 
 func set_wind_visual(mode: String) -> void:
 	_wind_phase_mode = mode
-	var col := Color("7be5ff") if mode == "calm" else (Color("ffd06e") if mode == "warn" else Color("9ef5ff"))
-	var em := 0.35 if mode == "calm" else (0.95 if mode == "warn" else 1.25)
-	for r: MeshInstance3D in _wind_ribbons:
-		var mat := (r.mesh as BoxMesh).material as StandardMaterial3D
-		mat.albedo_color = Color(col.r, col.g, col.b, 0.25 if mode == "calm" else (0.58 if mode == "warn" else 0.85))
-		mat.emission = col
-		mat.emission_energy_multiplier = em
+	var color := Color("79e0ec") if mode=="calm" else (Color("ffbd65") if mode=="warn" else Color("ffd9bc"))
+	_wind_mat.set_shader_parameter("tint",color)
+	_wind_mat.set_shader_parameter("strength",.49 if mode=="calm" else .87)
+	for r in _wind_ribbons:
+		r.rotation.y = 0. if mode=="calm" else PI
 
 func sync_state(instant: bool = false) -> void:
 	var linked := is_catwalk_linked()
@@ -343,7 +433,9 @@ func sync_state(instant: bool = false) -> void:
 	else:
 		if _catwalk_node:
 			_catwalk_node.visible = true
-			create_tween().tween_property(_catwalk_node, "position:x", target_catwalk_x, 1.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			# The winch end stays underfoot throughout deployment.
+			_catwalk_node.position.x = 12.
+			create_tween().tween_property(_catwalk_node,"position:x",target_catwalk_x,.88).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		if _chamber_door:
 			create_tween().tween_property(_chamber_door, "position:x", target_door_x, 0.95).set_trans(Tween.TRANS_SINE)
 		if _winch_wheel:
@@ -351,18 +443,35 @@ func sync_state(instant: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	_gallery_time += delta
-	var swing_amp := 0.06 if _wind_phase_mode == "calm" else (0.16 if _wind_phase_mode == "warn" else 0.32)
-	var swing_spd := 1.8 if _wind_phase_mode == "calm" else (3.6 if _wind_phase_mode == "warn" else 5.5)
+	var calm := _wind_phase_mode=="calm"
+	var warn := _wind_phase_mode=="warn"
+	_swing += delta*(1.93 if calm else (4.1 if warn else 5.2))
+	_amplitude = move_toward(_amplitude,.045 if calm else (.38 if warn else .54),delta*.9)
 	for i in _bells.size():
-		_bells[i].rotation.z = sin(_gallery_time * swing_spd + float(i) * 1.1) * swing_amp
+		_bells[i].rotation.z = sin(_swing-i*.45)*_amplitude
+	var speed := 1.9 if calm else (-3.1 if warn else -9.8)
+	for r in _wind_ribbons:
+		r.position.x = wrapf(r.position.x+delta*speed,-5.23,5.42)
 
-	var speed := 1.4 if _wind_phase_mode == "calm" else (4.2 if _wind_phase_mode == "warn" else 9.8)
-	var dir := 1.0 if _wind_phase_mode == "calm" else -1.0
-	for i in _wind_ribbons.size():
-		var r := _wind_ribbons[i]
-		r.position.x += dir * speed * delta
-		if r.position.x < -5.2:
-			r.position.x = 5.4
-		elif r.position.x > 5.4:
-			r.position.x = -5.2
+func fit_echo_chest(parent: Node3D, opened: bool) -> void:
+	_block(Vector3(0,.23,0),Vector3(.94,.45,.62),_oak)
+	for y: float in [.06,.43]:
+		_block(Vector3(0,y,0),Vector3(1.,.061,.67),_patina)
+	for x: float in [-.36,.36]:
+		_block(Vector3(x,.24,0),Vector3(.084,.46,.66),_copper)
+		for y: float in [.13,.37]:
+			_block(Vector3(x,y,.34),Vector3.ONE*.055,gold)
+	_flush(parent)
+	var lid := Node3D.new()
+	lid.name = "Cover"
+	lid.position = Vector3(0,.47,-.32)
+	parent.add_child(lid)
+	for i in 6:
+		var h := .062 + .11*sin(i*PI/5.)
+		_block(Vector3(0,h*.5,.054+i*.107),Vector3(.97,h,.106),timber)
+		for x: float in [-.36,.36]:
+			_block(Vector3(x,h,.054+i*.107),Vector3(.088,.044,.115),bronze)
+	_block(Vector3(0,-.01,.66),Vector3(.2,.22,.07),metal)
+	_block(Vector3(0,-.01,.71),Vector3(.094,.094,.042),opal)
+	_flush(lid)
+	if opened: lid.rotation.x = -1.36

@@ -43,7 +43,13 @@ var _cp_node: AstralCheckpointNode
 var _active_action: Dictionary = {}
 var _wind_timer: float = 0.0
 var _last_wind_mode: String = "calm"
-var _push_cooldown: float = 0.0
+var _crossing := false
+var _challenge := false
+var _last_pos := Vector3.INF
+var _guides: Array[Label3D] = []
+var _winch_tag: Label3D
+const CROSSING_ID := "rift_tailwind"
+const BELL_LEAD := .8
 var _busy := false
 var _cooldown := 0.0
 
@@ -57,6 +63,7 @@ func _ready() -> void:
 
 	var st := GameState.ensure_depths_state()
 	st["rift_visited"] = true
+	_challenge = bool(st.get("rift_secret_note_found",false)) and not GameState.has_harvested_rift_node(CROSSING_ID)
 
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.EXPLORE)
@@ -72,7 +79,8 @@ func _ready() -> void:
 	if _hero != null:
 		_hero.input_enabled = true
 
-	_field.objective("苍穹裂谷 · 悬钟底层", GameState.get_active_objective())
+	if not MobileTouchOverlay.mobile_active:
+		_field.objective("苍穹裂谷 · 悬钟底层", GameState.get_active_objective())
 
 func _place_hero_at_entry() -> void:
 	if _hero == null:
@@ -98,10 +106,10 @@ func _spawn_veins() -> void:
 		prism.height = 0.96
 		prism.radial_segments = 6
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("545e70") if harvested else Color("d8ecff")
+		mat.albedo_color = Color("545e70") if harvested else Color("6ca4bc")
 		mat.emission_enabled = true
 		mat.emission = Color("8edcff")
-		mat.emission_energy_multiplier = 0.08 if harvested else 0.92
+		mat.emission_energy_multiplier = 0.08 if harvested else 0.38
 		prism.material = mat
 		crystal.mesh = prism
 		crystal.position = Vector3(0.0, 0.48, 0.0)
@@ -118,6 +126,7 @@ func _spawn_veins() -> void:
 			sub.position = Vector3(side, 0.28, side * 0.4)
 			sub.rotation.z = -side * 0.85
 			root.add_child(sub)
+		_builder.fit_shards(root)
 		var lbl := _make_world_tag("已采集" if harvested else "古龙晶鳞簇", Color("9aa6b8") if harvested else Color("e6f4ff"), 1.28)
 		root.add_child(lbl)
 		_veins.append({
@@ -137,7 +146,7 @@ func _spawn_props() -> void:
 	_cp_node.setup(_hero, "悬钟检修廊 · 星辉石碑", POS_WEST_CP)
 	add_child(_cp_node)
 	if _cp_node._label != null:
-		_cp_node._label.text = "悬钟上廊 · 休整与存档"
+		_cp_node._label.text = "存档 · 回复"
 		_cp_node._label.font_size = 24
 		_cp_node._label.pixel_size = 0.0085
 
@@ -159,7 +168,7 @@ func _spawn_props() -> void:
 	page.mesh = pm
 	page.rotation.x = 0.22
 	_note_node.add_child(page)
-	var nlbl := _make_world_tag("守钟人残页（已收录手记）" if found else "守钟人残页 · 秘室手记", Color("d2c6a6") if found else Color("ffe59c"), 0.58)
+	var nlbl := _make_world_tag("已收录" if found else "守钟人残页", Color("d2c6a6") if found else Color("ffe59c"), 0.58)
 	nlbl.name = "Tag"
 	_note_node.add_child(nlbl)
 
@@ -169,42 +178,41 @@ func _spawn_props() -> void:
 	_chest_node.name = "BellEchoChest"
 	_chest_node.position = POS_SECRET_CHEST
 	add_child(_chest_node)
-	var box := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.78, 0.50, 0.54)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("434d5a") if opened else Color("8b6b42")
-	bm.material = bmat
-	box.mesh = bm
-	box.position = Vector3(0.0, 0.25, 0.0)
-	_chest_node.add_child(box)
+	_builder.fit_echo_chest(_chest_node,opened)
 	var clbl := _make_world_tag("已开启残响箱" if opened else "秘室残响箱", Color("9aa6b8") if opened else Color("ffe098"), 0.94)
 	clbl.name = "Tag"
 	_chest_node.add_child(clbl)
 
 	# World guide labels
-	var t_exit := _make_world_tag("攀回 · 苍穹裂谷上层", Color("d4e6f8"), 0.0)
+	var t_exit := _make_world_tag("上层", Color("d4e6f8"), 0.0)
 	t_exit.position = POS_EXIT_LADDER + Vector3(-0.6, 2.35, -0.5)
 	add_child(t_exit)
-	var t_shelter := _make_world_tag("避风石壁（逆风安全区）", Color("9ef0d8"), 0.0)
-	t_shelter.position = Vector3(-0.1, 2.95, -3.55)
+	var t_shelter := _make_world_tag("避风处", Color("9ef0d8"), 0.0)
+	t_shelter.position = Vector3(-.54, 2.18, -3.55)
 	add_child(t_shelter)
-	var t_winch := _make_world_tag("悬钟绞轮 · 接通栈桥与秘室", Color("ffe098"), 0.0)
-	t_winch.position = POS_EAST_WINCH + Vector3(0.0, 1.58, 0.0)
-	add_child(t_winch)
+	_winch_tag = _make_world_tag("绞轮已接通" if RiftBellGalleryBuilder.is_catwalk_linked() else "东绞轮", Color("ffe098"), 0.)
+	_winch_tag.position = POS_EAST_WINCH + Vector3(0.,1.65,0.)
+	add_child(_winch_tag)
+	var north := _make_world_tag("背风道", Color("ffde99"), 0.)
+	north.position = Vector3(-7.08, 1.72, -3.79)
+	add_child(north)
+	var bridge := _make_world_tag("风桥",Color("91e4f2"),0.)
+	bridge.position = Vector3(-4.57,1.02,1.48)
+	add_child(bridge)
 
 func _make_world_tag(text: String, color: Color, y_off: float) -> Label3D:
 	var lbl := Label3D.new()
 	lbl.text = text
 	lbl.position = Vector3(0.0, y_off, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 24
+	lbl.font_size = 30
 	lbl.outline_size = 7
 	lbl.pixel_size = 0.0085
 	lbl.modulate = color
 	lbl.no_depth_test = true
 	if ResourceLoader.exists("res://assets/fonts/pixel_ui.tres"):
 		lbl.font = load("res://assets/fonts/pixel_ui.tres") as Font
+	_guides.append(lbl)
 	return lbl
 
 func _build_ui() -> void:
@@ -216,11 +224,18 @@ func _build_ui() -> void:
 
 	# Top-center compact wind status indicator pill
 	_wind_banner = PanelContainer.new()
+	_field.notice.visibility_changed.connect(_place_wind_banner)
 	_wind_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_wind_banner.offset_left = -255
 	_wind_banner.offset_right = 255
 	_wind_banner.offset_top = 74
 	_wind_banner.offset_bottom = 116
+	if MobileTouchOverlay.mobile_active:
+		_wind_banner.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_wind_banner.offset_left = MobileTouchOverlay._pad_left
+		_wind_banner.offset_right = _wind_banner.offset_left + 428
+		_wind_banner.offset_top = 181
+		_wind_banner.offset_bottom = 237
 	_wind_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color("0a1826dc")
@@ -236,7 +251,7 @@ func _build_ui() -> void:
 	_wind_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_wind_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_wind_lbl.add_theme_font_override("font", Art.FACE)
-	_wind_lbl.add_theme_font_size_override("font_size", 19)
+	_wind_lbl.add_theme_font_size_override("font_size", 26 if MobileTouchOverlay.mobile_active else 19)
 	_wind_lbl.add_theme_color_override("font_color", Color("a8f0ff"))
 	_wind_banner.add_child(_wind_lbl)
 
@@ -250,6 +265,11 @@ func _build_ui() -> void:
 		if _hero: _hero.input_enabled = true
 	)
 
+func _place_wind_banner() -> void:
+	if MobileTouchOverlay.mobile_active:
+		# Visibility changes during the touch callback, before the next frame.
+		_wind_banner.position.y = 248. if _field.notice.visible else 181.
+
 func get_wind_mode() -> String:
 	var t := fmod(_wind_timer, WIND_CYCLE_SEC)
 	if t < 5.5:
@@ -260,19 +280,28 @@ func get_wind_mode() -> String:
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
-	_push_cooldown = maxf(0.0, _push_cooldown - delta)
 
-	if not _busy and not GameState.exploration_blocked():
+
+	if not _busy and _hero and _hero.input_enabled and not GameState.exploration_blocked():
 		_wind_timer = fmod(_wind_timer + delta, WIND_CYCLE_SEC)
 		_update_wind_hazard(delta)
 
 	if _busy or _hero == null or not _hero.input_enabled or GameState.exploration_blocked():
+		_wind_banner.hide()
 		_field.prompt.hide()
 		return
 
 	var pos := _hero.global_position
+	_builder.cutaway_for(pos)
 	var st := GameState.ensure_depths_state()
-	var best := 2.45
+	for tag in _guides:
+		var distance := Vector2(tag.global_position.x-pos.x,tag.global_position.z-pos.z).length()
+		var spent := tag.text.begins_with("已") or tag.text.ends_with("已接通")
+		var in_chamber := pos.x > 6.75 and pos.z < -3.
+		if tag.get_parent() in [_chest_node,_note_node] and not in_chamber: spent = true
+		if RiftBellGalleryBuilder.on_north_walk(Vector2(pos.x,pos.z)) and tag.global_position.z > -3.7: spent = true
+		tag.visible = not spent and distance > 1.3 and distance < 8.5
+	var best := 2.0
 	_active_action = {}
 	var prompt_txt := ""
 
@@ -288,24 +317,24 @@ func _process(delta: float) -> void:
 	if d < best:
 		best = d
 		_active_action = {"type": "checkpoint"}
-		prompt_txt = "休整   ·   悬钟上廊石碑（回复 / 存档 / 背包龙契）"
+		prompt_txt = "休整   ·   回复与存档"
 
 	# 3. Dragon Scale Veins
 	for v: Dictionary in _veins:
 		if GameState.has_harvested_rift_node(str(v.id)):
 			continue
 		d = pos.distance_to(v.pos)
-		if d < best:
+		if d < best and (str(v.id)!="rift_vein_gallery" or (pos.z < -1.25 and pos.z > -3.6)):
 			best = d
 			_active_action = {"type": "vein", "data": v}
 			prompt_txt = "采集   ·   " + str(v.name)
 
 	# 4. East Bell Winch
 	d = pos.distance_to(POS_EAST_WINCH)
-	if d < best:
+	if d < best and not RiftBellGalleryBuilder.is_catwalk_linked():
 		best = d
 		_active_action = {"type": "winch"}
-		prompt_txt = "查看   ·   悬钟绞轮（防风栈桥与秘室已接通）" if RiftBellGalleryBuilder.is_catwalk_linked() else "转动   ·   悬钟绞轮（接通防风栈桥与秘室）"
+		prompt_txt = "转绞轮   ·   开门放桥"
 
 	# 5. Bellkeeper Secret Folio Note
 	if RiftBellGalleryBuilder.is_catwalk_linked():
@@ -313,10 +342,10 @@ func _process(delta: float) -> void:
 		if d < best:
 			best = d
 			_active_action = {"type": "secret_note"}
-			prompt_txt = "重温   ·   守钟人残页" if bool(st.get("rift_secret_note_found", false)) else "拾取   ·   守钟人残页（秘室手记）"
+			prompt_txt = "重温   ·   守钟人残页" if bool(st.get("rift_secret_note_found", false)) else "拾取   ·   守钟人残页"
 
 	# 6. Secret Echo Chest
-	if RiftBellGalleryBuilder.is_catwalk_linked() and not bool(st.get("rift_bell_cache_opened", false)):
+	if pos.x > 6.8 and pos.z < -4.6 and RiftBellGalleryBuilder.is_catwalk_linked() and not bool(st.get("rift_bell_cache_opened", false)):
 		d = pos.distance_to(POS_SECRET_CHEST)
 		if d < best:
 			best = d
@@ -328,43 +357,68 @@ func _process(delta: float) -> void:
 func _update_wind_hazard(delta: float) -> void:
 	var mode := get_wind_mode()
 	var t := fmod(_wind_timer, WIND_CYCLE_SEC)
-	var linked := RiftBellGalleryBuilder.is_catwalk_linked()
+	var pos := _hero.global_position
+	var center := RiftBellGalleryBuilder.is_in_wind_corridor(pos)
+	var visual := "warn" if mode=="calm" and t>=5.5-BELL_LEAD else mode
+	if _builder and visual!=_builder._wind_phase_mode:
+		_builder.set_wind_visual(visual)
+	_track_crossing(pos,center,mode)
 
 	if mode != _last_wind_mode:
 		_last_wind_mode = mode
-		if _builder != null:
-			_builder.set_wind_visual(mode)
 		if mode == "warn":
 			_sfx.play_turn_chime()
 		elif mode == "gale":
 			_sfx.play_rail_signal()
 
-	if _wind_lbl != null:
-		if linked:
-			_wind_lbl.text = "防风栈桥已接通  ·  南侧栈桥与秘室全程避风"
-			_wind_lbl.add_theme_color_override("font_color", Color("a4f5cf"))
-		elif mode == "calm":
-			_wind_lbl.text = "顺风静窗  ·  %.1fs 后转风（可快速穿行悬廊）" % maxf(0.1, 5.5 - t)
-			_wind_lbl.add_theme_color_override("font_color", Color("9beeff"))
-		elif mode == "warn":
-			_wind_lbl.text = "⚠ 铜钟急鸣  ·  %.1fs 后逆风狂飙，请靠北进避风壁！" % maxf(0.1, 7.5 - t)
-			_wind_lbl.add_theme_color_override("font_color", Color("ffd97d"))
-		else:
-			_wind_lbl.text = "逆风狂飙中  ·  %.1fs 后转静（避风石壁内安全）" % maxf(0.1, WIND_CYCLE_SEC - t)
-			_wind_lbl.add_theme_color_override("font_color", Color("ff9e85"))
+	if _wind_lbl:
+		var text := ""
+		var color := Color("adf2dc")
+		var p := Vector2(pos.x,pos.z)
+		if RiftBellGalleryBuilder.on_north_walk(p):
+			text = "北道   ·   沿灯火去东台"
+		elif RiftBellGalleryBuilder.SHELTER_ALCOVE.has_point(p):
+			text = "石壁避风   ·   %.1f 秒" % (10.-t) if mode!="calm" else "石壁避风   ·   顺风已至"
+		elif RiftBellGalleryBuilder.CATWALK_BYPASS.has_point(p):
+			text = "南栈桥   ·   向西回上层"
+		elif center or RiftBellGalleryBuilder.WEST_DECK.has_point(p):
+			if mode=="calm":
+				color = Color("9beeff")
+				text = "顺风东行   %.1f 秒" % (5.5-t)
+				if _challenge:
+					text = "试炼   ·   %.1f 秒内直达东台" % (5.5-t) if not center or _crossing else "试炼中止   ·   西台可再试"
+			elif mode=="warn":
+				color = Color("ffd97d")
+				text = "逆风将至   %.1f 秒   ·   避风" % (7.5-t)
+			else:
+				color = Color("ff9e85")
+				text = "向西逆风   %.1f 秒   ·   暂避" % (10.-t)
+		_wind_lbl.text = text
+		_wind_lbl.add_theme_color_override("font_color",color)
+		_wind_banner.visible = not text.is_empty()
 
-	if mode == "gale" and _hero != null:
-		var pos := _hero.global_position
-		if RiftBellGalleryBuilder.is_in_wind_corridor(pos) and not RiftBellGalleryBuilder.is_in_shelter(pos):
-			var pushed := pos + Vector3(-5.8 * delta, 0.0, 0.0)
-			if pushed.x < -6.3:
-				pushed.x = -6.3
-			if RiftBellGalleryBuilder.is_walkable(pushed):
-				pushed.y = RiftBellGalleryBuilder.get_ground_y(pushed)
-				_hero.global_position = pushed
-			if _push_cooldown <= 0.0:
-				_push_cooldown = 1.6
-				_field.say("强逆风袭来！请先躲进北侧【避风石壁】，待顺风窗再冲往东端绞轮。")
+	if mode == "gale" and center:
+		var pushed := pos + Vector3(-5.8 * delta, 0.0, 0.0)
+		pushed.x = maxf(pushed.x,-6.3)
+		if RiftBellGalleryBuilder.is_walkable(pushed):
+			pushed.y = RiftBellGalleryBuilder.get_ground_y(pushed)
+			_hero.global_position = pushed
+
+func _track_crossing(pos: Vector3, center: bool, mode: String) -> void:
+	# Optional return run. The player must leave the west deck and reach
+	# east on the same tailwind. Taking shelter cancels only this attempt.
+	if not _challenge: return
+	if mode!="calm":
+		_crossing = false
+	elif center:
+		if _last_pos.x < -6.: _crossing = true
+	elif _crossing:
+		_crossing = false
+		if pos.x >= 6.2:
+			_challenge = false
+			var loot := GameState.harvest_rift_node(CROSSING_ID,{"dragon_scale":1})
+			if loot!="": _field.objective("一风渡桥   ·   试炼达成",loot+"   ·   每趟一次")
+	_last_pos = pos
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _busy or GameState.exploration_blocked():
@@ -375,13 +429,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact()
 
 func _interact() -> void:
-	if _cooldown > 0.0 or _busy or _active_action.is_empty() or GameState.exploration_blocked():
+	if _cooldown > 0.0 or _busy or _active_action.is_empty() or not _hero.input_enabled or GameState.exploration_blocked():
 		return
 	_cooldown = 0.25
 	var t := str(_active_action.get("type", ""))
 	match t:
 		"exit_rift":
 			_sfx.play_ui_confirm()
+			_busy = true
 			GameState.returning_to_rift = true
 			GameState.wilderness_return_pos = Vector3(6.6, 0.0, 2.3)
 			GameState.auto_save("返回苍穹裂谷", true)
@@ -420,22 +475,22 @@ func _harvest_vein(v: Dictionary) -> void:
 
 func _trigger_winch() -> void:
 	var st := GameState.ensure_depths_state()
-	if RiftBellGalleryBuilder.is_catwalk_linked():
-		_sfx.play_turn_chime()
-		_field.say("防风栈桥与北东守钟人秘室均已永久接通。")
-		return
+	if RiftBellGalleryBuilder.is_catwalk_linked(): return
 	st["rift_catwalk_linked"] = true
+	_winch_tag.text = "绞轮已接通"
 	_sfx.play_rail_signal()
 	if _builder:
 		_builder.sync_state(false)
 	GameState.auto_save("接通悬钟防风栈桥", true)
-	_field.objective("悬钟防风栈桥接通", "南侧避风捷径已永久连通，北东【守钟人秘室】铜门同时滑开！")
+	_field.objective("悬钟防风栈桥接通", "向北进秘室   ·   南栈桥可回西台")
 
 func _open_secret_chest() -> void:
 	var st := GameState.ensure_depths_state()
 	if bool(st.get("rift_bell_cache_opened", false)):
 		return
 	st["rift_bell_cache_opened"] = true
+	var lid := _chest_node.get_node("Cover") as Node3D
+	lid.create_tween().tween_property(lid,"rotation:x",-1.36,.32)
 	_sfx.play_ui_confirm()
 	var loot := GameState.add_materials({"star_iron": 2, "stardew_vial": 1})
 	GameState.gold += 200
@@ -454,14 +509,14 @@ func _open_secret_note() -> void:
 		st["rift_secret_note_found"] = true
 		GameState.flags["rift_bell_note_found"] = true
 		var loot := GameState.add_materials({"dragon_scale": 1})
-		bonus_line = "✦ 首次发现秘室残页：收入【旅团手记】并获夹页遗物 " + loot
+		bonus_line = "已收入旅团手记    ·    " + loot
 		GameState.auto_save("守钟人残页", true)
 		var lbl := _note_node.get_node_or_null("Tag") as Label3D
 		if lbl:
-			lbl.text = "守钟人残页（已收录手记）"
+			lbl.text = "已收录"
 			lbl.modulate = Color("d2c6a6")
 	else:
-		bonus_line = "（已永久收入【旅团手记】，随时可在队伍菜单翻阅全员感想）"
+		bonus_line = "已收入旅团手记    ·    可在队伍菜单重读"
 
 	if _note_overlay != null and is_instance_valid(_note_overlay):
 		_note_overlay.queue_free()
@@ -490,27 +545,24 @@ func _open_secret_note() -> void:
 	)
 	overlay.add_child(card)
 
-	var body := Label.new()
-	body.position = Vector2(44, 98)
-	body.size = Vector2(672, 220)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_override("font", STORY_FACE)
-	body.add_theme_font_size_override("font_size", 20)
-	body.add_theme_color_override("font_color", Art.IVORY)
-	body.add_theme_constant_override("line_spacing", 8)
-	body.text = "『风停时走桥，风起时听钟。』\n\n七龙退守星环那年，我们在浮岛背面挂起三口铜钟，好让修桥的学徒听得出逆风将至。东端绞轮锁着防风栈桥，只要接通一次，后来者便再不用硬顶裂谷朔风。\n若有一日，银翼古龙再度垂首听人回话——请替老朽把这片褪落的星鳞，交到肯为同行者举灯的人手里。"
-	card.add_child(body)
-
-	var bonus := Label.new()
-	bonus.position = Vector2(44, 326)
-	bonus.size = Vector2(672, 42)
-	bonus.add_theme_font_override("font", Art.FACE)
-	bonus.add_theme_font_size_override("font_size", 19)
-	bonus.add_theme_color_override("font_color", Art.MINT if first_time else Color("b4c2cf"))
-	bonus.text = bonus_line
-	card.add_child(bonus)
-
-	var btn_close := Art.button(card, Rect2(250, 382, 260, 56), "收好残页", 22)
+	var lines := [
+		["那年断桥，我敲了两声。第三声从风里传来。", Art.IVORY],
+		["学徒没回来。他的灯还挂在北道。", Art.IVORY],
+		["三响破息    ·    同一轮内凑齐三响，古龙停息。", Art.GOLD],
+		["踏上金星格选「鸣星」加一响，全队每轮一次。", Art.IVORY],
+		["击中古龙，或打断晶卫连线，各加一响。", Art.IVORY],
+		[bonus_line, Art.MINT],
+	]
+	for i in lines.size():
+		var row := Label.new()
+		row.position = Vector2(42,95+i*44+(12 if i>=2 else 0))
+		row.size = Vector2(676,39)
+		row.add_theme_font_override("font", STORY_FACE if i<2 else Art.FACE)
+		row.add_theme_font_size_override("font_size",26 if i!=5 else 24)
+		row.add_theme_color_override("font_color",lines[i][1])
+		row.text = lines[i][0]
+		card.add_child(row)
+	var btn_close := Art.button(card, Rect2(218, 379, 324, 66), "收好残页", 27)
 	btn_close.name = "CloseBellNote"
 	btn_close.pressed.connect(func() -> void:
 		if _note_overlay != null and is_instance_valid(_note_overlay):

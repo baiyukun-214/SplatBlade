@@ -14,6 +14,7 @@ class_name FrostlakeUnderbridgeController
 @export var story_manager_path: NodePath
 @export var builder_path: NodePath
 
+const Passage := preload("res://scripts/IcePassage.gd")
 const Art := preload("res://scripts/ExpeditionArt.gd")
 const Field := preload("res://scripts/FieldHud.gd")
 const STORY_FACE := preload("res://assets/fonts/pixel_story.tres")
@@ -46,7 +47,7 @@ var _cp_node: AstralCheckpointNode
 var _active_action: Dictionary = {}
 var _busy := false
 var _cooldown := 0.0
-var _time := 0.0
+var _tags: Array[Label3D] = []
 
 func _ready() -> void:
 	GameState.current_scene = "res://scenes/world/act2_frostlake_underbridge.tscn"
@@ -66,6 +67,7 @@ func _ready() -> void:
 
 	_spawn_veins()
 	_spawn_cavern_choice_actors()
+	_sync_cave()
 	_spawn_sanctuary_props()
 	_build_ui()
 	_place_hero_at_entry()
@@ -75,7 +77,8 @@ func _ready() -> void:
 	if _hero != null:
 		_hero.input_enabled = true
 
-	_field.objective("霜冻之湖 · 沉桥下层", GameState.get_active_objective())
+	if not MobileTouchOverlay.mobile_active:
+		_field.objective("霜冻之湖 · 沉桥下层", GameState.get_active_objective())
 
 func _place_hero_at_entry() -> void:
 	if _hero == null:
@@ -98,33 +101,7 @@ func _spawn_veins() -> void:
 		root.position = d.pos
 		add_child(root)
 		var harvested := GameState.has_harvested_frost_node(str(d.id))
-		var crystal := MeshInstance3D.new()
-		var prism := CylinderMesh.new()
-		prism.top_radius = 0.05
-		prism.bottom_radius = 0.28
-		prism.height = 0.92
-		prism.radial_segments = 6
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("4f6675") if harvested else Color("7ce8ff")
-		mat.emission_enabled = true
-		mat.emission = Color("4cd4ff")
-		mat.emission_energy_multiplier = 0.08 if harvested else 0.85
-		prism.material = mat
-		crystal.mesh = prism
-		crystal.position = Vector3(0.0, 0.46, 0.0)
-		root.add_child(crystal)
-		for side: float in [-0.24, 0.26]:
-			var sub := MeshInstance3D.new()
-			var sm := CylinderMesh.new()
-			sm.top_radius = 0.03
-			sm.bottom_radius = 0.16
-			sm.height = 0.54
-			sm.radial_segments = 6
-			sm.material = mat
-			sub.mesh = sm
-			sub.position = Vector3(side, 0.27, side * 0.45)
-			sub.rotation.z = -side * 0.9
-			root.add_child(sub)
+		_builder.fit_ore(root,harvested)
 		var lbl := _make_world_tag("已采集" if harvested else "裂谷霜晶核", Color("9cb0be") if harvested else Color("a8f4ff"), 1.25)
 		root.add_child(lbl)
 		_veins.append({
@@ -133,7 +110,6 @@ func _spawn_veins() -> void:
 			"pos": d.pos,
 			"gains": d.gains,
 			"root": root,
-			"mat": mat,
 			"label": lbl,
 		})
 
@@ -167,66 +143,16 @@ func _spawn_cavern_choice_actors() -> void:
 	_sunken_cache_node.name = "SunkenBoatCache"
 	_sunken_cache_node.position = POS_SUNKEN_CACHE
 	add_child(_sunken_cache_node)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("6b4933") if choice == "" else Color("3b4048")
-	bmat.roughness = 0.78
-	var brass_m := StandardMaterial3D.new()
-	brass_m.albedo_color = Color("d8aa58") if choice == "" else Color("6e685c")
-	brass_m.metallic = 0.65
-	brass_m.roughness = 0.35
-	brass_m.emission_enabled = choice == ""
-	brass_m.emission = Color("f5b95b")
-	brass_m.emission_energy_multiplier = 0.32 if choice == "" else 0.0
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.06, 0.44, 0.64)
-	bm.material = bmat
-	body.mesh = bm
-	body.position = Vector3(0.0, 0.24, 0.0)
-	_sunken_cache_node.add_child(body)
-	var lid := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(1.12, 0.16, 0.68)
-	lm.material = bmat
-	lid.mesh = lm
-	lid.position = Vector3(0.0, 0.52, -0.02 if choice == "treasure" else 0.0)
-	lid.rotation.x = -0.35 if choice == "treasure" else 0.0
-	_sunken_cache_node.add_child(lid)
-	for sx: float in [-0.36, 0.36]:
-		var strap := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.09, 0.62, 0.70)
-		sm.material = brass_m
-		strap.mesh = sm
-		strap.position = Vector3(sx, 0.32, 0.0)
-		_sunken_cache_node.add_child(strap)
-	var clasp := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.18, 0.16, 0.08)
-	cm.material = brass_m
-	clasp.mesh = cm
-	clasp.position = Vector3(0.0, 0.42, 0.34)
-	_sunken_cache_node.add_child(clasp)
-	var ice_mat := StandardMaterial3D.new()
-	ice_mat.albedo_color = Color("76d4eb")
-	ice_mat.emission_enabled = true
-	ice_mat.emission = Color("42b4d8")
-	ice_mat.emission_energy_multiplier = 0.25
-	for sx: float in [-0.56, 0.54]:
-		var shard := MeshInstance3D.new()
-		var sh := CylinderMesh.new()
-		sh.top_radius = 0.02
-		sh.bottom_radius = 0.14
-		sh.height = 0.44
-		sh.radial_segments = 5
-		sh.material = ice_mat
-		shard.mesh = sh
-		shard.position = Vector3(sx, 0.18, 0.14)
-		shard.rotation.z = -sx * 0.45
-		_sunken_cache_node.add_child(shard)
-	var clbl := _make_world_tag("冰封旧船棺" if choice == "" else ("已开启旧船棺" if choice == "treasure" else "旧船棺（已被冰封掩埋）"), Color("ffe098") if choice == "" else Color("9aa9b6"), 1.15)
+	_builder.fit_coffer(_sunken_cache_node,false,choice=="treasure")
+	var clbl := _make_world_tag("冰封旧船棺" if choice == "" else ("已开启旧船棺" if choice == "treasure" else "旧船棺已冰封"), Color("ffe098") if choice == "" else Color("9aa9b6"), 1.15)
 	clbl.name = "Tag"
 	_sunken_cache_node.add_child(clbl)
+
+func _sync_cave() -> void:
+	var dry := FrostlakeUnderbridgeBuilder._is_sluice_lowered()
+	for vein: Dictionary in _veins:vein.root.visible = dry
+	_fisherman_node.visible = dry and Passage.choice()!="treasure"
+	_sunken_cache_node.visible = dry
 
 func _spawn_sanctuary_props() -> void:
 	# Interactive Sanctuary Checkpoint (passive_trigger = false)
@@ -243,15 +169,7 @@ func _spawn_sanctuary_props() -> void:
 	_drift_chest_node.position = POS_DRIFT_CHEST
 	add_child(_drift_chest_node)
 	var opened := bool(GameState.ensure_depths_state().get("frost_cache_opened", false))
-	var mesh := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.76, 0.48, 0.52)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("434d59") if opened else Color("9c6a3f")
-	bm.material = mat
-	mesh.mesh = bm
-	mesh.position = Vector3(0.0, 0.24, 0.0)
-	_drift_chest_node.add_child(mesh)
+	_builder.fit_coffer(_drift_chest_node,true,opened)
 	var t := _make_world_tag("已拾取补给箱" if opened else "沉桥漂流箱", Color("9aa9b6") if opened else Color("ffe39c"), 0.92)
 	t.name = "Tag"
 	_drift_chest_node.add_child(t)
@@ -275,13 +193,14 @@ func _make_world_tag(text: String, color: Color, y_off: float) -> Label3D:
 	lbl.text = text
 	lbl.position = Vector3(0.0, y_off, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 24
+	lbl.font_size = 28
 	lbl.outline_size = 7
-	lbl.pixel_size = 0.0085
+	lbl.pixel_size = 0.0095
 	lbl.modulate = color
 	lbl.no_depth_test = true
 	if ResourceLoader.exists("res://assets/fonts/pixel_ui.tres"):
 		lbl.font = load("res://assets/fonts/pixel_ui.tres") as Font
+	_tags.append(lbl)
 	return lbl
 
 func _build_ui() -> void:
@@ -307,16 +226,19 @@ func _build_ui() -> void:
 		GameState.set_battle_return("res://scenes/world/act2_frostlake_underbridge.tscn", "sanctuary")
 		SceneTransition.change_scene("res://scenes/world/act2_frostlake_battle.tscn", "横渡霜冻之湖")
 	)
-	_boss_prep.prep_requested.connect(func() -> void:
-		if _hero: _hero.input_enabled = true
-		PartyMenuOverlay.open_tab("equip")
-	)
 	_boss_prep.closed.connect(func() -> void:
 		if _hero: _hero.input_enabled = true
 	)
 
 func _process(delta: float) -> void:
-	_time += delta
+	if _hero:
+		for tag: Label3D in _tags:
+			var offset := tag.global_position-_hero.global_position
+			var distance := Vector2(offset.x,offset.z).length()
+			# Up close the touch prompt takes over. A looted chest can only
+			# obscure the following party, the raised lid already says "empty".
+			var spent := tag.get_parent()==_drift_chest_node and bool(GameState.depths_state.get("frost_cache_opened",false))
+			tag.visible = not spent and distance<5.5 and distance>1.48
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if _busy or _hero == null or not _hero.input_enabled or GameState.exploration_blocked():
 		_field.prompt.hide()
@@ -351,7 +273,7 @@ func _process(delta: float) -> void:
 
 	# 4. Frost Core Veins
 	for v: Dictionary in _veins:
-		if GameState.has_harvested_frost_node(str(v.id)):
+		if not v.root.visible or GameState.has_harvested_frost_node(str(v.id)):
 			continue
 		d = pos.distance_to(v.pos)
 		if d < best:
@@ -361,7 +283,7 @@ func _process(delta: float) -> void:
 
 	# 5. Ice Cavern Fisherman / Sunken Boat Cache
 	var choice := str(st.get("frost_choice", ""))
-	if choice == "":
+	if choice == "" and _fisherman_node.visible:
 		d = pos.distance_to(POS_FISHERMAN)
 		if d < best:
 			best = d
@@ -379,12 +301,17 @@ func _process(delta: float) -> void:
 			_active_action = {"type": "fisherman_chat"}
 			prompt_txt = "交谈   ·   获救的老冰渔"
 
+	var bearing := Passage.mark_interaction(pos,best)
+	if not bearing.is_empty():
+		_active_action = {"type":bearing}
+		prompt_txt = "对照旧航图 · 寻找冰脊" if bearing=="chart" else "拓下旧钟上的冰纹"
+
 	# 6. Sanctuary Checkpoint
 	d = pos.distance_to(POS_SANCTUARY_CP)
 	if d < best:
 		best = d
 		_active_action = {"type": "checkpoint"}
-		prompt_txt = "整备   ·   候船石碑（回复 / 存档 / 锻造霜晶护符）"
+		prompt_txt = "候船石碑   ·   回复 / 存档 / 锻造"
 
 	# 7. Driftwood Chest
 	if not bool(st.get("frost_cache_opened", false)):
@@ -436,9 +363,19 @@ func _interact() -> void:
 			_harvest_vein(_active_action["data"] as Dictionary)
 		"cavern_choice":
 			_open_cavern_choice()
+		"chart":
+			GameState.depths_state.frost_ridge_open = true
+			_builder.sync_state(false)
+			GameState.auto_save("旧航图 · 发现冰脊",true)
+			_field.objective("冰脊在脚下显形","沿青灯向东走，旧钟上的刻痕和航图一样。")
+		"rubbing":
+			if Passage.read_chart():return
+			GameState.depths_state.frost_rubbing = true
+			GameState.auto_save("白羽的旧钟拓片",true)
+			_field.objective("白羽叼来了纸片",Passage.CHART)
 		"fisherman_chat":
 			_sfx.play_ui_confirm()
-			_field.say("老冰渔 · 「多亏你们领路！东头的返程浮梯我已经替你们拴牢了。」")
+			_field.say("老冰渔 ·「潮水第二回沿右边数第二列。快，把孩子们往西领！」")
 		"checkpoint":
 			_open_checkpoint_menu()
 		"drift_chest":
@@ -459,7 +396,7 @@ func _trigger_beacon() -> void:
 	if _builder:
 		_builder.sync_state(false)
 	GameState.auto_save("点亮沉桥水下航灯", true)
-	_field.objective("水下旧路浮现", GameState.get_active_objective())
+	_field.objective("水下旧路浮现 · 穿云矢强化", GameState.get_active_objective())
 
 func _trigger_sluice() -> void:
 	var st := GameState.ensure_depths_state()
@@ -472,17 +409,24 @@ func _trigger_sluice() -> void:
 	if _builder:
 		_builder.sync_state(false)
 	GameState.auto_save("排空沉桥冰洞水位", true)
-	_field.objective("水位退去 · 冰洞现出", "北侧冰洞与双处裂谷霜晶核矿脉已经露出！")
+	_busy = true
+	_hero.input_enabled = false
+	_field.prompt.hide()
+	if _camera_rig:_camera_rig.focus_dialogue(Vector3(0.1,0.,-5.6),-7.,28.,12.6,35.)
+	await get_tree().create_timer(.83).timeout
+	_sync_cave()
+	await get_tree().create_timer(.77).timeout
+	if _camera_rig:_camera_rig.clear_action_focus()
+	_hero.input_enabled = true
+	_busy = false
+	_field.objective("冰洞现出 · 霜缚箭强化", "北侧有两处矿脉。旧船边有人在敲冰！")
 
 func _harvest_vein(v: Dictionary) -> void:
 	var got := GameState.harvest_frost_node(str(v.id), v.gains as Dictionary)
 	if got.is_empty():
 		return
 	_sfx.play_anvil_forge()
-	var mat := v.mat as StandardMaterial3D
-	if mat:
-		mat.albedo_color = Color("4f6675")
-		mat.emission_energy_multiplier = 0.08
+	v.root.get_node("Crystals").hide()
 	var lbl := v.label as Label3D
 	if lbl:
 		lbl.text = "已采集"
@@ -494,6 +438,7 @@ func _open_drift_chest() -> void:
 	if bool(st.get("frost_cache_opened", false)):
 		return
 	st["frost_cache_opened"] = true
+	_builder.open_coffer(_drift_chest_node)
 	_sfx.play_ui_confirm()
 	var loot := GameState.add_materials({"star_iron": 1, "stardew_vial": 1})
 	GameState.auto_save("沉桥漂流箱", true)
@@ -515,6 +460,7 @@ func _trigger_shortcut() -> void:
 		return
 	_sfx.play_ui_confirm()
 	GameState.auto_save("由浮梯返回渡口", true)
+	GameState.queue_pier_arrival()
 	SceneTransition.change_scene("res://scenes/world/act2_frostlake_village.tscn", "沿近道返回冰湖渡口")
 
 func _open_checkpoint_menu() -> void:
@@ -532,13 +478,16 @@ func _open_boss_prep() -> void:
 	var ward_ok := "rel_frost_ward" in GameState.owned_equipment
 	var tone := str(GameState.flags.get("lake_tone", ""))
 	var tone_txt := "归巢调" if tone == "harbor" else ("回潮调" if tone == "echo" else "未调音")
-	var sup := "霜晶护符：%s  ·  航灯：%s  ·  听冰台：%s" % ["已锻造" if ward_ok else "未锻造", "已点亮" if light_ok else "未点亮", tone_txt]
+	var sup := "霜晶护符：%s  ·  村口航灯：%s  ·  听冰台：%s" % ["已锻造" if ward_ok else "未锻造", "已点亮" if light_ok else "未点亮", tone_txt]
+	var aid := Passage.support()
+	if not aid.is_empty():sup += "\n"+aid
 	_boss_prep.open({
+		"ranger": true,
 		"title": "寒渊守望者 · 冰原渡口",
 		"subtitle": "霜冻之湖 · 沉桥下层东候船亭",
 		"tag": "湖面首领",
 		"portrait": "res://assets/sprites/boss_frost_warden.png",
-		"hint": "装备【霜晶御寒护符】可令冰潮伤害降低 35%；用露娜「贯霜长箭」或莱拉「苍雷术」碎冰可打断冰潮。",
+		"hint": "霜晶护符可减免 35% 冰潮伤害。用露娜或莱拉的碎冰攻击击中蓝冰上的守望者，可打断本轮冰潮。",
 		"support": sup,
 		"enter_label": "踏上冰湖",
 		"save_reason": "沉桥候船战前",
@@ -565,46 +514,47 @@ func _open_cavern_choice() -> void:
 	_choice_panel = overlay
 
 	var card := Control.new()
-	card.size = Vector2(780.0, 470.0)
+	card.size = Vector2(1056,534)
 	card.draw.connect(func() -> void:
-		Art.plate(card, Rect2(Vector2.ZERO, card.size), Color("0b1c2cfc"), Color("74d8ff"), 22.0)
-		Art.caption(card, "沉底冰洞 · 一念抉择", Rect2(40, 26, 700, 48), 32, Art.IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-		Art.wash(card, Rect2(40, 86, 700, 2), Color("74d8ff"), Color("74d8ff22"))
+		Art.plate(card,Rect2(Vector2.ZERO,card.size),Color("0a1b2bfc"),Color("8ad5e8"),24.)
+		Art.caption(card,"冰洞  /  最后一趟缆船",Rect2(38,22,844,54),35,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+		Art.caption(card,"白羽衔着两根缆绳。冰面要裂了，只来得及拖走一边。",Rect2(40,78,977,52),26,Art.MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+		Art.wash(card,Rect2(38,135,980,2),Color("77bdcb"),Color("458bad22"))
 	)
 	overlay.add_child(card)
-
-	var desc := Label.new()
-	desc.position = Vector2(44, 102)
-	desc.size = Vector2(692, 108)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_override("font", STORY_FACE)
-	desc.add_theme_font_size_override("font_size", 20)
-	desc.add_theme_color_override("font_color", Art.IVORY)
-	desc.add_theme_constant_override("line_spacing", 7)
-	desc.text = "冰层正发出低沉裂响，水位虽已排空，北侧旧冰架却撑不了太久。\n左前方是跌伤脚踝的渡口老冰渔，右前方冰壁里露出半截满载霜晶与星铁的旧日船棺。此刻只够优先顾全一头："
-	card.add_child(desc)
-
-	var btn_escort := Art.button(card, Rect2(44, 224, 692, 74), "护送老冰渔撤回（霜晶核×1 · 暖茶×2 · +160G · 开捷径）", 19)
-	btn_escort.name = "ChooseEscort"
-	btn_escort.clip_text = true
-	btn_escort.pressed.connect(_resolve_cavern_choice.bind("escort"))
-
-	var btn_treasure := Art.button(card, Rect2(44, 310, 692, 74), "抢先撬开旧船棺（霜晶核×1 · 星铁×2 · 星露×2 · +220G）", 19)
-	btn_treasure.name = "ChooseTreasure"
-	btn_treasure.clip_text = true
-	btn_treasure.pressed.connect(_resolve_cavern_choice.bind("treasure"))
-
-	var btn_cancel := Art.button(card, Rect2(265, 398, 250, 50), "暂缓决定", 19)
-	btn_cancel.name = "CancelChoice"
-	btn_cancel.pressed.connect(_resolve_cavern_choice.bind(""))
-
+	for i in 2:
+		var rescue := i==0
+		var button := Art.button(card,Rect2(38+502*i,158,478,238),"")
+		button.name = "ChooseEscort" if rescue else "ChooseTreasure"
+		button.pressed.connect(_resolve_cavern_choice.bind("escort" if rescue else "treasure"))
+		button.draw.connect(_draw_choice.bind(button,rescue))
+	var cancel := Art.button(card,Rect2(371,419,314,87),"再看看",27)
+	cancel.name = "CancelChoice"
+	cancel.pressed.connect(_resolve_cavern_choice.bind(""))
 	var layout := func() -> void:
-		var k := minf(1.0, minf((overlay.size.x - 48.0) / 780.0, (overlay.size.y - 44.0) / 470.0))
-		card.scale = Vector2.ONE * maxf(0.1, k)
-		card.position = ((overlay.size - card.size * k) * 0.5).round()
+		var safe := Rect2(Vector2.ZERO,overlay.size)
+		if MobileTouchOverlay.mobile_active:
+			safe.position.x += MobileTouchOverlay._pad_left
+			safe.size -= Vector2(MobileTouchOverlay._pad_left+MobileTouchOverlay._pad_right,MobileTouchOverlay._pad_bottom)
+		var k := clampf(minf((safe.size.x-28.)/card.size.x,(safe.size.y-24.)/card.size.y),.1,1.15)
+		card.scale = Vector2.ONE*k
+		card.position = (safe.position+(safe.size-card.size*k)*.5).round()
 	overlay.resized.connect(layout)
 	layout.call()
-	btn_escort.grab_focus()
+	cancel.grab_focus()
+
+func _draw_choice(button: Button, rescue: bool) -> void:
+	var tint := Art.MINT if rescue else Art.GOLD
+	var title := "先接老冰渔" if rescue else "打捞旧船棺"
+	var next := "老人会预告冰潮，系好浮梯" if rescue else "拿旧航图，在东壁找隐藏冰脊"
+	var fate := "船棺将被冰层封住" if rescue else "托林随后会循灯接回老人"
+	var loot := "霜晶 ×1   暖茶 ×2   160 星币" if rescue else "霜晶 ×1  星铁 ×2  星露 ×2  220 星币"
+	Art.caption(button,title,Rect2(10,17,458,55),34,tint)
+	Art.caption(button,next,Rect2(10,77,458,42),26,Art.IVORY)
+	Art.caption(button,fate,Rect2(10,122,458,38),23,Art.MUTED)
+	Art.wash(button,Rect2(24,171,430,2),tint,Color(tint,.1))
+	Art.caption(button,loot,Rect2(8,181,462,44),22,tint)
+
 
 func _resolve_cavern_choice(kind: String) -> void:
 	if _choice_panel != null and is_instance_valid(_choice_panel):
@@ -614,7 +564,7 @@ func _resolve_cavern_choice(kind: String) -> void:
 	_busy = false
 	if _hero:
 		_hero.input_enabled = true
-	if kind.is_empty():
+	if kind not in ["escort","treasure"]:
 		return
 
 	var st := GameState.ensure_depths_state()
@@ -631,21 +581,23 @@ func _resolve_cavern_choice(kind: String) -> void:
 		if flbl: flbl.text = "获救的冰渔"
 		var clbl := _sunken_cache_node.get_node_or_null("Tag") as Label3D
 		if clbl:
-			clbl.text = "旧船棺（已被冰封掩埋）"
+			clbl.text = "旧船棺已冰封"
 			clbl.modulate = Color("9aa9b6")
 		if _builder:
 			_builder.sync_state(false)
 		_sfx.play_lake_note(0)
 		GameState.auto_save("护送受困冰渔", true)
-		_field.objective("已护送老冰渔返岸", loot + " · +160 星币 · 返程浮梯捷径已开启（写入旅团手记）")
+		_field.objective("已护送老冰渔返岸", loot + " · +160 星币 · "+Passage.FISHER)
 	else:
 		var loot := GameState.add_materials({"frost_core": 1, "star_iron": 2, "stardew_vial": 2})
 		GameState.gold += 220
 		_fisherman_node.hide()
+		_builder.open_coffer(_sunken_cache_node)
+		_builder.sync_state(false)
 		var clbl := _sunken_cache_node.get_node_or_null("Tag") as Label3D
 		if clbl:
 			clbl.text = "已开启旧船棺"
 			clbl.modulate = Color("9aa9b6")
 		_sfx.play_anvil_forge()
 		GameState.auto_save("取得冰洞旧船棺", true)
-		_field.objective("取得冰封旧船棺", loot + " · +220 星币（老渡夫随后循航灯接回了冰渔）")
+		_field.objective("找到旧航图 · +220 星币",loot+" · 沿北壁向东找铜标")

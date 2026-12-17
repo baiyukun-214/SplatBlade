@@ -35,7 +35,11 @@ var _ash_mat: ShaderMaterial
 var _ash_walk_frames := 6
 var _ash_run_frames := 6
 var _ash_mode := "" # "idle", "4dir", "walk", "run"
-var _terrain_mode := "" # "wilderness" | "town" | "frostlake" | ""
+var _terrain_mode := ""
+const FOOT_RADIUS := 0.27
+const STEP_LIMIT := 0.12
+var _footprints: Array[Rect2] = []
+var _mine: RedIronDepthsBuilder
 
 var _followers: Array[Dictionary] = []
 var _party_lantern_light: OmniLight3D
@@ -55,9 +59,9 @@ func _ready() -> void:
 	var raw_walk: Texture2D = _load_tex("res://assets/sprites/hero_ash_walk.png")
 	var raw_run: Texture2D = _load_tex("res://assets/sprites/hero_ash_run.png")
 	# Use directional / walk / run sheets ONLY when their frame height strictly matches idle_tex
-	_ash_4dir_tex = raw_4dir if (raw_4dir != null and _ash_idle_tex != null and raw_4dir.get_height() == _ash_idle_tex.get_height()) else null
-	_ash_walk_tex = raw_walk if (raw_walk != null and _ash_idle_tex != null and raw_walk.get_height() == _ash_idle_tex.get_height()) else null
-	_ash_run_tex = raw_run if (raw_run != null and _ash_idle_tex != null and raw_run.get_height() == _ash_idle_tex.get_height()) else null
+	_ash_4dir_tex = raw_4dir if (raw_4dir != null and _ash_idle_tex != null and TacticsSpriteAnimator.logical_height(raw_4dir) == _ash_idle_tex.get_height()) else null
+	_ash_walk_tex = raw_walk if (raw_walk != null and _ash_idle_tex != null and TacticsSpriteAnimator.logical_height(raw_walk) == _ash_idle_tex.get_height()) else null
+	_ash_run_tex = raw_run if (raw_run != null and _ash_idle_tex != null and TacticsSpriteAnimator.logical_height(raw_run) == _ash_idle_tex.get_height()) else null
 	_ash_walk_frames = _detect_frame_count(_ash_walk_tex)
 	_ash_run_frames = _detect_frame_count(_ash_run_tex)
 
@@ -84,7 +88,10 @@ func _ready() -> void:
 			_terrain_mode = "town"
 		elif env_root.get_node_or_null("FrostlakeEnvironment") != null:
 			_terrain_mode = "frostlake"
-		elif env_root.get_node_or_null("MineDepthsEnvironment") != null:
+		elif env_root.has_node("TownInteriorController"):
+			_terrain_mode = "interior"
+		elif env_root.has_node("MineDepthsEnvironment"):
+			_mine = env_root.get_node("MineDepthsEnvironment") as RedIronDepthsBuilder
 			_terrain_mode = "mine_depths"
 		elif env_root.get_node_or_null("FrostUnderbridgeEnvironment") != null:
 			_terrain_mode = "frost_underbridge"
@@ -102,6 +109,14 @@ func _ready() -> void:
 			var path:=NodePath("../Hero"+id.capitalize())
 			var tex:="res://assets/sprites/hero_"+id
 			_register_follower(path,tex+".png",tex+"_walk.png",9*(_followers.size()+1))
+		if _mine != null:
+			for actor in get_parent().get_children():
+				var body := actor.get_node_or_null("Sprite3D") as Sprite3D
+				if body == null or not actor.visible: continue
+				var coat := body.material_override as ShaderMaterial
+				if coat:
+					coat.set_shader_parameter("shaft_light",true)
+					coat.set_shader_parameter("rim_strength",0.12)
 		travel_to_landmark(global_position)
 	else:
 		reseed_follower_trail()
@@ -119,7 +134,15 @@ func _sample_ground_y(pos: Vector3) -> float:
 		return RiftBellGalleryBuilder.get_ground_y(pos)
 	return 0.0
 
+# Both the leader and the trail use this floor plan. Register once when a prop is built.
+func block_floor(center: Vector3, size: Vector2) -> void:
+	_footprints.append(Rect2(Vector2(center.x, center.z) - size * 0.5, size).grow(FOOT_RADIUS))
+
 func _is_pos_walkable(pos: Vector3) -> bool:
+	var foot := Vector2(pos.x, pos.z)
+	for obstacle in _footprints:
+		if obstacle.has_point(foot):
+			return false
 	if _terrain_mode == "wilderness":
 		return WildernessFrontierBuilder.is_walkable(pos)
 	elif _terrain_mode == "town":
@@ -127,7 +150,7 @@ func _is_pos_walkable(pos: Vector3) -> bool:
 	elif _terrain_mode == "frostlake":
 		return FrostlakeVillageBuilder.is_walkable(pos)
 	elif _terrain_mode == "mine_depths":
-		return RedIronDepthsBuilder.is_walkable(pos)
+		return RedIronDepthsBuilder.is_walkable(pos) and (_mine == null or _mine.clear_of_props(foot, FOOT_RADIUS))
 	elif _terrain_mode == "frost_underbridge":
 		return FrostlakeUnderbridgeBuilder.is_walkable(pos)
 	elif _terrain_mode == "rift_bell_gallery":
@@ -144,14 +167,12 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	var sh := node.get_node_or_null("ContactShadow") as MeshInstance3D
 	var base_idle := _load_tex(idle_path)
 	var anim_idle := _load_tex(idle_path.replace(".png", "_combat_idle.png"))
-	var idle_tex: Texture2D = anim_idle if (anim_idle != null and base_idle != null and anim_idle.get_height() == base_idle.get_height()) else base_idle
+	var idle_tex: Texture2D = anim_idle if (anim_idle != null and base_idle != null and TacticsSpriteAnimator.logical_height(anim_idle) == base_idle.get_height()) else base_idle
 	var idle_frames: int = _detect_frame_count(idle_tex)
 	var raw_walk_tex := _load_tex(walk_path)
 	var raw_run_tex := _load_tex(walk_path.replace("_walk.png", "_run.png"))
-	var walk_tex: Texture2D = raw_walk_tex if (raw_walk_tex != null and idle_tex != null and raw_walk_tex.get_height() == idle_tex.get_height()) else null
-	var run_tex: Texture2D = raw_run_tex if (raw_run_tex != null and idle_tex != null and raw_run_tex.get_height() == idle_tex.get_height()) else null
-	var cell_scale := TacticsSpriteAnimator.cell_scale(idle_path.get_file().get_basename())
-	if sp: sp.set_meta("cell_scale", cell_scale)
+	var walk_tex: Texture2D = raw_walk_tex if (raw_walk_tex != null and idle_tex != null and TacticsSpriteAnimator.logical_height(raw_walk_tex) == TacticsSpriteAnimator.logical_height(idle_tex)) else null
+	var run_tex: Texture2D = raw_run_tex if (raw_run_tex != null and idle_tex != null and TacticsSpriteAnimator.logical_height(raw_run_tex) == TacticsSpriteAnimator.logical_height(idle_tex)) else null
 	var mat := _attach_volume_material(sp, idle_tex, idle_frames)
 	_set_sprite_state(sp, mat, idle_tex, idle_frames)
 	if sp != null:
@@ -159,7 +180,7 @@ func _register_follower(node_path: NodePath, idle_path: String, walk_path: Strin
 	_followers.append({
 		"node": node,
 		"slot": _followers.size(),
-		"rest_y": .70 * cell_scale,
+		"rest_y": 0.72,
 		"sprite": sp,
 		"shadow": sh,
 		"mat": mat,
@@ -180,10 +201,7 @@ func _load_tex(res_path: String) -> Texture2D:
 	return null
 
 func _detect_frame_count(tex: Texture2D) -> int:
-	if tex == null:
-		return 1
-	var tex_h: int = maxi(tex.get_height(), 1)
-	return maxi(1, int(round(float(tex.get_width()) / float(tex_h))))
+	return TacticsSpriteAnimator.sheet_frames(tex)
 
 func _attach_volume_material(target_sprite: Sprite3D, tex: Texture2D, frames: int) -> ShaderMaterial:
 	if target_sprite == null or _volume_shader == null:
@@ -205,8 +223,10 @@ func _set_sprite_state(target_sprite: Sprite3D, mat: ShaderMaterial, tex: Textur
 	target_sprite.frame = 0
 	target_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	target_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	var target_h: float = 1.62 * float(target_sprite.get_meta("cell_scale", 1.0))
-	target_sprite.pixel_size = target_h / float(maxi(tex.get_height(), 32))
+	var target_h: float = 1.62
+	var logical_h: int = maxi(TacticsSpriteAnimator.logical_height(tex), 32)
+	target_sprite.pixel_size = target_h / float(logical_h)
+	target_sprite.set_meta("extra_top_y", 0.5 * TacticsSpriteAnimator.extra_top_pixels(tex) * target_sprite.pixel_size * target_sprite.scale.y)
 	if mat != null:
 		mat.set_shader_parameter("sprite_tex", tex)
 		mat.set_shader_parameter("frame_count", float(frames))
@@ -310,7 +330,7 @@ func _process(delta: float) -> void:
 		_facing_dir = world_dir
 
 	var cur_max_speed: float = max_speed * (1.42 if sprinting else 1.0)
-	var desired_vel: Vector3 = world_dir * cur_max_speed if world_dir.length_squared() > 0.001 else Vector3.ZERO
+	var desired_vel := world_dir * cur_max_speed * minf(1.0, dir.length())
 	var rate: float = acceleration if desired_vel.length_squared() > 0.001 else friction
 	_velocity = _velocity.move_toward(desired_vel, rate * delta)
 
@@ -318,16 +338,25 @@ func _process(delta: float) -> void:
 	var speed: float = _velocity.length()
 
 	if speed > 0.08:
-		var cand_x: float = clampf(global_position.x + _velocity.x * delta, bridge_bounds_x.x, bridge_bounds_x.y)
-		var cand_z: float = clampf(global_position.z + _velocity.z * delta, bridge_bounds_z.x, bridge_bounds_z.y)
-		if _terrain_mode != "":
-			if _is_pos_walkable(Vector3(cand_x, global_position.y, global_position.z)):
-				global_position.x = cand_x
-			if _is_pos_walkable(Vector3(global_position.x, global_position.y, cand_z)):
-				global_position.z = cand_z
-		else:
-			global_position.x = cand_x
-			global_position.z = cand_z
+		# Substep large frames so a hitch cannot carry the party across a thin rail.
+		var motion := _velocity * minf(delta, 0.16)
+		var steps := maxi(1, ceili(motion.length() / STEP_LIMIT))
+		var step := motion / float(steps)
+		var foot := global_position
+		for i in steps:
+			var x := clampf(foot.x + step.x, bridge_bounds_x.x, bridge_bounds_x.y)
+			var z := clampf(foot.z + step.z, bridge_bounds_z.x, bridge_bounds_z.y)
+			if not is_zero_approx(step.x) and _is_pos_walkable(Vector3(x, foot.y, foot.z)):
+				foot.x = x
+			else:
+				step.x = 0.0
+				_velocity.x = 0.0
+			if not is_zero_approx(step.z) and _is_pos_walkable(Vector3(foot.x, foot.y, z)):
+				foot.z = z
+			else:
+				step.z = 0.0
+				_velocity.z = 0.0
+		global_position = foot
 	speed=global_position.distance_to(before)/maxf(delta,.001)
 	if footstep_dust != null:
 		footstep_dust.emitting = speed > 0.45
@@ -341,7 +370,7 @@ func _process(delta: float) -> void:
 		_step_timer = 0.08
 
 	var target_ground_y: float = _sample_ground_y(global_position)
-	global_position.y = lerpf(global_position.y, target_ground_y, 1.0 - exp(-18.0 * delta))
+	global_position.y = target_ground_y if _mine != null else lerpf(global_position.y, target_ground_y, 1.0 - exp(-18.0 * delta))
 
 	if speed > 0.08:
 
@@ -361,7 +390,7 @@ func _process(delta: float) -> void:
 		var use_run: bool = sprinting and _ash_run_tex != null
 		if _ash_4dir_tex != null and absf(f_dot) > 0.72:
 			_apply_ash_idle_or_4dir()
-			sprite.position.y = 0.72 + absf(sin(_time * 12.0)) * 0.065 * speed_ratio
+			sprite.position.y = 0.72 + float(sprite.get_meta("extra_top_y", 0.0)) + absf(sin(_time * 12.0)) * 0.065 * speed_ratio
 		elif use_run or _ash_walk_tex != null:
 			var target_mode: String = "run" if use_run else "walk"
 			var active_tex: Texture2D = _ash_run_tex if use_run else _ash_walk_tex
@@ -378,7 +407,7 @@ func _process(delta: float) -> void:
 			if _ash_mat != null:
 				_ash_mat.set_shader_parameter("current_frame", float(frame_idx))
 			var stride_wave: float = sin(_walk_phase * PI * 2.0 / float(active_frames) * 2.0)
-			sprite.position.y = 0.72 + maxf(0.0, stride_wave) * (0.055 if use_run else 0.045) * speed_ratio
+			sprite.position.y = 0.72 + float(sprite.get_meta("extra_top_y", 0.0)) + maxf(0.0, stride_wave) * (0.055 if use_run else 0.045) * speed_ratio
 			sprite.scale = Vector3(1.0 - stride_wave * 0.025 * speed_ratio, 1.0 + stride_wave * 0.03 * speed_ratio, 1.0)
 			if ash_shadow != null:
 				var s: float = 1.0 - maxf(0.0, stride_wave) * 0.12 * speed_ratio
@@ -388,7 +417,7 @@ func _process(delta: float) -> void:
 			_apply_ash_idle_or_4dir()
 			sprite.flip_h = (r_dot < 0.0)
 			var hd_wave: float = absf(sin(_time * 13.5))
-			sprite.position.y = 0.72 + hd_wave * 0.068 * speed_ratio
+			sprite.position.y = 0.72 + float(sprite.get_meta("extra_top_y", 0.0)) + hd_wave * 0.068 * speed_ratio
 			sprite.scale = Vector3(1.0 - hd_wave * 0.03 * speed_ratio, 1.0 + hd_wave * 0.038 * speed_ratio, 1.0)
 			if ash_shadow != null:
 				var s_hd: float = 1.0 - hd_wave * 0.14 * speed_ratio
@@ -399,7 +428,7 @@ func _process(delta: float) -> void:
 		_record_trail()
 	else:
 		_apply_ash_idle_or_4dir()
-		sprite.position.y = lerpf(sprite.position.y, 0.72 + sin(_time * 3.0) * 0.018, 1.0 - exp(-10.0 * delta))
+		sprite.position.y = lerpf(sprite.position.y, 0.72 + float(sprite.get_meta("extra_top_y", 0.0)) + sin(_time * 3.0) * 0.018, 1.0 - exp(-10.0 * delta))
 		sprite.scale = sprite.scale.lerp(Vector3.ONE, 1.0 - exp(-12.0 * delta))
 		sprite.rotation.z = lerpf(sprite.rotation.z, 0.0, 1.0 - exp(-12.0 * delta))
 		if ash_shadow != null:
@@ -538,7 +567,8 @@ func _update_followers(delta: float) -> void:
 		var target_pos: Vector3 = _formation_target(f)
 		var prev_pos: Vector3 = node.global_position
 		var next_xz: Vector3 = _safe_follow_step(prev_pos,target_pos,delta,trail_idx)
-		next_xz.y = lerpf(node.global_position.y, _sample_ground_y(next_xz), 1.0 - exp(-16.0 * delta))
+		var floor_y := _sample_ground_y(next_xz)
+		next_xz.y = floor_y if _mine != null else lerpf(node.global_position.y, floor_y, 1.0 - exp(-16.0 * delta))
 		node.global_position = next_xz
 
 		if sp == null:
@@ -572,12 +602,12 @@ func _update_followers(delta: float) -> void:
 				if mat != null:
 					mat.set_shader_parameter("current_frame", float(frame_idx))
 				var wave: float = sin(float(f["phase"]) * PI * 2.0 / float(active_frames) * 2.0)
-				sp.position.y = f.rest_y + maxf(0.0, wave) * (0.05 if use_run else 0.04) * minf(speed_ratio, 1.0)
+				sp.position.y = f.rest_y + float(sp.get_meta("extra_top_y", 0.0)) + maxf(0.0, wave) * (0.05 if use_run else 0.04) * minf(speed_ratio, 1.0)
 				if sh != null:
 					var sc: float = 1.0 - maxf(0.0, wave) * 0.10 * minf(speed_ratio, 1.0)
 					sh.scale = Vector3(sc, 1.0, sc)
 			else:
-				sp.position.y = f.rest_y + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
+				sp.position.y = f.rest_y + float(sp.get_meta("extra_top_y", 0.0)) + absf(sin(_time * 11.5 + float(trail_idx))) * 0.065
 		else:
 			if String(f["mode"]) != "idle":
 				f["mode"] = "idle"
@@ -587,6 +617,6 @@ func _update_followers(delta: float) -> void:
 				sp.frame = idle_idx
 				if mat != null:
 					mat.set_shader_parameter("current_frame", float(idle_idx))
-			sp.position.y = lerpf(sp.position.y, f.rest_y + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))
+			sp.position.y = lerpf(sp.position.y, f.rest_y + float(sp.get_meta("extra_top_y", 0.0)) + sin(_time * 3.0 + float(trail_idx)) * 0.018, 1.0 - exp(-10.0 * delta))
 			if sh != null:
 				sh.scale = sh.scale.lerp(Vector3.ONE, 1.0 - exp(-10.0 * delta))

@@ -102,7 +102,7 @@ func grant_map() -> void:
 	GameState.flags["red_iron_map_unlocked"] = true
 	if GameState.get_item_count("red_iron_map") <= 0:
 		GameState.set_item_count("red_iron_map", 1)
-	GameState.save_game()
+	# TownNpcController checkpoints the map and Baldo's story flag together.
 	_mini_root.visible = true
 
 func _process(delta: float) -> void:

@@ -289,8 +289,15 @@ func _sound(index: int) -> void:
 	else: _sfx.play_turn_chime()
 
 func _open_echo() -> void:
-	if not GameState.rift_powered(true) or not GameState.rift_powered(false):
-		_field.objective("星盘上有两道空槽","西边刻着绞轮，东边刻着一块六棱冰晶。")
+	var west := GameState.rift_powered(true)
+	var east := GameState.rift_powered(false)
+	if not west or not east:
+		if west:
+			_field.objective("星铁已亮   ·   还差冰晶","往东过桥，拨动蓝旗旁的冰晶仪。")
+		elif east:
+			_field.objective("冰晶已亮   ·   还差星铁","往西过桥，启动红旗下的星铁绞轮。")
+		else:
+			_field.objective("星盘上有两道空槽","西边刻着绞轮，东边刻着一块六棱冰晶。")
 		return
 	_busy=true
 	_hero.input_enabled=false
@@ -316,7 +323,7 @@ func _open_echo() -> void:
 		_refresh_devices()
 		_hub.pulse()
 		_sfx.play_rail_signal()
-		_field.objective("双岛星盘   ·   合印","古龙晶鳞 ×2    ·    试炼首轮封住晶卫护盾")
+		_field.objective("双岛星盘   ·   合印","古龙晶鳞 ×2   ·   "+GameState.rift_echo_effect())
 		GameState.auto_save("双岛合印",true)
 	_hero.input_enabled=true
 	_busy=false
@@ -327,10 +334,22 @@ func _light_beacon(v: Dictionary) -> void:
 	_hero.input_enabled=false
 	var west: bool=v.id=="vein_iron"
 	var answer := "flare" if west else "lantern"
-	v.node.refresh(true,not v.collected,true)
+	var harbor := (v.node as Resonator).open_harbor()
+	var eye := _camera_rig.camera.global_position
+	var focus := _camera_rig._current_look
+	var bay := harbor.global_position+Vector3(-6.7 if west else 6.7,.34,-1.9)
+	_camera_rig.start_cinematic_override(eye,focus)
+	var shot := create_tween()
+	shot.tween_method(func(t:float):
+		_camera_rig.set_cinematic_pose(eye.lerp(bay+Vector3(0,3.85,13.9),t),focus.lerp(bay,t))
+	,0.,1.,.67).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_story_mgr.dialogue_fx_requested.connect(harbor.cue)
 	_sound(0 if west else 1)
 	_story_mgr.start_story("res://data/story/rift_beacon_"+answer+".json")
 	await _story_mgr.sequence_finished
+	_story_mgr.dialogue_fx_requested.disconnect(harbor.cue)
+	shot.kill()
+	_camera_rig.end_cinematic_override(true)
 	GameState.flags["rift_beacon"]=answer
 	_refresh_devices()
 	GameState.auto_save("海岸回信",true)

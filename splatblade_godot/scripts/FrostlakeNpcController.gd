@@ -7,6 +7,7 @@ var _destination: Node3D
 var _marker: Node3D
 var _luna_data: Dictionary
 var _luna: Node3D
+const Passage := preload("res://scripts/IcePassage.gd")
 const ListeningPost:=preload("res://scripts/IceListeningPost.gd")
 var _post:=ListeningPost.new()
 const Road := preload("res://scripts/SunkenCauseway.gd")
@@ -241,8 +242,12 @@ func _play_arrival_if_needed() -> void:
 	if not GameState.flags.get("luna_met",false) and not GameState.flags.get("frost_arrived",false) and _story_mgr:
 		await _play_story("res://data/story/act2_arrival.json")
 		GameState.flags["frost_arrived"] = true
-		GameState.save_game()
+		GameState.auto_save("抵达霜冻之湖", true)
 	_hero.input_enabled = true
+	if Passage.choice()=="escort" and not GameState.flags.get("act2_frostlake_cleared",false):
+		_field.objective("缆绳系好了",Passage.FISHER)
+	elif Passage.read_chart() and not GameState.flags.get("act2_frostlake_cleared",false):
+		_field.objective("旧钟拓片",Passage.CHART)
 
 func _play_story(path: String) -> void:
 	_talking = true
@@ -295,12 +300,15 @@ func _process(delta: float) -> void:
 	if _hero.global_position.distance_to(_departure_pos) < minf(best,1.65):
 		_nearest_chest = {}
 		_nearest_npc = {}
+		best = _hero.global_position.distance_to(_departure_pos)
 		_near_departure = true
 		action = "出发   ·   踏上冰湖" if met else "会合   ·   呼唤露娜"
 		if GameState.flags.get("act2_frostlake_cleared",false):action="再战   ·   寒渊守望者"
 	_can_tune=false
 	var post_distance:=Vector2(_hero.global_position.x-ListeningPost.SITE.x,_hero.global_position.z-ListeningPost.SITE.z).length()
 	if met and post_distance<minf(best,2.14):
+		best=post_distance
+		_near_departure=false
 		_can_tune=true
 		_nearest_npc={}
 		_nearest_chest={}
@@ -312,6 +320,8 @@ func _process(delta: float) -> void:
 	var d_road:=_hero.global_position.distance_to(Road.SITE)
 	if met and d_road < minf(best,1.92):
 		_can_tune=false
+		best=d_road
+		_near_departure=false
 		_can_light=true
 		_nearest_npc={}
 		_nearest_chest={}
@@ -382,7 +392,6 @@ func _interact() -> void:
 		tween.tween_property(ch.lid,"rotation:x",-1.96,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		var levels := GameState.grant_battle_rewards(ch.exp,ch.gold)
 		_field.reward(ch.name,ch.gold,ch.exp,levels)
-		GameState.save_game()
 		return
 	if _near_departure:
 		if not GameState.flags.get("luna_met",false):
@@ -407,10 +416,6 @@ func _open_frostlake_boss_prep() -> void:
 		prep.battle_confirmed.connect(func() -> void:
 			SceneTransition.change_scene("res://scenes/world/act2_frostlake_battle.tscn", "横渡霜冻之湖")
 		)
-		prep.prep_requested.connect(func() -> void:
-			if _hero: _hero.input_enabled = true
-			PartyMenuOverlay.open_tab("equip")
-		)
 		prep.closed.connect(func() -> void:
 			if _hero: _hero.input_enabled = true
 		)
@@ -420,7 +425,9 @@ func _open_frostlake_boss_prep() -> void:
 	var tone := str(GameState.flags.get("lake_tone", ""))
 	var tone_txt := "归巢调（护航回血）" if tone == "harbor" else ("回潮调（反震守望者）" if tone == "echo" else "未调音（可先去听冰台）")
 	var sup := "沉桥航灯：%s   ·   听冰台：%s" % ["已点亮（生成金格避潮）" if light_ok else "未点亮", tone_txt]
+	if not Passage.support().is_empty():sup+="\n"+Passage.support()
 	prep.open({
+		"ranger": true,
 		"title": "寒渊守望者 · 冰原渡口",
 		"subtitle": "霜冻之湖东栈桥候船亭",
 		"tag": "湖面首领",
@@ -441,6 +448,16 @@ func _talk_to_npc(npc: Dictionary) -> void:
 		else:
 			_field.say("露娜   ·   白羽在东侧栈桥等我们。" if not GameState.flags.get("act2_frostlake_cleared",false) else "露娜   ·   听，冰底终于静下来了。")
 		return
+	if npc.id=="torin" and not GameState.flags.get("act2_frostlake_cleared",false):
+		if Passage.choice()=="escort":
+			_field.objective("托林 · 老人把红缆拴好了","第二道潮走右起第二列。别站在绳上！")
+			return
+		if Passage.read_chart():
+			_field.objective("托林 · 这道钟纹我见过","盯住脚下有裂痕的冰灵，普攻能震碎薄冰。")
+			return
+		if Passage.choice()=="treasure":
+			_field.objective("托林 · 船棺里的航图", "沿北洞东壁找铜标，循冰脊去旧钟台拓纹。")
+			return
 	if npc.id == "torin" and GameState.flags.has("rift_beacon"):
 		var f_beacon := str(GameState.flags.get("rift_beacon", ""))
 		_field.say("老渡夫 托林   ·   " + ("听说裂谷西边升起了引航火？灰烬港那头老锁匠的手艺，准没错。" if f_beacon == "flare" else "迷航的船借着你们的灯靠岸啦？灰烬港的码头这下安稳多了。"))
@@ -452,7 +469,7 @@ func _talk_to_npc(npc: Dictionary) -> void:
 	if ranger:
 		_post.fly_home(true)
 		GameState.flags["luna_met"] = true
-		GameState.save_game()
+		GameState.auto_save("与露娜会合", true)
 		_field.objective("与露娜会合",GameState.get_active_objective())
 
 func _awaiting_letter() -> bool:

@@ -10,7 +10,8 @@ var porcelain := _surface("stone_wall","dad5bc",.38)
 var _wheel := Node3D.new()
 var _current := Node3D.new()
 var _cache := Node3D.new()
-var _beacon := Node3D.new()
+const Harbor := preload("res://scripts/RiftHarbor.gd")
+var _beacon: Harbor
 var _west := false
 var _hub := false
 var _pulse := 0.
@@ -27,7 +28,6 @@ func build(index: int) -> void:
 	add_child(_wheel)
 	add_child(_current)
 	add_child(_cache)
-	add_child(_beacon)
 	if _hub:
 		_hub_plate()
 		return
@@ -61,17 +61,13 @@ func build(index: int) -> void:
 	for i in 3:
 		_disc(Vector3((i-1)*.24,.45,.76),.133,.42 if i==1 else .29,light,5,.045)
 	_flush(_cache)
-	# After the pact, a string of ship lights answers across the cloud bank.
-	for i in 6:
-		var p := Vector3((-1 if _west else 1)*(i*2.1+1.8),1.35+sin(i*1.6)*.68,-4.-i*1.65)
-		_disc(p-Vector3.UP*2.6,.68,5.,stone,8,.36)
-		_disc(p-Vector3.UP*.2,.48,.24,gold,8)
-		_lantern(p+Vector3.UP*.39,2.2,light)
-		_arc(p+Vector3.UP*.37,.91,.042,light,0.,TAU,false,24)
-		if i>0:
-			var prev := Vector3((-1 if _west else 1)*((i-1)*2.1+1.8),1.35+sin((i-1)*1.6)*.68,-4.-(i-1)*1.65)
-			_swag(prev,p,.6,bronze,.038,4)
-	_flush(_beacon)
+
+func open_harbor() -> Harbor:
+	if not _beacon:
+		_beacon=Harbor.new()
+		add_child(_beacon)
+		_beacon.build(_west)
+	return _beacon
 
 func _foundry() -> void:
 	_wheel.position=Vector3(0,1.87,0)
@@ -176,7 +172,7 @@ func end_notes() -> void:
 func refresh(powered: bool, full := false, beacon := false) -> void:
 	_current.visible=powered
 	_cache.visible=full
-	_beacon.visible=beacon
+	if beacon: open_harbor().dock()
 	if _hub: _wheel.visible=powered
 
 func pulse() -> void:

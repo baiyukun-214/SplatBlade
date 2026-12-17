@@ -72,6 +72,7 @@ func _build_ui() -> void:
 	)
 	_hud_layer.visibility_changed.connect(func():
 		if _hud_layer.is_visible_in_tree(): _perimeter.refresh()
+		else: _perimeter.close_drawer()
 	)
 
 	# --- 2. Exploration Touch Layer (Dynamic Floating Joystick + Ergonomic Action Buttons) ---
@@ -191,7 +192,47 @@ func _emit_key(keycode: Key) -> void:
 	ev_up.pressed = false
 	Input.parse_input_event(ev_up)
 
+# Track the whole contact sequence before GUI controls can consume one of the
+# fingers. A pinch stays a pinch even when the first finger lifts over the HUD.
+const DRAG_THRESHOLD := 24.0
+var _contacts: Dictionary = {}
+var _gesture_moved := false
+var _tap_release: InputEventScreenTouch
+
+func _track_contact(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_tap_release = null
+		if event.pressed:
+			if _contacts.is_empty():
+				_gesture_moved = false
+			else:
+				_gesture_moved = true
+			_contacts[event.index] = event.position
+		elif _contacts.has(event.index):
+			var origin: Vector2 = _contacts[event.index]
+			_contacts.erase(event.index)
+			if not event.canceled and not _gesture_moved and event.position.distance_to(origin) < DRAG_THRESHOLD:
+				_tap_release = event
+	elif event is InputEventScreenDrag and _contacts.has(event.index):
+		if event.position.distance_to(_contacts[event.index]) >= DRAG_THRESHOLD:
+			_gesture_moved = true
+
+func is_finger_down(index: int) -> bool:
+	return _contacts.has(index)
+
+func is_grid_tap(event: InputEventScreenTouch) -> bool:
+	return event == _tap_release
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_contacts.clear()
+		_tap_release = null
+		joystick_touch_idx = -1
+		virtual_move = Vector2.ZERO
+		virtual_sprint = false
+
 func _input(event: InputEvent) -> void:
+	_track_contact(event)
 	if _warp_root.visible: return
 	if _hud_layer.visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode!=KEY_F10:
 		match event.physical_keycode:
@@ -225,13 +266,18 @@ func _input(event: InputEvent) -> void:
 		if st.pressed:
 			# A wide prompt extends into the dynamic joystick's half of the screen.
 			var prompt := get_tree().get_first_node_in_group("field_interaction") as Control
-			if prompt and prompt.is_visible_in_tree() and prompt.get_global_rect().has_point(st.position):
-				return
+			if prompt and prompt.is_visible_in_tree():
+				if prompt.get_global_rect().has_point(st.position):
+					return
+				var cycle := prompt.get_node_or_null("CycleTarget") as Control
+				if cycle and cycle.visible and cycle.get_global_rect().has_point(st.position):
+					return
 			if _zoom_bar != null and _zoom_bar.is_visible_in_tree() and _zoom_bar.get_global_rect().grow(10.0).has_point(st.position):
 				return
 			# Left-half invisible dynamic touch zone (avoids top-left portraits & notch)
 			var in_left_zone: bool = st.position.x >= _pad_left * 0.5 and st.position.x <= vp_sz.x * 0.48 and st.position.y >= 175.0 and st.position.y <= vp_sz.y - 12.0
 			if joystick_touch_idx == -1 and in_left_zone:
+				_perimeter.close_drawer()
 				joystick_touch_idx = st.index
 				_joy_origin = Vector2(
 					clampf(st.position.x, _pad_left + _joy_radius, vp_sz.x * 0.46),
@@ -300,12 +346,16 @@ func _process(delta: float) -> void:
 	_hud_layer.visible = in_explore and not is_title and not _warp_root.visible
 	_explore_touch_layer.visible = mobile_active and in_explore and not _warp_root.visible
 	if _zoom_bar != null:
-		_zoom_bar.visible = mobile_active and (in_explore or in_tactics) and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip) and (not in_live_dolly)
+		var camera_free := not in_tactics or not get_tree().has_group("battle_camera_locked")
+		_zoom_bar.visible = mobile_active and ((in_explore and _perimeter.menu_open) or in_tactics) and camera_free and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip) and (not in_live_dolly)
 	_btn_context_skip.visible = mobile_active and ((in_live_dolly) or ((not in_explore) and (not is_title) and (not menu_open) and (not _warp_root.visible) and (not story_owns_skip)))
 	# Battle controls provide their own cancel action. Keep this corner free for the boss and retreat.
 	if in_tactics: _btn_context_skip.hide()
 	_btn_context_skip.text = "跳过 ▸"
 
+	# FieldHud supplies the context-sensitive button. Keep the legacy F action
+	# available for scenes with their own interaction UI.
+	_btn_interact.visible = get_tree().get_first_node_in_group("field_interaction") == null
 	# Position enlarged [互动] (122px) and [疾跑] (98px) cleanly left of enlarged 196px minimap with zero bottom clipping
 	var map_unlocked: bool = bool(GameState.flags.get("red_iron_map_unlocked", false)) or bool(GameState.flags.get("baldo_met", false))
 	var right_shift: float = 236.0 if (cur.scene_file_path.ends_with("act1_red_iron_town.tscn") and map_unlocked) else 0.0

@@ -78,11 +78,28 @@ func _connect_guard(guard: Dictionary, boss: Dictionary) -> void:
 	add_child(beam)
 	links[guard.id]=beam
 
-func sever(id: String) -> void:
+func forecast_knocks(target: Dictionary, chain: Array[Dictionary]) -> int:
+	if not responding: return 0
+	var gain := int(target.get("is_dragon",false) or links.has(target.id))
+	for i in range(1,chain.size()):
+		var foe: Dictionary = chain[i].unit
+		if foe.is_dragon or links.has(foe.id): gain += 1
+	return mini(3-knocks,gain)
+
+func sever(id: String, struck := false) -> void:
 	if not links.has(id): return
-	links[id].hide()
-	links[id].queue_free()
+	var beam := links[id] as MeshInstance3D
 	links.erase(id)
+	if not struck:
+		beam.hide()
+		beam.queue_free()
+		return
+	# Resolve damage immediately. Only the cut ends remain for a few frames.
+	var mat := beam.mesh.material as ShaderMaterial
+	mat.set_shader_parameter("quiet",GameState.low_flash)
+	var fade := beam.create_tween()
+	fade.tween_method(func(value: float): mat.set_shader_parameter("cut",value),.01,1.,.28)
+	fade.tween_callback(beam.queue_free)
 
 func plan(boss: Dictionary, units: Array[Dictionary], round_number: int) -> void:
 	clear()

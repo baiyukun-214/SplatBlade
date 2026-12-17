@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 	_canvas.queue_redraw()
 
 ## Primary explicit spawn API for semantic combat popups.
-func spawn_semantic(world_pos: Vector3, text: String, kind: Kind, accent: Color = Color.TRANSPARENT, split_value: String = "") -> void:
+func spawn_semantic(world_pos: Vector3, text: String, kind: Kind, accent: Color = Color.TRANSPARENT, split_value: String = "", prefer_left := false) -> void:
 	var normalized := text.replace("−", "-")
 	var val_norm := split_value.replace("−", "-")
 	var cam := get_viewport().get_camera_3d()
@@ -68,8 +68,8 @@ func spawn_semantic(world_pos: Vector3, text: String, kind: Kind, accent: Color 
 	if cam != null and not cam.is_position_behind(world_pos):
 		anchor = cam.unproject_position(world_pos)
 
-	var is_right_edge := anchor.x > vp.x - 240.0
-	var base_dx := -42.0 if is_right_edge else 40.0
+	var place_left := anchor.x > vp.x - 240.0 or (prefer_left and anchor.x > 240.)
+	var base_dx := -42.0 if place_left else 40.0
 	# Triggers/notices sit above the primary damage slot (matching rift-pixel-study layout)
 	var preferred_slot := 0
 	match kind:
@@ -126,7 +126,7 @@ func spawn_semantic(world_pos: Vector3, text: String, kind: Kind, accent: Color 
 		"font_px": font_px,
 		"has_star": has_star,
 		"base_dx": base_dx,
-		"align_right": is_right_edge,
+		"align_right": place_left,
 		"slot": chosen_slot,
 		"age": 0.0,
 		"duration": DURATION if kind != Kind.NOTICE or normalized.length() <= 10 else 1.45,
@@ -194,8 +194,10 @@ func _claim_slot(anchor: Vector2, preferred: int) -> int:
 
 class _PopupCanvas extends Control:
 	var entries: Array[Dictionary] = []
+	var _areas: Array[Rect2] = []
 
 	func _draw() -> void:
+		_areas.clear()
 		if entries.is_empty():
 			return
 		for e: Dictionary in entries:
@@ -249,6 +251,24 @@ class _PopupCanvas extends Control:
 		x = roundf(clampf(x, 22.0, maxf(22.0, vp.x - total_w - 22.0)))
 		y = roundf(clampf(y, 92.0, maxf(92.0, vp.y - 144.0)))
 
+		# Distinct 3D anchors can land on the same screen row after a
+		# staggered area hit. Keep the chosen offset as the text drifts.
+		var size_px := Vector2(total_w+8.,px+6.)
+		var chosen := float(e.get("spread",0.))
+		var best_overlap := INF
+		for shift: float in [chosen,0.,-52.,52.,-104.,104.,-156.,156.]:
+			var top := clampf(y+shift,92.,maxf(92.,vp.y-144.))
+			var box := Rect2(Vector2(x-4.,top-3.),size_px)
+			var overlap := 0.
+			for used in _areas:
+				overlap += used.intersection(box).get_area()
+			if overlap<best_overlap:
+				best_overlap=overlap
+				chosen=shift
+			if overlap==0.:break
+		e.spread=chosen
+		y=clampf(y+chosen,92.,maxf(92.,vp.y-144.))
+		_areas.append(Rect2(Vector2(x-4.,y-3.),size_px))
 		var asc := font.get_ascent(px)
 		var base_y := roundf(y + asc)
 		var cursor_x := x

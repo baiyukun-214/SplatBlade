@@ -271,6 +271,10 @@ func _step_demon_cycle(delta: float) -> void:
 			_demon_charge = 0.0
 
 func _step_lightning_cycle(delta: float) -> void:
+	if GameState.low_flash:
+		_lightning_flash = 0.
+		_bolts.clear()
+		return
 	_lightning_cooldown -= delta
 	_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
 	for i: int in range(_bolts.size() - 1, -1, -1):

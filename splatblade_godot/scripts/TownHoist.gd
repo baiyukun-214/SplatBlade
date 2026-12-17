@@ -100,19 +100,7 @@ func _build_hoist() -> void:
 	_plume(_lift+Vector3(1.4,.27,-.18),1.03,2.97,Color(.82,.91,.96,.27))
 
 func _build_cart() -> void:
-	for side: float in [-1.,1.]:
-		var hub := _cart+Vector3(side*.45,.26,.47)
-		_arc(hub,.143,.031,_iron,0.,TAU,false,16)
-		_block(hub+Vector3.BACK*.047,Vector3(.068,.073,.073),gold)
-		_beam(hub+Vector3(-.2,.07,-.104),hub+Vector3(.2,.07,-.104),.062,bronze)
-		for y: float in [.443,.868]:
-			var length := .61 + (y-.443)*.435
-			_block(_cart+Vector3(side*length*.5,y,.391),Vector3(length,.058,.054),bronze)
-		for x: float in [.23,.51]:
-			_block(_cart+Vector3(side*x,.654,.425),Vector3(.057,.429,.04),_iron)
-			for y: float in [.467,.825]:
-				_block(_cart+Vector3(side*x,y,.461),Vector3.ONE*.05,gold)
-	_flush(self)
+	# The GLB supplies the wheel rims and trim. Only the story attachments live here.
 	for side: float in [-1.,1.]:
 		for i in 9:
 			var t := float(i)/8.

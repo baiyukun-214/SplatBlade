@@ -1,7 +1,10 @@
 extends CanvasLayer
 
+signal menu_closed
+
 # One continuous expedition folio. Layout coordinates live in a 1600 × 900
 # reference frame. The backdrop fills the viewport, even on an ultrawide display.
+const TouchPages := preload("res://scripts/PartyTouchPages.gd")
 const Focus := preload("res://scripts/CombatFocus.gd")
 const Journal := preload("res://scripts/PartyJournal.gd")
 const PAGE_SIZE := Vector2(1600, 900)
@@ -102,6 +105,7 @@ var _masthead: Label
 var _notice := ""
 var _is_open := false
 var _active_tab := "equip"
+var _show_forms := false
 var _equip_hero_id := "ash"
 var _equip_slot := "weapon"
 var _equip_page := 0
@@ -117,6 +121,9 @@ var _bag_grid: GridContainer
 var _pending_sale := ""
 var _font: Font = preload("res://assets/fonts/pixel_ui.tres")
 var _story_font: Font = preload("res://assets/fonts/pixel_story.tres")
+var _portrait_pixel_shader: Shader = preload("res://shaders/hd2d_ui_portrait_pixel.gdshader")
+var _portrait_mat_large: ShaderMaterial
+var _portrait_mat_small: ShaderMaterial
 var _sfx: SfxManager
 var _icon_cache := {}
 var _gloss_style_cache := {}
@@ -137,12 +144,22 @@ func _ready() -> void:
 	GameState.register_exploration_modal(_root)
 	GameState.save_notice_changed.connect(_show_notice)
 	_root.visibility_changed.connect(func() -> void: GameState.route_save_notice(_root.visible))
-	_root.resized.connect(_fit_page)
+	_root.resized.connect(_resize_folio)
+
+func _resize_folio() -> void:
+	_fit_page()
+	if _is_open and _touch:
+		_refresh_ui()
 
 func _show_notice(message: String) -> void:
 	_notice = message
 	if not is_instance_valid(_masthead): return
-	_masthead.text = "碎星远征" if message.is_empty() else message
+	var caption := "碎星远征" if message.is_empty() else message
+	if _touch and message.begins_with("已存档   ·   "):
+		var width := _masthead.get_theme_font("font").get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
+		if width > _masthead.size.x-4.:
+			caption = message.trim_prefix("已存档   ·   ")+"已保存"
+	_masthead.text = caption
 	_masthead.add_theme_font_size_override("font_size", 35 if message.is_empty() else 22)
 
 func _fit_page() -> void:
@@ -153,15 +170,12 @@ func _fit_page() -> void:
 	if _touch:
 		origin.x = MobileTouchOverlay._pad_left
 		available -= Vector2(origin.x + MobileTouchOverlay._pad_right, MobileTouchOverlay._pad_bottom)
-		# All interactive buttons sit inside [58..1544] x [18..810], so trimming outer ledger padding yields larger mobile legibility while guaranteeing full safe-area containment.
-		var content := Vector2(1504.0, 868.0)
-		var ratio_m := maxf(0.01, minf(available.x / content.x, available.y / content.y))
+		var ratio_m := maxf(0.01, minf(available.x / 1120., available.y / 690.))
 		_page.scale = Vector2.ONE * ratio_m
-		_page.position = Vector2(
-			origin.x + (available.x - PAGE_SIZE.x * ratio_m) * 0.5,
-			origin.y + (available.y - content.y * ratio_m) * 0.5 - 6.0 * ratio_m
-		).round()
+		_page.size = Vector2(clampf(floorf(available.x / ratio_m), 1120., 1640.), 690.)
+		_page.position = (origin + (available - _page.size * ratio_m) * 0.5).round()
 		return
+	_page.size = PAGE_SIZE
 	var ratio := maxf(0.01, minf(available.x / PAGE_SIZE.x, available.y / PAGE_SIZE.y))
 	_page.scale = Vector2.ONE * ratio
 	_page.position = ((available - PAGE_SIZE * ratio) * 0.5).round()
@@ -340,6 +354,29 @@ func _dial(parent: Control, center: Vector2, diameter: float, tint: Color) -> vo
 func _portrait(hid: String) -> Texture2D:
 	return _load_icon("res://assets/portraits/portrait_" + hid + ".png")
 
+func _portrait_material(large: bool) -> ShaderMaterial:
+	if large:
+		if _portrait_mat_large == null:
+			_portrait_mat_large = ShaderMaterial.new()
+			_portrait_mat_large.shader = _portrait_pixel_shader
+			_portrait_mat_large.set_shader_parameter("pixel_resolution", 104.0)
+			_portrait_mat_large.set_shader_parameter("color_levels", 22.0)
+			_portrait_mat_large.set_shader_parameter("dither_strength", 0.024)
+		return _portrait_mat_large
+	if _portrait_mat_small == null:
+		_portrait_mat_small = ShaderMaterial.new()
+		_portrait_mat_small.shader = _portrait_pixel_shader
+		_portrait_mat_small.set_shader_parameter("pixel_resolution", 54.0)
+		_portrait_mat_small.set_shader_parameter("color_levels", 24.0)
+		_portrait_mat_small.set_shader_parameter("dither_strength", 0.018)
+	return _portrait_mat_small
+
+func _portrait_image(parent: Control, tex: Texture2D, rect: Rect2, large := true) -> TextureRect:
+	var img := _image(parent, tex, rect)
+	img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	img.material = _portrait_material(large)
+	return img
+
 func _sprite(parent: Control, hid: String, rect: Rect2, face_left := false) -> void:
 	var sprite := _image(parent, _load_icon("res://assets/sprites/hero_" + hid + ".png"), rect)
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -366,7 +403,7 @@ func _touch_layout() -> bool:
 func _get_recruited_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for hid: String in ["ash", "lyra", "mia", "baldo", "luna"]:
-		if GameState.party.has(hid) and bool(GameState.party[hid]["recruited"]):
+		if GameState.party.has(hid) and (bool(GameState.party[hid]["recruited"]) or (_active_tab=="skills" and preload("res://scripts/SkillPaths.gd").can_prepare(hid))):
 			ids.append(hid)
 	return ids
 
@@ -424,12 +461,21 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_tab(tab_name: String) -> void:
 	if not _can_open() or not TABS.has(tab_name):
 		return
+	_show_tab(tab_name)
+
+# The encounter keeps control of the hero while its card is hidden.
+func open_from_prep(tab_name: String) -> void:
+	if tab_name in ["skills", "equip"] and not _is_open:
+		_show_tab(tab_name)
+
+func _show_tab(tab_name: String) -> void:
 	_touch = _touch_layout()
 	if _page == null:
 		_build_ui()
 	_fit_page()
 	var entering := not _is_open
 	if entering or _active_tab != tab_name:
+		_show_forms = false
 		_note_index = -1
 	_is_open = true
 	_root.show()
@@ -455,6 +501,7 @@ func toggle_menu() -> void:
 	_root.hide()
 	_sfx.play_ui_move()
 	_clear(_page)
+	menu_closed.emit()
 
 func _refresh_ui(message := "", focus_name := "") -> void:
 	_clear(_page)
@@ -462,6 +509,9 @@ func _refresh_ui(message := "", focus_name := "") -> void:
 	var heroes := _get_recruited_ids()
 	if _equip_hero_id not in heroes and not heroes.is_empty():
 		_equip_hero_id = heroes[0]
+	if _touch:
+		TouchPages.new(self).render(heroes, message)
+		return
 	_place(_page, FolioFrame.new(), Rect2(Vector2.ZERO, PAGE_SIZE))
 	_place(_page, CrestEmblemIcon.new(), Rect2(58, 25, 50, 50))
 	_masthead = _text(_page, "", Rect2(118, 14, 288, 74), 35, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
@@ -530,12 +580,12 @@ func _hero_panel(heroes: Array[String]) -> void:
 	for hid: String in heroes:
 		var sel: bool = (hid == _equip_hero_id)
 		var b := _button(_page, "Hero_" + hid, "", Rect2(x, 126, 74, 74), _select_hero.bind(hid), "selected" if sel else "row")
-		_image(b, _portrait(hid), Rect2(4, 3, 66, 68))
+		_portrait_image(b, _portrait(hid), Rect2(4, 3, 66, 68), false)
 		if sel:
 			_place(b, CrownBadge.new(), Rect2(24, -10, 26, 14))
 		x += 84
 	_dial(_page, Vector2(286, 412), 420, accent)
-	_image(_page, _portrait(_equip_hero_id), Rect2(76, 206, 420, 420))
+	_portrait_image(_page, _portrait(_equip_hero_id), Rect2(76, 206, 420, 420), true)
 	_gradient(_page, Rect2(64, 504, 444, 134), Color("0a1a2800"), Color("0a1a28f6"), true)
 	_card(_page, Rect2(64, 626, 444, 176), Color("0d2030ea"), Color(accent, 0.72), accent, 9)
 	_text(_page, h.name, Rect2(82, 634, 240, 56), 42, IVORY)
@@ -548,6 +598,14 @@ func _hero_panel(heroes: Array[String]) -> void:
 
 func _pact_label() -> String:
 	return "龙契   Lv. %d" % GameState.dragon_pact_level if GameState.dragon_pact_level > 0 else "龙契尚未觉醒"
+
+func _toggle_forms() -> void:
+	_show_forms = not _show_forms
+	_refresh_ui()
+
+func _switch_path(id: String, specialize := false) -> void:
+	if preload("res://scripts/SkillPaths.gd").select(_equip_hero_id,id,specialize):
+		_refresh_ui()
 
 func _forge(hid: String, use_iron: bool = false) -> void:
 	if GameState.forge_upgrade_weapon(hid, use_iron):
@@ -594,7 +652,7 @@ func _build_party(heroes: Array[String]) -> void:
 		_gradient(b, Rect2(2, 2, 298, 90), Color(tint, 0.28 if chosen else 0.08), Color(tint, 0.02))
 		_line(b, 0, 8, 5, 78, tint if chosen else Color(tint, 0.45))
 		_card(b, Rect2(12, 7, 80, 80), Color("091622e0"), tint if chosen else Color("8ba4ae66"), Color.TRANSPARENT, 6)
-		_image(b, _portrait(id), Rect2(14, 9, 76, 76))
+		_portrait_image(b, _portrait(id), Rect2(14, 9, 76, 76), false)
 		_text(b, hero.name, Rect2(104, 10, 118, 42), 28, tint if chosen else IVORY)
 		_pill(b, "Lv.%d" % hero.level, Rect2(222, 13, 70, 32), Color("0a1824e0"), tint if chosen else Color("8ca4ae66"), GOLD if chosen else MIST, 19)
 		_text(b, hero.role, Rect2(104, 52, 188, 34), 22, MIST)
@@ -608,7 +666,7 @@ func _build_party(heroes: Array[String]) -> void:
 	if note.mood != "" and hid != "luna":
 		var expression := _load_icon("res://assets/portraits/portrait_%s_%s.png" % [hid, note.mood])
 		if expression: portrait = expression
-	var art := _image(_page, portrait, Rect2(396, 126, 540, 540))
+	var art := _portrait_image(_page, portrait, Rect2(396, 126, 540, 540), true)
 	art.name = "JournalPortrait"
 	_gradient(_page, Rect2(392, 496, 548, 152), Color("09182600"), Color("091826f6"), true)
 	_card(_page, Rect2(392, 616, 548, 200), Color("0c1e2deb"), Color(accent, 0.72), accent, 10)
@@ -682,6 +740,21 @@ func _build_skills() -> void:
 		y += 264
 	_status_lbl.text = "专注满 100 的那次攻击伤害 +35%。治疗、奥义和龙契不消耗专注。"
 
+func _gear_listing() -> Dictionary:
+	var available: Array[String] = []
+	for eid in GameState.owned_equipment:
+		if GameState.EQUIPMENT_CATALOG.get(eid, {}).get("slot") == _equip_slot:
+			available.append(eid)
+	var worn := GameState.get_hero_equipped_id(_equip_hero_id, _equip_slot)
+	if _equip_page < 0 and worn in available:
+		_equip_page = floori(float(available.find(worn)) / PER_PAGE)
+	var pages := maxi(1, ceili(float(available.size()) / PER_PAGE))
+	_equip_page = clampi(_equip_page, 0, pages - 1)
+	var options := available.slice(_equip_page * PER_PAGE, (_equip_page + 1) * PER_PAGE)
+	if not options.has(_gear_id):
+		_gear_id = worn if options.has(worn) else (options[0] if not options.is_empty() else "")
+	return {"worn": worn, "options": options, "pages": pages}
+
 func _build_gear() -> void:
 	_text(_page, "当前装备", Rect2(548, 116, 250, 50), 30, IVORY)
 	if _status_lbl.text.is_empty():
@@ -713,18 +786,10 @@ func _build_gear() -> void:
 	else:
 		_button(_page, "Auto", "一键配装", Rect2(544, 746, 196, 64), _auto_equip, "action", 24)
 		_forge_button(_page, _equip_hero_id, Rect2(752, 746, 232, 64))
-	var available: Array[String] = []
-	for eid in GameState.owned_equipment:
-		if GameState.EQUIPMENT_CATALOG.get(eid, {}).get("slot") == _equip_slot:
-			available.append(eid)
-	var worn := GameState.get_hero_equipped_id(_equip_hero_id, _equip_slot)
-	if _equip_page < 0 and worn in available:
-		_equip_page = floori(float(available.find(worn)) / PER_PAGE)
-	var pages := maxi(1, ceili(float(available.size()) / PER_PAGE))
-	_equip_page = clampi(_equip_page, 0, pages - 1)
-	var options := available.slice(_equip_page * PER_PAGE, (_equip_page + 1) * PER_PAGE)
-	if not options.has(_gear_id):
-		_gear_id = worn if options.has(worn) else (options[0] if not options.is_empty() else "")
+	var listing := _gear_listing()
+	var pages: int = listing.pages
+	var options: Array = listing.options
+	var worn: String = listing.worn
 	_text(_page, "军械库", Rect2(1018, 116, 240, 50), 30, IVORY)
 	_pager(Vector2(1312, 118), _equip_page, pages, _turn_gear_page)
 	_equip_list_box = VBoxContainer.new()
@@ -853,7 +918,7 @@ func _auto_equip() -> void:
 	_equip_page = -1
 	_refresh_ui(GameState.auto_equip_best(_equip_hero_id))
 
-func _build_bag() -> void:
+func _bag_listing(limit: int) -> Dictionary:
 	var items: Array[String] = []
 	var total := 0
 	for id: String in GameState.ITEM_CATALOG:
@@ -864,6 +929,18 @@ func _build_bag() -> void:
 		if count > 0:
 			total += count
 			items.append(id)
+	var pages := maxi(1, ceili(float(items.size()) / limit))
+	_bag_page = clampi(_bag_page, 0, pages - 1)
+	var visible_items := items.slice(_bag_page * limit, (_bag_page + 1) * limit)
+	if _selected_item_id not in visible_items:
+		_selected_item_id = "" if visible_items.is_empty() else visible_items[0]
+		_pending_sale = ""
+	return {"items": items, "total": total, "visible": visible_items, "pages": pages}
+
+func _build_bag() -> void:
+	var listing := _bag_listing(12)
+	var items: Array = listing.items
+	var total: int = listing.total
 	var x := 54
 	for key: String in CATEGORIES:
 		var chosen := key == _bag_category
@@ -881,14 +958,10 @@ func _build_bag() -> void:
 		_dial(_page, Vector2(1227, 418), 330, GOLD)
 		_image(_page, _load_icon("res://assets/ui/hud_icon_bag.png"), Rect2(1155, 346, 144, 144))
 		return
-	const LIMIT := 12
-	var pages := ceili(float(items.size()) / LIMIT)
-	_bag_page = clampi(_bag_page, 0, pages - 1)
-	var visible_items := items.slice(_bag_page * LIMIT, (_bag_page + 1) * LIMIT)
+	var pages: int = listing.pages
+	var visible_items: Array = listing.visible
 	if visible_items.size() <= 8:
 		_travel_vignette()
-	if _selected_item_id not in visible_items:
-		_selected_item_id = visible_items[0]
 	_bag_grid = GridContainer.new()
 	_bag_grid.columns = 4
 	_bag_grid.add_theme_constant_override("h_separation", 14)
@@ -948,7 +1021,6 @@ func _turn_bag_page(delta: int, pages: int) -> void:
 func _build_item_detail() -> void:
 	var meta: Dictionary = GameState.ITEM_CATALOG[_selected_item_id]
 	var count := GameState.get_item_count(_selected_item_id)
-	var price := int(meta.sell_price)
 	var accent := _rarity_color(meta.rarity)
 	var panel := _place(_page, Control.new(), Rect2(906, 114, 642, 698))
 	_card(panel, Rect2(0, 0, 642, 698), CARD_BG, Color(accent, 0.72), Color.TRANSPARENT, 12)
@@ -966,22 +1038,30 @@ func _build_item_detail() -> void:
 		_text(panel, meta.usage_short if index == 0 else meta.obtain_short, Rect2(98, y, 526, 38), 20, MIST)
 	if not str(meta.get("banter_quote", "")).is_empty():
 		_card(panel, Rect2(20, 496, 602, 114), Color("142c3ceb"), Color("d7b88488"), GOLD, 9)
-		_image(panel, _portrait(meta.banter_speaker), Rect2(28, 507, 92, 92))
+		_portrait_image(panel, _portrait(meta.banter_speaker), Rect2(28, 507, 92, 92), false)
 		_text(panel, meta.banter_name, Rect2(130, 502, 480, 32), 21, GOLD)
 		_text(panel, meta.banter_quote, Rect2(130, 534, 480, 70), 21, IVORY, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_item_actions(panel, Rect2(20, 622, 602, 62))
+
+func _item_actions(panel: Control, rect: Rect2) -> void:
+	var meta: Dictionary = GameState.ITEM_CATALOG[_selected_item_id]
+	var count := GameState.get_item_count(_selected_item_id)
+	var price := int(meta.sell_price)
+	var first := Rect2(rect.position, Vector2(190 if _pending_sale != "" else 212, rect.size.y))
+	var second := Rect2(first.end.x + 12, rect.position.y, rect.end.x - first.end.x - 12, rect.size.y)
 	if _pending_sale == _selected_item_id:
-		_button(panel, "CancelSale", "取消", Rect2(20, 622, 186, 62), _cancel_sale, "action", 24)
-		_button(panel, "ConfirmSale", "确认出售一件   +%d星币" % price, Rect2(218, 622, 404, 62), _sell_item, "primary", 24)
+		_button(panel, "CancelSale", "取消", first, _cancel_sale, "action", 27 if _touch else 24)
+		_button(panel, "ConfirmSale", "确认出售一件   +%d星币" % price, second, _sell_item, "primary", 27 if _touch else 24)
 		return
 	if price > 0:
-		_button(panel, "Sell", "出售  +%d星币" % price, Rect2(20, 622, 244, 62), _ask_sale, "action", 23)
+		_button(panel, "Sell", "出售  +%d星币" % price, first, _ask_sale, "action", 27 if _touch else 23)
 	else:
-		_text(panel, "不可出售", Rect2(24, 622, 236, 62), 22, MIST)
+		_text(panel, "不可出售", first, 27 if _touch else 22, MIST)
 	if meta.category == "consumable":
-		_button(panel, "Use", "使用一份", Rect2(276, 622, 346, 62), _use_item, "primary", 25)
+		_button(panel, "Use", "使用一份", second, _use_item, "primary", 27 if _touch else 25)
 	elif _selected_item_id == "dragon_scale":
 		var need := maxi(1, GameState.dragon_pact_level) * 2
-		var pact := _button(panel, "Use", "强化龙契  ×%d" % need, Rect2(276, 622, 346, 62), _use_item, "primary", 25)
+		var pact := _button(panel, "Use", "强化龙契  ×%d" % need, second, _use_item, "primary", 27 if _touch else 25)
 		pact.disabled = count < need or not GameState.flags.get("dragon_pact_unlocked", false) or GameState.dragon_pact_level >= 5
 		if GameState.dragon_pact_level >= 5:
 			pact.text = "龙契已满级"
@@ -989,14 +1069,14 @@ func _build_item_detail() -> void:
 			pact.text = "龙契尚未觉醒"
 	elif _selected_item_id == "molten_core":
 		var crafted := "rel_molten_ward" in GameState.owned_equipment
-		var wb := _button(panel, "Use", "熔核护符已锻造" if crafted else "锻造熔核护符(1核+2铁)", Rect2(276, 622, 346, 62), _use_item, "primary", 22)
+		var wb := _button(panel, "Use", "熔核护符已锻造" if crafted else "锻造熔核护符(1核+2铁)", second, _use_item, "primary", 27 if _touch else 22)
 		wb.disabled = crafted or count < 1 or GameState.get_item_count("star_iron") < 2
 	elif _selected_item_id == "frost_core":
 		var crafted_f := "rel_frost_ward" in GameState.owned_equipment
-		var fb2 := _button(panel, "Use", "霜晶护符已锻造" if crafted_f else "锻造霜晶护符(2核+2铁)", Rect2(276, 622, 346, 62), _use_item, "primary", 22)
+		var fb2 := _button(panel, "Use", "霜晶护符已锻造" if crafted_f else "锻造霜晶护符(2核+2铁)", second, _use_item, "primary", 27 if _touch else 22)
 		fb2.disabled = crafted_f or count < 2 or GameState.get_item_count("star_iron") < 2
 	else:
-		_text(panel, "随身珍品" if meta.category == "key" else "旅团素材", Rect2(284, 622, 334, 62), 23, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(panel, "随身珍品" if meta.category == "key" else "旅团素材", second, 27 if _touch else 23, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _ask_sale() -> void:
 	_pending_sale = _selected_item_id

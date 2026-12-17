@@ -64,14 +64,14 @@ func _ready() -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_heart.position = Vector3(0.0, 0.08, 1.54)
 	_heart.light_color = Color("7be8ff")
-	_heart.omni_range = 5.6
-	_heart.light_energy = 1.35
+	_heart.omni_range = 2.35
+	_heart.light_energy = .38
 	_visual_root.add_child(_heart)
-	# Subtle cool starlight key-fill so dark obsidian scales & golden throat stay legible at close-up.
-	_crown_fill.position = Vector3(1.15, 2.55, 2.35)
+	# A side light keeps the orbital mask in shadow under the brow.
+	_crown_fill.position = Vector3(-1.46, 2.86, 2.16)
 	_crown_fill.light_color = Color("cde3ff")
-	_crown_fill.omni_range = 7.2
-	_crown_fill.light_energy = 0.42
+	_crown_fill.omni_range = 3.1
+	_crown_fill.light_energy = 0.31
 	_visual_root.add_child(_crown_fill)
 	_pose(0.)
 
@@ -112,14 +112,14 @@ func _pose(delta: float) -> void:
 	_visual_root.position.y = hover_height+.095*breath+.086*sin(stroke+.95)+roar*.18-.47*drop+.29*_fury+.19*jet
 	_visual_root.rotation = Vector3(.055+.023*breath-.078*_flinch,facing+.044*sin(_time*.94),.024*cos(_time*1.34))
 	_parts[&"Throat"].rotation = Vector3(.036*breath-.115*power-.14*_flinch+.36*drop+.21*jet,.12*cos(_time*.86),.044*breath)
-	_parts[&"Crown"].rotation = Vector3(.135-.18*roar+.27*drop+.21*jet+.048*sin(_time*1.45),-.18+.088*breath,.055*cos(_time*1.35))
+	_parts[&"Crown"].rotation = Vector3(.042-.14*roar+.29*drop+.20*jet+.038*sin(_time*1.45),-.08+.088*breath,.055*cos(_time*1.35))
 	_parts[&"Jaw"].rotation.x = .095+.036*breath+.52*roar+.10*_focus+.14*jet
 	for side: float in [-1.,1.]:
 		var suffix := "L" if side<0. else "R"
 		# A shorter upstroke leads the trailing edge by a quarter beat.
 		var lift := sin(stroke)+.17*sin(stroke*2.)
-		var sweep := .115*sin(stroke-.53)+(.48 if folded else .08)-.08*power
-		var rise := .104*lift+power*.045-.17*drop+.125*jet+.084*_fury
+		var sweep := .115*sin(stroke-.53)+(.40 if folded else .08)-.08*power
+		var rise := (.112 if folded else .19)*lift+power*.045-.17*drop+.125*jet+.084*_fury
 		sweep+=.19*drop-.21*_fury-.08*jet
 		_parts["Frill"+suffix].rotation=Vector3(.032*sin(stroke+.6),side*(.10-.16*_fury-.14*power),side*(.04*breath+.09*power-.10*drop))
 		_parts["Barbel"+suffix].rotation=Vector3(.06*sin(stroke-.61)+.09*roar,-side*(.05*breath+.10*roar),side*.04*sin(2.4*_time))
@@ -134,5 +134,5 @@ func _pose(delta: float) -> void:
 	_scales.set_shader_parameter("fury",_fury)
 	_heart.light_color=Color("7be8ff").lerp(Color("ff7a3b"),_fury)
 	_crown_fill.light_color=Color("cde3ff").lerp(Color("ffd0a6"),_fury)
-	_scales.set_shader_parameter("wound",_flinch*_flinch)
-	_heart.light_energy = 1.25+.35*breath+power*2.55
+	_scales.set_shader_parameter("wound",_flinch*_flinch*(.18 if GameState.low_flash else 1.))
+	_heart.light_energy = .35+.08*breath+power*(.31 if GameState.low_flash else .71)

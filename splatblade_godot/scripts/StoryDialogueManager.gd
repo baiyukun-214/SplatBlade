@@ -41,6 +41,7 @@ var _beat_elapsed := 0.0
 var _beat_duration := 0.0
 var _beat_video_driven := false
 var _beat_video_finished := false
+var _beat_mute_bgm := false
 var _beat_last_line_at := -99.0
 var _beat_timed_lines: Array = []
 var _beat_line_idx := -1
@@ -612,12 +613,26 @@ func start_story(json_path: String) -> void:
 	if data.has("bridge_reply_lines"):
 		var extra: Array=data.bridge_reply_lines.get(str(GameState.flags.get("bridge_reply","")),[])
 		_dialogue_lines=extra+_dialogue_lines
+	if data.has("rescue_entries"):
+		var entry: String = GameState.rescue_entry()
+		var key := "dark" if entry == "north" and GameState.depths_state.lights_cut else entry
+		_dialogue_lines = data.rescue_entries.get(key, []) + _dialogue_lines
+		if GameState.depths_state.fitter_safe:
+			_dialogue_lines = data.get("fitter_lines", []) + _dialogue_lines
+		if GameState.depths_state.get("pipe_answered", false):
+			_dialogue_lines = data.get("pipe_reply", []) + _dialogue_lines
 	if data.has("crew_lines"):
 		var crew_key:=str(clampi(int(GameState.flags.get("mine_early_crews",0)),0,2))
 		_dialogue_lines=data.crew_lines.get(crew_key,[])+_dialogue_lines
 	if data.has("counter_lines"):
 		var counter := str(GameState.flags.get("kain_counter",""))
 		_dialogue_lines = data.counter_lines.get(counter,[]) + _dialogue_lines
+	if data.has("shift_lines"):
+		_dialogue_lines = data.shift_lines.get(GameState.shift_tag(), []) + _dialogue_lines
+	if data.has("ice_passage"):
+		var passage := preload("res://scripts/IcePassage.gd")
+		var track := "rubbing" if passage.read_chart() else passage.choice()
+		_dialogue_lines = data.ice_passage.get(track,[]) + _dialogue_lines
 	if data.has("lake_lines"):
 		var tone:=str(GameState.flags.get("lake_tone",""))
 		_dialogue_lines=data.lake_lines.get(tone,[])+_dialogue_lines
@@ -706,7 +721,7 @@ func _configure_camera_motion(preset: String, duration_override: float = 0.0) ->
 
 func _trigger_item_fx(item: Dictionary) -> void:
 	var flash_kind: String = str(item.get("flash", ""))
-	if flash_kind != "":
+	if flash_kind != "" and not GameState.low_flash:
 		var col := Color(1.0, 1.0, 1.0, 0.78)
 		match flash_kind:
 			"crimson":
@@ -720,7 +735,7 @@ func _trigger_item_fx(item: Dictionary) -> void:
 		ftw.tween_property(_flash_rect, "color:a", 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 	var shake_val: float = float(item.get("shake", 0.0))
-	if shake_val > 0.0:
+	if shake_val > 0.0 and not GameState.low_flash:
 		_shake_intensity = maxf(_shake_intensity, shake_val)
 
 	var sfx_kind: String = str(item.get("sfx", ""))
@@ -766,7 +781,10 @@ func _show_chronicle_line() -> void:
 	_beat_duration = float(item.get("auto_duration", 0.0))
 	_beat_video_driven = bool(item.get("video_driven", false))
 	_beat_video_finished = false
+	_beat_mute_bgm = bool(item.get("mute_bgm", false))
 	_beat_last_line_at = -99.0
+	if _beat_mute_bgm and BgmManager != null:
+		BgmManager.duck_bgm(-80.0, 0.45)
 	_beat_timed_lines = item.get("lines", [])
 	_beat_line_idx = -1
 	_beat_lcut_triggered = false
@@ -956,12 +974,30 @@ func _show_chronicle_line() -> void:
 	else:
 		_trigger_item_fx(item)
 
+func _set_cinema_era_note(era_note: String) -> void:
+	if era_note == "":
+		return
+	var formatted := "—  " + era_note
+	if _cinema_era_lbl.visible and _cinema_era_lbl.text == formatted:
+		return
+	var tw := create_tween()
+	if _cinema_era_lbl.visible and _cinema_era_lbl.modulate.a > 0.05:
+		tw.tween_property(_cinema_era_lbl, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(func() -> void:
+		_cinema_era_lbl.text = formatted
+		_cinema_era_lbl.visible = true
+	)
+	tw.tween_property(_cinema_era_lbl, "modulate:a", 1.0, 0.55).set_trans(Tween.TRANS_SINE)
+
 func _show_cinema_sub_phrase(phrase: String) -> void:
 	if _sub_fade_tween != null:
 		_sub_fade_tween.kill()
 	_sub_fade_tween = create_tween()
 	if _cinema_sub_lbl.modulate.a > 0.05:
 		_sub_fade_tween.tween_property(_cinema_sub_lbl, "modulate:a", 0.0, 0.25)
+	if phrase == "":
+		_sub_fade_tween.tween_callback(func() -> void: _cinema_sub_lbl.text = "")
+		return
 	_sub_fade_tween.tween_callback(func() -> void:
 		_cinema_sub_lbl.text = phrase
 		_cinema_sub_lbl.position.y = 8.0
@@ -1107,6 +1143,8 @@ func _process(delta: float) -> void:
 	# Auto-paced chronicle timeline (timed subtitles + L-Cut ambience + auto advance)
 	if _phase == 1 and _auto_paced:
 		_beat_elapsed += delta
+		if _beat_video_driven and _cg_video_active and _cg_video.is_playing():
+			_beat_elapsed = maxf(_beat_elapsed, _cg_video.stream_position)
 		if not _beat_timed_lines.is_empty():
 			var next_idx: int = _beat_line_idx + 1
 			if next_idx < _beat_timed_lines.size():
@@ -1114,6 +1152,8 @@ func _process(delta: float) -> void:
 				if _beat_elapsed >= float(entry.get("t", 0.0)):
 					_beat_line_idx = next_idx
 					_beat_last_line_at = _beat_elapsed
+					if entry.has("era_note"):
+						_set_cinema_era_note(str(entry.get("era_note", "")))
 					_show_cinema_sub_phrase(str(entry.get("text", "")))
 		if not _beat_lcut_triggered and _beat_lcut_track != "" and _beat_duration > 0.0:
 			if _beat_elapsed >= maxf(0.2, _beat_duration - _beat_lcut_lead):
@@ -1174,8 +1214,10 @@ func _input(event: InputEvent) -> void:
 	if (_phase == 2 and not _dialogue_root.visible) or (_phase == 3 and not _chronicle_root.visible):
 		return
 
-	# In auto-paced cinema mode, clicking gently fast-forwards to the next subtitle or beat
+	# In auto-paced cinema mode, keep video-driven CG locked to its soundtrack (use Hold-to-Skip)
 	if _phase == 1 and _auto_paced:
+		if _beat_video_driven and _cg_video_active:
+			return
 		if not _beat_timed_lines.is_empty() and _beat_line_idx + 1 < _beat_timed_lines.size():
 			_beat_line_idx += 1
 			var entry: Dictionary = _beat_timed_lines[_beat_line_idx]

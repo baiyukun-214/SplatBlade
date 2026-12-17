@@ -29,6 +29,7 @@ const SCENE_LABELS: Dictionary = {
 var gold: int = 240
 var current_scene: String = "res://scenes/world/m0_border_bridge.tscn"
 var interior_id: String = ""
+var returning_by_lift := false
 var town_return_pos: Vector3 = Vector3(0.0, 0.0, 2.0)
 var pending_act1_battle: String = "act1_mine_rescue"
 var wilderness_encounter_mode: String = "mob" # "mob" | "dragon_boss"
@@ -384,8 +385,49 @@ var _toast_panel: PanelContainer
 var _toast_lbl: Label
 var _toast_tween: Tween
 
+# Device preference. Loading a different campaign must not undo it.
+const EFFECTS_PATH := "user://combat_display.cfg"
+enum CutinMode { FULL, BRIEF, OFF }
+var cutin_mode: int = CutinMode.FULL
+var low_flash := false
+
+func read_low_flash() -> bool:
+	var prefs := ConfigFile.new()
+	if not FileAccess.file_exists(EFFECTS_PATH) or prefs.load(EFFECTS_PATH)!=OK:
+		return false
+	return prefs.get_value("display","low_flash",false)==true
+
+func read_cutin_mode() -> int:
+	var prefs := ConfigFile.new()
+	if FileAccess.file_exists(EFFECTS_PATH) and prefs.load(EFFECTS_PATH) == OK:
+		var value: Variant = prefs.get_value("display", "cutin_mode", CutinMode.FULL)
+		if value is int and value in CutinMode.values():
+			return value
+	return CutinMode.FULL
+
+func _save_display_option(key: String, value: Variant) -> bool:
+	var prefs := ConfigFile.new()
+	if FileAccess.file_exists(EFFECTS_PATH) and prefs.load(EFFECTS_PATH) != OK:
+		return false
+	prefs.set_value("display", key, value)
+	return prefs.save(EFFECTS_PATH) == OK
+
+func set_cutin_mode(value: int) -> bool:
+	if value not in CutinMode.values() or not _save_display_option("cutin_mode", value):
+		return false
+	cutin_mode = value
+	return true
+
+func set_low_flash(value: bool) -> bool:
+	if not _save_display_option("low_flash", value):
+		return false
+	low_flash = value
+	return true
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	low_flash = read_low_flash()
+	cutin_mode = read_cutin_mode()
 	reset_new_game(false)
 	_build_autosave_toast()
 
@@ -401,7 +443,9 @@ func _process(delta: float) -> void:
 	if sf == "res://scenes/title/title_screen.tscn":
 		if sf != _last_tracked_scene:
 			prologue_replay_only = false
-		_session_started = false
+			# Starting or continuing marks the session before the title fade.
+			# Clear it on arrival only, never on subsequent frames.
+			_session_started = false
 		_last_tracked_scene = sf
 		_autosave_timer = 0.0
 		return
@@ -439,6 +483,9 @@ func _is_safe_resume_scene(sf: String) -> bool:
 	]
 
 func get_safe_resume_scene() -> String:
+	# Older saves may point at Kain's arena even after the rewards were paid.
+	if current_scene.ends_with("act1_furnace_boss.tscn") and flags.get("act1_boss_cleared", false):
+		return "res://scenes/world/act2_frostlake_village.tscn"
 	if current_scene.ends_with("m0_border_bridge.tscn") and flags.get("prologue_won",false):
 		return "res://scenes/world/act1_red_iron_town.tscn"
 	if _is_safe_resume_scene(current_scene) and ResourceLoader.exists(current_scene):
@@ -505,6 +552,26 @@ func _show_autosave_toast(msg: String) -> void:
 		return
 	if _toast_tween != null:
 		_toast_tween.kill()
+	if MobileTouchOverlay.mobile_active:
+		_toast_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_toast_panel.position = Vector2(MobileTouchOverlay._pad_left, 133)
+		# Keep the compact badge for quick saves. Checkpoints also need room
+		# for the recovery result, including the final save confirmation.
+		var safe_width := get_viewport().get_visible_rect().size.x-MobileTouchOverlay._pad_left-MobileTouchOverlay._pad_right
+		var font := _toast_lbl.get_theme_font("font")
+		var measured := font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,_toast_lbl.get_theme_font_size("font_size"))
+		var panel_margin := _toast_panel.get_theme_stylebox("panel").get_minimum_size().x
+		var desired := maxf(265.,ceilf(measured.x+panel_margin+16.))
+		_toast_panel.size = Vector2(minf(desired,maxf(1.,safe_width*.60)),46.)
+		_toast_lbl.clip_text = true
+		_toast_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	else:
+		_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_toast_panel.offset_left = -181
+		_toast_panel.offset_right = 181
+		_toast_panel.offset_top = 18
+		_toast_panel.offset_bottom = 65
+		_toast_lbl.clip_text = false
 	_toast_lbl.text = msg
 	save_notice_changed.emit(msg)
 	_toast_panel.visible = true
@@ -518,7 +585,21 @@ func _show_autosave_toast(msg: String) -> void:
 
 func _live_hero_position() -> Array:
 	var cur := get_tree().current_scene
-	if cur == null or not _is_safe_resume_scene(cur.scene_file_path):
+	if cur == null:
+		return []
+	# Wilderness combat resumes at the same altar or encounter, even if a
+	# periodic or background save replaces the pre-battle snapshot.
+	if cur.scene_file_path.ends_with("act_wilderness_battle.tscn") and current_scene.ends_with("act_wilderness_frontier.tscn"):
+		var point := WildernessFrontierBuilder.safe_landing(wilderness_return_pos)
+		return [point.x,point.y,point.z]
+	if cur.scene_file_path.ends_with("act2_frostlake_battle.tscn") and current_scene==battle_return_scene and battle_return_entry=="sanctuary":
+		return [9.8,.45,.4]
+	if cur.scene_file_path.ends_with("act1_red_iron_mine.tscn") or cur.scene_file_path.ends_with("act1_furnace_boss.tscn"):
+		if current_scene == battle_return_scene and battle_return_scene.ends_with("act1_red_iron_depths.tscn") and RedIronDepthsBuilder.ENTRY_POSITIONS.has(battle_return_entry):
+			var landing: Vector3 = RedIronDepthsBuilder.ENTRY_POSITIONS[battle_return_entry]
+			return [landing.x, landing.y, landing.z]
+		return []
+	if not _is_safe_resume_scene(cur.scene_file_path):
 		return []
 	if cur.scene_file_path == _resume_position_scene:
 		return [saved_hero_pos.x, saved_hero_pos.y, saved_hero_pos.z]
@@ -577,6 +658,7 @@ func enter_trial_session() -> void:
 	current_scene="res://scenes/world/act_wilderness_frontier.tscn"
 
 func reset_new_game(save_after: bool = false) -> void:
+	returning_by_lift = false
 	trial_session=false
 	returning_to_rift=false
 	wilderness_encounter_mode="mob"
@@ -671,6 +753,7 @@ func reset_new_game(save_after: bool = false) -> void:
 			"id": "ash",
 			"name": "艾什",
 			"role": "碎星剑士",
+			"sword_path": "star",
 			"recruited": true,
 			"level": 1,
 			"exp": 0,
@@ -755,8 +838,8 @@ func reset_new_game(save_after: bool = false) -> void:
 	}
 	if save_after:
 		_session_started = true
-		save_game()
-		auto_save("新的远征")
+		# Starting another journey must not overwrite the player's stone save.
+		_write_save_file(AUTOSAVE_PATH, "新的远征", false)
 
 func get_quest_status(qid: String) -> String:
 	if not quests.has(qid):
@@ -963,30 +1046,31 @@ func auto_equip_best(hero_id: String) -> String:
 	return "★ 已为 " + str(party[hero_id]["name"]) + " 自动换装 " + str(changed) + " 件高阶装备！"
 
 func get_hero_skills(id: String) -> Array[Dictionary]:
+	const Paths := preload("res://scripts/SkillPaths.gd")
 	match id:
 		"ash":
 			return [
-				{"name": "碎星斩", "cost": "2◆", "icon": "res://assets/icons/skill_ash_slash.webp", "desc": "近战高伤斩击并击退 1 格"},
+				Paths.equipped(id),
 				{"name": "星陨断空斩", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_ash_meteor.webp", "desc": "跃空陨落重劈，主目标与周围溅射"},
 			]
 		"lyra":
 			return [
-				{"name": "苍雷术", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_bolt.webp", "desc": "基础射程 4 格，雷击一名敌人。在冰湖可击碎目标脚下的冰面。"},
+				Paths.equipped(id),
 				{"name": "天穹极雷葬", "cost": "3◆ 奥义", "icon": "res://assets/icons/spell_chain_lightning.webp", "desc": "召唤星穹落雷轰击全体敌军"},
 			]
 		"mia":
 			return [
-				{"name": "星光愈合", "cost": "2◆", "icon": "res://assets/icons/skill_lyra_heal.webp", "desc": "3 格内恢复单个友军大量生命"},
+				Paths.equipped(id),
 				{"name": "星穹圣光降临", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_sera_sanctuary.webp", "desc": "为全体在场队友恢复生命，并各回复 1 SP。冰湖可恢复 48 点生命。"},
 			]
 		"baldo":
 			return [
-				{"name": "裂地重锤", "cost": "2◆", "icon": "res://assets/icons/skill_bram_knock.webp", "desc": "重击敌阵并强力击退目标"},
+				Paths.equipped(id),
 				{"name": "熔岩锻魂破", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_bram_quake.webp", "desc": "以最近的敌人为中心，重击周围 2 格内的敌人并尝试击退。"},
 			]
 		"luna":
 			return [
-				{"name": "贯霜长箭", "cost": "2◆", "icon": "res://assets/icons/skill_kael_shot.webp", "desc": "射程 4 格，命中单个敌人。在冰湖可击碎目标脚下的冰面。"},
+				Paths.equipped(id),
 				{"name": "苍风雪鸮星雨", "cost": "3◆ 奥义", "icon": "res://assets/icons/skill_kael_rain.webp", "desc": "霜羽从高处落下，逐个命中全场敌人。在冰湖可引发碎冰。"},
 			]
 	return []
@@ -1057,20 +1141,33 @@ func _default_depths_state() -> Dictionary:
 	return {
 		"run_id": 1,
 		"visited": false,
+		"fork_seen": false,
+		"pipe_answered": false,
+		"rescue_entry": "",
 		"bridge_lowered": false,
 		"pump_drained": false,
 		"vent_ladder_dropped": false,
 		"tom_mark_seen": false,
 		"tool_chest_opened": false,
 		"patrol_diverted": false,
+		"lights_cut": false,
+		"roster_read": false,
+		"shop_dry": false,
+		"seam_dry": false,
+		"fitter_safe": false,
 		"harvested_nodes": [],
 		"active_run_tag": "explore",
+		"rail_stage": 0,
+		"ore_cargo": 0,
+		"patrol_mastery": false,
 		"frost_run_id": 1,
 		"frost_visited": false,
 		"frost_lantern_lit": false,
 		"frost_sluice_lowered": false,
 		"frost_shortcut_open": false,
 		"frost_choice": "",
+		"frost_ridge_open": false,
+		"frost_rubbing": false,
 		"frost_cache_opened": false,
 		"frost_harvested_nodes": [],
 		"rift_run_id": 1,
@@ -1100,8 +1197,29 @@ func begin_depths_run(entry: String = "lift", run_tag: String = "explore", reset
 	if reset_run:
 		st["run_id"] = int(st.get("run_id", 1)) + 1
 		st["harvested_nodes"] = []
+		st.patrol_mastery = st.patrol_mastery or st.patrol_diverted or st.lights_cut
 		st["patrol_diverted"] = false
+		st["lights_cut"] = false
+		st["rescue_entry"] = ""
 		st["active_run_tag"] = run_tag
+		st.rail_stage = 0
+		st.ore_cargo = 0
+
+func rescue_entries() -> Array[String]:
+	var st := ensure_depths_state()
+	var options: Array[String] = []
+	if st.patrol_diverted or st.lights_cut:
+		options.append("north")
+	if st.pump_drained:
+		options.append("south")
+	if options.is_empty():
+		options.append("center")
+	return options
+
+func rescue_entry() -> String:
+	var options := rescue_entries()
+	var selected := str(depths_state.rescue_entry)
+	return selected if selected in options else options[0]
 
 func has_harvested_depths_node(node_id: String) -> bool:
 	var st := ensure_depths_state()
@@ -1123,6 +1241,11 @@ func harvest_depths_node(node_id: String, gains: Dictionary) -> String:
 		parts.append(str(ITEM_CATALOG.get(k, {}).get("name", k)) + "×" + str(amt))
 	auto_save("矿脉采集", true)
 	return "、".join(parts)
+
+func queue_pier_arrival(after_retreat := false) -> void:
+	# Use the same placement path as a loaded game, before the arrival save.
+	_resume_position_scene = "res://scenes/world/act2_frostlake_village.tscn"
+	saved_hero_pos = Vector3(11.5,0,-6.65) if after_retreat else Vector3(11.4,0,-1.36)
 
 func begin_frost_underbridge_run(entry: String = "stairs", reset_run: bool = true) -> void:
 	var st := ensure_depths_state()
@@ -1240,38 +1363,64 @@ func rift_powered(west: bool) -> bool:
 func skiff_available() -> bool:
 	return not trial_session and flags.get("lake_note_claimed",false) and party.get("luna",{}).get("recruited",false) and not flags.has("rift_skiff")
 
+func pact_damage() -> int:
+	return 38 + maxi(1,dragon_pact_level)*8 + (12 if flags.get("rift_beacon","")=="flare" else 0)
+
+func pact_heal() -> int:
+	return 40 if flags.get("rift_beacon","")=="lantern" else 25
+
+func pact_description() -> String:
+	return "敌阵 %d 伤害   ·   全队恢复 %d HP、1 SP，获得两轮龙威" % [pact_damage(),pact_heal()]
+
 func rift_beacon_target() -> String:
-	if not flags.get("rift_aligned",false) or not flags.get("wild_dragon_defeated",false) or flags.has("rift_beacon"):
+	if not flags.get("rift_aligned",false): return ""
+	return rift_shore()
+
+# The echo panel can preview the coast before the three notes commit the seal.
+func rift_shore() -> String:
+	if not flags.get("wild_dragon_defeated",false) or flags.has("rift_beacon"):
 		return ""
 	match flags.get("rift_answer",""):
 		"flare": return "vein_iron"
 		"lantern": return "vein_scale"
 	return ""
 
+func rift_echo_effect() -> String:
+	match rift_shore():
+		"vein_iron": return "回西岛，点燃海岸的引航火"
+		"vein_scale": return "回东岛，把灯借给迷航的渡船"
+	return "试炼首轮封住晶卫护盾"
+
 func get_active_objective() -> String:
 	if current_scene.ends_with("act_rift_bell_gallery.tscn"):
 		var dst := ensure_depths_state()
 		if not bool(dst.get("rift_catwalk_linked", false)):
-			return "避开逆风强窗，前往东端转动绞轮接通悬钟栈桥"
+			return "北道避风或直过中桥   ·   转东绞轮"
 		if not bool(dst.get("rift_secret_note_found", false)):
-			return "栈桥已接通，进入北东守钟人秘室查找残页与晶鳞"
-		return "采集古龙晶鳞后可随时由西梯返回苍穹裂谷"
+			return "东台向北进秘室   ·   找守钟人残页"
+		return "南栈桥回西梯   ·   可回访挑战顺风渡桥"
 	if current_scene.ends_with("act2_frostlake_underbridge.tscn"):
 		var dst := ensure_depths_state()
+		var scene := get_tree().current_scene
+		var lead := scene.get_node_or_null("Party/HeroAsh") as Node3D if scene else null
+		if lead and scene.scene_file_path==current_scene and lead.global_position.x>=6.4 and lead.global_position.z>=-2.8:
+			if flags.get("act2_frostlake_cleared",false):
+				return "沿桥向西采矿   ·   南侧浮梯返回渡口"
+			return "北侧整备上湖   ·   南侧浮梯回村"
 		if not bool(dst.get("frost_lantern_lit", false)) and not bool(flags.get("causeway_lit", false)):
 			return "在西岸桥墩点亮水下航灯，照出水下旧路"
 		if not bool(dst.get("frost_sluice_lowered", false)):
-			return "沿水下旧路到中岛降下水闸，露出沉底冰洞"
+			return "向东去候船点   ·   可开水闸探冰洞"
 		if str(dst.get("frost_choice", "")) == "":
-			return "探索北侧冰洞采集霜晶核，并决定护送冰渔或冰洞寻宝"
-		return "在东侧候船安全点锻造护符或整备，随时踏上冰湖"
+			return "向东去候船点   ·   北侧冰洞有人求救"
+		if dst.frost_choice=="treasure" and not dst.frost_rubbing:
+			return "沿冰脊向东拓下旧钟冰纹" if dst.frost_ridge_open else "旧航图 · 冰洞东壁找铜标"
+		return "回中岛向东 · 候船点整备后踏上冰湖"
 	if current_scene.ends_with("act_wilderness_frontier.tscn"):
 		if skiff_available():
 			var hero:=get_tree().current_scene.get_node_or_null("Party/HeroAsh") as Node3D if get_tree().current_scene else null
 			if hero and hero.global_position.z>3.35:return "北上祭坛   ·   可先在东栏陪露娜还船"
-		var target := rift_beacon_target()
-		if target=="vein_iron": return "回西岛，点燃海岸的引航火"
-		if target=="vein_scale": return "回东岛，把灯借给迷航的渡船"
+		if not rift_beacon_target().is_empty(): return rift_echo_effect()
 		if flags.get("rift_aligned",false):
 			if flags.has("rift_beacon") and not flags.has("ash_harbor_followup"):
 				return "可回红铁镇找巴尔多打听灰烬港老锁匠，或再战古龙"
@@ -1282,6 +1431,37 @@ func get_active_objective() -> String:
 		if west or east: return "向东拨动冰晶仪" if west else "向西启动星铁绞轮"
 		if flags.get("wild_dragon_defeated",false): return "启动两翼机关，接通海岸的灯"
 		return "向北回应古龙，或调查两翼浮岛"
+	if current_scene.ends_with("act1_red_iron_depths.tscn"):
+		var dst := ensure_depths_state()
+		if not bool(flags.get("mine_cleared", false)):
+			if dst.bridge_lowered:
+				return "过断桥，到西侧观察台救人"
+			if dst.pump_drained:
+				return "沿露出的旧轨向西，去双笼观察台"
+			if dst.patrol_diverted or dst.lights_cut:
+				return "沿栈桥向西，在尽头下坡救人"
+			return "去双笼救人   ·   北走栈桥，南开水阀"
+		var assignment := preload("res://scripts/ShaftJobs.gd").objective(dst)
+		if not assignment.is_empty():return assignment
+		match dst.active_run_tag:
+			"act1_ore_run": return "护送星铁号 · 去交班所西侧扳道"
+			"act1_vent_swarm": return "清剿矿虫   ·   前往北侧通风井"
+			"act1_colossus_bounty": return "讨伐巨像   ·   从交班所向西"
+		if not bool(flags.get("act1_boss_cleared", false)):
+			return "在交班所整备，向东挑战凯恩"
+		if not dst.vent_ladder_dropped:
+			return "北栈桥深处还有一架近道爬梯"
+		if not dst.pump_drained or not dst.tool_chest_opened:
+			return "调查南泵房里的工具箱"
+		if not dst.fitter_safe:
+			return "南泵房 · 去分流台放水，找工具间的维修工" if not dst.shop_dry else "南泵房 · 到金灯下接应维修工"
+		if not dst.roster_read:
+			return "从北栈桥爬上检修梁，查换班记录"
+		if not dst.seam_dry:
+			return "南泵房 · 在分流台抽干低位矿床"
+		if not has_harvested_depths_node("caldera_vein"):
+			return "交班所以西   ·   趁退潮采星陨铁"
+		return "自由探索   ·   升降机可返回红铁镇"
 	if bool(flags.get("act2_frostlake_cleared", false)):
 		if current_scene.ends_with("act2_frostlake_village.tscn") and not flags.get("lake_note_claimed",false):
 			return "露娜已入队   ·   听冰台上落了一封信"
@@ -1290,18 +1470,12 @@ func get_active_objective() -> String:
 		if not flags.get("luna_met",false):return "去村东的湖岸找露娜"
 		if not flags.has("lake_tone"):return "到东侧栈桥出发   ·   可先在听冰台调音"
 		return "沿东侧栈桥走到尽头，踏上冰湖"
-	if current_scene.ends_with("act1_red_iron_depths.tscn"):
-		var dst := ensure_depths_state()
-		if bool(flags.get("mine_cleared", false)):
-			if not bool(flags.get("act1_boss_cleared", false)):
-				return "红铁交班所整备后，推开东侧熔炉闸门迎战凯恩"
-			return "探索三号井与熔核深窟，采集矿脉或重战巨像"
-		if bool(dst.get("bridge_lowered", false)):
-			return "前往双笼观察台确认救援，解救被困矿工"
-		return "沿北侧栈桥或南侧泵房绕过断桥，前往双笼观察台"
+
 	if bool(flags.get("act1_boss_cleared", false)):
 		return "在「行程」前往霜冻之湖，寻找露娜"
 	if bool(flags.get("mine_cleared", false)):
+		if shift_tag().is_empty():
+			return "升降机直达交班所迎战凯恩 · 可先去西炉领归班牌"
 		return "乘升降机前往红铁交班所整备，再入熔炉迎战凯恩"
 	if bool(flags.get("baldo_met", false)):
 		return "沿铁轨向东，乘升降机下三号井救人"
@@ -1588,10 +1762,13 @@ func load_game() -> bool:
 	if d.has("depths_state") and typeof(d["depths_state"]) == TYPE_DICTIONARY:
 		for dk: String in (d["depths_state"] as Dictionary).keys():
 			depths_state[dk] = d["depths_state"][dk]
+		if not (d["depths_state"] as Dictionary).has("fork_seen"):
+			depths_state["fork_seen"] = bool(depths_state.visited)
 		ensure_depths_state()
 	elif bool(flags.get("mine_cleared", false)):
 		# Legacy save migration: previously cleared mine unlocks south Shift Office & direct shortcut
 		depths_state["visited"] = true
+		depths_state["fork_seen"] = true
 		depths_state["bridge_lowered"] = true
 		depths_state["pump_drained"] = true
 	if d.has("quests") and typeof(d["quests"]) == TYPE_DICTIONARY:

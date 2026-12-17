@@ -16,6 +16,25 @@ var current := ""
 var wearer := ""
 var _submitted := false
 
+static func crew_reply() -> String:
+	var crew := clampi(int(GameState.flags.get("mine_early_crews",0)),0,2)
+	var first := str(GameState.flags.get("mine_first_lift", ""))
+	var call := "北笼" if first == "north" else "南笼"
+	if GameState.shift_tag() != "":
+		if GameState.flags.get("tenth_lamp", "") == "lift":
+			return "「井口那盏灯挂歪了。谁都不许扶正，托姆就喜欢那样。」"
+		if GameState.flags.get("tenth_lamp", "") == "hall":
+			return "「公会里那盏灯下，给托姆留了个位子。汤里没放葱。」"
+		return "「井上井下，各守一面。」他把铜牌翻过来，露出三道刻痕。"
+	if crew == 0:
+		return "「老巴把我们一个个背了上来。炉边没人接班，你们小心。牌上九个印，一个没少。」"
+	if first not in ["north", "south"]:
+		return "「先上来的那队去了阀房。」他把归班牌放进你手里。" if crew == 1 else "「两班人都到齐了。炉子上的两道阀，交给我们。」"
+	var lead := "「%s先到。" % call
+	if GameState.depths_state.get("pipe_answered", false):
+		lead = "「敲第三下的是你吧？%s先到。" % call
+	return lead + ("我守一道阀，另一班还在包扎。」" if crew == 1 else "两道阀都有人守了，等你招呼。」")
+
 func _ready() -> void:
 	name = "ShiftTagPanel"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -28,7 +47,7 @@ func _ready() -> void:
 	add_child(tray)
 	tray.size = SIZE
 	tray.draw.connect(_draw_tray)
-	cancel = Art.button(tray,Rect2(1024,31,167,57),"保持原样" if current != "" else "稍后再来",24)
+	cancel = Art.button(tray,Rect2(1013,15,203,89),"保持原样" if current != "" else "稍后再来",24)
 	cancel.pressed.connect(_finish.bind(""))
 	for i in 2:
 		var b := Art.button(tray,Rect2(43+i*588,154,564,133),"")
@@ -44,7 +63,7 @@ func _ready() -> void:
 func _layout() -> void:
 	var pad := maxf(36.,maxf(MobileTouchOverlay._pad_left,MobileTouchOverlay._pad_right))
 	var bottom := maxf(32., MobileTouchOverlay._pad_bottom)
-	var k := minf(1., minf((size.x-2.*pad)/SIZE.x, (size.y-bottom)/884.))
+	var k := minf(1.05, minf((size.x-2.*pad)/SIZE.x, (size.y-bottom)/(700. if MobileTouchOverlay.mobile_active else 884.)))
 	tray.scale = Vector2.ONE*k
 	tray.position = Vector2((size.x-SIZE.x*k)*.5,size.y-bottom-SIZE.y*k)
 	queue_redraw()
@@ -60,14 +79,7 @@ func _draw_tray() -> void:
 	Art.caption(tray,"红铁镇    /    归班牌",Rect2(132,23,422,73),37,Art.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 	var who := "收进背包" if wearer=="" else ("交给" if current=="" else "佩戴者   ") + str(GameState.party[wearer].name)
 	Art.caption(tray,who,Rect2(637,32,349,55),24,Art.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
-	var crew := clampi(int(GameState.flags.get("mine_early_crews",0)),0,2)
-	var line: String = [
-		"巴尔多把两笼人带了回来。矿工把封条熔成一块铜牌，背后刻着「一个没少」。",
-		"先出井的那队人等在车边。最后一人到齐，才在铜牌上敲下第三道刻痕。",
-		"两队人早就回来了。有人卸了矿石，有人拆了锁链，给你留下这块还发烫的铜牌。"
-	][crew]
-	if current != "": line = "「井上井下，各守一面。」巴尔多把铜牌推到你手边。背面也有三道刻痕。"
-	Art.caption(tray,line,Rect2(48,86,1144,56),26,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	Art.caption(tray,crew_reply(),Rect2(48,100,1144,46),26,Art.IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 	Art.caption(tray,"两面仅一面生效    ·    随时回西炉免费翻面    ·    可在装备菜单转交同伴",Rect2(41,298,1158,48),23,Art.MUTED)
 
 func _draw_option(b: Button, i: int) -> void:

@@ -34,6 +34,7 @@ var _roof_slate_nrm: Texture2D
 
 static var _pixel_foliage_mats: Dictionary = {}
 
+const ForgeAtlas := preload("res://scripts/ForgeAtlas.gd")
 const ORE_CART := Vector3(-6.05, 0.0, -1.36)
 const LIFT_POS := Vector3(4.38, 0.0, -3.98)
 const LIFT_LANDING := LIFT_POS + Vector3(0, 0, 2.05)
@@ -44,6 +45,9 @@ const STATIC_OBSTACLES: Array = [
 	[-6.8, -4.4, 2.25],
 	[-9.1, -3.5, 0.85],
 	[-4.6, -3.5, 0.80],
+	[-9.42, -2.43, 0.67], # coal below the trough
+	[-10.50, -3.27, 0.66], # tool rack, away from the stair route
+	[-5.36, -3.08, 0.58], # ingots on the plinth
 	# Central Plaza Bounty Board & barrels (6.6, -3.2)
 	[6.6, -3.2, 1.05],
 	[7.75, -3.0, 0.65],
@@ -1067,44 +1071,6 @@ func _add_bounty_board(pos: Vector3, parent: Node3D) -> void:
 		fl.position = flyer_pos
 		board.add_child(fl)
 
-func _add_weapon_rack(pos: Vector3, rot_y: float, parent: Node3D) -> void:
-	var rack: Node3D = Node3D.new()
-	rack.position = pos
-	rack.rotation_degrees.y = rot_y
-	parent.add_child(rack)
-
-	var steel_mat: StandardMaterial3D = StandardMaterial3D.new()
-	steel_mat.albedo_color = Color(0.70, 0.74, 0.78, 1.0)
-	steel_mat.metallic = 0.82
-	steel_mat.roughness = 0.32
-
-	for px: float in [-0.55, 0.55]:
-		var side: MeshInstance3D = MeshInstance3D.new()
-		var sm: BoxMesh = BoxMesh.new()
-		sm.size = Vector3(0.09, 1.1, 0.38)
-		sm.material = _mat_wood_dark
-		side.mesh = sm
-		side.position = Vector3(px, 0.55, 0.0)
-		rack.add_child(side)
-
-	var bar: MeshInstance3D = MeshInstance3D.new()
-	var bbm: BoxMesh = BoxMesh.new()
-	bbm.size = Vector3(1.2, 0.08, 0.08)
-	bbm.material = _mat_wood_plank
-	bar.mesh = bbm
-	bar.position = Vector3(0.0, 0.82, 0.04)
-	rack.add_child(bar)
-
-	for i: int in range(3):
-		var blade: MeshInstance3D = MeshInstance3D.new()
-		var blm: BoxMesh = BoxMesh.new()
-		blm.size = Vector3(0.06, 1.25, 0.025)
-		blm.material = steel_mat
-		blade.mesh = blm
-		blade.position = Vector3(-0.32 + float(i) * 0.32, 0.72, 0.08)
-		blade.rotation_degrees.x = -8.0
-		rack.add_child(blade)
-
 func _add_street_bench(pos: Vector3, rot_y: float, parent: Node3D) -> void:
 	var b: Node3D = Node3D.new()
 	b.position = pos
@@ -1516,7 +1482,6 @@ func _build_compact_ground_and_curbs() -> void:
 
 	# Low dark-green corner shrubs & starberry flower clumps softening stone wall junctions
 	var corner_foliage: Array = [
-		["nature/Bush_Flowers.glb", Vector3(-9.5, 0.0, -3.7), 18.0, Vector3(0.55, 0.48, 0.55)],
 		["nature/Flower_1_Clump.glb", Vector3(-3.35, 0.0, -3.8), 10.0, Vector3(0.68, 0.58, 0.68)],
 		["nature/Flower_1_Clump.glb", Vector3(3.35, 0.0, -3.8), -15.0, Vector3(0.68, 0.58, 0.68)],
 		["nature/Bush_Flowers.glb", Vector3(9.2, 0.0, -3.7), -24.0, Vector3(0.55, 0.48, 0.55)],
@@ -1557,7 +1522,7 @@ func _build_central_great_forge() -> void:
 
 	var plinth: MeshInstance3D = MeshInstance3D.new()
 	var pl_bm: BoxMesh = BoxMesh.new()
-	pl_bm.size = Vector3(3.6, 0.28, 3.0)
+	pl_bm.size = Vector3(3.50, 0.28, 3.0)
 	pl_bm.material = _mat_stone_wall
 	plinth.mesh = pl_bm
 	plinth.position = Vector3(0.0, 0.14, 0.40)
@@ -1681,10 +1646,10 @@ func _build_central_great_forge() -> void:
 
 	var molten_core: MeshInstance3D = MeshInstance3D.new()
 	var core_bm: BoxMesh = BoxMesh.new()
-	core_bm.size = Vector3(1.36, 0.92, 0.24)
+	core_bm.size = Vector3(1.36, 0.18, 0.06)
 	core_bm.material = _molten_mat
 	molten_core.mesh = core_bm
-	molten_core.position = Vector3(0.0, 0.76, 1.48)
+	molten_core.position = Vector3(0.0, 0.42, 1.585)
 	root.add_child(molten_core)
 
 	for ci: int in range(5):
@@ -1717,7 +1682,7 @@ func _build_central_great_forge() -> void:
 	root.add_child(cross_bar)
 
 	# Slender guild pennants with dark-gold border & blacksmith diamond emblem
-	for bx_ban: float in [-2.25, 2.25]:
+	for bx_ban: float in [-1.74, 1.74]:
 		var pole: MeshInstance3D = MeshInstance3D.new()
 		var pm_c: CylinderMesh = CylinderMesh.new()
 		pm_c.top_radius = 0.048
@@ -1725,7 +1690,7 @@ func _build_central_great_forge() -> void:
 		pm_c.height = 2.75
 		pm_c.material = _mat_wood_dark
 		pole.mesh = pm_c
-		pole.position = Vector3(bx_ban, 1.37, 1.55)
+		pole.position = Vector3(bx_ban, 1.37, 0.26)
 		root.add_child(pole)
 
 		var dir_in: float = 1.0 if bx_ban < 0.0 else -1.0
@@ -1734,7 +1699,7 @@ func _build_central_great_forge() -> void:
 		cr_bm.size = Vector3(0.44, 0.045, 0.045)
 		cr_bm.material = _mat_iron_dark
 		crossbar.mesh = cr_bm
-		crossbar.position = Vector3(bx_ban + dir_in * 0.22, 2.52, 1.55)
+		crossbar.position = Vector3(bx_ban + dir_in * 0.22, 2.52, 0.26)
 		root.add_child(crossbar)
 
 		var trim_flag: MeshInstance3D = MeshInstance3D.new()
@@ -1742,7 +1707,7 @@ func _build_central_great_forge() -> void:
 		tf_bm.size = Vector3(0.38, 1.22, 0.028)
 		tf_bm.material = mat_banner_gold
 		trim_flag.mesh = tf_bm
-		trim_flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 1.55)
+		trim_flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 0.26)
 		root.add_child(trim_flag)
 
 		var flag: MeshInstance3D = MeshInstance3D.new()
@@ -1750,7 +1715,7 @@ func _build_central_great_forge() -> void:
 		fm_b.size = Vector3(0.30, 1.12, 0.036)
 		fm_b.material = mat_banner_red
 		flag.mesh = fm_b
-		flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 1.55)
+		flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 0.26)
 		root.add_child(flag)
 
 		var emblem: MeshInstance3D = MeshInstance3D.new()
@@ -1758,36 +1723,37 @@ func _build_central_great_forge() -> void:
 		eb_bm.size = Vector3(0.14, 0.14, 0.044)
 		eb_bm.material = mat_banner_gold
 		emblem.mesh = eb_bm
-		emblem.position = Vector3(bx_ban + dir_in * 0.24, 1.98, 1.55)
+		emblem.position = Vector3(bx_ban + dir_in * 0.24, 1.98, 0.26)
 		emblem.rotation_degrees.z = 45.0
 		root.add_child(emblem)
 
-	# Anvil & quenching trough flanking the hearth (using non-conflicting local names!)
-	var stump: MeshInstance3D = MeshInstance3D.new()
-	var st_cm: CylinderMesh = CylinderMesh.new()
-	st_cm.top_radius = 0.32
-	st_cm.bottom_radius = 0.36
-	st_cm.height = 0.44
-	st_cm.material = _mat_wood_dark
-	stump.mesh = st_cm
-	stump.position = Vector3(2.2, 0.22, 0.9)
-	root.add_child(stump)
-
-	var anvil: MeshInstance3D = MeshInstance3D.new()
-	var an_bm: BoxMesh = BoxMesh.new()
-	an_bm.size = Vector3(0.70, 0.26, 0.32)
-	an_bm.material = _mat_iron_dark
-	anvil.mesh = an_bm
-	anvil.position = Vector3(2.2, 0.55, 0.9)
+	# Models are grounded at their base. Keep their footprints clear of the rails.
+	var anvil := preload("res://assets/props/red_iron/anvil.glb").instantiate() as Node3D
+	anvil.name = "Anvil"
+	anvil.position = Vector3(2.2, 0.0, 0.9)
 	root.add_child(anvil)
 
-	var stone_basin: MeshInstance3D = MeshInstance3D.new()
-	var basin_bm: BoxMesh = BoxMesh.new()
-	basin_bm.size = Vector3(1.02, 0.54, 0.68)
-	basin_bm.material = _mat_stone_wall
-	stone_basin.mesh = basin_bm
-	stone_basin.position = Vector3(-2.3, 0.27, 0.9)
+	var stone_basin := preload("res://assets/props/red_iron/quench_trough.glb").instantiate() as Node3D
+	stone_basin.name = "QuenchTrough"
+	stone_basin.position = Vector3(-2.3, 0.0, 0.9)
 	root.add_child(stone_basin)
+
+	var coal_pile := preload("res://assets/props/red_iron/coal_pile.glb").instantiate() as Node3D
+	coal_pile.name = "CoalPile"
+	coal_pile.position = Vector3(-2.62, 0.0, 1.97)
+	root.add_child(coal_pile)
+
+	var rack := preload("res://assets/props/red_iron/forge_tool_rack.glb").instantiate() as Node3D
+	rack.name = "ToolRack"
+	rack.position = Vector3(-3.70, 0.0, 1.13)
+	rack.rotation_degrees.y = 18.0
+	root.add_child(rack)
+
+	var ingots := preload("res://assets/props/red_iron/iron_ingots.glb").instantiate() as Node3D
+	ingots.name = "Ingots"
+	ingots.position = Vector3(1.44, 0.28, 1.32)
+	ingots.rotation_degrees.y = 90.0
+	root.add_child(ingots)
 
 	var basin_water: MeshInstance3D = MeshInstance3D.new()
 	var basin_surface := PlaneMesh.new()
@@ -1795,7 +1761,8 @@ func _build_central_great_forge() -> void:
 	basin_surface.material = preload("res://assets/materials/quench_water.tres")
 	basin_water.mesh = basin_surface
 	basin_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	basin_water.position = Vector3(-2.3, 0.545, 0.9)
+	basin_water.name = "QuenchWater"
+	basin_water.position = Vector3(-2.3, 0.44, 0.9)
 	root.add_child(basin_water)
 
 	var forge_light: OmniLight3D = OmniLight3D.new()
@@ -1808,62 +1775,33 @@ func _build_central_great_forge() -> void:
 	root.add_child(forge_light)
 	_register_flicker_light(forge_light, 2.85)
 
-	var sparks: GPUParticles3D = GPUParticles3D.new()
-	sparks.position = Vector3(0.0, 1.30, 1.15)
-	sparks.amount = 34
-	sparks.lifetime = 2.4
-	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 32.0
-	pm.initial_velocity_min = 1.1
-	pm.initial_velocity_max = 2.4
-	pm.gravity = Vector3(0.16, 0.55, 0.0)
-	pm.scale_min = 0.50
-	pm.scale_max = 1.10
-	sparks.process_material = pm
-	var q: QuadMesh = QuadMesh.new()
-	q.size = Vector2(0.075, 0.075)
-	var smat: StandardMaterial3D = StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.albedo_texture = _make_soft_particle_tex()
-	smat.albedo_color = Color(1.0, 0.72, 0.28, 1.0)
-	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	q.material = smat
-	sparks.draw_pass_1 = q
-	root.add_child(sparks)
+	# One warm bounce reaches the work surfaces behind the two stone pillars.
+	var bounce := OmniLight3D.new()
+	bounce.position = Vector3(0.0, 1.75, 1.15)
+	bounce.light_color = Color("ffb16e")
+	bounce.light_energy = 0.65
+	bounce.omni_range = 4.4
+	root.add_child(bounce)
 
-	var smoke: GPUParticles3D = GPUParticles3D.new()
-	smoke.position = Vector3(0.0, 4.75, 0.05)
-	smoke.amount = 16
-	smoke.lifetime = 3.6
-	var sm_pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	sm_pm.direction = Vector3(0.18, 1.0, 0.0)
-	sm_pm.spread = 20.0
-	sm_pm.initial_velocity_min = 0.65
-	sm_pm.initial_velocity_max = 1.15
-	sm_pm.gravity = Vector3(0.10, 0.14, 0.0)
-	sm_pm.scale_min = 0.55
-	sm_pm.scale_max = 1.45
-	smoke.process_material = sm_pm
-	var sq: QuadMesh = QuadMesh.new()
-	sq.size = Vector2(0.48, 0.48)
-	var smoke_mat: StandardMaterial3D = StandardMaterial3D.new()
-	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke_mat.albedo_texture = _make_soft_particle_tex()
-	smoke_mat.albedo_color = Color(0.56, 0.52, 0.50, 0.22)
-	sq.material = smoke_mat
-	smoke.draw_pass_1 = sq
-	root.add_child(smoke)
+	# Fix the flame plane behind the bars. The rising layers may face the camera.
+	var fire := ForgeAtlas.attach(root, "HearthFire", preload("res://assets/effects/red_iron/hearth_fire.png"),
+		Vector2i(6, 4), Vector3(0, 0.92, 1.617), 0.014)
+	fire.modulate = Color(1.65, 1.35, 1.1)
+	var embers := ForgeAtlas.attach(root, "HearthEmbers", preload("res://assets/effects/red_iron/hearth_embers.png"),
+		Vector2i(6, 4), Vector3(0, 1.48, 1.89), 0.014)
+	embers.modulate.a = 0.78
+	var smoke := ForgeAtlas.attach(root, "ChimneySmoke", preload("res://assets/effects/red_iron/forge_smoke.png"),
+		Vector2i(6, 6), Vector3(0, 4.69, 0.05), 0.025)
+	smoke.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# Anchor (20, 130) in an 80 x 136 frame.
+	smoke.offset = Vector2(20, 62)
+	smoke.modulate.a = 0.72
 
 	# Plaza East Bounty Board & Barrels (6.6, 0.0, -3.2) mirroring the Forge on the right
 	_add_bounty_board(Vector3(6.6, 0.0, -3.2), self)
 	_spawn_model("medieval/barrels.glb", Vector3(7.75, 0.0, -3.0), 18.0, Vector3(1.18, 1.18, 1.18), self)
 
-# Batch the rails, lift cage and cart by material rather than creating a node per bolt.
+# Batch the rails and lift cage by material rather than creating a node per bolt.
 func _build_mine_lift() -> void:
 	var root := Node3D.new()
 	root.name = "OreLift"
@@ -1905,24 +1843,13 @@ func _build_mine_lift() -> void:
 		block.call(p + Vector3(0, h, 0.56), Vector3(1.88, 0.05, 0.06), bronze)
 	# The overhead wheel is animated by TownHoist.
 	var cart := ORE_CART
-	for hub: Vector3 in [cart + Vector3(-0.45, 0.26, 0.40), cart + Vector3(0.45, 0.26, 0.40)]:
-		var radius := 0.19
-		for i in range(16):
-			var a := TAU * i / 16.0
-			block.call(hub + Vector3(cos(a), sin(a), 0) * radius, Vector3(radius * 0.18, radius * 0.42, 0.12), bronze, a)
-			if i % 4 == 0:
-				block.call(hub, Vector3(radius * 1.9, 0.06, 0.08), _mat_iron_dark, a * 0.5)
-		block.call(hub, Vector3.ONE * radius * 0.48, bronze, PI * 0.25)
-	for i in range(4):
-		block.call(cart + Vector3(0, 0.44 + i * 0.13, 0), Vector3(1.18 + 0.12 * i, 0.12, 0.78), _mat_wood_plank)
-	for side: float in [-1.0, 1.0]:
-		block.call(cart + Vector3(side * 0.50, 0.64, 0.40), Vector3(0.09, 0.58, 0.06), _mat_iron_dark, -side * 0.24)
-	if not GameState.flags.get("mine_cleared", false):
-		_load_ore_cart(root)
-	else:
-		block.call(cart+Vector3(0,.873,0), Vector3(1.456,.053,.703), _mat_wood_dark)
-		for i in 4:
-			block.call(cart+Vector3(-.566+i*.38,.915,0), Vector3(.328,.047,.635), _mat_wood_plank)
+	var wagon := preload("res://assets/props/red_iron/ore_cart.glb").instantiate() as Node3D
+	wagon.name = "OreCart"
+	wagon.position = cart
+	var cleared := bool(GameState.flags.get("mine_cleared", false))
+	wagon.get_node("ore_cart/OreLoad").visible = not cleared
+	wagon.get_node("ore_cart/DeckCover").visible = cleared
+	root.add_child(wagon)
 	_build_guild_arch(root, block, bronze, red)
 	_build_foundry(block, bronze)
 
@@ -2032,32 +1959,6 @@ func _guild_standard(parent: Node3D, origin: Vector3) -> void:
 	banner.mesh = cloth.commit()
 	banner.position = origin
 	parent.add_child(banner)
-
-func _load_ore_cart(parent: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42198
-	var ore := StandardMaterial3D.new()
-	ore.vertex_color_use_as_albedo = true
-	ore.albedo_color = Color("a99895")
-	ore.metallic = 0.18
-	ore.roughness = 0.68
-	var rock := RedIronMineBuilder.shale_mesh(rng, ore)
-	var stones := MultiMesh.new()
-	stones.transform_format = MultiMesh.TRANSFORM_3D
-	stones.use_colors = true
-	stones.mesh = rock
-	stones.instance_count = 27
-	var colors := [Color("423845"), Color("653a34"), Color("9e4a32"), Color("473f46"), Color("b45f3b")]
-	for i in range(stones.instance_count):
-		var angle := float(i) * 2.40
-		var r := sqrt(float(i) / stones.instance_count)
-		var pos := Vector3(0.62 * r * cos(angle), 1.05 - 0.24 * r, 0.29 * r * sin(angle))
-		var basis := Basis.from_euler(Vector3(0.38 * sin(i * 3.45), angle, 0.47 * cos(i * 0.74))) * Basis.from_scale(Vector3(0.165, 0.24, 0.14))
-		stones.set_instance_transform(i, Transform3D(basis, ORE_CART + pos))
-		stones.set_instance_color(i, colors[i % colors.size()].srgb_to_linear())
-	var pile := MultiMeshInstance3D.new()
-	pile.multimesh = stones
-	parent.add_child(pile)
 
 func _build_north_avenue_and_skyline() -> void:
 	var root: Node3D = Node3D.new()
@@ -2250,7 +2151,6 @@ func _build_west_ore_market_quarter() -> void:
 
 	_add_market_stall(Vector3(-14.8, 0.0, -2.5), 8.0, Color(0.66, 0.24, 0.22, 1.0), root)
 	_add_market_stall(Vector3(-21.8, 0.0, -2.5), -6.0, Color(0.24, 0.38, 0.56, 1.0), root)
-	_add_weapon_rack(Vector3(-9.8, 0.0, -3.2), 14.0, root)
 
 	# West fortified twin-tower city gatehouse & boundary pine/rock border
 	_spawn_model("medieval/wall-fortified-gate.glb", Vector3(-30.0, 0.0, 0.4), -90.0, Vector3(2.8, 2.5, 2.8), root)

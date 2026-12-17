@@ -1,6 +1,11 @@
 extends Node3D
 class_name WildernessBattleManager
 
+const SwordVfx := preload("res://scripts/SwordVfx.gd")
+const Spells := preload("res://scripts/SpellCombat.gd")
+var _pressed_at := Vector2.ZERO
+var _spell_view := preload("res://scripts/SpellPreview.gd").new()
+const Paths := preload("res://scripts/SwordPaths.gd")
 const Focus := preload("res://scripts/CombatFocus.gd")
 
 ## Shared scheduler for roaming encounters and the two-phase Valhara trial.
@@ -97,6 +102,7 @@ func _ready() -> void:
 	add_child(_sfx)
 	_vfx = Hd2dCombatVfx.new()
 	add_child(_vfx)
+	add_child(_spell_view)
 	_popup = CombatPopup.new()
 	add_child(_popup)
 
@@ -230,6 +236,7 @@ func _build_ui() -> void:
 
 	_hud_root.add_child(_dock)
 	_dock.setup(_icons,[_on_cmd_move,_on_cmd_attack,_on_cmd_skill,_on_cmd_wait,_on_cmd_dragon_pact])
+	_dock.retreat.pressed.connect(_confirm_retreat)
 	_btn_move = _dock.commands[0]
 	_btn_attack = _dock.commands[1]
 	_btn_skill = _dock.commands[2]
@@ -392,7 +399,7 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 	else:
 		var sp_node: Sprite3D = Sprite3D.new()
 		sp_node.name = "Sprite3D"
-		var unit_h: float = 1.80 if is_golem else 1.50 * TacticsSpriteAnimator.cell_scale(asset_stem)
+		var unit_h: float = 1.80 if is_golem else 1.50
 		sp_node.position = Vector3(0.0, unit_h * 0.50, 0.0)
 		sp_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		sp_node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
@@ -449,12 +456,15 @@ func _spawn_unit(id: String, uname: String, role: String, team: String, asset_st
 		"is_heal": is_heal,
 		"alive": true,
 	})
+	Paths.prepare(_units.back())
+	preload("res://scripts/SkillPaths.gd").prepare(_units.back())
 	Focus.prepare(_units.back())
 
 var _portrait_motion:Tween
 var _folded_ui:Array[Node]=[]
 
 func _fold_tactics() -> void:
+	_camera_rig.add_to_group("battle_camera_locked")
 	for u in _units:
 		if u.hp_bar.visible:
 			u.hp_bar.hide()
@@ -465,6 +475,7 @@ func _fold_tactics() -> void:
 			_folded_ui.append(item)
 
 func _restore_tactics() -> void:
+	_camera_rig.remove_from_group("battle_camera_locked")
 	for item in _folded_ui:
 		item.show()
 	_folded_ui.clear()
@@ -485,14 +496,20 @@ func _phase_reveal() -> void:
 func _portrait_shot(oath:bool) -> void:
 	var boss:=_get_dragon_unit()
 	var p:Vector3=boss.node.global_position
-	var eye:=p+(Vector3(6.23,2.47,4.01) if oath else Vector3(4.18,2.78,5.48))
-	var look:=p+Vector3(.35,1.91 if oath else 2.19,0.)
+	var eye:=p+(Vector3(5.82,2.63,4.49) if oath else Vector3(2.34,2.49,6.12))
+	var look:=p+Vector3(.47,1.91 if oath else 2.28,0.)
 	_fold_tactics()
 	var start:=_camera_rig.camera.global_position
 	var before:=_camera_rig._current_look
 	if not oath:
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var framing := clampf(2.13/aspect,1.,1.21)
 		start=eye+Vector3(-.91,-.46,2.18)
 		before=look-Vector3.UP*.19
+		# Pull both ends of the dolly back on 16:9 so the nearer wing can
+		# open across the sky rather than running under the dialogue portrait.
+		start = before+(start-before)*framing
+		eye = look+(eye-look)*framing
 		boss.dragon_3d.play_roar(1.08)
 	_camera_rig.start_cinematic_override(start,before)
 	_portrait_motion=create_tween()
@@ -579,7 +596,18 @@ func _refresh_boss_bar() -> void:
 				"veil":pattern="龙息  ·  白羽遮风"
 				"chime":pattern="龙息  ·  铜铃回响"
 		_dock.danger = "%s  ·  %d 伤害"%[pattern,_trial.strike]
-		_dock.instruction = "离开红格，或再敲响 %d 声打断"%(3-_trial.knocks)
+		_refresh_danger()
+	_dock.queue_redraw()
+
+func _refresh_danger() -> void:
+	if not _trial.responding:return
+	var at_risk := 0
+	for unit in _units:
+		if unit.team=="player" and unit.alive and unit.cell in _trial.cells:at_risk+=1
+	if at_risk==0:
+		_dock.instruction = "全队已避开   ·   保持在红格外"
+	else:
+		_dock.instruction = "%d 人在红格   ·   再 %d 响破息"%[at_risk,3-_trial.knocks]
 	_dock.queue_redraw()
 
 func _process(delta: float) -> void:
@@ -598,7 +626,7 @@ func _process(delta: float) -> void:
 			_active_pointer.position.y = (4.6 if bool(_active_unit.get("is_dragon", false)) else 2.15) + sin(_indicator_time * 5.5) * 0.14
 
 	if state == BattleState.PLAYER_COMMAND or state == BattleState.PLAYER_MOVE or state == BattleState.PLAYER_TARGET:
-		if not _is_in_bounds(_keyboard_cell): _update_mouse_hover_3d()
+		if not _is_in_bounds(_keyboard_cell): _update_mouse_hover_3d(_pressed_at if _touch_idx>=0 else Vector2.INF)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if OS.is_debug_build() and event is InputEventKey:
@@ -641,22 +669,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
-			if _touch_idx != -1 and _touch_idx != st.index:
-				_touch_dragged = true
-			else:
-				_touch_idx = st.index
-				_touch_start = st.position
-				_touch_dragged = false
-				_update_mouse_hover_3d(st.position)
+			_pressed_at = st.position
+			_touch_idx = st.index
+			_update_mouse_hover_3d(st.position)
 		elif st.index == _touch_idx:
 			_touch_idx = -1
-			if not st.canceled and not _touch_dragged and st.position.distance_to(_touch_start) <= 28.0:
+			if MobileTouchOverlay.is_grid_tap(st):
 				_pick_cell(st.position)
-		get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _touch_idx and sd.position.distance_to(_touch_start) > 28.0:
-			_touch_dragged = true
 
 func _pick_cell(point: Vector2) -> void:
 	_keyboard_cell=Vector2i(-1,-1)
@@ -672,8 +691,6 @@ func _cancel_command() -> void:
 		_on_cmd_move()
 
 var _touch_idx := -1
-var _touch_start := Vector2.ZERO
-var _touch_dragged := false
 
 func _body_at(cam: Camera3D, point: Vector2) -> Vector2i:
 	var best := Vector2i(-1,-1)
@@ -700,9 +717,11 @@ func _snap_mobile_cell(cam: Camera3D, point: Vector2, best_cell: Vector2i) -> Ve
 	if not MobileTouchOverlay.mobile_active:
 		return best_cell
 	var candidates: Array[Vector2i] = []
+	var limit := 76.
 	if state == BattleState.PLAYER_MOVE:
-		if best_cell in _reachable_cells:
-			return best_cell
+		# A tall foreground tile may intercept the ray through the exact
+		# projected centre of a lower tile. Let deliberate centre taps win.
+		if best_cell in _reachable_cells:limit=23.
 		candidates = _reachable_cells
 	elif state == BattleState.PLAYER_TARGET:
 		var want_ally: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
@@ -716,7 +735,7 @@ func _snap_mobile_cell(cam: Camera3D, point: Vector2, best_cell: Vector2i) -> Ve
 	else:
 		return best_cell
 	var best := best_cell
-	var best_d := 76.0
+	var best_d := limit
 	for c: Vector2i in candidates:
 		var wp := RedIronMineBuilder.grid_to_world(c) + Vector3.UP * 0.14
 		if cam.is_position_behind(wp):
@@ -737,6 +756,7 @@ func _update_mouse_hover_3d(mpos := Vector2.INF) -> void:
 	if mpos==Vector2.INF:
 		mpos = get_viewport().get_mouse_position()
 		if get_viewport().gui_get_hovered_control()!=null:
+			_clear_hp_bar_previews()
 			_hover_cursor.hide()
 			_dock.preview("")
 			return
@@ -774,6 +794,7 @@ func _update_mouse_hover_3d(mpos := Vector2.INF) -> void:
 		_hovered_cell = Vector2i(-1, -1)
 		_hover_cursor.visible = false
 		_dock.preview("")
+		_clear_hp_bar_previews()
 
 func _compute_damage(attacker: Dictionary, base_pow: int, target: Dictionary={}) -> int:
 	var dmg: float = float(base_pow)
@@ -814,6 +835,25 @@ func _get_unit_at(cell: Vector2i) -> Dictionary:
 		if bool(u["alive"]) and u["cell"] == cell:
 			return u
 	return {}
+
+# The folio is optional. Show it only on the first party action, and base
+# the advice on legal destinations after movement or undo.
+func _refresh_folio() -> void:
+	_dock.folio = ""
+	if not _is_dragon_boss or _round_num!=1 or _turn_idx!=1 or not _trial.responding:
+		return
+	if not GameState.flags.get("rift_bell_note_found",false) and not GameState.depths_state.get("rift_secret_note_found",false):
+		return
+	var reachable := _dock.can_chime
+	if not _has_moved:
+		for c in _trial.chimes:
+			if c in _reachable_cells: reachable = true
+	if reachable:
+		var step := "点鸣星" if _dock.can_chime else "去金星格"
+		_dock.folio = "残页 · %s，还差%d响" % [step,3-_trial.knocks]
+	else:
+		_dock.folio = "残页 · 击龙加响，避开红格"
+	_dock.queue_redraw()
 
 func _start_next_turn() -> void:
 	if _check_battle_end():
@@ -862,6 +902,7 @@ func _start_next_turn() -> void:
 		state = BattleState.PLAYER_MOVE
 		_set_commands_enabled(true)
 		_reachable_cells = _compute_reachable_bfs(_active_unit["cell"], int(_active_unit["move"]))
+		_refresh_folio()
 		for c: Vector2i in _reachable_cells:
 			_set_tile_mat(c, _mat_tile_move)
 	else:
@@ -888,8 +929,11 @@ func _set_commands_enabled(enabled: bool) -> void:
 	var sp_val: int = int(_active_unit.get("sp", 0))
 	var is_hero: bool = (str(_active_unit.get("team", "")) == "player")
 	var pact_unlocked: bool = bool(GameState.flags.get("dragon_pact_unlocked", false))
+	if enabled:_refresh_danger()
 	_dock.moved=_has_moved
 	_dock.can_chime=enabled and is_hero and _active_unit.cell in _trial.chimes
+	_dock.folio = ""
+	if enabled and is_hero and state == BattleState.PLAYER_COMMAND: _refresh_folio()
 	_btn_move.disabled = not enabled
 	_btn_dragon.visible = pact_unlocked and not _pact_spent
 	_btn_attack.disabled = not enabled
@@ -908,6 +952,7 @@ func _on_cmd_move() -> void:
 	state = BattleState.PLAYER_MOVE
 	_set_commands_enabled(true)
 	_reachable_cells = _compute_reachable_bfs(_active_unit["cell"], int(_active_unit["move"]))
+	_refresh_folio()
 	_clear_tile_highlights()
 	for c: Vector2i in _reachable_cells:
 		_set_tile_mat(c, _mat_tile_move)
@@ -943,23 +988,41 @@ func _on_cmd_wait() -> void:
 		_refresh_boss_bar()
 		var p:Vector3=_active_unit.node.global_position
 		_spawn_floating_text(p+Vector3.UP*1.9,"鸣星  +1 响",Color("ffe494"))
-		_vfx.play_star_breath(p+Vector3.UP*.36,_get_dragon_unit().node.global_position+Vector3.UP*1.33,false)
-		_sound_answer()
+		_sound_answer(true)
 		await get_tree().create_timer(.48).timeout
 	else:_sfx.play_ui_move()
 	_start_next_turn()
 
-func _sound_answer() -> void:
+func _sound_answer(chime := false) -> void:
+	if chime or _trial.broken:
+		var response := preload("res://scripts/RiftResponse.gd").new()
+		add_child(response)
+		response.play(_active_unit.node.global_position,_get_dragon_unit().node.global_position+Vector3.UP*1.84,chime,_trial.broken)
 	_sfx.play_sanctuary_bell(clampi(_trial.knocks-1,0,2))
 	if _trial.broken:
 		_sfx.play_crystal_shatter()
-		var boss:=_get_dragon_unit()
-		_spawn_floating_text(boss.node.global_position+Vector3.UP*2.04,"三响  ·  破息",Color("8cfff3"))
+		var at: Vector3 = _get_dragon_unit().node.global_position + Vector3.UP*2.04
+		if chime:
+			# Let the trail reach the boss before drawing the second caption.
+			# The knock itself stays immediate, as does the danger overlay.
+			var callout := create_tween()
+			callout.tween_interval(.32)
+			callout.tween_callback(_spawn_floating_text.bind(at,"三响  ·  破息",Color("8cfff3")))
+		else:
+			_spawn_floating_text(at,"三响  ·  破息",Color("8cfff3"))
 
 func _execute_dragon_pact(caster: Dictionary) -> void:
 	caster["sp"] = maxi(0, int(caster["sp"]) - 2)
 	_refresh_unit_card()
 
+	var beacon: String=GameState.flags.get("rift_beacon","")
+	if beacon in ["flare","lantern"]:
+		var flare:=beacon=="flare"
+		_ult_title_lbl.text="龙契  ·  余烬航标" if flare else "龙契  ·  归航灯芯"
+		_ult_title_lbl.add_theme_color_override("font_color",Color("ffbd73") if flare else Color("89f4dc"))
+		_ult_quote_lbl.text=GameState.pact_description()
+	_camera_rig.add_to_group("battle_camera_locked")
+	_dock.hide()
 	# 1. Play Astral Dragon Cut-In
 	_ult_portrait.texture = _portraits.get("dragon", null) as Texture2D
 	_ult_overlay.visible = true
@@ -990,28 +1053,32 @@ func _execute_dragon_pact(caster: Dictionary) -> void:
 			else:
 				ally_pos.append(p)
 	var center: Vector3 = RedIronMineBuilder.grid_to_world(Vector2i(4, 2))
-	var beacon: String=GameState.flags.get("rift_beacon","")
-	var breath_dmg := 38 + maxi(1, GameState.dragon_pact_level)*8 + (12 if beacon=="flare" else 0)
-	var heal := 40 if beacon=="lantern" else 25
+	var breath_dmg := GameState.pact_damage()
+	var heal := GameState.pact_heal()
 	_vfx.play_dragon_summon(center,enemy_pos,ally_pos,func(index:int) -> void:
 		if index==0:
 			_sfx.play_thunder()
-			if _camera_rig: _camera_rig.shake(.32,.32)
+			if _camera_rig and not GameState.low_flash: _camera_rig.shake(.18,.21)
 		_apply_damage(foes[index],_trial.absorb(breath_dmg) if foes[index].is_dragon else breath_dmg,true)
-	)
+	,beacon)
 	await get_tree().create_timer(.46).timeout
-	# Grant 2-Turn Dragon-Aegis Buff (+35% ATK) + Heal 25 HP + 1 SP to all living allies!
+	# Grant 2-Turn Dragon-Aegis Buff (+35% ATK) + Heal + 1 SP to all living allies!
 	_dragon_buff_turns = 2
 	for u: Dictionary in _units:
 		if bool(u["alive"]) and str(u["team"]) == "player":
-			u["hp"] = mini(int(u["max_hp"]), int(u["hp"]) + heal)
+			var gained:=mini(int(u.max_hp)-int(u.hp),heal)
+			u.hp+=gained
 			u["sp"] = mini(int(u["max_sp"]), int(u["sp"]) + 1)
 			_update_hp_bar(u)
-			_spawn_floating_text((u["node"] as Node3D).global_position + Vector3.UP * 1.85, "龙威  +35%", Color(0.70, 0.96, 1.0))
+			if gained>0:
+				_popup.spawn_semantic(u.node.global_position+Vector3.UP*1.35,"+%d"%gained,CombatPopup.Kind.HEAL)
+	_show_banner("全队龙威   ·   攻击 +35%   ·   持续两轮",.58,true)
 
 	await get_tree().create_timer(.1*foes.size()).timeout
 	await _do_hitstop(ULT_HITSTOP_SECONDS)
 	await get_tree().create_timer(0.75).timeout
+	_camera_rig.remove_from_group("battle_camera_locked")
+	_dock.show()
 
 func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 	if state==BattleState.PLAYER_TARGET and _active_skill_mode==mode_name:
@@ -1037,6 +1104,8 @@ func _set_tile_mat(c: Vector2i, mat: Material) -> void:
 		mi.material_override = mat
 
 func _clear_tile_highlights() -> void:
+	_spell_view.clear()
+	_touch_idx = -1
 	_keyboard_cell=Vector2i(-1,-1)
 	for x: int in range(RedIronMineBuilder.GRID_W):
 		for z: int in range(RedIronMineBuilder.GRID_H):
@@ -1058,15 +1127,28 @@ func _update_forecast_card(cell: Vector2i) -> void:
 	if state==BattleState.PLAYER_TARGET and cell in _targetable_cells:
 		var skill := _active_skill_mode=="skill"
 		if skill and _active_unit.is_heal and target.team=="player":
-			detail="恢复 +%d"%mini(target.max_hp-target.hp,_active_unit.skill_pow)
+			detail="恢复 +%d"%mini(target.max_hp-target.hp,Spells.power(_active_unit,target))
 		elif target.team=="enemy" and not (skill and _active_unit.is_heal):
-			var dmg := _compute_damage(_active_unit,_active_unit.skill_pow if skill else _active_unit.atk_dmg,target)
+			var dmg := _compute_damage(_active_unit,Spells.power(_active_unit,target) if skill else _active_unit.atk_dmg,target)
 			var after := maxi(0,target.hp-dmg)
 			detail="%d → %d   %s−%d"%[target.hp,after,"暴击 " if Focus.ready(_active_unit) else "",dmg]
 			if after == 0: detail+="   可击杀"
 			elif skill and bool(_active_unit.get("knockback", false)) and not target.get("is_dragon", false): detail+="   击退"
+			if skill and not Paths.forecast(_active_unit).is_empty(): detail += "  "+Paths.forecast(_active_unit)
 			if _trial.links.has(target.id): detail+="   断线·攻−6"
 			target.hp_bar.set_preview_hp(after,target.max_hp)
+		var plan: Array[Dictionary] = []
+		if skill and _active_unit.has("spell"):
+			plan = Spells.plan(_active_unit,target,_units,_trial)
+			_spell_view.aim(_active_unit,plan)
+			detail += "   "+Spells.summary(_active_unit,plan)
+		if target.team=="enemy" and _trial.responding:
+			var echo: bool = skill and _active_unit.get("spell","") in Spells.ECHO
+			var hits: Array[Dictionary] = []
+			if echo: hits = plan
+			var gain := _trial.forecast_knocks(target,hits)
+			if gain>0:
+				detail += "   三响破息" if _trial.knocks+gain==3 else "   回响 +%d"%gain
 	_dock.preview("%s   ·   %s"%[target.name,detail])
 
 func _on_cell_clicked(cell: Vector2i) -> void:
@@ -1132,6 +1214,9 @@ func _move_unit_smooth(u: Dictionary, dest: Vector2i) -> void:
 	if u.sentinel: u.sentinel.rest()
 
 func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) -> void:
+	var spell_targets: Array[Dictionary] = []
+	if use_skill and attacker.has("spell"):
+		spell_targets = Spells.plan(attacker,target,_units,_trial)
 	var actor: Node3D = attacker["node"]
 	var victim: Node3D = target["node"]
 	var origin: Vector3 = actor.global_position
@@ -1146,8 +1231,10 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		_refresh_unit_card()
 	if attacker.sentinel: attacker.sentinel.strike(direction)
 	if animator != null:
-		animator.play_action_auto(direction, is_caster, TacticsSpriteAnimator.ACTION_FPS)
+		animator.play_action_auto(direction, is_caster, TacticsSpriteAnimator.ACTION_FPS, use_skill)
 	# Keep exact 0.24s windup budget (preserves sentinel_verify 50fps windows) while adding tactile lunge/charge motion
+	if not spell_targets.is_empty():
+		Spells.Vfx.prime(_vfx,attacker.spell,origin,spell_targets,0.24)
 	if is_caster:
 		var aura_col := Color(0.48, 1.0, 0.74) if (use_skill and bool(attacker["is_heal"])) else (Color(0.46, 0.88, 1.0) if uid == "lyra" else Color(1.0, 0.88, 0.50))
 		_vfx._spawn_3d_rune_circle(origin, aura_col, 1.35, 0.34, 65.0)
@@ -1160,10 +1247,14 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 		wind_tw.tween_property(actor, "global_position", lunge_pos, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await get_tree().create_timer(0.24).timeout
 
-	var base_pow: int = int(attacker["skill_pow"]) if use_skill else int(attacker["atk_dmg"])
+	var base_pow: int = Spells.power(attacker,target) if use_skill else int(attacker["atk_dmg"])
 	if use_skill and bool(attacker["is_heal"]):
 		_sfx.play_heal()
-		_vfx.play_starlight_heal(victim.global_position)
+		if spell_targets.is_empty():
+			_vfx.play_starlight_heal(victim.global_position)
+		else:
+			Spells.Vfx.cast(_vfx,attacker.spell,origin,victim.global_position)
+			await Spells.apply(self,attacker,spell_targets)
 		var recovered: int = mini(int(target["max_hp"]) - int(target["hp"]), base_pow)
 		target["hp"] = int(target["hp"]) + recovered
 		_update_hp_bar(target)
@@ -1175,22 +1266,34 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 			_vfx.play_star_breath(origin+Vector3.UP*1.09,victim.global_position)
 		elif uid=="lyra" and use_skill:
 			_sfx.play_thunder()
-			_vfx.play_bridge_lyra_strike(victim.global_position)
+			if not spell_targets.is_empty(): Spells.Vfx.cast(_vfx,attacker.spell,origin,victim.global_position)
+			else: _vfx.play_bridge_lyra_strike(victim.global_position)
 		elif uid=="lyra":
 			_sfx.play_mine_release(false, false)
 			_vfx.play_star_bolt(origin, victim.global_position)
 		elif uid=="luna":
 			_sfx.play_mine_release(true,false)
-			_vfx.play_frost_arrow(origin,victim.global_position)
+			if not spell_targets.is_empty() and attacker.spell=="pierce":
+				await Spells.Vfx.Sun.fire(_vfx,origin,victim.global_position)
+			else:
+				_vfx.play_frost_arrow(origin,victim.global_position)
+			if not spell_targets.is_empty(): Spells.Vfx.cast(_vfx,attacker.spell,origin,victim.global_position)
 		elif uid=="baldo":
 			_sfx.play_anvil_forge()
-			_vfx.play_hammer_smash(victim.global_position, use_skill)
+			if not spell_targets.is_empty(): Spells.Vfx.cast(_vfx,attacker.spell,origin,victim.global_position)
+			else: _vfx.play_hammer_smash(victim.global_position, use_skill)
 		elif uid=="mia":
 			_sfx.play_turn_chime()
 			_vfx.play_holy_arc(victim.global_position)
 		else:
 			_sfx.play_slash()
-			_vfx.play_shatter_slash(victim.global_position) if use_skill else _vfx.play_basic_slash(victim.global_position)
+			if use_skill and attacker.has("sword_path"):
+				await SwordVfx.cast(_vfx,attacker.get("spell",attacker.sword_path),actor.global_position,victim.global_position)
+			elif use_skill:
+				_vfx.play_shatter_slash(victim.global_position)
+			else:
+				_vfx.play_basic_slash(victim.global_position)
+		Focus.consume_direct(target)
 		var critical := Focus.connect_hit(attacker)
 		if critical:
 			_sfx.play_crystal_crack()
@@ -1200,6 +1303,11 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 			if critical or use_skill:
 				_camera_rig.punch_fov(-1.6 if critical else -1.1, 0.18)
 		_apply_damage(target, dmg, use_skill, critical, mini(int(target.get("armor",0)), maxi(0, base_pow-1)))
+		if not spell_targets.is_empty():
+			await Spells.apply(self,attacker,spell_targets)
+		if use_skill and attacker.has("restore"):
+			Paths.on_hit(self,attacker)
+			_refresh_unit_card()
 		if use_skill and attacker.knockback: _knock_back(attacker,target)
 		await _do_hitstop(HITSTOP_SECONDS)
 
@@ -1209,6 +1317,9 @@ func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) 
 	await get_tree().create_timer(0.24).timeout
 	if animator != null:
 		animator.play_idle()
+
+func _spell_echo(_actor: Dictionary, foe: Dictionary, damage: int) -> void:
+	_apply_damage(foe,damage,false)
 
 func _apply_damage(target: Dictionary, dmg: int, is_heavy: bool, critical := false, blocked := 0) -> void:
 	var victim: Node3D = target["node"]
@@ -1223,7 +1334,7 @@ func _apply_damage(target: Dictionary, dmg: int, is_heavy: bool, critical := fal
 	if _trial.responding and (target.is_dragon or _trial.links.has(target.id)):
 		if not target.is_dragon:
 			target.severed_round=_round_num
-			_trial.sever(target.id)
+			_trial.sever(target.id,true)
 			_popup.spawn_semantic(victim.global_position + Vector3.UP * 1.45, "断线", CombatPopup.Kind.TRIGGER)
 		_trial.answer(_get_dragon_unit())
 		_sound_answer()
@@ -1286,6 +1397,8 @@ func _resolve_breath() -> void:
 	var targets:={}
 	for unit in _units:
 		if unit.alive and unit.team=="player" and unit.cell in _trial.cells:targets[unit.cell]=unit
+	_dock.instruction = "已避开全部落点" if targets.is_empty() else "龙息落下   ·   %d 人受到冲击"%targets.size()
+	_dock.queue_redraw()
 	var contact:=func(c:Vector2i):
 		if c==_trial.anchor:
 			_sfx.play_thunder()
@@ -1320,11 +1433,16 @@ func _run_enemy_ai() -> void:
 			if d<best_dist or (d==best_dist and u.hp<nearest.hp):
 				best_dist = d
 				nearest = u
+	var control := Spells.take_control(_active_unit,_units)
+	if not control.target.is_empty():
+		nearest = control.target
+		var offset: Vector2i = (_active_unit.cell-nearest.cell).abs()
+		best_dist = offset.x+offset.y
 	if nearest.is_empty():
 		_start_next_turn()
 		return
 	var rng: int = int(_active_unit["atk_range"])
-	if best_dist > rng:
+	if not control.rooted and best_dist > rng:
 		var reachable: Array[Vector2i] = _compute_reachable_bfs(_active_unit["cell"], int(_active_unit["move"]))
 		var best_cell: Vector2i = _active_unit["cell"]
 		var best_d: int = best_dist
@@ -1406,29 +1524,30 @@ func _finish_wilderness_victory() -> void:
 	GameState.returning_to_rift=true
 	SceneTransition.change_scene("res://scenes/world/act_wilderness_frontier.tscn","返回苍穹裂谷")
 
-func _show_retry() -> void:
-	var dim := ColorRect.new()
-	dim.name="Retry"
-	dim.color=Color("060f1ba9")
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_ui_layer.add_child(dim)
-	var plate := Control.new()
-	plate.set_anchors_preset(Control.PRESET_CENTER)
-	plate.offset_left=-415
-	plate.offset_top=-157
-	plate.size=Vector2(830,314)
-	dim.add_child(plate)
-	plate.draw.connect(func():
-		Art.plate(plate,Rect2(Vector2.ZERO,plate.size))
-		Art.caption(plate,"旅团撤退   ·   第 %d 回合"%_round_num,Rect2(36,29,758,60),40,Art.GOLD)
-		var tip := "先分散站位。三响齐鸣，古龙会收回龙息。" if _is_dragon_boss else "利用高台分散敌人，米娅的星光愈合也可对自己施放。"
-		Art.caption(plate,tip,Rect2(32,101,766,59),26,Art.IVORY)
+func _confirm_retreat() -> void:
+	if state not in [BattleState.PLAYER_COMMAND,BattleState.PLAYER_MOVE,BattleState.PLAYER_TARGET]:return
+	var prior := state
+	state = BattleState.INACTIVE
+	_touch_idx = -1
+	_hud_root.hide()
+	var panel := preload("res://scripts/WorksRetry.gd").new()
+	_ui_layer.add_child(panel)
+	panel.stayed.connect(func():
+		state = prior
+		_hud_root.show()
 	)
-	var retry := Art.button(plate,Rect2(54,194,341,80),"重新挑战",28)
-	var back := Art.button(plate,Rect2(435,194,341,80),"返回裂谷",28)
-	retry.pressed.connect(func(): SceneTransition.change_scene("res://scenes/world/act_wilderness_battle.tscn","重整队形"))
-	back.pressed.connect(func(): SceneTransition.change_scene("res://scenes/world/act_wilderness_frontier.tscn","返回苍穹裂谷"))
-	if not MobileTouchOverlay.mobile_active: retry.grab_focus()
+	var hint := "保留战技和探索收获。再次应战从第一回合开始。"
+	panel.present("rift",_round_num,hint,false,true)
+
+func _show_retry() -> void:
+	var panel := preload("res://scripts/WorksRetry.gd").new()
+	_ui_layer.add_child(panel)
+	var hint := "高台能拦住追兵，米娅也可以治疗自己。"
+	if _is_dragon_boss:
+		hint = "先离开红格。金星格鸣星、断线和击中古龙都能加一响。"
+		if _trial.phase==2:
+			hint = "十字星落同时扫过一行一列。移出两道红线，或凑齐三响。"
+	panel.present("rift",_round_num,hint)
 
 func _attach_hp_bar(node: Node3D, is_player: bool, tier: String = "normal", sp: int = 0) -> Hd2dOverheadHpBar:
 	var bar_y: float = 3.83 if tier == "dragon" else (1.90 if tier == "elite" else 1.56)
@@ -1454,6 +1573,7 @@ func _sync_overhead_bars_state() -> void:
 			hb.set_sp(int(u.get("sp", 0)), int(u.get("max_sp", 4)))
 
 func _clear_hp_bar_previews() -> void:
+	_spell_view.clear()
 	for u: Dictionary in _units:
 		var hb: Hd2dOverheadHpBar = u.get("hp_bar", null) as Hd2dOverheadHpBar
 		if hb != null:

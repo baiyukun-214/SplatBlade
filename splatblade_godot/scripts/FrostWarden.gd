@@ -16,13 +16,39 @@ var _falling := false
 var _disappear := 0.
 var _turn := 0.
 var _spent: ShaderMaterial
+var _unit: Dictionary = {}
+var _sprite_mode := false
+var _base_rim_color := Vector3(1.0, 0.45, 0.18)
+var _base_rim_strength := 0.92
+@export var use_pixel_sprite := true
+
+static func sprite_mode_requested() -> bool:
+	var env := OS.get_environment("SPLAT_WARDEN_SPRITE")
+	if env == "0":
+		return false
+	if env == "1":
+		return true
+	return true
 
 func attach(unit:Dictionary) -> void:
 	name="FrostWarden"
 	unit.node.add_child(self)
+	_unit=unit
 	var sprite:=unit.node.get_node("Sprite3D") as Sprite3D
 	_spent=sprite.material_override as ShaderMaterial
 	_spent.set_shader_parameter("spent_dim",0.)
+	var env := OS.get_environment("SPLAT_WARDEN_SPRITE")
+	_sprite_mode = false if env == "0" else (true if env == "1" else use_pixel_sprite)
+	if _sprite_mode:
+		var rc:Variant=_spent.get_shader_parameter(&"rim_color")
+		if rc is Vector3: _base_rim_color=rc
+		var rs:Variant=_spent.get_shader_parameter(&"rim_strength")
+		if rs is float: _base_rim_strength=rs
+		sprite.show()
+		sprite.position.y=1.09
+		unit.hp_bar.position.y=2.34
+		set_process(false)
+		return
 	# The shared target picker reads the center of this hidden anchor.
 	sprite.hide()
 	sprite.position.y=1.14
@@ -42,12 +68,21 @@ func attach(unit:Dictionary) -> void:
 func charge(tone:String) -> void:
 	_broken=false
 	_raising=true
+	if _sprite_mode:
+		if _spent:
+			var tint := Vector3(0.39, 1.0, 0.76) if tone=="harbor" else (Vector3(0.90, 0.64, 1.0) if tone=="echo" else Vector3(0.41, 0.90, 1.0))
+			_spent.set_shader_parameter(&"rim_color", tint)
+			_spent.set_shader_parameter(&"rim_strength", 1.25)
+		return
 	_mat.set_shader_parameter("current",Color("63ffc2") if tone=="harbor" else (Color("e5a4ff") if tone=="echo" else Color("68e6ff")))
 
 func cast(vertical:bool) -> void:
 	_cast=1.
 	_turn=-1. if vertical else 1.
 	_raising=false
+	if _sprite_mode and _spent:
+		_spent.set_shader_parameter(&"rim_color", _base_rim_color)
+		_spent.set_shader_parameter(&"rim_strength", _base_rim_strength)
 
 func hit(interrupted:bool) -> void:
 	_recoil=1.
@@ -55,10 +90,26 @@ func hit(interrupted:bool) -> void:
 		_broken=true
 		_raising=false
 		_cast=0.
+	if _sprite_mode:
+		if interrupted and _spent:
+			_spent.set_shader_parameter(&"rim_color", _base_rim_color)
+			_spent.set_shader_parameter(&"rim_strength", _base_rim_strength)
+		var anim:Variant=_unit.get("animator")
+		if anim != null and anim.has_method(&"play_hurt"):
+			anim.play_hurt(0.36 if interrupted else 0.24)
+		return
 
 func sink() -> void:
 	_falling=true
 	hit(true)
+	if _sprite_mode and _spent:
+		var node:Node3D=_unit.get("node")
+		if node:
+			var tw:=node.create_tween()
+			tw.tween_method(func(amount:float):
+				_spent.set_shader_parameter(&"cinder_fade",amount)
+			,0.,1.,.38)
+		return
 
 func _process(delta:float) -> void:
 	_time+=delta
