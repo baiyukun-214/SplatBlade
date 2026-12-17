@@ -4,9 +4,6 @@ refs/
 artifacts/
 .DS_Store
 .env*
-public/art/raw-npcs/
-public/art/raw-icons/
-public/art/world-map/*.jpg
 splatblade_godot/.godot/
 splatblade_godot/captures/
 splatblade_godot/assets/sprites/raw_*.jpg
