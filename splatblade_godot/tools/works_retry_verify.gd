@@ -7,6 +7,13 @@ func _ready() -> void:
 	if not output.is_empty(): DirAccess.make_dir_recursive_absolute(output)
 	await _wait_frames(3)
 	get_tree().current_scene=null
+	MobileTouchOverlay.mobile_active = true
+	get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile"))
+	await _wait_frames(5)
+	MobileTouchOverlay._pad_left = 85
+	MobileTouchOverlay._pad_right = 65
+	MobileTouchOverlay._pad_bottom = 54
+	MobileTouchOverlay._perimeter.safe_area(85,65,54)
 	GameState.reset_new_game(false)
 	GameState.autosave_enabled=false
 	GameState.flags.baldo_met=true
@@ -14,6 +21,8 @@ func _ready() -> void:
 	GameState.flags.prologue_won=true
 	for job in ["act1_mine_rescue","act1_colossus_bounty","act1_furnace_boss"]:
 		if not await _test_retry(job):return
+	GameState.set_battle_return("res://scenes/world/act1_red_iron_depths.tscn","shift_office")
+	if not await _test_retry("act1_furnace_boss"):return
 	print("RETRY_DONE checks=",checks," failures=",_failures)
 	get_tree().current_scene.queue_free()
 	await _wait_frames(4)
@@ -43,6 +52,10 @@ func _test_retry(job:String) -> bool:
 	if not boss: GameState.pending_act1_battle=job
 	GameState.flags.mine_early_crews=1 if boss else 0
 	GameState.flags.mine_cleared=boss
+	if boss:
+		GameState.party.ash.sword_path="gale"
+		GameState.party.ash.specialization="orbit"
+	var from_office := GameState.battle_return_entry=="shift_office"
 	var purse:=GameState.gold
 	var inventory:=GameState.materials.duplicate(true)
 	get_tree().change_scene_to_file("res://scenes/world/"+scene+".tscn")
@@ -58,19 +71,20 @@ func _test_retry(job:String) -> bool:
 	if rescue:
 		await _tap_control(mgr._btn_attack)
 		if not _check(mgr.state==3,"touch attack"):return false
-		await _key(KEY_ESCAPE)
-		await _key(KEY_1)
-		await _grid_key(mgr,mgr._rescue.PLATES[0])
+		await _tap_control(mgr._btn_attack)
+		await _wait_frames(8)
+		if mgr.state==1:await _tap_control(mgr._btn_move)
+		await _settle_camera()
+		await _tap_screen(get_viewport().get_camera_3d().unproject_position(mgr._board.grid_to_world(mgr._rescue.PLATES[0])+Vector3.UP*0.14))
 		await _wait_frames(108)
 		if not _check(mgr._rescue.count()==1 and mgr.state==1,"first cage"):return false
 	elif boss:
-		await _key(KEY_V)
+		await _tap_control(mgr._orders.bell)
 		if not _check(mgr._cooled and mgr._crew_calls==0,"spend support"):return false
 	var panel=await _fall(mgr)
 	if not _check(panel.visible and not mgr._hud_root.visible,"retry panel"):return false
 	await _shot("retry_"+job+".png")
-	if rescue: await _key(KEY_ENTER)
-	else: await _tap_control(panel.again)
+	await _tap_control(panel.again)
 	await _wait_frames(16)
 	_scene=await _arrive(scene)
 	if not _scene or not _check(_scene.get_instance_id()!=old_id,"fresh arena"):return false
@@ -80,14 +94,19 @@ func _test_retry(job:String) -> bool:
 	for u in mgr._units:
 		if not _check(u.alive and roster.get(u.id)==[u.cell,u.hp,u.sp,u.get("focus",-1)],"deployment "+u.id):return false
 	if boss:
+		if not _check(mgr._active_unit.get("spell")=="orbit","specialization retained"):return false
 		if not _check(not mgr._cooled and mgr._crew_calls==1 and mgr._orders.ready_to_call,"support restored"):return false
 	else:
 		if not _check(mgr._battle_id==job and (mgr._rescue!=null)==rescue,"same encounter"):return false
 		if rescue and not _check(mgr._rescue.count()==0,"reset cages"):return false
 	panel=await _fall(mgr)
 	await _tap_control(panel.retreat)
-	_scene=await _arrive("act1_red_iron_town")
+	_scene=await _arrive("act1_red_iron_depths" if from_office else "act1_red_iron_town")
 	if not _scene:return false
+	if from_office:
+		var hero := _scene.get_node("Party/HeroAsh") as Node3D
+		if not _check(hero.global_position.distance_to(RedIronDepthsBuilder.ENTRY_POSITIONS.shift_office)<0.32,"retreat to shift office"):return false
+	if not _check(GameState.battle_return_scene.is_empty(),"discard return address"):return false
 	if not _check(purse==GameState.gold and inventory==GameState.materials and GameState.flags.mine_cleared==boss and not GameState.flags.act1_boss_cleared,"no unearned victory"):return false
-	print("RETRY_OK ",job)
+	print("RETRY_OK ",job," from_office=",from_office)
 	return true

@@ -15,9 +15,14 @@ func _layout_ok() -> bool:
 	if pm._touch:
 		safe.position.x += MobileTouchOverlay._pad_left
 		safe.size -= Vector2(MobileTouchOverlay._pad_left + MobileTouchOverlay._pad_right, MobileTouchOverlay._pad_bottom)
+	print("PARTY_LAYOUT ", pm._active_tab, " page=", pm._page.get_global_rect(), " header=", _element("Tab_equip").get_global_rect())
 	var targets := pm._page.find_children("*", "Button", true, false)
 	for t: Button in targets:
 		var r := t.get_global_rect()
+		if pm._touch:
+			var short_side := minf(r.size.x, r.size.y)
+			var points := short_side * 393. / get_viewport().get_visible_rect().size.y
+			if not _check(points >= 44., "target below 44pt at 393pt landscape height: %s %.1f" % [t.name, points]):return false
 		if not _check(safe.grow(1.).encloses(r), "unsafe %s %s within %s" % [t.name,r,safe]):return false
 		for other: Button in targets:
 			if other != t and r.intersects(other.get_global_rect()):
@@ -50,7 +55,7 @@ func _ready() -> void:
 	get_tree().current_scene = null
 	if OS.has_environment("PARTY_TOUCH"):
 		MobileTouchOverlay.mobile_active = true
-		get_tree().root.content_scale_factor = 1.32
+		get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile", 1.45))
 		await _wait_frames(3)
 		MobileTouchOverlay._pad_left = 85.
 		MobileTouchOverlay._pad_right = 65.
@@ -113,7 +118,8 @@ func _ready() -> void:
 	await _wait_frames(24)
 	await _tap_control(_element("Skills_luna"))
 	await _wait_frames(28)
-	if not _check(pm._active_tab == "skills" and pm._equip_hero_id == "luna" and (_element("RiftPact") as Label).text.contains("40"), "skills and pact"):return
+	var pact := _element("RiftPact") as Label
+	if not _check(pm._active_tab == "skills" and pm._equip_hero_id == "luna" and pact!=null and pact.text.contains("40"), "skills and pact"):return
 	if not _layout_ok():return
 	await _shot("skills.png")
 	await _wait_frames(28)
@@ -146,6 +152,7 @@ func _ready() -> void:
 	await _tap_control(_element("Slot_weapon"))
 	await _tap_control(_element("Gear_wpn_red_iron_blade"))
 	await _wait_frames(19)
+	if not _layout_ok():return
 	var effect := _element("FocusDelta") as Label
 	if not _check(effect.text.contains("66→60") and effect.text.contains("32→34"), "gear changes focus "+effect.text):return
 	await _shot("compare.png")
@@ -163,6 +170,7 @@ func _ready() -> void:
 	await _wait_frames(12)
 	if not _check(pm._pending_sale == "star_iron", "confirm"):return
 	if not _check(pm._masthead.text == "碎星远征" and not GameState._toast_panel.visible, "no checkpoint loop while reading"):return
+	if not _layout_ok():return
 	await _shot("bag.png")
 	await _key(KEY_ESCAPE)
 	if not _check(pm._is_open and pm._pending_sale == "" and GameState.get_item_count("star_iron") == iron_before and GameState.gold == gold_before - 100, "escape cancels sale"):return

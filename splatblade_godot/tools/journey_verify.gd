@@ -33,6 +33,8 @@ func _ready() -> void:
 	if not _check(not GameState.exploration_blocked(),"T closes"):return
 	await _key(KEY_F10)
 	await _wait_frames(5)
+	await _tap_control(MobileTouchOverlay._perimeter.menu_key)
+	await _wait_frames(3)
 	await _tap_control(MobileTouchOverlay._perimeter.drawer.get_child(3))
 	await _wait_frames(10)
 	await _tap_control(atlas.pins[1])
@@ -149,14 +151,14 @@ func _ready() -> void:
 	var anim:TacticsSpriteAnimator=luna.animator
 	anim.play_walk(Vector3.LEFT)
 	await _wait_frames(5)
-	if not _anim_check(anim,"walk",8):return
+	if not _anim_check(anim,"walk",6):return
 	anim.play_action(Vector3.LEFT,false)
 	anim.set_action_frame(3)
 	await _wait_frames(3)
-	if not _anim_check(anim,"attack",8):return
+	if not _anim_check(anim,"attack",6):return
 	anim.play_hurt()
 	await _wait_frames(3)
-	if not _anim_check(anim,"hurt",3):return
+	if not _anim_check(anim,"hurt",4):return
 	for val in ["veil","chime",""]:
 		GameState.flags.rift_skiff=val
 		for round_number in [1,2]:
@@ -194,11 +196,11 @@ func _sheets() -> bool:
 		var sheet:Texture2D=f.mat.get_shader_parameter("sprite_tex")
 		print("JOURNEY_TEX ",sheet.resource_path," ",sheet.get_size()," frame=",f.sprite.frame)
 		if not _check(f.node.visible and f.sprite.texture==sheet and sheet.resource_path.ends_with("hero_"+name_id+"_walk.png"),"sheet "+name_id):return false
-		var count:=8 if i==3 else 6
+		var count:=6
 		if not _check(f.sprite.hframes==count and f.mat.get_shader_parameter("frame_count")==count and f.mat.get_shader_parameter("current_frame")==f.sprite.frame,"frames "+name_id):return false
 	return true
 
 func _anim_check(anim:TacticsSpriteAnimator,mode:String,count:int) -> bool:
 	var tex:Texture2D=anim._material.get_shader_parameter("sprite_tex")
 	print("BATTLE_POSE ",tex.resource_path," ",tex.get_size()," frame=",anim._sprite.frame)
-	return _check(tex==anim._sprite.texture and tex.get_height()==80 and tex.resource_path.ends_with("hero_luna_"+mode+".png") and anim._sprite.hframes==count and anim._material.get_shader_parameter("frame_count")==count and anim._material.get_shader_parameter("current_frame")==anim._sprite.frame,mode)
+	return _check(tex==anim._sprite.texture and TacticsSpriteAnimator.logical_height(tex)==80 and tex.resource_path.ends_with("hero_luna_"+mode+".png") and anim._sprite.hframes==count and anim._material.get_shader_parameter("frame_count")==count and anim._material.get_shader_parameter("current_frame")==anim._sprite.frame,mode)

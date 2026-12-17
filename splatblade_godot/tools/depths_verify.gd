@@ -16,6 +16,11 @@ func _goto_poi(ctrl: RedIronDepthsController, id: String) -> void:
 	var target := Vector3(pos.x, DepthsBuilder.get_ground_y(pos), pos.z)
 	if not DepthsBuilder.is_walkable(target):
 		target = DepthsBuilder.safe_landing(target)
+	if not _hero._has_ground(target):
+		for offset: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.BACK, Vector3.FORWARD]:
+			if _hero._has_ground(target + offset):
+				target += offset
+				break
 	_hero.travel_to_landmark(target)
 	await _wait_frames(14)
 
@@ -46,7 +51,7 @@ func _ready() -> void:
 	get_tree().current_scene = null
 	if OS.has_environment("DEPTHS_TOUCH"):
 		MobileTouchOverlay.mobile_active = true
-		get_tree().root.content_scale_factor = 1.32
+		get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile", 1.45))
 		await _wait_frames(3)
 		MobileTouchOverlay._pad_left = 85.0
 		MobileTouchOverlay._pad_right = 65.0
@@ -58,7 +63,7 @@ func _ready() -> void:
 	GameState.flags.prologue_won = true
 	GameState.flags.town_arrived = true
 	GameState.flags.baldo_met = true
-	GameState.flags.lamp_workshop = true
+	GameState.flags.lamp_note_workshop = true
 	GameState.begin_depths_run("lift", "explore", true)
 	get_tree().change_scene_to_file("res://scenes/world/act1_red_iron_depths.tscn")
 	_scene = await _arrive("act1_red_iron_depths")
@@ -100,9 +105,12 @@ func _ready() -> void:
 	await _wait_frames(12)
 	if not _check(GameState.get_item_count("star_iron") == iron_before + 2 and GameState.has_harvested_depths_node("vent_vein"), "vent vein harvested"):
 		return
-	await _key(KEY_F)
-	await _wait_frames(8)
-	if not _check(GameState.get_item_count("star_iron") == iron_before + 2, "vent vein anti-farm same run"):
+	# The same key now targets a different landmark after harvesting. Test
+	# duplicate rewards at the inventory boundary without entering a battle.
+	if not _check(ctrl._nearest_poi != "vent_vein", "spent vein yields focus"):
+		return
+	var duplicate := GameState.harvest_depths_node("vent_vein", {"star_iron": 2})
+	if not _check(duplicate.is_empty() and GameState.get_item_count("star_iron") == iron_before + 2, "vent vein anti-farm same run"):
 		return
 
 	await _goto_poi(ctrl, "vent_ladder")
@@ -163,12 +171,17 @@ func _ready() -> void:
 	if not _assert_buttons_safe(prep, "cage_prep"):
 		return
 	await _wait_frames(14)
+	if not _check(prep._entry == "north" and not prep._routes[1].disabled, "both entries available"): return
+	await _tap_control(prep._routes[1])
+	await _wait_frames(4)
+	if not _check(prep._entry == "south" and prep._support_lbl.text.contains("两格") and prep.visible, "change route without entering"): return
 	await _shot("06_cage_prep_card.png")
 	await _key(KEY_ESCAPE)
 	await _wait_frames(8)
 	if not _check(not prep.visible and not GameState.exploration_blocked() and _hero.input_enabled, "escape cancelled prep cleanly"):
 		return
 
+	if not _check(GameState.depths_state.rescue_entry.is_empty(), "cancel keeps previous choice"): return
 	# --- Phase 5: Post-rescue Shift Office unlocked + Town Lift Destination Choice ---
 	GameState.flags.mine_cleared = true
 	GameState.flags.mine_early_crews = 2

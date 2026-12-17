@@ -89,12 +89,11 @@ func _ready() -> void:
 		return
 	_story = bridge.get_node("StoryDialogueManager") as StoryDialogueManager
 	await _wait_frames(10)
-	if not _check(_story != null and _story._phase == 1 and _story._chronicle_lines.size() == 7, "chronicle started with 7 beats"):
+	if not _check(_story != null and _story._phase == 1 and _story._chronicle_lines.size() == 2, "epigraph then opening film"):
 		await _finish_clean(1)
 		return
-	var demon_beat: Dictionary = _story._chronicle_lines[2]
-	var dragon_beat: Dictionary = _story._chronicle_lines[3]
-	if not _check(absf(float(demon_beat.lines[1].t) - 4.15) < 0.05 and absf(float(dragon_beat.lines[1].t) - 4.20) < 0.05, "video subtitle cues aligned to 8.04s"):
+	var film: Dictionary = _story._chronicle_lines[1]
+	if not _check(film.cg == "cg_opening_full" and film.video_driven and absf(film.auto_duration - 91.5) < 0.05, "full film timing"):
 		await _finish_clean(1)
 		return
 
@@ -107,37 +106,16 @@ func _ready() -> void:
 	MobileTouchOverlay.mobile_active = false
 	await _wait_frames(2)
 
-	# Step into continent -> demon (verify cross-dissolve prev bg & subtitle 2)
-	await _key(KEY_ENTER)
-	await _wait_frames(18)
-	# Advance to continent line 2 then to demon beat
-	await _key(KEY_ENTER)
-	await _wait_frames(6)
-	await _key(KEY_ENTER)
-	await _wait_frames(6)
-	await _key(KEY_ENTER)
-	await _wait_frames(10)
-	if not _check(_story._index == 2 and _story._cg_prev_bg != null, "reached demon beat with dissolve layer"):
-		await _finish_clean(1)
-		return
-	await _key(KEY_ENTER)
-	await _wait_frames(18)
-	if not _check("黑潮" in _story._cinema_sub_lbl.text, "demon second subtitle shown"):
-		await _finish_clean(1)
-		return
-	await _shot("02_cg_demon_sub.png")
-
-	# Advance to dragons beat and capture second subtitle
-	await _key(KEY_ENTER)
-	await _wait_frames(8)
-	await _key(KEY_ENTER)
-	await _wait_frames(8)
-	await _key(KEY_ENTER)
-	await _wait_frames(18)
-	if not _check(_story._index == 3 and "十个世纪" in _story._cinema_sub_lbl.text, "dragons second subtitle readable"):
-		await _finish_clean(1)
-		return
-	await _shot("03_cg_dragons_sub.png")
+	# Subtitles now follow one continuous video, including the seven-dragon seal.
+	for cue in [{"text":"黑潮吞没", "file":"02_cg_demon_sub.png"}, {"text":"十个世纪", "file":"03_cg_dragons_sub.png"}]:
+		for tick in 720:
+			if _story._index == 1 and cue.text in _story._cinema_sub_lbl.text:
+				break
+			await _wait_frames(4)
+		if not _check(_story._cg_video_active and _story._cg_video.is_playing() and cue.text in _story._cinema_sub_lbl.text, "timed subtitle " + cue.text):
+			await _finish_clean(1)
+			return
+		await _shot(cue.file)
 
 	# Hold-to-skip via _btn_skip down for ~0.85s (26 frames at 30fps) -> should cleanly return to title without touching save
 	_story._on_skip_btn_down()

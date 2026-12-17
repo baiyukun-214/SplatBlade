@@ -2,6 +2,53 @@ extends "res://tools/bridge_route.gd"
 ## Isolated encounter fixtures. Exercise movement and the gold station using ordinary input.
 var battle
 var boss:Dictionary
+var mobile := OS.get_environment("VALHARA_TOUCH")=="1"
+var reel := OS.get_environment("VALHARA_REEL")=="1"
+
+func _opening() -> bool:
+	get_tree().change_scene_to_file("res://scenes/title/title_screen.tscn")
+	var title := await _arrive("title_screen")
+	if not title:return false
+	await _wait_frames(50)
+	var replay := title.find_child("ReplayPrologueBtn",true,false) as Button
+	if not _check(replay!=null and replay.is_visible_in_tree(),"replay"):return false
+	# The control rectangle is in logical viewport coordinates.
+	for pressed in [true, false]:
+		var tap := InputEventScreenTouch.new()
+		tap.position = replay.get_global_rect().get_center()
+		tap.pressed = pressed
+		get_viewport().push_input(tap, true)
+		await _wait_frames(1)
+	_scene=await _arrive("m0_border_bridge")
+	if not _scene:return false
+	_story=_scene.get_node("StoryDialogueManager")
+	for i in 600:
+		if _story._index==1 and _story._cg_video_active:break
+		await _wait_frames(3)
+	var player := _story._cg_video as VideoStreamPlayer
+	if not _check(GameState.prologue_replay_only and player.is_playing() and player.stream.resource_path.ends_with("cg_opening_full.ogv"),"full opening video"):return false
+	await _wait_frames(69)
+	if not _check(_story._index==1 and player.is_visible_in_tree() and player.modulate.a>.95,"video held"):return false
+	print("CROWN_MOVIE ",player.stream.resource_path," ",player.stream_position," ",player.get_video_texture().get_size())
+	await _shot("movie.png")
+	await _wait_frames(40)
+	await _shot("flight.png")
+	_story._on_skip_btn_down()
+	await _wait_frames(29)
+	_story._on_skip_btn_up()
+	return await _arrive("title_screen")!=null
+
+func _pose_sample(label: String) -> bool:
+	var dragon := boss.dragon_3d as AstralDragon3D
+	var cam := get_viewport().get_camera_3d()
+	var screen := get_viewport().get_visible_rect()
+	var face: MeshInstance3D = dragon._parts[&"Crown"]
+	var snout := cam.unproject_position(dragon.mouth_position())
+	var top := cam.unproject_position(face.to_global(Vector3(0.,face.mesh.get_aabb().end.y,0.)))
+	if not _check(MobileTouchOverlay._zoom_bar.is_visible_in_tree()==(label=="plan"),label+" zoom"):return false
+	if not _check(face.mesh.get_aabb().size.z>2.65 and dragon._parts[&"SailL"].mesh.get_aabb().size.y>4.5,"new swept horns and sails"):return false
+	print("CROWN_FRAME ",label," top=",top," mouth=",snout," size=",screen.size," crown=",face.mesh.get_aabb()," camera=",cam.global_position)
+	return _check(screen.has_point(snout) and screen.has_point(top),label+" face")
 
 # A fully occluded macOS window may skip frame_post_draw. Capture the
 # offscreen viewport in that case, without asking for desktop focus.
@@ -16,7 +63,17 @@ func _ready() -> void:
 	if not output.is_empty():DirAccess.make_dir_recursive_absolute(output)
 	await _wait_frames(2)
 	get_tree().current_scene=null
+	if mobile:
+		MobileTouchOverlay.mobile_active=true
+		get_tree().root.content_scale_factor=1.45
+		await _wait_frames(5)
+		MobileTouchOverlay._pad_left=85
+		MobileTouchOverlay._pad_right=65
+		MobileTouchOverlay._pad_bottom=54
+		MobileTouchOverlay._perimeter.safe_area(85,65,54)
+		if OS.get_environment("VALHARA_MOVIE")=="1" and not await _opening():return
 	GameState.reset_new_game(false)
+	if mobile:GameState.low_flash=get_viewport().get_visible_rect().size.x<1500
 	GameState.trial_session=true
 	GameState.autosave_enabled=false
 	GameState.flags.rift_answer="lantern"
@@ -31,9 +88,12 @@ func _ready() -> void:
 	_story=_scene.get_node("StoryDialogueManager")
 	battle=_scene.get_node("WildernessBattleManager")
 	boss=battle._get_dragon_unit()
-	await _wait_frames(49)
+	for i in 49:
+		if reel:await _shot("intro_%02d.png"%i)
+		await _wait_frames(1)
 	if not _check(boss.dragon_3d._parts.size()==19 and battle._camera_rig._cinematic_override,"intro rig"):return
 	await _shot("crown.png")
+	if mobile and not _pose_sample("intro"):return
 	await _wait_frames(32)
 	if not await _advance_until(func():return _story._phase==2 and _story._index==2,"bell memory"):return
 	await _wait_frames(31)
@@ -53,6 +113,7 @@ func _ready() -> void:
 	var arena=_scene.get_node("WildArena")
 	if not _check(arena.bells.size()==3 and arena.lit==2 and arena._rims[0].emission_energy_multiplier>2. and arena._rims[2].emission_energy_multiplier<.4,"two bells lit"):return
 	await _shot("plan.png")
+	if mobile and not _pose_sample("plan"):return
 	var trial=battle._trial
 	if not _check(trial.chimes.size()==2 and trial.knocks==2,"two stations"):return
 	var c:Vector2i=trial.chimes[0]
@@ -84,6 +145,12 @@ func _ready() -> void:
 	var screen:Vector2=battle._hud_root.size
 	if not _check(battle._banner_panel.visible and banner.position.y>screen.y*.70 and banner.end.y<=screen.y-MobileTouchOverlay._pad_bottom,"oath safe area"):return
 	await _shot("oath.png")
+	if mobile and not _pose_sample("oath"):return
+	if mobile:
+		var toast := GameState._toast_lbl
+		var width := toast.get_theme_font("font").get_string_size(toast.text,HORIZONTAL_ALIGNMENT_LEFT,-1,toast.get_theme_font_size("font_size")).x
+		print("CROWN_CHECKPOINT ",toast.text," measured=",width," available=",toast.size.x)
+		if not _check(toast.is_visible_in_tree() and toast.text.ends_with("存档") and width<=toast.size.x,"complete recovery notice"):return
 	await _wait_frames(64)
 	await _shot("answer.png")
 	if not _check(_story._dialogue_lines.size()==4,"no extra text without gift"):return
@@ -126,6 +193,7 @@ func _wave(fury:bool) -> bool:
 		await _wait_frames(24)
 		if not _check(battle.state==4 and not battle._dock.visible and not trial.visible and not battle._grid_root.visible,"phase shot"):return false
 		await _shot("fury.png")
+		if mobile and not _pose_sample("fury"):return false
 		await _key(KEY_4)
 		await _wait_frames(28)
 		if not _check(battle._dock.visible and trial.visible and battle._grid_root.visible and battle._active_unit==boss and battle._folded_ui.is_empty(),"return from phase shot"):return false

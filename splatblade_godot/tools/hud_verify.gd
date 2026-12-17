@@ -42,6 +42,75 @@ func _load_battle(path:String, manager: String) -> Node:
 		if not _check(not PartyMenuOverlay._is_open and not PartyMenuOverlay._can_open(), "combat blocked menu %s %s" % [path, shortcut]):return null
 	return m
 
+func _contact(point: Vector2, down: bool, index: int) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = index
+	touch.pressed = down
+	touch.position = point
+	get_viewport().push_input(touch, true)
+
+func _swipe(point: Vector2, offset: Vector2) -> void:
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.relative = offset
+	drag.position = point + offset
+	get_viewport().push_input(drag, true)
+
+# Use an actual legal destination. A missed tap must fail the positive control.
+func _verify_world_input(manager, tag: String) -> bool:
+	if not MobileTouchOverlay.mobile_active:
+		return true
+	var bridge := tag == "bridge"
+	if not bridge and manager.state == 1:
+		await _tap_control(manager._btn_move)
+	await _settle_camera()
+	var before: Vector2i = manager._active_unit.cell
+	var state_before: int = manager.state
+	var point := Vector2.ZERO
+	var dest := Vector2i(5,2)
+	var view := get_viewport().get_visible_rect().size
+	if bridge:
+		point = get_viewport().get_camera_3d().unproject_position(manager._grid_to_world(dest))
+	else:
+		var best := INF
+		for cell: Vector2i in manager._reachable_cells:
+			if cell == before: continue
+			var world: Vector3 = RedIronMineBuilder.grid_to_world(cell) if tag == "rift" else manager._board.grid_to_world(cell)
+			var p := get_viewport().get_camera_3d().unproject_position(world + Vector3.UP * 0.14)
+			var d := p.distance_to(view * 0.5)
+			if d < best and p.y > 145 and p.y < view.y - 215:
+				best = d
+				point = p
+				dest = cell
+	if not _check(point != Vector2.ZERO, tag + " reachable point"): return false
+	var rig: Hd2dCameraRig = manager._camera_rig
+	var yaw := rig._target_yaw_deg
+	var zoom := rig._target_zoom_scale
+	_contact(point, true, 1)
+	_swipe(point, Vector2(26, 0))
+	_contact(point, false, 1)
+	if not _check(rig._target_yaw_deg != yaw and manager.state == state_before, tag + " orbit excludes tap"):return false
+	rig._target_yaw_deg = yaw
+	for reverse in [false, true]:
+		var second := point + Vector2(110, 0)
+		_contact(point, true, 1)
+		_contact(second, true, 2)
+		_swipe(point, Vector2(-10, 0))
+		_contact(point if reverse else second, false, 1 if reverse else 2)
+		_contact(second if reverse else point, false, 2 if reverse else 1)
+		if not _check(rig._target_zoom_scale != zoom and rig._touch_points.is_empty() and manager.state == state_before and manager._active_unit.cell == before, tag + " pinch release " + str(reverse)): return false
+		rig._target_zoom_scale = zoom
+	await _tap_screen(point)
+	# A three-cell walk takes longer than 34 frames at 60 Hz.
+	if not await _advance_until(func():return manager._active_unit.cell == dest and manager.state in [1,2], tag + " finish movement"):return false
+	print("WORLD_INPUT ", tag, " from=", before, " target=", dest, " after=", manager._active_unit.cell)
+	if not _check(manager._active_unit.cell == dest, tag + " tap after pinch"):return false
+	if bridge:
+		if not await _advance_until(func():return manager._btn_undo.is_visible_in_tree() and not manager._btn_undo.disabled, "undo ready after pinch"):return false
+		await _tap_control(manager._btn_undo)
+		if not await _advance_until(func():return manager.state == 1 and manager._active_unit.cell == before, "undo input probe"): return false
+	return true
+
 func _ready() -> void:
 	if not str(ProjectSettings.get_setting("application/config/name")).begins_with("SplatSteamAudit_"):
 		get_tree().quit(4)
@@ -51,7 +120,7 @@ func _ready() -> void:
 	get_tree().current_scene=null
 	if OS.has_environment("HUD_TOUCH"):
 		MobileTouchOverlay.mobile_active=true
-		get_tree().root.content_scale_factor=1.32
+		get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile", 1.45))
 		await _wait_frames(3)
 		MobileTouchOverlay._pad_left=85.
 		MobileTouchOverlay._pad_right=85.
@@ -61,6 +130,7 @@ func _ready() -> void:
 	GameState.pending_prologue_intro=false
 	_tactics=await _load_battle("m0_border_bridge","BridgeTacticsManager")
 	if not _tactics or not _geometry(_tactics):return
+	if not await _verify_world_input(_tactics, "bridge"):return
 	await _shot("bridge.png")
 	var header = _tactics._turn_header
 	var ash = header._rail.get_node("TurnCard_ash")
@@ -118,6 +188,7 @@ func _ready() -> void:
 	await _key(KEY_3)
 	await _key(KEY_ESCAPE)
 	if not _check(mine.state==1 and mine._dock._active=="","keyboard cancel"):return
+	if not await _verify_world_input(mine, "mine"):return
 	GameState.flags.mine_cleared=true
 	GameState.flags.mine_early_crews=1
 	var furnace=await _load_battle("act1_furnace_boss","FurnaceBossManager")
@@ -126,6 +197,7 @@ func _ready() -> void:
 	await _shot("furnace.png")
 	await _tap_control(furnace._orders.bell)
 	if not _check(furnace._cooled and furnace._crew_calls==0,"valve"):return
+	if not await _verify_world_input(furnace, "furnace"):return
 	GameState.flags.act1_boss_cleared=true
 	GameState.flags.frost_arrived=true
 	GameState.flags.luna_met=true
@@ -143,6 +215,7 @@ func _ready() -> void:
 	if not _check(ice.state==1,"repeat skill cancels"):return
 	await _tap_control(ice._btn_move)
 	if not _check(ice.state==2,"move again"):return
+	if not await _verify_world_input(ice, "ice"):return
 	for id in GameState.party:
 		GameState.party[id].recruited=true
 		GameState.party[id].level=4
@@ -153,6 +226,7 @@ func _ready() -> void:
 	if not rift or not _fit(rift._dock.buttons):return
 	await _shot("rift.png")
 	await _tap_control(rift._dock._faces.get_node("TurnCard_drake_1"))
+	print("SENTINEL_SELECTION ",rift._dock.intel.viewing, " state=",rift.state, " rect=", rift._dock._faces.get_node("TurnCard_drake_1").get_global_rect())
 	if not _check(rift._dock.intel.viewing=="drake_1" and rift.state==2,"identify sentinel"):return
 	await _wait_frames(15)
 	await _shot("sentinel.png")
@@ -169,6 +243,7 @@ func _ready() -> void:
 	await _wait_frames(32)
 	if not _fit(rift._btn_dragon):return
 	await _shot("pact.png")
+	if not await _verify_world_input(rift, "rift"):return
 	print("HUD_DONE checks=",checks," failures=",_failures)
 	get_tree().current_scene.queue_free()
 	await _wait_frames(8)

@@ -379,16 +379,17 @@ func _play_works(is_boss:bool) -> bool:
 				for fracture in mgr._board.FRACTURES:
 					_check(mgr._hazard_damage(fracture)==10,"fracture remains hot")
 		elif mgr._round_num==1 and mgr.state==2 and ((a.id=="ash" and crews_goal>=1) or (a.id=="baldo" and crews_goal==2)):
-			var index:=0 if a.id=="ash" else 1
+			var raised := 1 if a.id == "ash" else 2
+			var index := 1 if raised == 2 or GameState.rescue_entry() == "south" else 0
 			var plate:Vector2i=mgr._rescue.PLATES[index]
 			if not _check(plate in mgr._reachable_cells,"accessible plate "+a.id):return false
 			await _grid_key(mgr,plate)
 			for j in 110:
-				if mgr._rescue.count()==index+1:break
+				if mgr._rescue.count()==raised:break
 				await _wait_frames(1)
 			await _wait_frames(19)
 			await _shot("lift_"+str(index)+".png")
-			if not _check(mgr._rescue.count()==index+1 and a.cell==plate,"release "+a.id): return false
+			if not _check(mgr._rescue.count()==raised and a.cell==plate,"release "+a.id): return false
 			continue
 		var target:Vector2i
 		var cost:=999.
@@ -624,7 +625,9 @@ func _ice_fight() -> bool:
 			continue
 		var a:Dictionary=m._active_unit
 		if turns==0:
-			if not _check(m._keeper.is_visible_in_tree() and m._keeper.joints.size()==17 and not m._warden.node.get_node("Sprite3D").visible,"warden model in the ice scene"):return false
+			var wsp := m._warden.node.get_node("Sprite3D") as Sprite3D
+			var warden_ok: bool = (wsp.visible and m._keeper._sprite_mode) or (m._keeper.is_visible_in_tree() and m._keeper.joints.size()==17 and not wsp.visible)
+			if not _check(warden_ok,"warden model in the ice scene"):return false
 			if not _check(m._tide.tone==lake_tone and m._tide.cells.size()==10,"first tide"):return false
 			await _wait_frames(21)
 			var safe:bool=m._tide.haven in m._tide.cells
@@ -642,6 +645,8 @@ func _ice_fight() -> bool:
 			if a.id in ["luna","ash"]:
 				command=KEY_3
 				target=Vector2i(3,2) if a.id=="luna" else Vector2i(4,3)
+				if a.id=="luna" and m._frost.faults.has(target):
+					command=KEY_2
 		else:
 			var closest:=999
 			for u in m._units:

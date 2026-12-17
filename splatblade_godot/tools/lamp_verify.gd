@@ -61,7 +61,7 @@ func _ready() -> void:
 	get_tree().current_scene=null
 	if OS.has_environment("LAMP_TOUCH"):
 		MobileTouchOverlay.mobile_active=true
-		get_tree().root.content_scale_factor=1.32
+		get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile", 1.45))
 		await _wait_frames(3)
 	GameState.reset_new_game(false)
 	GameState.current_scene=TOWN

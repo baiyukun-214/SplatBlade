@@ -65,7 +65,7 @@ func _ready() -> void:
 	var is_touch := OS.has_environment("DEPTHS_TOUCH")
 	if is_touch:
 		MobileTouchOverlay.mobile_active = true
-		get_tree().root.content_scale_factor = 1.32
+		get_tree().root.content_scale_factor = float(ProjectSettings.get_setting("display/window/stretch/scale.mobile", 1.45))
 		await _wait_frames(3)
 		MobileTouchOverlay._pad_left = 85.0
 		MobileTouchOverlay._pad_right = 65.0
@@ -104,7 +104,7 @@ func _ready() -> void:
 	if not _check(not FrostBuilder.is_walkable(Vector3(0.0, 0.25, 0.0)), "center island blocked before beacon"): return
 	if not _check(not FrostBuilder.is_walkable(Vector3(0.0, -0.35, -7.0)), "ice cavern blocked before sluice"): return
 
-	await _goto_pos(FrostlakeUnderbridgeController.POS_BEACON, FrostBuilder.get_ground_y)
+	await _goto_pos(FrostlakeUnderbridgeController.POS_BEACON+Vector3.BACK, FrostBuilder.get_ground_y)
 	fctrl._interact()
 	await _wait_frames(18)
 	if not _check(FrostBuilder._is_lantern_lit(), "underbridge beacon lit"): return
@@ -112,15 +112,15 @@ func _ready() -> void:
 	if not _check(not FrostBuilder.is_walkable(Vector3(0.0, -0.35, -7.0)), "ice cavern still submerged before sluice"): return
 	await _shot("01_frost_beacon_road.png")
 
-	await _goto_pos(FrostlakeUnderbridgeController.POS_SLUICE, FrostBuilder.get_ground_y)
+	await _goto_pos(FrostlakeUnderbridgeController.POS_SLUICE+Vector3.BACK, FrostBuilder.get_ground_y)
 	fctrl._interact()
-	await _wait_frames(42)
+	await _wait_frames(57)
 	if not _check(FrostBuilder._is_sluice_lowered(), "sluice wheel lowered"): return
 	if not _check(fbuild._water_y_target < -0.5, "water plane target drained below cavern"): return
 	if not _check(FrostBuilder.is_walkable(Vector3(0.0, -0.35, -7.0)), "north ice cavern walkable after draining"): return
 
 	var fc0 := GameState.get_item_count("frost_core")
-	await _goto_pos(Vector3(-4.0, -0.35, -7.2), FrostBuilder.get_ground_y)
+	await _goto_pos(Vector3(-4.0, -0.35, -6.4), FrostBuilder.get_ground_y)
 	fctrl._interact()
 	await _wait_frames(14)
 	if not _check(GameState.get_item_count("frost_core") == fc0 + 1, "west frost vein grants frost_core +1"): return
@@ -128,14 +128,14 @@ func _ready() -> void:
 	var again_w := GameState.harvest_frost_node("frost_vein_west", {"frost_core": 1})
 	if not _check(again_w.is_empty() and GameState.get_item_count("frost_core") == fc0 + 1, "west frost vein anti-farm blocked"): return
 
-	await _goto_pos(Vector3(4.2, -0.35, -6.8), FrostBuilder.get_ground_y)
+	await _goto_pos(Vector3(4.2, -0.35, -6.0), FrostBuilder.get_ground_y)
 	fctrl._interact()
 	await _wait_frames(14)
 	if not _check(GameState.get_item_count("frost_core") == fc0 + 2, "east frost vein grants second frost_core"): return
 	await _shot("02_frost_ice_cavern.png")
 
 	var gold_before := GameState.gold
-	await _goto_pos(FrostlakeUnderbridgeController.POS_FISHERMAN, FrostBuilder.get_ground_y)
+	await _goto_pos(FrostlakeUnderbridgeController.POS_FISHERMAN + Vector3.BACK, FrostBuilder.get_ground_y)
 	fctrl._interact()
 	await _wait_frames(14)
 	if not _check(fctrl._choice_panel != null and fctrl._choice_panel.visible, "cavern choice overlay opened"): return
@@ -148,7 +148,7 @@ func _ready() -> void:
 	if not _check(GameState.gold == gold_before + 160, "escort granted +160 gold"): return
 	if not _check(_has_journal_title("mia", "沉桥下层 · 护送冰渔"), "escort written to Mia PartyJournal"): return
 
-	await _goto_pos(FrostlakeUnderbridgeController.POS_SANCTUARY_CP, FrostBuilder.get_ground_y)
+	await _goto_pos(FrostlakeUnderbridgeController.POS_SANCTUARY_CP+Vector3.BACK, FrostBuilder.get_ground_y)
 	fctrl._interact()
 	await _wait_frames(14)
 	if not _check(fctrl._checkpoint_menu.visible, "underbridge sanctuary checkpoint menu opened"): return
@@ -220,13 +220,13 @@ func _ready() -> void:
 	if not _check(_hero.global_position.x < x_before_gale - 0.5, "headwind gale pushes party west in open corridor"): return
 
 	rctrl._wind_timer = 8.2
-	await _goto_pos(Vector3(-0.2, 0.30, -2.5), RiftBuilder.get_ground_y)
+	await _goto_pos(Vector3(-0.2, 0.30, -2.14), RiftBuilder.get_ground_y)
 	var x_shelter := _hero.global_position.x
 	await _wait_frames(16)
 	if not _check(absf(_hero.global_position.x - x_shelter) < 0.08, "north windbreak alcove shields party from gale"): return
 
 	var ds0 := GameState.get_item_count("dragon_scale")
-	await _goto_pos(Vector3(-0.2, 0.30, -2.9), RiftBuilder.get_ground_y)
+	await _goto_pos(Vector3(-0.2, 0.30, -2.18), RiftBuilder.get_ground_y)
 	rctrl._interact()
 	await _wait_frames(14)
 	if not _check(GameState.get_item_count("dragon_scale") == ds0 + 1, "gallery vein grants dragon_scale +1"): return
@@ -235,20 +235,20 @@ func _ready() -> void:
 	await _shot("06_rift_shelter_gale.png")
 
 	rctrl._wind_timer = 1.0
-	await _goto_pos(RiftBellGalleryController.POS_EAST_WINCH, RiftBuilder.get_ground_y)
+	await _goto_pos(Vector3(6.52,.45,.08), RiftBuilder.get_ground_y)
 	rctrl._interact()
 	await _wait_frames(40)
 	if not _check(RiftBuilder.is_catwalk_linked(), "east winch permanently linked catwalk & chamber"): return
 	if not _check(RiftBuilder.is_walkable(Vector3(0.0, 0.65, 3.5)), "permanent south windbreak catwalk walkable"): return
 	if not _check(RiftBuilder.is_walkable(Vector3(9.8, 0.65, -7.8)), "northeast secret chamber walkable"): return
 
-	await _goto_pos(Vector3(11.4, 0.45, 0.6), RiftBuilder.get_ground_y)
+	await _goto_pos(Vector3(10.45, 0.45, 0.6), RiftBuilder.get_ground_y)
 	rctrl._interact()
 	await _wait_frames(14)
 	if not _check(GameState.get_item_count("dragon_scale") == ds0 + 2, "east chime vein grants second dragon_scale"): return
 	await _shot("07_rift_winch_catwalk.png")
 
-	await _goto_pos(RiftBellGalleryController.POS_SECRET_CHEST, RiftBuilder.get_ground_y)
+	await _goto_pos(Vector3(8.73,.65,-6.2), RiftBuilder.get_ground_y)
 	var gold_c0 := GameState.gold
 	rctrl._interact()
 	await _wait_frames(14)
