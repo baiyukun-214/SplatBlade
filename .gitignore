@@ -20,3 +20,23 @@ splatblade_godot/assets/models/
 # Local verification screenshots and reference boards
 screenshots_verify/
 splatblade_godot/gemini_refs/
+
+# Raw AI video/cinematic sources, intermediate sprite frames, and verification videos stay local.
+tools/cg_raw/
+tools/ult_raw/
+tools/boss_cinematics/
+tools/sprite_forge_work/agent-sprite-forge/
+tools/sprite_forge_work/backup/
+tools/sprite_forge_work/runs/
+tools/sprite_forge_work/*/sources/
+tools/sprite_forge_work/kain_ultimate/*.png
+tools/sprite_forge_work/kain_ultimate/*.mp4
+tools/sprite_forge_work/kain_ultimate/*.jpg
+tools/sprite_forge_work/ultimate_return/*.png
+tools/sprite_forge_work/ultimate_return/*.mp4
+tools/sprite_forge_work/ultimate_return/*.jpg
+tools/sprite_forge_work/ultimate_return_casters/*.png
+tools/sprite_forge_work/ultimate_return_casters/*.mp4
+tools/sprite_forge_work/ultimate_return_casters/*.jpg
+docs/visuals/*.mp4
+__pycache__/
