@@ -29,11 +29,19 @@ class_name TitleScreenController
 @onready var _footer_right: Label = $UiLayer/FooterRight
 @onready var _transition_curtain: ColorRect = $TransitionCurtain
 
+const TITLE_CG_VIDEO_PATH: String = "res://assets/videos/title_opening_cg.ogv"
+const TITLE_CG_END_FRAME_PATH: String = "res://assets/textures/title_cg_end_frame.png"
+
 var _sfx: SfxManager
 var _time: float = 0.0
 var _parallax_3d: Vector2 = Vector2.ZERO
 var _test_parallax_locked: bool = false
 var _transitioning: bool = false
+var _cg_mode: bool = false
+var _cg_playing: bool = false
+var _cg_settled: bool = false
+var _cg_settle_blend: float = 0.0
+var _cg_video: VideoStreamPlayer
 
 # 移动端真机体感状态（静止不触发，仅在晃动超过防抖死区时激活 3D 视差）
 var _is_mobile: bool = false
@@ -89,18 +97,44 @@ func _ready() -> void:
 func _setup_textures_and_shaders() -> void:
 	_stage_pivot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ui_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-
-	if key_art_texture != null:
-		_key_art_rect.texture = key_art_texture
 	_key_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	if living_canvas_shader != null:
-		var mat := ShaderMaterial.new()
-		mat.shader = living_canvas_shader
-		if depth_map_texture != null:
-			mat.set_shader_parameter("depth_map", depth_map_texture)
-		mat.set_shader_parameter("depth_strength", DEPTH_STRENGTH)
-		mat.set_shader_parameter("focus_depth", FOCUS_DEPTH)
-		_key_art_rect.material = mat
+
+	_cg_mode = false
+	if ResourceLoader.exists(TITLE_CG_VIDEO_PATH) and ResourceLoader.exists(TITLE_CG_END_FRAME_PATH):
+		var cg_stream: VideoStream = load(TITLE_CG_VIDEO_PATH) as VideoStream
+		var end_tex: Texture2D = load(TITLE_CG_END_FRAME_PATH) as Texture2D
+		if cg_stream != null and end_tex != null:
+			_cg_mode = true
+			_key_art_rect.texture = end_tex
+			_key_art_rect.material = null
+			_key_art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			_cg_video = VideoStreamPlayer.new()
+			_cg_video.name = "TitleCgVideo"
+			_cg_video.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_cg_video.expand = true
+			_cg_video.loop = false
+			_cg_video.volume_db = -80.0
+			_cg_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_cg_video.stream = cg_stream
+			_stage_pivot.add_child(_cg_video)
+			_stage_pivot.move_child(_cg_video, _key_art_rect.get_index() + 1)
+			_cg_video.finished.connect(_on_title_cg_finished)
+			_cg_video.play()
+			_cg_playing = true
+			_cg_settled = false
+			_cg_settle_blend = 0.0
+
+	if not _cg_mode:
+		if key_art_texture != null:
+			_key_art_rect.texture = key_art_texture
+		if living_canvas_shader != null:
+			var mat := ShaderMaterial.new()
+			mat.shader = living_canvas_shader
+			if depth_map_texture != null:
+				mat.set_shader_parameter("depth_map", depth_map_texture)
+			mat.set_shader_parameter("depth_strength", DEPTH_STRENGTH)
+			mat.set_shader_parameter("focus_depth", FOCUS_DEPTH)
+			_key_art_rect.material = mat
 
 	if storm_rain_shader != null:
 		var rmat := ShaderMaterial.new()
@@ -117,6 +151,26 @@ func _setup_textures_and_shaders() -> void:
 
 	# 重新绑定 FxLayer 材质引用，确保它拿到刚刚赋值的 ShaderMaterial
 	_fx_layer._ready()
+	_fx_layer.set_cg_trio_mode(_cg_mode)
+	if _cg_mode:
+		# CG 播放期间关闭定格人物锚点光效（避免空天漂浮），仅留微弱雨丝与全屏飘散微粒；定格后柔和浮现
+		_fx_layer.set_cg_trio_anchor_alpha(0.0)
+		_fx_layer.modulate.a = 0.55
+		_storm_rain_rect.modulate.a = 0.45
+
+func _on_title_cg_finished() -> void:
+	_cg_playing = false
+	_cg_settled = true
+	var tw := create_tween().set_parallel(true)
+	if _cg_video != null:
+		tw.tween_property(_cg_video, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.chain().tween_callback(func() -> void:
+			if _cg_video != null:
+				_cg_video.visible = false
+		)
+	tw.tween_property(_fx_layer, "modulate:a", 1.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_fx_layer.set_cg_trio_anchor_alpha, 0.0, 1.0, 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_storm_rain_rect, "modulate:a", 0.88, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _setup_mist_backdrop() -> void:
 	# 在 M1 无框菜单背后铺一层柔和径向墨蓝透明羽化，无任何盒边感，只为提升字迹对比度
@@ -154,11 +208,27 @@ func _setup_menu_rows() -> void:
 
 	if OS.has_feature("steam_demo"):
 		defs.insert(2,{"id":"trial","label":"苍穹裂谷 · 独立试炼","enabled":true})
-		_menu_box.offset_top=414.
-		_menu_box.offset_bottom=746.
 		_menu_box.add_theme_constant_override("separation",12)
-		_save_hint_lbl.offset_top=762.
-		_save_hint_lbl.offset_bottom=802.
+		if _cg_mode:
+			_menu_box.offset_top = 582.0
+			_menu_box.offset_bottom = 914.0
+			_save_hint_lbl.offset_top = 926.0
+			_save_hint_lbl.offset_bottom = 966.0
+			_menu_mist.offset_top = 552.0
+			_menu_mist.offset_bottom = 990.0
+		else:
+			_menu_box.offset_top=414.
+			_menu_box.offset_bottom=746.
+			_save_hint_lbl.offset_top=762.
+			_save_hint_lbl.offset_bottom=802.
+	elif _cg_mode:
+		# 三人团标题 CG 构图：将菜单整体下移至暗色水洼礁石区，完整露出米娅上半身与黄铜提灯
+		_menu_box.offset_top = 638.0
+		_menu_box.offset_bottom = 892.0
+		_save_hint_lbl.offset_top = 908.0
+		_save_hint_lbl.offset_bottom = 950.0
+		_menu_mist.offset_top = 605.0
+		_menu_mist.offset_bottom = 980.0
 	var row_style_normal := StyleBoxFlat.new()
 	row_style_normal.bg_color = Color(0.035, 0.062, 0.125, 0.82)
 	row_style_normal.border_color = Color(0.84, 0.72, 0.46, 0.34)
@@ -402,18 +472,13 @@ func _process(delta: float) -> void:
 	if _transitioning:
 		return
 
-	# 手机真机静止时不附加额外呼吸缩放，PC 端保持极柔和呼吸感
-	var breath_scale: float = 1.060 if _is_mobile else (1.060 + 0.005 * sin(_time * 0.42))
-	_stage_pivot.scale = Vector2(breath_scale, breath_scale)
-	_stage_pivot.position = Vector2.ZERO
-
+	var norm := Vector2.ZERO
 	if not _test_parallax_locked:
 		if _is_mobile:
 			_step_mobile_motion_parallax(delta)
 		else:
 			var vp_size: Vector2 = get_viewport_rect().size
 			var m_pos: Vector2 = get_viewport().get_mouse_position()
-			var norm := Vector2.ZERO
 			if vp_size.x > 1.0 and vp_size.y > 1.0:
 				norm = Vector2(
 					clampf((m_pos.x / vp_size.x) - 0.5, -0.5, 0.5),
@@ -427,6 +492,30 @@ func _process(delta: float) -> void:
 				clampf(auto_orbit.y + mouse_part.y, -1.0, 1.0)
 			)
 			_parallax_3d = _parallax_3d.lerp(target_3d, 1.0 - exp(-5.0 * delta))
+
+	if _cg_mode:
+		if _cg_settled:
+			_cg_settle_blend = move_toward(_cg_settle_blend, 1.0, delta * 0.85)
+		# 播放中保持稳定构图；定格尾帧后平滑切入电影级呼吸缩放 + 轻手持风感晃动（严控在 1.06 过扫边距内不露黑边）
+		var hold_scale: float = 1.045 + (0.018 + 0.009 * sin(_time * 0.55)) * _cg_settle_blend
+		_stage_pivot.scale = Vector2(hold_scale, hold_scale)
+		var sway_auto := Vector2(
+			sin(_time * 0.62) * 10.0 + sin(_time * 1.43) * 3.5,
+			cos(_time * 0.48) * 6.5 + sin(_time * 1.17) * 2.5
+		)
+		var sway_input: Vector2 = (
+			Vector2(-_parallax_3d.x * 14.0, -_parallax_3d.y * 8.0)
+			if _is_mobile
+			else Vector2(-norm.x * 16.0, -norm.y * 10.0)
+		)
+		var target_pos: Vector2 = (sway_auto + sway_input) * _cg_settle_blend
+		target_pos = Vector2(clampf(target_pos.x, -26.0, 26.0), clampf(target_pos.y, -15.0, 15.0))
+		_stage_pivot.position = _stage_pivot.position.lerp(target_pos, 1.0 - exp(-4.5 * delta))
+	else:
+		# 手机真机静止时不附加额外呼吸缩放，PC 端保持极柔和呼吸感
+		var breath_scale: float = 1.060 if _is_mobile else (1.060 + 0.005 * sin(_time * 0.42))
+		_stage_pivot.scale = Vector2(breath_scale, breath_scale)
+		_stage_pivot.position = Vector2.ZERO
 
 	var key_mat := _key_art_rect.material as ShaderMaterial
 	if key_mat != null:
@@ -593,6 +682,8 @@ func _start_prologue_replay() -> void:
 	if _transitioning:
 		return
 	_transitioning = true
+	if _cg_video != null and _cg_video.is_playing():
+		_cg_video.stop()
 	if _sfx != null:
 		_sfx.play_start_expedition()
 	var gs: Node = _get_game_state()
@@ -625,6 +716,8 @@ func _activate_index(idx: int) -> void:
 		return
 
 	_transitioning = true
+	if _cg_video != null and _cg_video.is_playing():
+		_cg_video.stop()
 	if _sfx != null:
 		_sfx.play_start_expedition()
 

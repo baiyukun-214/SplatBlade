@@ -43,6 +43,23 @@ var _dragon_dust: Array[Dictionary] = []
 
 var _showcase_locked: bool = false
 
+# 新版三人团 10s 标题 CG 定格模式（锚点对齐 title_cg_end_frame.png）
+var _cg_trio_mode: bool = false
+var _trio_anchor_alpha: float = 0.0
+var _trio_embers: Array[Dictionary] = []
+var _trio_sparks: Array[Dictionary] = []
+var _trio_meteors: Array[Dictionary] = []
+var _trio_meteor_cooldown: float = 2.6
+var _trio_sword_arcs: Array[Dictionary] = []
+var _trio_sword_arc_cooldown: float = 0.55
+
+const UV_TRIO_LYRA_STAFF := Vector2(0.160, 0.145)
+const UV_TRIO_MIA_LANTERN := Vector2(0.378, 0.415)
+const UV_TRIO_ECLIPSE := Vector2(0.640, 0.160)
+const UV_TRIO_SWORD_HILT := Vector2(0.805, 0.625)
+const UV_TRIO_SWORD_MID := Vector2(0.895, 0.455)
+const UV_TRIO_SWORD_TIP := Vector2(0.975, 0.310)
+
 # 3D 深度视差状态 (与 hd2d_title_living_canvas.gdshader 严格同步)
 var _parallax_offset: Vector2 = Vector2.ZERO
 var _depth_strength: float = 0.042
@@ -93,12 +110,26 @@ func _ready() -> void:
 	var key_node := get_node_or_null(key_art_rect_path) as CanvasItem
 	if key_node != null and key_node.material is ShaderMaterial:
 		_key_art_mat = key_node.material as ShaderMaterial
+	else:
+		_key_art_mat = null
 	var rain_node := get_node_or_null(storm_rain_rect_path) as CanvasItem
 	if rain_node != null and rain_node.material is ShaderMaterial:
 		_rain_mat = rain_node.material as ShaderMaterial
 
 	if _embers.is_empty():
 		_init_ambient_pools()
+	if _trio_embers.is_empty():
+		_init_trio_pools()
+
+func set_cg_trio_mode(enabled: bool) -> void:
+	_cg_trio_mode = enabled
+	if _cg_trio_mode and _trio_embers.is_empty():
+		_init_trio_pools()
+	queue_redraw()
+
+func set_cg_trio_anchor_alpha(alpha: float) -> void:
+	_trio_anchor_alpha = clampf(alpha, 0.0, 1.0)
+	queue_redraw()
 
 func _build_soft_glow_texture() -> void:
 	if _soft_glow_tex != null:
@@ -199,6 +230,12 @@ func force_showcase_state(dragon_val: float, demon_val: float, with_lightning: b
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _cg_trio_mode and not _showcase_locked:
+		_step_trio_particles(delta)
+		_step_lightning_cycle(delta)
+		_sync_shader_uniforms()
+		queue_redraw()
+		return
 	if not _showcase_locked:
 		_step_dragon_cycle(delta)
 		_step_demon_cycle(delta)
@@ -388,11 +425,209 @@ func _draw() -> void:
 	if size.x < 10.0 or size.y < 10.0:
 		return
 
+	if _cg_trio_mode and not _showcase_locked:
+		_draw_cg_trio_fx()
+		return
+
 	_draw_relic_rays()
 	_draw_demon_charge_fx()
 	_draw_lightning_fx()
 	_draw_dragon_breath_fx()
 	_draw_party_and_campfire_fx()
+
+func _init_trio_pools() -> void:
+	_trio_embers.clear()
+	_trio_sparks.clear()
+	for _i: int in range(46):
+		_trio_embers.append(_make_trio_ember(true))
+	for _i: int in range(28):
+		_trio_sparks.append(_make_trio_spark(true))
+
+func _make_trio_ember(random_age: bool) -> Dictionary:
+	var life: float = _rng.randf_range(2.2, 4.4)
+	var near_lantern: bool = _rng.randf() < 0.42
+	var start_uv: Vector2 = (
+		UV_TRIO_MIA_LANTERN + Vector2(_rng.randf_range(-0.045, 0.045), _rng.randf_range(-0.03, 0.05))
+		if near_lantern
+		else Vector2(_rng.randf_range(0.02, 0.98), _rng.randf_range(0.55, 1.02))
+	)
+	return {
+		"uv": start_uv,
+		"vx": _rng.randf_range(-0.042, -0.012),
+		"vy": _rng.randf_range(-0.075, -0.026),
+		"age": _rng.randf_range(0.0, life) if random_age else 0.0,
+		"life": life,
+		"size": _rng.randf_range(3.0, 6.4),
+		"sway": _rng.randf_range(1.8, 4.2),
+		"phase": _rng.randf_range(0.0, TAU),
+		"warm": near_lantern or _rng.randf() < 0.72,
+		"anchored": near_lantern,
+	}
+
+func _make_trio_spark(random_age: bool) -> Dictionary:
+	var life: float = _rng.randf_range(0.9, 2.0)
+	var u: float = _rng.randf_range(0.08, 0.96)
+	var blade_pt: Vector2 = UV_TRIO_SWORD_HILT.lerp(UV_TRIO_SWORD_TIP, u)
+	return {
+		"uv": blade_pt + Vector2(_rng.randf_range(-0.014, 0.014), _rng.randf_range(-0.014, 0.014)),
+		"vx": _rng.randf_range(-0.055, -0.014),
+		"vy": _rng.randf_range(-0.055, 0.015),
+		"age": _rng.randf_range(0.0, life) if random_age else 0.0,
+		"life": life,
+		"size": _rng.randf_range(2.4, 5.0),
+	}
+
+func _step_trio_particles(delta: float) -> void:
+	for i: int in range(_trio_embers.size()):
+		var e: Dictionary = _trio_embers[i]
+		e["age"] = float(e["age"]) + delta
+		if float(e["age"]) >= float(e["life"]):
+			_trio_embers[i] = _make_trio_ember(false)
+			continue
+		var uv: Vector2 = e["uv"] as Vector2
+		uv.x += (float(e["vx"]) + sin(_time * float(e["sway"]) + float(e["phase"])) * 0.010) * delta
+		uv.y += float(e["vy"]) * delta
+		e["uv"] = uv
+
+	for i: int in range(_trio_sparks.size()):
+		var sp: Dictionary = _trio_sparks[i]
+		sp["age"] = float(sp["age"]) + delta
+		if float(sp["age"]) >= float(sp["life"]):
+			_trio_sparks[i] = _make_trio_spark(false)
+			continue
+		var uv: Vector2 = sp["uv"] as Vector2
+		uv += Vector2(float(sp["vx"]), float(sp["vy"])) * delta
+		sp["uv"] = uv
+
+	# 艾什剑锋间歇星蓝电弧
+	_trio_sword_arc_cooldown -= delta
+	for i: int in range(_trio_sword_arcs.size() - 1, -1, -1):
+		var arc: Dictionary = _trio_sword_arcs[i]
+		arc["age"] = float(arc["age"]) + delta
+		if float(arc["age"]) >= float(arc["life"]):
+			_trio_sword_arcs.remove_at(i)
+	if _trio_sword_arc_cooldown <= 0.0:
+		_trio_sword_arc_cooldown = _rng.randf_range(0.45, 1.35)
+		var u0: float = _rng.randf_range(0.05, 0.35)
+		var u1: float = _rng.randf_range(0.68, 0.98)
+		var p0: Vector2 = UV_TRIO_SWORD_HILT.lerp(UV_TRIO_SWORD_TIP, u0)
+		var p1: Vector2 = UV_TRIO_SWORD_HILT.lerp(UV_TRIO_SWORD_TIP, u1)
+		_trio_sword_arcs.append({
+			"pts": _build_jagged_line(p0, p1, 8, 0.016),
+			"age": 0.0,
+			"life": _rng.randf_range(0.14, 0.24),
+		})
+
+	# 高空斜划流星（呼应尾帧星雨轨迹）
+	_trio_meteor_cooldown -= delta
+	for i: int in range(_trio_meteors.size() - 1, -1, -1):
+		var m: Dictionary = _trio_meteors[i]
+		m["age"] = float(m["age"]) + delta
+		if float(m["age"]) >= float(m["life"]):
+			_trio_meteors.remove_at(i)
+	if _trio_meteor_cooldown <= 0.0:
+		_trio_meteor_cooldown = _rng.randf_range(2.8, 5.4)
+		var start_x: float = _rng.randf_range(0.45, 0.98)
+		var start_y: float = _rng.randf_range(0.02, 0.14)
+		_trio_meteors.append({
+			"start": Vector2(start_x, start_y),
+			"vel": Vector2(-0.34, 0.20) * _rng.randf_range(0.85, 1.25),
+			"age": 0.0,
+			"life": _rng.randf_range(0.65, 1.05),
+		})
+
+func _trio_uv_to_px(uv: Vector2) -> Vector2:
+	return Vector2(uv.x * size.x, uv.y * size.y)
+
+func _draw_cg_trio_fx() -> void:
+	var aa: float = _trio_anchor_alpha
+
+	# 1. 高空远景闪电与流星（播片期间与定格后均可自然出现）
+	_draw_lightning_fx()
+	for m: Dictionary in _trio_meteors:
+		var p: float = clampf(float(m["age"]) / maxf(float(m["life"]), 0.01), 0.0, 1.0)
+		var head_uv: Vector2 = (m["start"] as Vector2) + (m["vel"] as Vector2) * float(m["age"])
+		var tail_uv: Vector2 = head_uv - (m["vel"] as Vector2) * 0.26
+		var head_px: Vector2 = _trio_uv_to_px(head_uv)
+		var tail_px: Vector2 = _trio_uv_to_px(tail_uv)
+		var alpha: float = sin(p * PI) * 0.72
+		draw_polyline_colors(
+			PackedVector2Array([tail_px, head_px]),
+			PackedColorArray([Color(0.42, 0.78, 1.0, 0.0), Color(0.92, 0.98, 1.0, alpha)]),
+			2.6, true
+		)
+		_draw_glow(head_px, 10.0, Color(0.58, 0.88, 1.0, alpha * 0.75))
+
+	# 2. 以下人物与日蚀锚点特效仅在 CG 定格尾帧后随 aa 柔和浮现，避免播片期间空天漂浮
+	if aa > 0.01:
+		# 2a. 高空黑日蚀绯红日冕微脉动
+		var eclipse_pt: Vector2 = _trio_uv_to_px(UV_TRIO_ECLIPSE)
+		var ec_pulse: float = 0.78 + 0.22 * sin(_time * 1.45)
+		_draw_glow(eclipse_pt, size.x * 0.095 * ec_pulse, Color(0.96, 0.30, 0.14, 0.20 * ec_pulse * aa))
+		_draw_glow(eclipse_pt, size.x * 0.052 * ec_pulse, Color(1.0, 0.52, 0.22, 0.22 * ec_pulse * aa))
+
+		# 2b. 莱拉法杖顶端的星蓝星盘柔光与环绕星尘（克制四芒星尺寸以保留原画水晶球质感）
+		var staff_pt: Vector2 = _trio_uv_to_px(UV_TRIO_LYRA_STAFF)
+		var sp: float = 0.72 + 0.28 * sin(_time * 2.4)
+		_draw_glow(staff_pt, size.x * 0.044 * sp, Color(0.28, 0.84, 1.0, 0.28 * sp * aa))
+		_draw_glow(staff_pt, size.x * 0.016 * sp, Color(0.88, 0.99, 1.0, 0.42 * sp * aa))
+		_draw_four_star(staff_pt, size.x * 0.0068 * sp, Color(0.86, 0.98, 1.0, 0.48 * sp * aa))
+		for m: Dictionary in _staff_motes:
+			var ang: float = float(m["ang"]) + _time * float(m["spd"]) * 0.75
+			var dist: float = float(m["dist"]) * size.x * 1.45
+			var pt: Vector2 = staff_pt + Vector2(cos(ang) * dist, sin(ang) * dist * 0.62)
+			var a: float = (0.35 + 0.50 * sin(_time * 3.1 + float(m["phase"]))) * aa
+			var col := Color(0.56, 0.94, 1.0, a * 0.72) if (int(m["phase"]) % 2 == 0) else Color(1.0, 0.90, 0.60, a * 0.62)
+			_draw_glow(pt, float(m["size"]) * 1.15, col)
+
+		# 2c. 米娅黄铜提灯暖金摇曳火光
+		var lantern_pt: Vector2 = _trio_uv_to_px(UV_TRIO_MIA_LANTERN)
+		var lf: float = 0.80 + 0.14 * sin(_time * 8.4) + 0.06 * cos(_time * 13.7)
+		_draw_glow(lantern_pt, size.x * 0.068 * lf, Color(1.0, 0.58, 0.16, 0.28 * lf * aa))
+		_draw_glow(lantern_pt, size.x * 0.030 * lf, Color(1.0, 0.82, 0.38, 0.42 * lf * aa))
+		_draw_glow(lantern_pt, size.x * 0.012 * lf, Color(1.0, 0.96, 0.78, 0.56 * lf * aa))
+
+		# 2d. 艾什星蓝巨剑的剑锋流光、间歇电弧与飞散电火花
+		var blade_mid: Vector2 = _trio_uv_to_px(UV_TRIO_SWORD_MID)
+		var blade_tip: Vector2 = _trio_uv_to_px(UV_TRIO_SWORD_TIP)
+		var bp: float = 0.68 + 0.32 * sin(_time * 3.2)
+		_draw_glow(blade_mid, size.x * 0.036 * bp, Color(0.32, 0.80, 1.0, 0.24 * bp * aa))
+		var tip_glint: float = pow(maxf(0.0, sin(_time * 1.45)), 8.0)
+		if tip_glint > 0.05:
+			_draw_four_star(blade_tip, size.x * 0.009 * tip_glint, Color(0.90, 0.98, 1.0, tip_glint * 0.78 * aa))
+		var arc_scale: float = (0.42 if GameState.low_flash else 1.0) * aa
+		for arc: Dictionary in _trio_sword_arcs:
+			var p: float = clampf(float(arc["age"]) / maxf(float(arc["life"]), 0.01), 0.0, 1.0)
+			var a: float = (1.0 - p) * (0.65 + 0.35 * absf(sin(p * PI * 3.0))) * arc_scale
+			var uv_pts: Array[Vector2] = arc["pts"] as Array[Vector2]
+			if uv_pts.size() >= 2:
+				var px_pts := PackedVector2Array()
+				for uv: Vector2 in uv_pts:
+					px_pts.append(_trio_uv_to_px(uv))
+				draw_polyline(px_pts, Color(0.28, 0.76, 1.0, a * 0.34), 6.0, true)
+				draw_polyline(px_pts, Color(0.86, 0.98, 1.0, a * 0.88), 1.8, true)
+		for sp_item: Dictionary in _trio_sparks:
+			var t: float = float(sp_item["age"]) / maxf(float(sp_item["life"]), 0.01)
+			var a: float = sin(t * PI) * 0.85 * aa
+			var pt: Vector2 = _trio_uv_to_px(sp_item["uv"] as Vector2)
+			var r: float = float(sp_item["size"]) * (1.0 - t * 0.35)
+			_draw_glow(pt, r * 1.5, Color(0.30, 0.82, 1.0, a * 0.45))
+			_draw_glow(pt, r * 0.65, Color(0.92, 0.99, 1.0, a * 0.88))
+
+	# 3. 全屏风卷暖金余烬与星尘微粒（提灯源头余烬同样受 aa 控制）
+	for e: Dictionary in _trio_embers:
+		var ea: float = aa if bool(e.get("anchored", false)) else 1.0
+		if ea <= 0.01:
+			continue
+		var t: float = float(e["age"]) / maxf(float(e["life"]), 0.01)
+		var a: float = sin(t * PI) * 0.80 * ea
+		var pt: Vector2 = _trio_uv_to_px(e["uv"] as Vector2)
+		var r: float = float(e["size"]) * (1.0 - t * 0.30)
+		if bool(e["warm"]):
+			_draw_glow(pt, r * 1.55, Color(1.0, 0.48, 0.14, a * 0.44))
+			_draw_glow(pt, r * 0.68, Color(1.0, 0.90, 0.52, a * 0.86))
+		else:
+			_draw_glow(pt, r * 1.35, Color(0.54, 0.90, 1.0, a * 0.55))
 
 func _draw_relic_rays() -> void:
 	var core: Vector2 = _uv_to_px_d(UV_RELIC_CORE, DEPTH_RELIC)

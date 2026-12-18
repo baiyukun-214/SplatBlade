@@ -201,8 +201,8 @@ func _layout_chronicle_video() -> void:
 	var stage_size: Vector2 = _cg_stage.size
 	if stage_size.x <= 1.0 or stage_size.y <= 1.0:
 		stage_size = get_viewport().get_visible_rect().size
-	var vw := 736.0
-	var vh := 384.0
+	var vw := 1280.0
+	var vh := 720.0
 	var vtex: Texture2D = _cg_video.get_video_texture()
 	if vtex != null and vtex.get_width() > 0 and vtex.get_height() > 0:
 		vw = float(vtex.get_width())
@@ -569,10 +569,21 @@ func _stash_previous_cg_for_dissolve() -> void:
 		_cg_prev_bg.visible = false
 		_cg_prev_bg.texture = null
 
+func _kill_chronicle_tweens() -> void:
+	for tw: Tween in [_cg_prev_tween, _cg_video_fade, _cg_bg_fade, _sub_fade_tween, _epigraph_tween]:
+		if tw != null and tw.is_valid():
+			tw.kill()
+
+func _pulse_skip_hint() -> void:
+	if _skip_pill == null or not _skip_pill.visible:
+		return
+	_skip_pill.modulate = Color(1.18, 1.12, 0.96, 1.0)
+	var tw := create_tween()
+	tw.tween_property(_skip_pill, "modulate", Color(1.0, 1.0, 1.0, 0.88), 0.55).set_trans(Tween.TRANS_SINE)
+
 func _hide_all() -> void:
 	_stop_chronicle_video()
-	if _cg_prev_tween != null and _cg_prev_tween.is_valid():
-		_cg_prev_tween.kill()
+	_kill_chronicle_tweens()
 	if _cg_prev_bg != null:
 		_cg_prev_bg.visible = false
 		_cg_prev_bg.texture = null
@@ -588,6 +599,7 @@ func _hide_all() -> void:
 func _on_skip_btn_down() -> void:
 	if _auto_paced and _phase == 1:
 		_skip_btn_held = true
+		_pulse_skip_hint()
 	else:
 		_finish_all()
 
@@ -1142,9 +1154,11 @@ func _process(delta: float) -> void:
 
 	# Auto-paced chronicle timeline (timed subtitles + L-Cut ambience + auto advance)
 	if _phase == 1 and _auto_paced:
-		_beat_elapsed += delta
 		if _beat_video_driven and _cg_video_active and _cg_video.is_playing():
-			_beat_elapsed = maxf(_beat_elapsed, _cg_video.stream_position)
+			var vpos: float = _cg_video.stream_position
+			_beat_elapsed = vpos if vpos > 0.01 else (_beat_elapsed + delta)
+		else:
+			_beat_elapsed += delta
 		if not _beat_timed_lines.is_empty():
 			var next_idx: int = _beat_line_idx + 1
 			if next_idx < _beat_timed_lines.size():
@@ -1195,6 +1209,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _phase == 1 and _auto_paced:
 			# Handled via hold-to-skip in _process so single Esc tap never skips accidentally
+			_pulse_skip_hint()
 			return
 		_finish_all()
 		return
@@ -1217,6 +1232,7 @@ func _input(event: InputEvent) -> void:
 	# In auto-paced cinema mode, keep video-driven CG locked to its soundtrack (use Hold-to-Skip)
 	if _phase == 1 and _auto_paced:
 		if _beat_video_driven and _cg_video_active:
+			_pulse_skip_hint()
 			return
 		if not _beat_timed_lines.is_empty() and _beat_line_idx + 1 < _beat_timed_lines.size():
 			_beat_line_idx += 1
@@ -1278,6 +1294,11 @@ func _finish_all() -> void:
 	if _phase == 0:
 		return
 	_stop_chronicle_video()
+	_kill_chronicle_tweens()
+	_skip_hold_time = 0.0
+	_skip_btn_held = false
+	if _skip_ring != null:
+		_skip_ring.progress = 0.0
 	_phase = 0
 	_shake_intensity = 0.0
 	_cg_stage.position = Vector2.ZERO
