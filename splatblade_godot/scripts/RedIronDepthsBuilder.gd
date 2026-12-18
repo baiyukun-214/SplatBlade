@@ -733,6 +733,31 @@ func _build_shift_office_and_caldera() -> void:
 	_add_slab(3.6, 16.0, 8.6, 2.3, 0.0, _wet_rock)
 	_add_slab(8.0, 15.2, 2.2, 3.6, 0.0, _wet_rock)
 	_add_slab(-1.8, 15.2, 2.4, 3.6, 0.0, _wet_rock)
+	# 熔岩釜南缘受热焦化警示木桩（静态微脉动余烬，贴近热源边缘且不阻挡通道）
+	for sx_idx: int in range(2):
+		var post_x: float = 0.45 if sx_idx == 0 else 6.95
+		var scorch_post := MeshInstance3D.new()
+		var spm := BoxMesh.new()
+		spm.size = Vector3(0.24, 0.72, 0.24)
+		spm.material = PixelBurnFx.create_burn_material({
+			"base_color": Color(0.36, 0.25, 0.18),
+			"grain_dark_color": Color(0.19, 0.13, 0.09),
+			"pixels_per_meter": 20.0,
+			"grain_axis": Vector3(0.0, 1.0, 0.0),
+			"grain_spread": 2.2,
+			"heat_origin": Vector3(0.0, -0.22, -0.10),
+			"max_radius": 0.64,
+			"burn_progress": 0.40,
+			"char_band": 0.18,
+			"fire_band": 0.04,
+			"flame_intensity": 0.55,
+			"ember_intensity": 0.90,
+			"discard_burned": false,
+			"seed_offset": float(sx_idx) * 3.7,
+		})
+		scorch_post.mesh = spm
+		scorch_post.position = Vector3(post_x, 0.34, 17.28)
+		add_child(scorch_post)
 	# Shift Office warm lantern posts along north wall for strong sanctuary identity
 	for lx: float in [9.6, 15.2]:
 		_solid_block(Vector3(lx, 1.15, 11.8), Vector3(0.14, 2.3, 0.14), _steel)

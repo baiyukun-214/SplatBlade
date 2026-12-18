@@ -929,7 +929,20 @@ func _add_campfire(pos: Vector3, parent: Node3D) -> void:
 	em_c.top_radius = 0.28
 	em_c.bottom_radius = 0.32
 	em_c.height = 0.06
-	em_c.material = ember_mat
+	em_c.material = PixelBurnFx.create_burn_material({
+		"base_color": Color(0.16, 0.08, 0.06),
+		"grain_dark_color": Color(0.08, 0.05, 0.05),
+		"pixels_per_meter": 24.0,
+		"grain_spread": 1.0,
+		"heat_origin": Vector3.ZERO,
+		"max_radius": 0.34,
+		"burn_progress": 0.86,
+		"char_band": 0.12,
+		"fire_band": 0.06,
+		"flame_intensity": 1.25,
+		"ember_intensity": 1.15,
+		"pulse_speed": 3.5,
+	})
 	ember_bed.mesh = em_c
 	ember_bed.position = Vector3(0.0, 0.03, 0.0)
 	cf.add_child(ember_bed)
@@ -937,6 +950,7 @@ func _add_campfire(pos: Vector3, parent: Node3D) -> void:
 	var char_mat: StandardMaterial3D = StandardMaterial3D.new()
 	char_mat.albedo_color = Color(0.18, 0.13, 0.10, 1.0)
 	char_mat.roughness = 0.94
+	var logs: Array[MeshInstance3D] = []
 	for li: int in range(4):
 		var ang_l: float = float(li) * PI * 0.25 + 0.3
 		var wood_log: MeshInstance3D = MeshInstance3D.new()
@@ -949,6 +963,7 @@ func _add_campfire(pos: Vector3, parent: Node3D) -> void:
 		wood_log.position = Vector3(cos(ang_l) * 0.08, 0.16, sin(ang_l) * 0.08)
 		wood_log.rotation_degrees = Vector3(58.0, rad_to_deg(ang_l), 0.0)
 		cf.add_child(wood_log)
+		logs.append(wood_log)
 
 	var flames: GPUParticles3D = GPUParticles3D.new()
 	flames.position = Vector3(0.0, 0.16, 0.0)
@@ -975,6 +990,7 @@ func _add_campfire(pos: Vector3, parent: Node3D) -> void:
 	fq.material = f_mat
 	flames.draw_pass_1 = fq
 	cf.add_child(flames)
+	PixelBurnFx.upgrade_stone_campfire(logs, flames, false)
 
 	var camp_light: OmniLight3D = OmniLight3D.new()
 	camp_light.position = Vector3(0.0, 0.85, 0.0)
@@ -1511,15 +1527,6 @@ func _build_central_great_forge() -> void:
 	mat_iron_hoop.roughness = 0.72
 	mat_iron_hoop.metallic_specular = 0.26
 
-	var mat_banner_red: StandardMaterial3D = StandardMaterial3D.new()
-	mat_banner_red.albedo_color = Color(0.50, 0.14, 0.12, 1.0)
-	mat_banner_red.roughness = 0.90
-
-	var mat_banner_gold: StandardMaterial3D = StandardMaterial3D.new()
-	mat_banner_gold.albedo_color = Color(0.76, 0.60, 0.26, 1.0)
-	mat_banner_gold.metallic = 0.45
-	mat_banner_gold.roughness = 0.56
-
 	var plinth: MeshInstance3D = MeshInstance3D.new()
 	var pl_bm: BoxMesh = BoxMesh.new()
 	pl_bm.size = Vector3(3.50, 0.28, 3.0)
@@ -1702,30 +1709,47 @@ func _build_central_great_forge() -> void:
 		crossbar.position = Vector3(bx_ban + dir_in * 0.22, 2.52, 0.26)
 		root.add_child(crossbar)
 
-		var trim_flag: MeshInstance3D = MeshInstance3D.new()
-		var tf_bm: BoxMesh = BoxMesh.new()
-		tf_bm.size = Vector3(0.38, 1.22, 0.028)
-		tf_bm.material = mat_banner_gold
-		trim_flag.mesh = tf_bm
-		trim_flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 0.26)
-		root.add_child(trim_flag)
-
-		var flag: MeshInstance3D = MeshInstance3D.new()
-		var fm_b: BoxMesh = BoxMesh.new()
-		fm_b.size = Vector3(0.30, 1.12, 0.036)
-		fm_b.material = mat_banner_red
-		flag.mesh = fm_b
-		flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 0.26)
+		var flag := MeshInstance3D.new()
+		var fm_p := PlaneMesh.new()
+		fm_p.orientation = PlaneMesh.FACE_Z
+		fm_p.size = Vector2(0.42, 1.24)
+		fm_p.subdivide_width = 6
+		fm_p.subdivide_depth = 10
+		var cloth_mat := ShaderMaterial.new()
+		cloth_mat.shader = preload("res://shaders/wayfarer_cloth.gdshader")
+		cloth_mat.set_shader_parameter("dye", Color(0.50, 0.14, 0.12))
+		cloth_mat.set_shader_parameter("thread_color", Color(0.86, 0.66, 0.30))
+		cloth_mat.set_shader_parameter("phase", 0.9 if bx_ban > 0.0 else 0.0)
+		cloth_mat.set_shader_parameter("edge_char", 0.34)
+		fm_p.material = cloth_mat
+		flag.mesh = fm_p
+		flag.position = Vector3(bx_ban + dir_in * 0.24, 1.88, 0.28)
 		root.add_child(flag)
 
-		var emblem: MeshInstance3D = MeshInstance3D.new()
-		var eb_bm: BoxMesh = BoxMesh.new()
-		eb_bm.size = Vector3(0.14, 0.14, 0.044)
-		eb_bm.material = mat_banner_gold
-		emblem.mesh = eb_bm
-		emblem.position = Vector3(bx_ban + dir_in * 0.24, 1.98, 0.26)
-		emblem.rotation_degrees.z = 45.0
-		root.add_child(emblem)
+	# 炉区煤堆内侧的炭火边角木料箱（像素级受热焦边细节，不影响广场通行）
+	var scorched_crate := MeshInstance3D.new()
+	var sc_bm := BoxMesh.new()
+	sc_bm.size = Vector3(0.48, 0.40, 0.42)
+	sc_bm.material = PixelBurnFx.create_burn_material({
+		"base_color": Color(0.38, 0.27, 0.19),
+		"grain_dark_color": Color(0.21, 0.14, 0.10),
+		"pixels_per_meter": 20.0,
+		"grain_axis": Vector3(1.0, 0.0, 0.0),
+		"grain_spread": 2.1,
+		"heat_origin": Vector3(0.22, 0.16, -0.18),
+		"max_radius": 0.56,
+		"burn_progress": 0.34,
+		"char_band": 0.20,
+		"fire_band": 0.025,
+		"flame_intensity": 0.32,
+		"ember_intensity": 0.80,
+		"discard_burned": false,
+		"seed_offset": 3.1,
+	})
+	scorched_crate.mesh = sc_bm
+	scorched_crate.position = Vector3(-2.85, 0.20, 1.44)
+	scorched_crate.rotation_degrees.y = 14.0
+	root.add_child(scorched_crate)
 
 	# Models are grounded at their base. Keep their footprints clear of the rails.
 	var anvil := preload("res://assets/props/red_iron/anvil.glb").instantiate() as Node3D

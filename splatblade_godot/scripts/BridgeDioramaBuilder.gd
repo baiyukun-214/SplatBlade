@@ -533,6 +533,7 @@ func _add_stone_campfire(pos: Vector3, parent: Node3D) -> void:
 		st.position = Vector3(cos(ang) * 0.34, 0.06, sin(ang) * 0.34)
 		st.rotation_degrees.y = -rad_to_deg(ang)
 		cf.add_child(st)
+	var logs: Array[MeshInstance3D] = []
 	for li: int in range(3):
 		var log_m: MeshInstance3D = MeshInstance3D.new()
 		var lcm: CylinderMesh = CylinderMesh.new()
@@ -544,6 +545,7 @@ func _add_stone_campfire(pos: Vector3, parent: Node3D) -> void:
 		log_m.position = Vector3(0.0, 0.10, 0.0)
 		log_m.rotation_degrees = Vector3(68.0, float(li) * 60.0, 12.0)
 		cf.add_child(log_m)
+		logs.append(log_m)
 	var fl: OmniLight3D = OmniLight3D.new()
 	fl.position = Vector3(0.0, 0.45, 0.0)
 	fl.light_color = Color(1.0, 0.58, 0.22, 1.0)
@@ -575,6 +577,7 @@ func _add_stone_campfire(pos: Vector3, parent: Node3D) -> void:
 	qm.material = fmat
 	pt.draw_pass_1 = qm
 	cf.add_child(pt)
+	PixelBurnFx.upgrade_stone_campfire(logs, pt, true)
 
 func _frame_vista_for_camera(mode: Hd2dCameraRig.Mode) -> void:
 	if _vista_material == null:

@@ -21,11 +21,14 @@ const Train := preload("res://scripts/OreRun.gd")
 var _train: Train
 var _rescue: Rescue
 var _orders: Orders
+var _barricade: FlammableBarricade
 var _key_cell:=Vector2i(-1,-1)
 const MineResult := preload("res://scripts/MineBattleResult.gd")
 const MineVfx := preload("res://scripts/MineCombatVfx.gd")
 const Dock := preload("res://scripts/BridgeBattleDock.gd")
 const Header := preload("res://scripts/BridgeTurnHeader.gd")
+const Barricade := preload("res://scripts/FlammableBarricade.gd")
+const BARRICADE_CELL := Vector2i(5, 0)
 
 const HITSTOP_SECONDS: float = 0.065
 const ULT_HITSTOP_SECONDS: float = 0.095
@@ -436,6 +439,13 @@ func _start_encounter() -> void:
 	if _camera_rig != null:
 		_camera_rig.set_mode(Hd2dCameraRig.Mode.TACTICS)
 
+	if _barricade != null and is_instance_valid(_barricade):
+		_barricade.queue_free()
+	_barricade = Barricade.new()
+	_barricade.cell = BARRICADE_CELL
+	_barricade.position = _board.grid_to_world(BARRICADE_CELL)
+	add_child(_barricade)
+
 	# The first turn adds one SP: rescue starts with a skill or a choice to save for round two.
 	var ash_cell := Vector2i(7, 3)
 	var baldo_cell := Vector2i(6, 4)
@@ -823,6 +833,8 @@ func _snap_mobile_cell(camera: Camera3D, pointer: Vector2, floor_cell: Vector2i)
 		for u in _units:
 			if bool(u.get("alive", false)) and u.team == team and u.cell in _targetable_cells:
 				candidates.append(u.cell)
+		if team == "enemy" and _active_skill_mode != "ultimate" and _is_barricade_intact() and BARRICADE_CELL in _targetable_cells:
+			candidates.append(BARRICADE_CELL)
 		if candidates.is_empty():
 			candidates = _targetable_cells
 	else:
@@ -873,6 +885,8 @@ func _pick_target(camera: Camera3D, pointer: Vector2, floor_cell: Vector2i) -> V
 					distance = offset
 			return nearest
 		return floor_cell
+	if team == "enemy" and _active_skill_mode != "ultimate" and _is_barricade_intact() and floor_cell == BARRICADE_CELL and BARRICADE_CELL in _targetable_cells:
+		return BARRICADE_CELL
 	var touch_boost: float = 1.45 if MobileTouchOverlay.mobile_active else 1.0
 	var min_r: float = 52.0 if MobileTouchOverlay.mobile_active else 26.0
 	var best := floor_cell
@@ -890,6 +904,12 @@ func _pick_target(camera: Camera3D, pointer: Vector2, floor_cell: Vector2i) -> V
 		if d < score:
 			best = u.cell
 			score = d
+	if team == "enemy" and _active_skill_mode != "ultimate" and _is_barricade_intact() and BARRICADE_CELL in _targetable_cells and best == floor_cell:
+		var b_center_world := _barricade.global_position + Vector3.UP * 0.52
+		if not camera.is_position_behind(b_center_world):
+			var b_center := camera.unproject_position(b_center_world)
+			if pointer.distance_to(b_center) <= min_r * touch_boost:
+				return BARRICADE_CELL
 	return best
 
 func _get_effective_range(unit: Dictionary, base_range: int) -> int:
@@ -930,13 +950,19 @@ func _compute_reachable_bfs(start: Vector2i, move_range: int, parents: Dictionar
 			var nxt_h: int = _board.get_cell_elevation(nxt)
 			if absi(nxt_h - cur_h) > 1:
 				continue
-			if (_train and nxt==_train.cell) or not _get_unit_at(nxt).is_empty():
+			if (_train and nxt==_train.cell) or _is_barricade_cell(nxt) or not _get_unit_at(nxt).is_empty():
 				continue
 			parents[nxt] = cur
 			visited[nxt] = dist + 1
 			queue.append(nxt)
 			result.append(nxt)
 	return result
+
+func _is_barricade_intact() -> bool:
+	return _barricade != null and is_instance_valid(_barricade) and _barricade.intact
+
+func _is_barricade_cell(cell: Vector2i) -> bool:
+	return _is_barricade_intact() and cell == BARRICADE_CELL
 
 func _get_unit_at(cell: Vector2i) -> Dictionary:
 	for u: Dictionary in _units:
@@ -1114,6 +1140,8 @@ func _enter_target_mode(mode_name: String, rng: int, is_heal: bool) -> void:
 			var c: Vector2i = Vector2i(x, z)
 			var dist: int = absi(x - origin.x) + absi(z - origin.y)
 			if dist > 0 and dist <= rng:
+				if is_heal and _is_barricade_cell(c):
+					continue
 				_targetable_cells.append(c)
 				_set_tile_mat(c, _mat_tile_heal if is_heal else _mat_tile_attack)
 
@@ -1148,6 +1176,16 @@ func _update_forecast_card(cell: Vector2i) -> void:
 			return
 	var target: Dictionary = _get_unit_at(cell)
 	if target.is_empty():
+		if _is_barricade_cell(cell):
+			_forecast_panel.show()
+			_forecast_hp_bar.hide()
+			_forecast_title_lbl.text = "可燃旧木障  [海拔 %d层]" % _board.get_cell_elevation(cell)
+			_forecast_hp_lbl.text = "阻挡北侧高地捷径"
+			var is_heal_mode: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
+			var can_ignite: bool = (state == BattleState.PLAYER_TARGET and cell in _targetable_cells and _active_skill_mode != "ultimate" and not is_heal_mode)
+			_forecast_dmg_lbl.text = "▶ 点击点燃烧穿 · 开放高地通路" if can_ignite else "攻击或战技可点燃烧穿开路"
+			_forecast_dmg_lbl.add_theme_color_override("font_color", Color("ffb55c") if can_ignite else Color("e0c288"))
+			return
 		_forecast_panel.visible = false
 		return
 	_forecast_panel.visible = true
@@ -1218,7 +1256,15 @@ func _on_cell_clicked(cell: Vector2i) -> void:
 		_set_commands_enabled(true)
 	elif state == BattleState.PLAYER_TARGET and cell in _targetable_cells:
 		var target: Dictionary = _get_unit_at(cell)
+		var is_heal_target: bool = (_active_skill_mode == "skill" and bool(_active_unit.get("is_heal", false)))
 		if target.is_empty():
+			if _is_barricade_cell(cell) and _active_skill_mode != "ultimate" and not is_heal_target:
+				state = BattleState.ANIMATING
+				_clear_tile_highlights()
+				_forecast_panel.visible = false
+				_set_commands_enabled(false)
+				await _execute_barricade_burn(_active_unit, _active_skill_mode == "skill")
+				_start_next_turn()
 			return
 		if _active_skill_mode == "ultimate":
 			if str(target["team"]) != "enemy":
@@ -1457,6 +1503,70 @@ func _execute_ultimate(caster: Dictionary, primary_target: Dictionary) -> void:
 	_active_indicator.visible = had_indicator
 	remove_from_group("battle_camera_locked")
 
+func _execute_barricade_burn(attacker: Dictionary, use_skill: bool) -> void:
+	_dock.fold(true)
+	_turn_header.fold(true)
+	var actor: Node3D = attacker["node"]
+	var origin: Vector3 = actor.global_position
+	var goal: Vector3 = _barricade.global_position
+	var direction: Vector3 = origin.direction_to(goal)
+	var flat: Vector3 = Vector3(direction.x, 0.0, direction.z).normalized()
+	var kind := MineVfx.strike_for(str(attacker["asset_stem"]), use_skill)
+	var flight := MineVfx.has_flight(kind)
+	var caster := kind == MineVfx.Strike.THUNDER or (flight and not MineVfx.is_arrow(kind))
+	var heavy := kind in [MineVfx.Strike.HAMMER, MineVfx.Strike.SHIELD]
+	var animator: TacticsSpriteAnimator = attacker["animator"]
+	var frames := animator.play_strike(direction, caster, use_skill)
+	var contact := mini(CONTACT_FRAME, frames - 1)
+	var windup_time := 0.30 if caster else (0.26 if heavy or use_skill else 0.20)
+	var hidden_bars := _hide_overhead_bars()
+	_active_indicator.hide()
+	if use_skill:
+		attacker["sp"] = maxi(0, int(attacker["sp"]) - 2)
+		_refresh_unit_card()
+		_show_banner("◆  引燃木障 · " + str(attacker["skill_name"]).get_slice("(", 0) + "  ◆", 0.55, true)
+	if _camera_rig != null:
+		_camera_rig.focus_cinematic_action(origin.lerp(goal, 0.58) + Vector3.UP * 0.65, 0.0, 34.0, 0.58, 33.5, 1.38)
+	_vfx.windup(origin, kind, windup_time)
+	var lunge := 0.07 if caster else (0.42 if heavy else 0.32)
+	var ready := origin - flat * (0.06 if flight else 0.10)
+	var advance := origin + flat * lunge
+	var windup := create_tween().set_parallel()
+	windup.tween_property(actor, "global_position", ready, windup_time * 0.58).set_trans(Tween.TRANS_SINE)
+	windup.tween_property(actor, "global_position", advance, windup_time * 0.42).from(ready).set_delay(windup_time * 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	windup.tween_method(animator.set_action_frame, 0, contact, windup_time * 0.85)
+	await windup.finished
+	animator.set_action_frame(contact)
+	if flight:
+		_sfx.play_mine_release(MineVfx.is_arrow(kind), false)
+		var source := advance + Vector3.UP * 0.96 + flat * 0.40
+		await _vfx.fire(source, goal, kind)
+	if kind == MineVfx.Strike.THUNDER:
+		_sfx.play_thunder()
+	elif heavy:
+		_sfx.play_anvil_forge()
+	else:
+		_sfx.play_mine_hit(false)
+	_vfx.contact(advance, goal, MineVfx.Strike.FIRE, true)
+	if _camera_rig != null:
+		_camera_rig.shake(0.11, 0.22)
+	_spawn_floating_text(goal + Vector3.UP * 1.45, "木障引燃 · 烧穿开路！", Color("ffb754"))
+	var intense_fire: bool = use_skill or str(attacker["id"]) in ["baldo", "lyra"] or str(attacker.get("sword_path", "")) == "ember"
+	var return_tw := create_tween().set_parallel()
+	return_tw.tween_property(actor, "global_position", origin, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var final_frame := frames - 1 if contact < frames - 1 else 0
+	return_tw.tween_method(animator.set_action_frame, contact, final_frame, 0.22)
+	await _barricade.ignite_and_collapse(goal + Vector3.UP * 0.35, intense_fire, GameState.low_flash)
+	animator.play_idle()
+	if _camera_rig != null:
+		_camera_rig.clear_action_focus()
+	_active_indicator.visible = true
+	_turn_header.fold(false)
+	_dock.fold(false)
+	for bar in hidden_bars:
+		if bar.get_parent().visible:
+			bar.show()
+
 func _execute_action(attacker: Dictionary, target: Dictionary, use_skill: bool) -> void:
 	var spell_targets: Array[Dictionary] = []
 	if use_skill and attacker.has("spell"):
@@ -1624,7 +1734,7 @@ func _set_background_dim(value: float, materials: Array[ShaderMaterial]) -> void
 
 # Keep landing, occupancy, preview and extra damage on the same path.
 func _can_push_to(cell: Vector2i, dest: Vector2i) -> bool:
-	return (not _train or dest!=_train.cell) and _is_in_bounds(dest) and _get_unit_at(dest).is_empty() and _board.get_cell_elevation(dest) <= _board.get_cell_elevation(cell)
+	return (not _train or dest!=_train.cell) and not _is_barricade_cell(dest) and _is_in_bounds(dest) and _get_unit_at(dest).is_empty() and _board.get_cell_elevation(dest) <= _board.get_cell_elevation(cell)
 
 func _knockback_plan(from: Vector2i, cell: Vector2i) -> Dictionary:
 	var dest := cell + (cell - from).sign()
